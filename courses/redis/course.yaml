@@ -772,3 +772,18 @@ modules:
       - id: a-dashboard
         title: "A live dashboard"
         objective: "Record labelled time series with compaction, keep percentiles in t-digests, and serve a dashboard endpoint."
+  - id: search-applications
+    part: "Use cases"
+    title: "Search applications"
+    outcome: "Build search into applications: a product search API with safe queries and facets, a semantic cache for language-model answers, and retrieval for RAG, recommendations and assistant memory."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: a-catalog
+        title: "A product search API"
+        objective: "Index the JSON catalog, build safe queries with filters, fuzzy retry and facets, and serve them over HTTP."
+      - id: a-semantic-cache
+        title: "A semantic cache"
+        objective: "Cache answers by meaning with local embeddings, a KNN distance threshold, tenant filters and TTLs."
+      - id: rag-retrieval
+        title: "Retrieval for RAG, recommendations and memory"
+        objective: "Retrieve passages for a prompt, recommend similar items and profiles, and recall per-user memories."

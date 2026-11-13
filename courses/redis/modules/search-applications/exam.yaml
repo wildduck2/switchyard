@@ -1,0 +1,449 @@
+id: search-applications-exam
+title: "[[search-applications]] exam: Search applications"
+intro: |
+  The practical part asks you to query a tag safely, store and recall a user's memory with embeddings, and write a retrieval step for RAG.
+passPercent: 80
+minutes: 40
+draw: 15
+
+questions:
+  - id: e-concat
+    question: 'A search API puts the user''s text straight into FT.SEARCH''s query. What can go wrong?'
+    options:
+      - 'Nothing'
+      - text: 'Query syntax in the text, such as | or @field:, changes the query'
+        correct: true
+      - 'The search is slower'
+      - 'Results are unsorted'
+    explain: 'Reduce text to words; escape tag values.'
+
+  - id: e-tag-escape
+    question: 'How is the tag value home & garden written inside @category:{...}?'
+    options:
+      - 'home & garden'
+      - text: 'home\ \&\ garden'
+        correct: true
+      - '"home & garden"'
+      - 'home_garden'
+    explain: 'Spaces and punctuation are escaped with backslashes.'
+
+  - id: e-number
+    question: 'Why does the query builder pass maxPrice through Number()?'
+    options:
+      - 'Redis needs floats'
+      - text: 'So only a number, never query syntax, reaches the numeric range'
+        correct: true
+      - 'For sorting'
+      - 'To round it'
+    explain: 'Untrusted input stays a value.'
+
+  - id: e-fuzzy-when
+    question: 'When does the lesson''s search use fuzzy matching?'
+    options:
+      - 'Always'
+      - text: 'Only when the exact words match nothing'
+        correct: true
+      - 'For short words'
+      - 'Never'
+    explain: 'Fuzzy is slower and looser.'
+
+  - id: e-fuzzy-two
+    question: 'Why did %chiar% not match chair?'
+    options:
+      - 'Fuzzy needs DIALECT 3'
+      - text: 'Swapping two letters is two edits, and %...% allows one'
+        correct: true
+      - 'chair is a stopword'
+      - 'The index was missing'
+    explain: '%%chiar%% allows two.'
+
+  - id: e-facets
+    question: 'How does the API get brand counts matching the current results?'
+    options:
+      - 'A hash of counters'
+      - text: 'FT.AGGREGATE with the same query, GROUPBY @brand REDUCE COUNT'
+        correct: true
+      - 'FT.TAGVALS'
+      - 'Counting in the client'
+    explain: 'Same query, consistent counts.'
+
+  - id: e-prefix
+    question: 'Which query suggests product names as the user types "ergo"?'
+    options:
+      - '@name:ergo'
+      - text: '@name:ergo*'
+        correct: true
+      - '@name:%ergo%'
+      - '*ergo'
+    explain: 'A prefix query.'
+
+  - id: e-return-strings
+    question: 'In what form do RETURN fields arrive in node-redis?'
+    options:
+      - 'Typed as in the JSON'
+      - text: 'As strings, to be converted by the client'
+        correct: true
+      - 'As Buffers'
+      - 'As numbers where possible'
+    explain: 'The API converts price and rating.'
+
+  - id: e-semcache
+    question: 'What does a semantic cache key its entries on?'
+    options:
+      - 'The exact question text'
+      - text: 'The question''s embedding, matched by distance'
+        correct: true
+      - 'A hash of the answer'
+      - 'The user id'
+    explain: 'Paraphrases find the same entry.'
+
+  - id: e-semcache-why
+    question: 'Why cache language-model answers at all?'
+    options:
+      - 'Models are always wrong'
+      - text: 'Model calls cost money and take seconds; a cache hit takes milliseconds'
+        correct: true
+      - 'To train the model'
+      - 'Redis requires it'
+    explain: 'The lesson saw 1.5 s against 10 ms.'
+
+  - id: e-threshold
+    question: 'What happens with a distance threshold set too loose?'
+    options:
+      - 'More misses'
+      - text: 'Different questions receive cached answers that do not fit them'
+        correct: true
+      - 'Embeddings change'
+      - 'The cache empties'
+    explain: 'A wrong answer is worse than a slow one.'
+
+  - id: e-threshold-how
+    question: 'How should the threshold be chosen?'
+    options:
+      - 'Always 0.5'
+      - text: 'From measured distances of pairs that should match and pairs that must not'
+        correct: true
+      - 'As low as possible'
+      - 'From the model''s dimension'
+    explain: 'Set it between the two groups.'
+
+  - id: e-router
+    question: '"How do I reset my router?" sat at 0.49 from "How do I reset my password?". What does that show?'
+    options:
+      - 'The model is broken'
+      - text: 'Shared words do not mean shared meaning; the embedding separates them'
+        correct: true
+      - 'They are the same question'
+      - 'The threshold should be 0.5'
+    explain: 'A good threshold keeps them apart.'
+
+  - id: e-tenant
+    question: 'How does the semantic cache keep tenants'' answers apart?'
+    options:
+      - 'One index per tenant'
+      - text: 'A @tenant:{...} pre-filter on the KNN query'
+        correct: true
+      - 'Separate thresholds'
+      - 'Key prefixes alone'
+    explain: 'The KNN only sees that tenant''s entries.'
+
+  - id: e-semcache-ttl
+    question: 'Why do semantic cache entries expire?'
+    options:
+      - 'Vectors decay'
+      - text: 'Answers built on changing facts would otherwise go stale forever'
+        correct: true
+      - 'HNSW requires it'
+      - 'To save CPU'
+    explain: 'Delete by tenant when facts change sooner.'
+
+  - id: e-same-model
+    question: 'What must be true of the vectors in the cache and the vector of a new question?'
+    options:
+      - 'Same length only'
+      - text: 'Made by the same model, or their distances mean nothing'
+        correct: true
+      - 'Same text'
+      - 'Same tenant'
+    explain: 'Each model has its own space.'
+
+  - id: e-rag
+    question: 'Which part of retrieval-augmented generation does Redis do?'
+    options:
+      - 'Generation'
+      - text: 'Retrieval of the passages that go into the prompt'
+        correct: true
+      - 'Training'
+      - 'Tokenisation'
+    explain: 'The model then answers from them.'
+
+  - id: e-rag-why
+    question: 'Why give a model retrieved passages?'
+    options:
+      - 'To make it faster'
+      - text: 'So it answers from your data instead of guessing from its training'
+        correct: true
+      - 'To shorten prompts'
+      - 'To replace the model'
+    explain: 'Grounded answers.'
+
+  - id: e-keyword
+    question: 'Why did keyword search find nothing for "something quick to cook with noodles after work"?'
+    options:
+      - 'The index had no TEXT fields'
+      - text: 'No article contains those words, though some are close in meaning'
+        correct: true
+      - 'Stopwords removed everything'
+      - 'DIALECT 2 was missing'
+    explain: 'Vector search matched pasta articles.'
+
+  - id: e-prompt
+    question: 'Why number the sources and tell the model to say when they do not answer?'
+    options:
+      - 'For formatting'
+      - text: 'So it can cite them, and admits gaps instead of inventing answers'
+        correct: true
+      - 'Models need numbers'
+      - 'To save tokens'
+    explain: 'It reduces made-up answers.'
+
+  - id: e-chunk
+    question: 'Why split long documents into chunks before embedding?'
+    options:
+      - 'Redis limits hash size'
+      - text: 'One vector for a long document blurs its topics; chunks give focused passages'
+        correct: true
+      - 'Models reject long text'
+      - 'For TTLs'
+    explain: 'A few hundred words each.'
+
+  - id: e-prefilter
+    question: 'What does (@topic:{finance} @year:[2024 +inf])=>[KNN 2 ...] return?'
+    options:
+      - 'The 2 nearest, then filtered'
+      - text: 'The 2 nearest among documents that pass the filter'
+        correct: true
+      - 'All finance documents'
+      - 'An error'
+    explain: 'The filter runs first.'
+
+  - id: e-more-like
+    question: 'How does "more like this" work?'
+    options:
+      - 'Keyword overlap'
+      - text: 'A KNN query with the item''s own vector, skipping the item itself'
+        correct: true
+      - 'Same tag only'
+      - 'Random items'
+    explain: 'The item is its own nearest neighbour.'
+
+  - id: e-profile
+    question: 'Why did the averaged profile recommend only gardening articles?'
+    options:
+      - 'Gardening is the largest topic'
+      - text: 'An average of very different vectors lands nearest the most crowded region of the space'
+        correct: true
+      - 'The other articles were missing'
+      - 'KNN returns one topic'
+    explain: 'Query per interest and mix the lists instead.'
+
+  - id: e-memory
+    question: 'What does an assistant''s memory layer store?'
+    options:
+      - 'Whole conversations only'
+      - text: 'Short facts per user, with embeddings, recalled by closeness to the new message'
+        correct: true
+      - 'Model weights'
+      - 'Passwords'
+    explain: 'Filtered by user.'
+
+  - id: e-memory-filter
+    question: 'Why filter memory recall by user?'
+    options:
+      - 'For speed only'
+      - text: 'So one user''s facts never appear in another''s conversation'
+        correct: true
+      - 'FLAT needs it'
+      - 'To lower distances'
+    explain: 'Privacy.'
+
+  - id: e-flat
+    question: 'Why a FLAT index for memories?'
+    options:
+      - 'HNSW cannot filter'
+      - text: 'With a few hundred vectors per user, exact search is fast and needs no tuning'
+        correct: true
+      - 'FLAT uses less memory always'
+      - 'Memories are not vectors'
+    explain: 'HNSW pays off at larger scale.'
+
+  - id: e-langcache
+    question: 'What is LangCache?'
+    options:
+      - 'A data type'
+      - text: 'A managed semantic cache service from Redis'
+        correct: true
+      - 'A model'
+      - 'A client library'
+    explain: 'The pattern from this module, as a service.'
+
+  - id: e-cmd-tag
+    kind: command
+    question: 'Search `app:shop` for documents whose `brand` tag is exactly `Acme Co`.'
+    accept:
+      - FT.SEARCH app:shop '@brand:{Acme\ Co}'
+    pattern: '^(?i:ft\.search) app:shop ''@brand:\{Acme\\ Co\}''( (?i:dialect) 2)?$'
+    explain: 'Escape the space.'
+
+  - id: e-cmd-prefix
+    kind: command
+    question: 'Return up to 5 names from `app:catalog` whose name has a word starting with `lam`.'
+    accept:
+      - FT.SEARCH app:catalog '@name:lam*' RETURN 1 name LIMIT 0 5
+    pattern: '^(?i:ft\.search) app:catalog ''@name:lam\*'' (?i:return) 1 name (?i:limit) 0 5$'
+    explain: 'A prefix query.'
+
+  - id: e-cmd-agg
+    kind: command
+    question: 'Count the documents per `brand` in `app:catalog` for the query `chair`.'
+    accept:
+      - FT.AGGREGATE app:catalog chair GROUPBY 1 @brand REDUCE COUNT 0 AS n
+    pattern: '^(?i:ft\.aggregate) app:catalog chair (?i:groupby) 1 @brand (?i:reduce count) 0( (?i:as) \w+)?$'
+    explain: 'The facet query.'
+
+  - id: e-cmd-knn
+    kind: command
+    question: 'Write the query string for the 3 nearest neighbours in `@embedding` of the parameter `vec`, among documents tagged `@user:{ana}`, with the distance as `dist`.'
+    accept:
+      - '(@user:{ana})=>[KNN 3 @embedding $vec AS dist]'
+    pattern: '^\(@user:\{ana\}\)=>\[(?i:knn) 3 @embedding \$vec (?i:as) dist\]$'
+    explain: 'Run it with PARAMS and DIALECT 2.'
+
+practical:
+  tasks:
+    - id: p-brand
+      title: A brand search that cannot be broken
+      goal: |
+        The JSON documents `xshop:1` to `xshop:3` have brands `Acme & Sons`, `Acme` and `Globex`, indexed by `app:xshop` with `brand` as a TAG. In `/home/learner/app/exam-search`, write `brand.ts`: it takes a brand name as its first argument and prints how many documents have exactly that brand, escaping the value so any brand works. `node brand.ts 'Acme & Sons'` must print `1`.
+      hints:
+        - "`const tag = (v: string) => v.replace(/[^A-Za-z0-9]/g, (c) => `\\\\${c}`)`"
+        - "`(await redis.ft.search('app:xshop', `@brand:{${tag(brand)}}`, { LIMIT: { from: 0, size: 0 }, DIALECT: 2 })).total`"
+      folder: /home/learner/app/exam-search
+      setup: |
+        rm -rf /home/learner/app/exam-search
+        mkdir -p /home/learner/app/exam-search
+        cd /home/learner/app/exam-search
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        chown -R learner:learner /home/learner/app
+        redis-cli FT.DROPINDEX app:xshop >/dev/null 2>&1 || true
+        redis-cli DEL xshop:1 xshop:2 xshop:3 >/dev/null
+        redis-cli JSON.SET xshop:1 '$' '{"brand":"Acme & Sons"}' >/dev/null
+        redis-cli JSON.SET xshop:2 '$' '{"brand":"Acme"}' >/dev/null
+        redis-cli JSON.SET xshop:3 '$' '{"brand":"Globex"}' >/dev/null
+        redis-cli FT.CREATE app:xshop ON JSON PREFIX 1 xshop: SCHEMA '$.brand' AS brand TAG >/dev/null
+        i=0; until [ "$(redis-cli FT.INFO app:xshop | grep -A1 -x percent_indexed | tail -1)" = 1 ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+      checks:
+        - name: brands with special characters work
+          run: cd /home/learner/app/exam-search && node brand.ts 'Acme & Sons' && node brand.ts Acme && node brand.ts 'Nope | Acme'
+          expect: |
+            1
+            1
+            0
+        - name: it type-checks
+          run: cd /home/learner/app/exam-search && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-search
+        cat > brand.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const tag = (v: string) => v.replace(/[^A-Za-z0-9]/g, (c) => `\\${c}`)
+        const brand = process.argv[2] ?? ''
+        const r = await redis.ft.search('app:xshop', `@brand:{${tag(brand)}}`, { LIMIT: { from: 0, size: 0 }, DIALECT: 2 })
+        console.log(r.total)
+        await redis.close()
+        EOF
+        node brand.ts 'Acme & Sons'
+
+    - id: p-memory
+      title: Remember and recall
+      goal: |
+        An index `app:xmem` covers hashes `xmem:*` with a TAG `user` and a 384-dimension FLOAT32 COSINE vector `embedding`. Using the `embed --raw` command and `redis-cli -x`, store two memories for the user `ivo`: `xmem:ivo:1` with the text `Ivo plays chess every weekend` and `xmem:ivo:2` with the text `Ivo works as a nurse`, each with its `user`, `text` and `embedding` fields.
+      hints:
+        - "`embed --raw 'Ivo plays chess every weekend' | redis-cli -x HSET xmem:ivo:1 embedding`"
+        - "`redis-cli HSET xmem:ivo:1 user ivo text 'Ivo plays chess every weekend'`"
+      setup: |
+        redis-cli FT.DROPINDEX app:xmem >/dev/null 2>&1 || true
+        redis-cli --scan --pattern 'xmem:*' | xargs -r redis-cli DEL >/dev/null
+        redis-cli FT.CREATE app:xmem ON HASH PREFIX 1 xmem: SCHEMA user TAG embedding VECTOR FLAT 6 TYPE FLOAT32 DIM 384 DISTANCE_METRIC COSINE >/dev/null
+      checks:
+        - name: both memories are indexed for ivo
+          run: redis-cli FT.SEARCH app:xmem '@user:{ivo}' NOCONTENT | head -1
+          expect: "2"
+        - name: a question about board games recalls chess first
+          run: embed --raw 'Does he like board games?' | redis-cli -x FT.SEARCH app:xmem '(@user:{ivo})=>[KNN 1 @embedding $vec AS dist]' RETURN 1 text DIALECT 2 PARAMS 2 vec | tail -1
+          expect: Ivo plays chess every weekend
+      solution: |
+        embed --raw 'Ivo plays chess every weekend' | redis-cli -x HSET xmem:ivo:1 embedding
+        redis-cli HSET xmem:ivo:1 user ivo text 'Ivo plays chess every weekend'
+        embed --raw 'Ivo works as a nurse' | redis-cli -x HSET xmem:ivo:2 embedding
+        redis-cli HSET xmem:ivo:2 user ivo text 'Ivo works as a nurse'
+
+    - id: p-retrieve
+      title: A retrieval step
+      goal: |
+        In `/home/learner/app/exam-search`, write `retrieve.ts`: it embeds the question given as its first argument with the lesson's embedder (in `embedder.ts`, provided), and prints the ids of the 2 `cycling` articles in `app:docs` nearest to it, nearest first, one per line.
+      hints:
+        - "`import { embed } from './embedder.ts'`"
+        - "`redis.ft.search('app:docs', '(@topic:{cycling})=>[KNN 2 @embedding $vec AS dist]', { PARAMS: { vec }, SORTBY: 'dist', RETURN: ['dist'], DIALECT: 2 })`"
+      folder: /home/learner/app/exam-search
+      setup: |
+        mkdir -p /home/learner/app/exam-search/node_modules
+        cd /home/learner/app/exam-search
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        ln -sfn /usr/local/lib/redis-apps/node_modules/@huggingface node_modules/@huggingface
+        cat > embedder.ts <<'EOF'
+        import { pipeline, env } from '@huggingface/transformers'
+
+        env.allowRemoteModels = false
+        env.localModelPath = '/usr/local/lib/redis-apps/models/'
+        const extract = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'q8' })
+
+        export async function embed(text: string): Promise<Buffer> {
+          const output = await extract(text, { pooling: 'mean', normalize: true })
+          return Buffer.from(Float32Array.from(output.data as Float32Array).buffer)
+        }
+        EOF
+        rm -f retrieve.ts
+        chown -R learner:learner /home/learner/app
+        if ! redis-cli FT._LIST | grep -qx app:docs; then
+          redis-cli FT.CREATE app:docs ON HASH PREFIX 1 doc: SCHEMA title TEXT body TEXT topic TAG year NUMERIC SORTABLE embedding VECTOR HNSW 6 TYPE FLOAT32 DIM 384 DISTANCE_METRIC COSINE >/dev/null
+        fi
+        i=0; until [ "$(redis-cli FT.INFO app:docs | grep -A1 -x percent_indexed | tail -1)" = 1 ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+      checks:
+        - name: the nearest cycling articles
+          run: cd /home/learner/app/exam-search && q='fixing a puncture on the road' && e=$(embed --raw "$q" | redis-cli -x FT.SEARCH app:docs '(@topic:{cycling})=>[KNN 2 @embedding $vec AS dist]' SORTBY dist NOCONTENT DIALECT 2 PARAMS 2 vec | tail -n +2) && test -n "$e" && test "$(node retrieve.ts "$q" 2>/dev/null)" = "$e" && echo match
+          expect: match
+        - name: it type-checks
+          run: cd /home/learner/app/exam-search && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-search
+        cat > retrieve.ts <<'EOF'
+        import { createClient } from 'redis'
+        import { embed } from './embedder.ts'
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const vec = await embed(process.argv[2] ?? '')
+        const r = await redis.ft.search('app:docs', '(@topic:{cycling})=>[KNN 2 @embedding $vec AS dist]', { PARAMS: { vec }, SORTBY: 'dist', RETURN: ['dist'], DIALECT: 2 })
+        for (const d of r.documents) console.log(d.id)
+        await redis.close()
+        EOF
+        node retrieve.ts 'fixing a puncture on the road'
