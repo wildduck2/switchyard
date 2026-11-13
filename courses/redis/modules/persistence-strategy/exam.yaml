@@ -1,0 +1,498 @@
+id: persistence-strategy-exam
+title: "[[persistence-strategy]] exam: Choosing persistence, backups and restores"
+intro: |
+  The practical part asks you to take an RDB backup that is really the new snapshot, replace a sealed AOF backup with a fresh one, and restore a backup into a scratch server.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-none-loss
+    question: 'A server with no persistence crashes. What does it lose?'
+    options:
+      - 'The last second'
+      - text: 'Everything'
+        correct: true
+      - 'Writes since the last snapshot'
+      - 'Nothing'
+    explain: 'It restarts empty.'
+
+  - id: e-rdb-loss
+    question: 'A server with RDB only is killed. What does it lose?'
+    options:
+      - 'Nothing'
+      - text: 'Every write since its last snapshot'
+        correct: true
+      - 'Only the last second'
+      - 'Everything'
+    explain: 'In the drill, the 15 writes after the snapshot.'
+
+  - id: e-aof-loss
+    question: 'With the AOF and appendfsync everysec, what can a power loss cost?'
+    options:
+      - 'Everything since the last rewrite'
+      - text: 'About the last second of writes'
+        correct: true
+      - 'Nothing at all'
+      - 'The base file'
+    explain: 'A process crash alone costs nothing: the writes already reached the kernel.'
+
+  - id: e-kill9
+    question: 'In the drill, why did the AOF server keep all 30 keys after kill -9?'
+    options:
+      - 'kill -9 lets Redis save first'
+      - text: 'Each write was in the kernel before its reply; a process crash does not drop the kernel''s buffers'
+        correct: true
+      - 'The AOF is written by a child process'
+      - 'Redis ignores kill -9'
+    explain: 'Only a machine failure loses what the kernel has not yet flushed.'
+
+  - id: e-both-loads
+    question: 'Both the AOF and RDB are on. Which file does Redis load at startup?'
+    options:
+      - 'dump.rdb, it is faster'
+      - text: 'The AOF, because it is more complete'
+        correct: true
+      - 'Whichever is newer'
+      - 'Both, merged'
+    explain: 'The "both" server came back with 30 keys although its dump.rdb held 15.'
+
+  - id: e-both-why
+    question: 'If the AOF is loaded anyway, why keep RDB snapshots on too?'
+    options:
+      - 'The AOF needs them to start'
+      - text: 'They are compact backups, and the format replicas are synchronised with'
+        correct: true
+      - 'They make writes faster'
+      - 'No reason'
+    explain: 'The docs recommend both when durability matters.'
+
+  - id: e-preamble
+    question: 'With aof-use-rdb-preamble, what does an AOF restart mostly spend its time on?'
+    options:
+      - 'Parsing RESP for every key'
+      - text: 'Replaying the incremental file; the base is an RDB file and loads fast'
+        correct: true
+      - 'Checking checksums'
+      - 'Waiting for fsync'
+    explain: 'The base file is in RDB format.'
+
+  - id: e-restart
+    question: 'Which strategy restarts fastest with data?'
+    options:
+      - 'AOF without a preamble'
+      - text: 'RDB: one compact file to load'
+        correct: true
+      - 'No persistence'
+      - 'AOF with always'
+    explain: 'No persistence restarts instantly, but empty.'
+
+  - id: e-cost-rdb
+    question: 'What does RDB persistence cost while the server runs?'
+    options:
+      - 'A disk write per command'
+      - text: 'A fork, and copy-on-write memory, per snapshot'
+        correct: true
+      - 'Nothing'
+      - 'A full scan per second'
+    explain: 'The child writes the file.'
+
+  - id: e-cost-aof
+    question: 'What does AOF persistence cost while the server runs?'
+    options:
+      - 'Nothing'
+      - text: 'A write per changing command, plus periodic rewrites'
+        correct: true
+      - 'A fork per command'
+      - 'A full snapshot per minute'
+    explain: 'Rewrites fork too.'
+
+  - id: e-cache
+    question: 'A cache in front of a database can rebuild everything. What persistence suits it?'
+    options:
+      - 'AOF with always'
+      - text: 'None, or RDB to restart warm'
+        correct: true
+      - 'AOF and RDB'
+      - 'Only replicas'
+    explain: 'A warm restart spares the database a stampede.'
+
+  - id: e-queue
+    question: 'A job queue must not lose acknowledged jobs. What do you choose?'
+    options:
+      - 'No persistence'
+      - 'RDB every hour'
+      - text: 'AOF with everysec, with RDB snapshots for backups'
+        correct: true
+      - 'RDB every minute'
+    explain: 'appendfsync always only where even one second is unacceptable and the disk is fast.'
+
+  - id: e-question
+    question: 'Which question decides the strategy?'
+    options:
+      - 'How many keys are there?'
+      - text: 'What does losing the last N seconds of writes cost?'
+        correct: true
+      - 'How fast is the network?'
+      - 'Which client library is used?'
+    explain: 'Then pick the cheapest strategy that loses less than that.'
+
+  - id: e-replica-only
+    question: 'Persistence is only on the replicas. What must never happen to the primary?'
+    options:
+      - 'A fork'
+      - text: 'Restarting automatically, empty, while replicas follow it'
+        correct: true
+      - 'A BGSAVE'
+      - 'A client disconnect'
+    explain: 'The replicas would copy the empty dataset.'
+
+  - id: e-wait
+    question: 'Which commands let a client wait until its write reached replicas or their disks?'
+    options:
+      - 'SAVE and BGSAVE'
+      - text: 'WAIT and WAITAOF'
+        correct: true
+      - 'SYNC and PSYNC'
+      - 'BACKUP START and SEAL'
+    explain: 'The replication module covers them.'
+
+  - id: e-bgsave-reply
+    question: 'When does BGSAVE reply "Background saving started"?'
+    options:
+      - 'When the file is written'
+      - text: 'As soon as the child is forked'
+        correct: true
+      - 'After fsync'
+      - 'After the next save point'
+    explain: 'The file is written later.'
+
+  - id: e-wait-signal
+    question: 'After BGSAVE, which INFO field tells you the snapshot is finished?'
+    options:
+      - 'rdb_saves growing'
+      - text: 'rdb_bgsave_in_progress back at 0'
+        correct: true
+      - 'rdb_changes_since_last_save growing'
+      - 'loading:0'
+    explain: 'Then check rdb_last_bgsave_status:ok.'
+
+  - id: e-rdb-saves
+    question: 'Why is waiting for rdb_saves to grow not enough?'
+    options:
+      - 'It never changes'
+      - text: 'It grows when the snapshot starts, not when the file is written'
+        correct: true
+      - 'It only counts SAVE'
+      - 'It resets every second'
+    explain: 'rdb_bgsave_in_progress is still 1 at that point.'
+
+  - id: e-lastsave
+    question: 'Why can LASTSAVE miss a new snapshot?'
+    options:
+      - 'It reports the start time'
+      - text: 'It counts in whole seconds, and a fast snapshot can finish in the same second as the last one'
+        correct: true
+      - 'It needs a config file'
+      - 'It only counts automatic saves'
+    explain: 'Compare a counter that changes every time, or wait on the in-progress flag.'
+
+  - id: e-temp
+    question: 'Why is dump.rdb never half-written when you copy it?'
+    options:
+      - 'Redis locks it'
+      - text: 'The child writes a temporary file and renames it over dump.rdb when done'
+        correct: true
+      - 'cp waits for Redis'
+      - 'It is written in one syscall'
+    explain: 'A rename is atomic.'
+
+  - id: e-retention
+    question: 'Which is a sound RDB backup routine?'
+    options:
+      - 'Copy dump.rdb whenever someone remembers'
+      - text: 'A scheduled snapshot, copied off the machine with a timestamp, keeping a fixed number of hourly and daily copies'
+        correct: true
+      - 'Keep only the newest file on the same disk'
+      - 'Rely on the AOF instead'
+    explain: 'For example 48 hourly and 30 daily.'
+
+  - id: e-why-backup
+    question: 'Why not just copy appendonlydir while the server runs?'
+    options:
+      - 'It is too large'
+      - text: 'Its files change during the copy, so the copy can be inconsistent'
+        correct: true
+      - 'It is encrypted'
+      - 'Redis deletes it on copy'
+    explain: 'BACKUP freezes a consistent set.'
+
+  - id: e-start
+    question: 'What does BACKUP START do first?'
+    options:
+      - 'Copies dump.rdb'
+      - text: 'Rewrites the AOF so the backup starts from a fresh base, in the snapshotting state'
+        correct: true
+      - 'Stops writes'
+      - 'Seals the current files'
+    explain: 'Then it moves to incrementing.'
+
+  - id: e-incrementing
+    question: 'In the incrementing state, what happens to new writes?'
+    options:
+      - 'They are refused'
+      - text: 'They also go into the backup''s incremental file'
+        correct: true
+      - 'They wait for the seal'
+      - 'They go only to dump.rdb'
+    explain: 'The backup follows the live data until it is sealed.'
+
+  - id: e-seal-content
+    question: 'A key is written after BACKUP SEAL. Is it in the backup?'
+    options:
+      - 'Yes'
+      - text: 'No'
+        correct: true
+      - 'Only after CLEANUP'
+      - 'Only in the base file'
+    explain: 'marker:3 was missing from the restore.'
+
+  - id: e-seal-early
+    question: 'What does BACKUP SEAL answer on an idle server?'
+    options:
+      - 'OK'
+      - text: 'An error: there is no backup in the incrementing state to seal'
+        correct: true
+      - 'The list of files'
+      - 'It starts a backup'
+    explain: 'Only an incrementing backup can be sealed.'
+
+  - id: e-start-sealed
+    question: 'A sealed backup exists. What does BACKUP START answer?'
+    options:
+      - 'OK, replacing it'
+      - text: 'An error asking you to CLEANUP the sealed backup first'
+        correct: true
+      - 'QUEUED'
+      - 'It seals it again'
+    explain: 'One backup at a time.'
+
+  - id: e-abort-state
+    question: 'After BACKUP ABORT, what does BACKUP STATUS show?'
+    options:
+      - 'idle'
+      - text: 'failed, with the error "aborted by user"'
+        correct: true
+      - 'sealed'
+      - 'snapshotting'
+    explain: 'A new BACKUP START may follow at once.'
+
+  - id: e-abort-sealed
+    question: 'Can BACKUP ABORT undo a sealed backup?'
+    options:
+      - 'Yes'
+      - text: 'No; it cancels only a backup in progress, and a sealed one is removed with CLEANUP'
+        correct: true
+      - 'Only with FORCE'
+      - 'Only on a replica'
+    explain: 'ABORT on a sealed backup answers that no backup is in progress.'
+
+  - id: e-list
+    question: 'What does BACKUP LIST print?'
+    options:
+      - 'Every backup ever taken'
+      - text: 'The full paths of the sealed backup''s files'
+        correct: true
+      - 'The keys in the backup'
+      - 'The size of the backup'
+    explain: 'A base, an incremental file and a manifest, inside backupdirname under dir.'
+
+  - id: e-cleanup
+    question: 'What does BACKUP CLEANUP do?'
+    options:
+      - 'Deletes the live AOF'
+      - text: 'Deletes the sealed files and returns the state to idle'
+        correct: true
+      - 'Seals the backup'
+      - 'Copies the files away'
+    explain: 'Copy them first.'
+
+  - id: e-restore-rdb
+    question: 'How do you restore an RDB backup?'
+    options:
+      - 'BACKUP RESTORE'
+      - text: 'Place it as dump.rdb in a server''s dir and start that server with the AOF off'
+        correct: true
+      - 'redis-cli --pipe < dump.rdb'
+      - 'DEBUG RELOAD'
+    explain: 'With the AOF on, the server would load the AOF instead.'
+
+  - id: e-restore-aof
+    question: 'How do you restore a sealed AOF backup?'
+    options:
+      - 'BACKUP RESTORE'
+      - text: 'Place its files as appendonlydir in a server''s dir and start it with appendonly yes'
+        correct: true
+      - 'Run redis-check-aof --fix on it'
+      - 'Load it with DEBUG RELOAD'
+    explain: 'The manifest tells the server what to load.'
+
+  - id: e-drill
+    question: 'Why restore every backup into a scratch server on a schedule?'
+    options:
+      - 'To warm the cache'
+      - text: 'To find the backups that would fail when needed: empty, wrong path, unloadable'
+        correct: true
+      - 'Redis requires it'
+      - 'To compress them'
+    explain: 'A backup nobody has restored is a hope.'
+
+  - id: e-replica-backup
+    question: 'Why take backups from a replica when there is one?'
+    options:
+      - 'Replicas have more data'
+      - text: 'The fork and the disk work land away from the primary'
+        correct: true
+      - 'Primaries cannot BGSAVE'
+      - 'Replica backups are smaller'
+    explain: 'The primary keeps serving at full speed.'
+
+  - id: e-cmd-bgsave
+    kind: command
+    question: 'Start a background snapshot on the server at port 6435.'
+    accept:
+      - redis-cli -p 6435 BGSAVE
+    pattern: '^redis-cli -p 6435 (?i:bgsave)$'
+    explain: 'Then wait for rdb_bgsave_in_progress to be 0.'
+
+  - id: e-cmd-seal
+    kind: command
+    question: 'Freeze the backup in progress on the server at port 6435.'
+    accept:
+      - redis-cli -p 6435 BACKUP SEAL
+    pattern: '^redis-cli -p 6435 (?i:backup seal)$'
+    explain: 'Only an incrementing backup can be sealed.'
+
+practical:
+  tasks:
+    - id: p-snapshot
+      title: A backup that is really the new snapshot
+      goal: |
+        A private server on port 6441 keeps its files in `/tmp/rdb-exam`. Its `dump.rdb` there is old: it holds 1,000 keys, and the server now has 2,001, including `audit:last`. Take a fresh snapshot, wait until it is really written, and copy it to `/home/learner/lab/rdb-backup/dump.rdb`.
+      hints:
+        - "`redis-cli -p 6441 BGSAVE`, then poll `rdb_bgsave_in_progress` in `INFO persistence` until it is 0."
+        - "`mkdir -p ~/lab/rdb-backup && cp /tmp/rdb-exam/dump.rdb ~/lab/rdb-backup/dump.rdb`"
+      setup: |
+        redis-cli -p 6441 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        rm -rf /tmp/rdb-exam /home/learner/lab/rdb-backup
+        mkdir -p /tmp/rdb-exam /home/learner/lab
+        chmod 755 /tmp/rdb-exam
+        chown learner:learner /home/learner/lab
+        redis-server --port 6441 --save '' --dir /tmp/rdb-exam --logfile /tmp/rdb-exam/log --enable-debug-command local --daemonize yes
+        i=0; until [ "$(redis-cli -p 6441 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6441 DEBUG POPULATE 1000 old 20 >/dev/null
+        redis-cli -p 6441 SAVE >/dev/null
+        redis-cli -p 6441 DEBUG POPULATE 1000 new 20 >/dev/null
+        redis-cli -p 6441 SET audit:last 2026-11-13 >/dev/null
+      checks:
+        - name: the copy is the new snapshot
+          run: redis-check-rdb /home/learner/lab/rdb-backup/dump.rdb | grep 'keys read'
+          expect: "[info] 2001 keys read"
+        - name: the copy restores audit:last
+          run: rm -rf /tmp/rdb-exam-chk && mkdir -p /tmp/rdb-exam-chk && cp /home/learner/lab/rdb-backup/dump.rdb /tmp/rdb-exam-chk/ && redis-server --port 6442 --save '' --dir /tmp/rdb-exam-chk --logfile /tmp/rdb-exam-chk/log --daemonize yes; i=0; until [ "$(redis-cli -p 6442 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done; redis-cli -p 6442 GET audit:last; redis-cli -p 6442 SHUTDOWN NOSAVE >/dev/null 2>&1
+          expect: "2026-11-13"
+      solution: |
+        redis-cli -p 6441 BGSAVE
+        i=0; until [ "$(redis-cli -p 6441 INFO persistence | sed -n 's/^rdb_bgsave_in_progress:\([0-9]\).*/\1/p')" = 0 ] || [ $i -ge 300 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6441 INFO persistence | grep '^rdb_last_bgsave_status'
+        mkdir -p ~/lab/rdb-backup && cp /tmp/rdb-exam/dump.rdb ~/lab/rdb-backup/dump.rdb
+
+    - id: p-reseal
+      title: Replace a sealed backup
+      goal: |
+        The private server on port 6443 has the AOF on, and a sealed backup from earlier sits in its backup folder, so a new `BACKUP START` is refused. Clean up the old backup, write the key `release:v2` with the value `shipped`, take a new backup that contains it, seal it, copy its files to `/home/learner/lab/release-backup`, and clean up so the server's backup state is `idle`.
+      hints:
+        - "`BACKUP CLEANUP` first; then `SET release:v2 shipped`, `BACKUP START`, wait for `incrementing`, `BACKUP SEAL`."
+        - "`mkdir -p ~/lab/release-backup && cp $(redis-cli -p 6443 BACKUP LIST) ~/lab/release-backup/`, then `BACKUP CLEANUP`."
+      setup: |
+        pid=$(redis-cli -p 6443 INFO server 2>/dev/null | sed -n 's/^process_id:\([0-9]*\).*/\1/p')
+        [ -n "$pid" ] && kill -9 $pid
+        i=0; while redis-cli -p 6443 PING >/dev/null 2>&1 && [ $i -lt 150 ]; do sleep 0.1; i=$((i+1)); done
+        rm -rf /tmp/reseal /home/learner/lab/release-backup
+        mkdir -p /tmp/reseal /home/learner/lab
+        chmod 755 /tmp/reseal
+        chown learner:learner /home/learner/lab
+        redis-server --port 6443 --save '' --appendonly yes --dir /tmp/reseal --logfile /tmp/reseal/log --daemonize yes
+        i=0; until [ "$(redis-cli -p 6443 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6443 SET release:v1 shipped >/dev/null
+        redis-cli -p 6443 BACKUP START >/dev/null
+        i=0; until [ "$(redis-cli -p 6443 BACKUP STATUS | sed -n 2p)" = incrementing ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6443 BACKUP SEAL >/dev/null
+      checks:
+        - name: a second backup was sealed
+          run: 'grep -c ''BACKUP: sealed backup'' /tmp/reseal/log'
+          expect: "2"
+        - name: the backup files were copied
+          run: ls /home/learner/lab/release-backup | grep -c 'manifest\|base\|incr'
+          expect: "3"
+        - name: the copy restores release:v2
+          run: rm -rf /tmp/reseal-chk && mkdir -p /tmp/reseal-chk && cp -r /home/learner/lab/release-backup /tmp/reseal-chk/appendonlydir && redis-server --port 6444 --save '' --appendonly yes --dir /tmp/reseal-chk --logfile /tmp/reseal-chk/log --daemonize yes; i=0; until [ "$(redis-cli -p 6444 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done; redis-cli -p 6444 GET release:v2; redis-cli -p 6444 SHUTDOWN NOSAVE >/dev/null 2>&1
+          expect: shipped
+        - name: the server is idle again
+          run: redis-cli -p 6443 BACKUP STATUS | sed -n 2p
+          expect: idle
+      solution: |
+        redis-cli -p 6443 BACKUP CLEANUP
+        redis-cli -p 6443 SET release:v2 shipped
+        redis-cli -p 6443 BACKUP START
+        i=0; until [ "$(redis-cli -p 6443 BACKUP STATUS | sed -n 2p)" = incrementing ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6443 BACKUP SEAL
+        mkdir -p ~/lab/release-backup && cp $(redis-cli -p 6443 BACKUP LIST) ~/lab/release-backup/
+        redis-cli -p 6443 BACKUP CLEANUP
+
+    - id: p-restore
+      title: A restore drill
+      goal: |
+        `/home/learner/lab/backups-exam/dump-20261113T020000Z.rdb` is last night's backup. Restore it into a new server on port 6445, as a daemon, with its files in `/home/learner/lab/restored`, the AOF off and no save points, and leave it running. Then write the number of keys it loaded to `/home/learner/lab/restored/count.txt`.
+      hints:
+        - "Copy the backup to `~/lab/restored/dump.rdb`, then `redis-server --port 6445 --save '' --appendonly no --dir ~/lab/restored --logfile ~/lab/restored/log --daemonize yes`."
+        - "`redis-cli -p 6445 DBSIZE > ~/lab/restored/count.txt`"
+      setup: |
+        redis-cli -p 6445 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        mkdir -p /var/tmp/redis-fixtures
+        if [ ! -f /var/tmp/redis-fixtures/ps-restore.rdb ]; then
+          redis-cli -p 6446 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+          rm -rf /tmp/mkps && mkdir -p /tmp/mkps
+          redis-server --port 6446 --save '' --dir /tmp/mkps --logfile /tmp/mkps/log --enable-debug-command local --daemonize yes
+          i=0; until [ "$(redis-cli -p 6446 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+          redis-cli -p 6446 DEBUG POPULATE 4321 cart 20 >/dev/null
+          redis-cli -p 6446 SET backup:taken 2026-11-13T02:00Z >/dev/null
+          redis-cli -p 6446 SAVE >/dev/null
+          redis-cli -p 6446 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+          cp /tmp/mkps/dump.rdb /var/tmp/redis-fixtures/ps-restore.rdb
+        fi
+        rm -rf /home/learner/lab/backups-exam /home/learner/lab/restored
+        mkdir -p /home/learner/lab/backups-exam
+        cp /var/tmp/redis-fixtures/ps-restore.rdb /home/learner/lab/backups-exam/dump-20261113T020000Z.rdb
+        chown -R learner:learner /home/learner/lab
+      checks:
+        - name: the restored server holds the backup
+          run: redis-cli -p 6445 GET backup:taken; redis-cli -p 6445 DBSIZE
+          expect: |
+            2026-11-13T02:00Z
+            4322
+        - name: it runs from the restored folder with no persistence
+          run: redis-cli -p 6445 CONFIG GET dir | tail -1; redis-cli -p 6445 CONFIG GET appendonly | tail -1; [ -z "$(redis-cli -p 6445 CONFIG GET save | tail -1)" ] && echo no save points
+          expect: |
+            /home/learner/lab/restored
+            no
+            no save points
+        - name: the count is recorded
+          run: cat /home/learner/lab/restored/count.txt
+          expect: "4322"
+      solution: |
+        mkdir -p ~/lab/restored && cp ~/lab/backups-exam/dump-20261113T020000Z.rdb ~/lab/restored/dump.rdb
+        redis-server --port 6445 --save '' --appendonly no --dir ~/lab/restored --logfile ~/lab/restored/log --daemonize yes
+        i=0; until [ "$(redis-cli -p 6445 PING 2>/dev/null)" = PONG ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6445 DBSIZE > ~/lab/restored/count.txt
+        cat ~/lab/restored/count.txt

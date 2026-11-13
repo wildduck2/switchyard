@@ -859,3 +859,14 @@ modules:
       - id: repairing
         title: "Truncated and damaged AOFs"
         objective: "Load a truncated tail, check logs with redis-check-aof, and repair damage with --fix after a backup."
+  - id: persistence-strategy
+    part: "Persistence"
+    title: "Persistence strategy"
+    outcome: "Choose between no persistence, RDB, AOF and both by what each loses, prove it with a crash drill, and back up and restore with RDB copies and the BACKUP commands."
+    lessons:
+      - id: choosing
+        title: "Choosing a persistence strategy"
+        objective: "Compare the strategies, run a crash drill on four servers, and choose by what losing data costs."
+      - id: backups-and-restores
+        title: "Backups and restore drills"
+        objective: "Back up with RDB copies and BACKUP START, SEAL, LIST and CLEANUP, and prove backups by restoring them."
