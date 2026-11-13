@@ -449,3 +449,23 @@ modules:
       - id: cursors
         title: "Cursors"
         objective: "Read an aggregation in batches with WITHCURSOR and FT.CURSOR READ, and free cursors with DEL, MAXIDLE and GC."
+  - id: search-features
+    part: "The features that used to be modules"
+    title: "Search features"
+    outcome: "Add the features around search: spelling correction with dictionaries, synonym groups, autocomplete dictionaries, hybrid text and vector search with FT.HYBRID, and the engine's configuration."
+    lessons:
+      - id: spelling
+        title: "Spelling correction"
+        objective: "Suggest corrections with FT.SPELLCHECK, and steer them with dictionaries built with FT.DICTADD, FT.DICTDEL and FT.DICTDUMP."
+      - id: synonyms
+        title: "Synonyms"
+        objective: "Create synonym groups with FT.SYNUPDATE and list them with FT.SYNDUMP."
+      - id: autocomplete
+        title: "Autocomplete"
+        objective: "Build and query suggestion dictionaries with FT.SUGADD, FT.SUGGET, FT.SUGLEN and FT.SUGDEL."
+      - id: hybrid-search
+        title: "Hybrid search"
+        objective: "Fuse text and vector results with FT.HYBRID, RRF and LINEAR."
+      - id: engine-configuration
+        title: "Engine configuration"
+        objective: "Read and set search-* settings with CONFIG and FT.CONFIG, and know the main ones and extensions."
