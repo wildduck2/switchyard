@@ -1,0 +1,444 @@
+id: probabilistic-exam
+title: "[[probabilistic]] exam: Probabilistic data structures"
+intro: |
+  The practical part asks you to build a Bloom filter and measure its error, estimate word counts within a bound, and report percentiles of the lab's prices. Checks assert bounds, never exact estimates.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'What do the probabilistic types trade for fixed, small memory?'
+    options:
+      - 'Speed'
+      - text: 'A known, bounded error in their answers'
+        correct: true
+      - 'Persistence'
+      - 'Replication'
+    explain: 'They never store every item.'
+
+  - id: e-bf-negative
+    question: 'Can a Bloom filter return a false negative?'
+    options:
+      - 'Yes, rarely'
+      - text: 'No; a 0 means the item was never added'
+        correct: true
+      - 'Only when full'
+      - 'Only after scaling'
+    explain: 'It only errs with false positives.'
+
+  - id: e-bf-size
+    question: 'BF.RESERVE key 0.01 10000 sizes the filter by what?'
+    options:
+      - 'Item length'
+      - text: 'A 1% false-positive rate at 10,000 items'
+        correct: true
+      - '10,000 bytes'
+      - '1% of memory'
+    explain: 'Items are hashed, never stored.'
+
+  - id: e-bf-card
+    question: 'Why can BF.CARD be lower than the number of items added?'
+    options:
+      - 'Items expire'
+      - text: 'Some adds were false positives at insert time and returned 0'
+        correct: true
+      - 'It rounds down'
+      - 'Scaling drops items'
+    explain: 'It counts adds that returned 1.'
+
+  - id: e-bf-scale
+    question: 'What happens when a scaling Bloom filter passes its capacity?'
+    options:
+      - 'It errors'
+      - text: 'It adds a larger sub-filter with a tighter error rate'
+        correct: true
+      - 'It drops old items'
+      - 'Its error rate rises without limit'
+    explain: 'NONSCALING refuses instead.'
+
+  - id: e-bf-delete
+    question: 'How do you remove an item from a Bloom filter?'
+    options:
+      - 'BF.DEL'
+      - 'BF.REM'
+      - text: 'You cannot; use a cuckoo filter'
+        correct: true
+      - 'BF.ADD with 0'
+    explain: 'Bits are shared between items.'
+
+  - id: e-bf-scandump
+    question: 'What are BF.SCANDUMP and BF.LOADCHUNK for?'
+    options:
+      - 'Listing items'
+      - text: 'Copying a filter chunk by chunk'
+        correct: true
+      - 'Checking for corruption'
+      - 'Resizing'
+    explain: 'For filters too big for one command.'
+
+  - id: e-bf-insert
+    question: 'What does NOCREATE on BF.INSERT do?'
+    options:
+      - 'Skips duplicates'
+      - text: 'Fails instead of creating a missing filter'
+        correct: true
+      - 'Keeps the filter from scaling'
+      - 'Creates without adding'
+    explain: 'Without it, BF.INSERT creates the filter.'
+
+  - id: e-cf-store
+    question: 'What does a cuckoo filter store per item?'
+    options:
+      - 'The item'
+      - text: 'A short fingerprint in a bucket'
+        correct: true
+      - 'A bit'
+      - 'A counter'
+    explain: 'That is why it can delete.'
+
+  - id: e-cf-add
+    question: 'CF.ADD runs twice for the same item. What does CF.COUNT say?'
+    options:
+      - '1'
+      - text: '2'
+        correct: true
+      - '0'
+      - 'An error'
+    explain: 'CF.ADDNX would add only once.'
+
+  - id: e-cf-del-risk
+    question: 'Why only delete items you know were added?'
+    options:
+      - 'Deleting is slow'
+      - text: 'Deleting a false positive removes another item''s fingerprint'
+        correct: true
+      - 'It resets the filter'
+      - 'It is not allowed'
+    explain: 'That item would then test negative.'
+
+  - id: e-cf-compact
+    question: 'What does CF.COMPACT do?'
+    options:
+      - 'Deletes every item'
+      - text: 'Moves fingerprints into earlier sub-filters to reduce lookups after deletes'
+        correct: true
+      - 'Compresses the key'
+      - 'Lowers the error rate'
+    explain: 'Useful after many deletes.'
+
+  - id: e-cms-direction
+    question: 'In which direction can a Count-Min Sketch be wrong?'
+    options:
+      - 'Under'
+      - text: 'Over: estimates are never below the true count'
+        correct: true
+      - 'Both'
+      - 'Neither'
+    explain: 'Collisions only add.'
+
+  - id: e-cms-min
+    question: 'Why does a Count-Min Sketch take the minimum across rows?'
+    options:
+      - 'It is cheapest'
+      - text: 'Each row overcounts differently; the smallest is closest to the truth'
+        correct: true
+      - 'To avoid negatives'
+      - 'To sort'
+    explain: 'Each row has its own hash.'
+
+  - id: e-cms-size
+    question: 'A sketch overcounts too much. What helps most?'
+    options:
+      - 'More depth only'
+      - text: 'More width'
+        correct: true
+      - 'WEIGHTS'
+      - 'Merging it'
+    explain: 'Fewer collisions per counter.'
+
+  - id: e-cms-initbyprob
+    question: 'What do the arguments of CMS.INITBYPROB key 0.001 0.01 mean?'
+    options:
+      - 'Width and depth'
+      - text: 'Error as a fraction of the total count, and the probability of exceeding it'
+        correct: true
+      - 'Min and max counts'
+      - 'Two seeds'
+    explain: 'They become the width and depth.'
+
+  - id: e-cms-merge
+    question: 'What must be true to CMS.MERGE two sketches?'
+    options:
+      - 'Same key prefix'
+      - text: 'Same width and depth, into an existing destination'
+        correct: true
+      - 'Same total count'
+      - 'Nothing'
+    explain: 'WEIGHTS scales each source.'
+
+  - id: e-topk-what
+    question: 'What does Top-K answer?'
+    options:
+      - 'Exact counts for any item'
+      - text: 'Which items are the most frequent'
+        correct: true
+      - 'Distinct item count'
+      - 'Membership'
+    explain: 'Its counts are estimates.'
+
+  - id: e-topk-add
+    question: 'What does TOPK.ADD reply for an item?'
+    options:
+      - 'Its count'
+      - text: 'The item it pushed out of the list, or nil'
+        correct: true
+      - '1 or 0'
+      - 'Its rank'
+    explain: 'That reports churn in the leaders.'
+
+  - id: e-topk-decay
+    question: 'What does Top-K''s decay do?'
+    options:
+      - 'Expires items over time'
+      - text: 'Lets colliding newcomers shrink counters, so new heavy items can rise'
+        correct: true
+      - 'Lowers memory'
+      - 'Sorts the list'
+    explain: 'It is random, so counts vary run to run.'
+
+  - id: e-td-what
+    question: 'What does a t-digest estimate?'
+    options:
+      - 'Distinct values'
+      - text: 'Quantiles and ranks of a stream of numbers'
+        correct: true
+      - 'Membership'
+      - 'Frequencies'
+    explain: 'p50, p90, p99 and the like.'
+
+  - id: e-td-tails
+    question: 'Where is a t-digest most accurate?'
+    options:
+      - 'In the middle'
+      - text: 'At the tails, such as p1 and p99'
+        correct: true
+      - 'Evenly'
+      - 'Only at the median'
+    explain: 'Centroids are smallest near the extremes.'
+
+  - id: e-td-merge
+    question: 'How do you get the p99 across four servers'' digests?'
+    options:
+      - 'Average their p99s'
+      - text: 'Merge the digests with TDIGEST.MERGE and ask the result'
+        correct: true
+      - 'Take the largest p99'
+      - 'Sum them'
+    explain: 'Percentiles do not average.'
+
+  - id: e-td-cdf
+    question: 'What is TDIGEST.CDF the inverse of?'
+    options:
+      - 'TDIGEST.RANK'
+      - text: 'TDIGEST.QUANTILE'
+        correct: true
+      - 'TDIGEST.BYRANK'
+      - 'TDIGEST.MIN'
+    explain: 'CDF gives the fraction below a value.'
+
+  - id: e-td-minmax
+    question: 'Which t-digest answers are exact?'
+    options:
+      - 'Quantiles'
+      - text: 'MIN and MAX'
+        correct: true
+      - 'The trimmed mean'
+      - 'None'
+    explain: 'It keeps the extremes.'
+
+  - id: e-td-compression
+    question: 'What does COMPRESSION control?'
+    options:
+      - 'Disk use'
+      - text: 'How many centroids are kept: higher is more accurate and bigger'
+        correct: true
+      - 'Merge speed'
+      - 'Rounding'
+    explain: '100 by default.'
+
+  - id: e-td-trimmed
+    question: 'What does TDIGEST.TRIMMED_MEAN key 0.1 0.9 return?'
+    options:
+      - 'The mean of all values'
+      - text: 'The mean of values between the 10th and 90th percentiles'
+        correct: true
+      - 'The median'
+      - 'Values outside the range'
+    explain: 'Outliers are ignored.'
+
+  - id: e-hll
+    question: 'Which probabilistic type counts distinct items, and lives in its own module?'
+    options:
+      - 'Bloom filter'
+      - 'Top-K'
+      - text: 'HyperLogLog'
+        correct: true
+      - 't-digest'
+    explain: 'PFADD and PFCOUNT.'
+
+  - id: e-pick
+    question: 'An app shows "trending searches in the last hour". Which type fits?'
+    options:
+      - 'Bloom filter'
+      - text: 'Top-K'
+        correct: true
+      - 't-digest'
+      - 'Cuckoo filter'
+    explain: 'The heavy hitters of a stream.'
+
+  - id: e-pick2
+    question: 'An app must know which jobs are still running, adding and removing as they finish. Which type fits?'
+    options:
+      - 'Bloom filter'
+      - text: 'Cuckoo filter'
+        correct: true
+      - 'Count-Min Sketch'
+      - 'Top-K'
+    explain: 'It supports deletes.'
+
+  - id: e-cmd-reserve
+    kind: command
+    question: 'Create a Bloom filter `seen` for 50000 items at a 0.5% error rate.'
+    accept:
+      - redis-cli BF.RESERVE seen 0.005 50000
+    pattern: '^(redis-cli )?(?i:bf\.reserve) seen 0?\.005 50000$'
+    explain: 'Error rate, then capacity.'
+
+  - id: e-cmd-mexists
+    kind: command
+    question: 'Test `a`, `b` and `c` against the Bloom filter `seen` in one command.'
+    accept:
+      - redis-cli BF.MEXISTS seen a b c
+    pattern: '^(redis-cli )?(?i:bf\.mexists) seen a b c$'
+    explain: 'One reply per item.'
+
+  - id: e-cmd-cfdel
+    kind: command
+    question: 'Remove one copy of `job:7` from the cuckoo filter `running`.'
+    accept:
+      - redis-cli CF.DEL running job:7
+    pattern: '^(redis-cli )?(?i:cf\.del) running job:7$'
+    explain: 'Only for items you added.'
+
+  - id: e-cmd-cmsinit
+    kind: command
+    question: 'Create a Count-Min Sketch `hits` with width 1000 and depth 5.'
+    accept:
+      - redis-cli CMS.INITBYDIM hits 1000 5
+    pattern: '^(redis-cli )?(?i:cms\.initbydim) hits 1000 5$'
+    explain: 'INITBYPROB sizes it from error bounds.'
+
+  - id: e-cmd-cmsincr
+    kind: command
+    question: 'Add 3 to `home` and 1 to `about` in the sketch `hits`.'
+    accept:
+      - redis-cli CMS.INCRBY hits home 3 about 1
+    pattern: '^(redis-cli )?(?i:cms\.incrby) hits (home 3 about 1|about 1 home 3)$'
+    explain: 'Item, increment pairs.'
+
+  - id: e-cmd-topk
+    kind: command
+    question: 'Create a Top-K `trending` that keeps 20 items.'
+    accept:
+      - redis-cli TOPK.RESERVE trending 20
+    pattern: '^(redis-cli )?(?i:topk\.reserve) trending 20( [0-9]+ [0-9]+ 0?\.[0-9]+)?$'
+    explain: 'Width, depth and decay are optional.'
+
+  - id: e-cmd-quantile
+    kind: command
+    question: 'Read the p95 and p99 of the t-digest `latency`.'
+    accept:
+      - redis-cli TDIGEST.QUANTILE latency 0.95 0.99
+    pattern: '^(redis-cli )?(?i:tdigest\.quantile) latency 0?\.95 0?\.99$'
+    explain: 'Fractions between 0 and 1.'
+
+  - id: e-cmd-tdmerge
+    kind: command
+    question: 'Merge the t-digests `lat:a` and `lat:b` into `lat:all`.'
+    accept:
+      - redis-cli TDIGEST.MERGE lat:all 2 lat:a lat:b
+    pattern: '^(redis-cli )?(?i:tdigest\.merge) lat:all 2 (lat:a lat:b|lat:b lat:a)( (?i:compression) [0-9]+)?( (?i:override))?$'
+    explain: 'The count of sources comes first.'
+
+practical:
+  tasks:
+    - id: p-bloom
+      title: A Bloom filter and its error
+      goal: |
+        Create a Bloom filter `exam:bf` for 2,000 items at a 1% error rate and add `item:1` to `item:2000`. Then count how many of `item:2001` to `item:12000`, never added, test positive, and write the count to `/home/learner/lab/exam-pr/fp.txt`.
+      hints:
+        - "`seq 1 2000 | sed 's/^/item:/' | xargs -n 1000 redis-cli BF.MADD exam:bf > /dev/null`"
+        - "`seq 2001 12000 | sed 's/^/item:/' | xargs -n 1000 redis-cli BF.MEXISTS exam:bf | grep -c '^1$'`"
+      folder: /home/learner/lab/exam-pr
+      setup: |
+        mkdir -p /home/learner/lab/exam-pr
+        redis-cli DEL exam:bf >/dev/null
+      checks:
+        - name: every added item tests positive
+          run: seq 1 2000 | sed 's/^/item:/' | xargs -n 1000 redis-cli BF.MEXISTS exam:bf | sort -u
+          expect: "1"
+        - name: fp.txt matches the filter
+          run: test "$(cat /home/learner/lab/exam-pr/fp.txt)" = "$(seq 2001 12000 | sed 's/^/item:/' | xargs -n 500 redis-cli BF.MEXISTS exam:bf | grep -c '^1$')" && echo match
+          expect: match
+        - name: the rate is within 2%
+          run: n=$(cat /home/learner/lab/exam-pr/fp.txt); [ "$n" -le 200 ] && echo within || echo "$n"
+          expect: within
+      solution: |
+        redis-cli BF.RESERVE exam:bf 0.01 2000
+        seq 1 2000 | sed 's/^/item:/' | xargs -n 1000 redis-cli BF.MADD exam:bf > /dev/null
+        seq 2001 12000 | sed 's/^/item:/' | xargs -n 1000 redis-cli BF.MEXISTS exam:bf | grep -c '^1$' > ~/lab/exam-pr/fp.txt
+
+    - id: p-cms
+      title: Word counts within a bound
+      goal: |
+        Create a Count-Min Sketch `exam:cms` with width 500 and depth 5, and count every word of the article titles, `doc:1` to `doc:2000`, lower-cased. Then write the estimate for `budget`, as `CMS.QUERY` prints it with `--raw`, to `/home/learner/lab/exam-pr/budget.txt`.
+      hints:
+        - "`seq 1 2000 | sed 's/.*/HGET doc:& title/' | redis-cli --raw | tr ' ' '\\n' | tr 'A-Z' 'a-z' | sort | uniq -c | awk '{print $2, $1}' | xargs -n 400 redis-cli CMS.INCRBY exam:cms > /dev/null`"
+      folder: /home/learner/lab/exam-pr
+      setup: |
+        mkdir -p /home/learner/lab/exam-pr
+        redis-cli DEL exam:cms >/dev/null
+      checks:
+        - name: the sketch counted every word
+          run: redis-cli CMS.INFO exam:cms | sed -n '2p;4p;6p' | tr '\n' ' '
+          expect: "500 5 16556 "
+        - name: the estimate is at least the true count
+          run: t=$(seq 1 2000 | sed 's/.*/HGET doc:& title/' | redis-cli --raw | tr ' ' '\n' | tr 'A-Z' 'a-z' | grep -c -x budget); e=$(cat /home/learner/lab/exam-pr/budget.txt); [ "$e" -ge "$t" ] && echo ok || echo "$e < $t"
+          expect: ok
+      solution: |
+        redis-cli CMS.INITBYDIM exam:cms 500 5
+        seq 1 2000 | sed 's/.*/HGET doc:& title/' | redis-cli --raw | tr ' ' '\n' | tr 'A-Z' 'a-z' | sort | uniq -c | awk '{print $2, $1}' | xargs -n 400 redis-cli CMS.INCRBY exam:cms > /dev/null
+        redis-cli --raw CMS.QUERY exam:cms budget > ~/lab/exam-pr/budget.txt
+
+    - id: p-tdigest
+      title: Stock percentiles
+      goal: |
+        Create a t-digest `exam:td` and add the `stock` of every product, `product:1` to `product:500`. Then write its p10 and p90, as `TDIGEST.QUANTILE` prints them with `--raw`, to `/home/learner/lab/exam-pr/stock.txt`.
+      hints:
+        - "`seq 1 500 | sed 's/.*/HGET product:& stock/' | redis-cli --raw | xargs redis-cli TDIGEST.ADD exam:td`"
+      folder: /home/learner/lab/exam-pr
+      setup: |
+        mkdir -p /home/learner/lab/exam-pr
+        redis-cli DEL exam:td >/dev/null
+      checks:
+        - name: 500 observations
+          run: redis-cli TDIGEST.INFO exam:td | grep -A1 -x Observations | tail -1
+          expect: "500"
+        - name: p90 is near the exact one
+          run: 'e=$(seq 1 500 | sed ''s/.*/HGET product:& stock/'' | redis-cli --raw | sort -n | sed -n 450p); awk -v e=$e ''NR == 2 {d = $1 - e; if (d < 0) d = -d; print (d <= e * 0.05 + 2) ? "near" : $1 " vs " e}'' /home/learner/lab/exam-pr/stock.txt'
+          expect: near
+      solution: |
+        redis-cli TDIGEST.CREATE exam:td
+        seq 1 500 | sed 's/.*/HGET product:& stock/' | redis-cli --raw | xargs redis-cli TDIGEST.ADD exam:td
+        redis-cli --raw TDIGEST.QUANTILE exam:td 0.1 0.9 > ~/lab/exam-pr/stock.txt

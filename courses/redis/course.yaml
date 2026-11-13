@@ -520,3 +520,23 @@ modules:
       - id: compaction-rules
         title: "Compaction rules"
         objective: "Summarize series with TS.CREATERULE and TS.DELETERULE, read open buckets with LATEST, and design retention tiers."
+  - id: probabilistic
+    part: "The features that used to be modules"
+    title: "Probabilistic data structures"
+    outcome: "Answer membership, frequency, ranking and percentile questions in fixed memory with Bloom and cuckoo filters, Count-Min Sketch, Top-K and t-digest, each measured against an exact answer."
+    lessons:
+      - id: bloom-filters
+        title: "Bloom filters"
+        objective: "Size, fill, test, measure, scale and copy Bloom filters."
+      - id: cuckoo-filters
+        title: "Cuckoo filters"
+        objective: "Add, test, count and delete with cuckoo filters, and compare them with Bloom filters."
+      - id: count-min-sketch
+        title: "Count-Min Sketch"
+        objective: "Estimate item frequencies, measure overcounting, and merge sketches."
+      - id: top-k
+        title: "Top-K"
+        objective: "Track the most frequent items of a stream and read what they expel."
+      - id: t-digest
+        title: "t-digest"
+        objective: "Estimate quantiles, ranks and trimmed means, and merge digests."
