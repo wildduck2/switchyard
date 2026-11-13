@@ -401,3 +401,20 @@ modules:
       - id: atomic-updates
         title: "Atomic updates, and when to use a hash"
         objective: "Avoid lost updates with in-place commands, filter conditions and JSON.MSET, and choose between JSON and a hash."
+  - id: search-indexes
+    part: "The features that used to be modules"
+    title: "Search indexes"
+    outcome: "Index hashes and JSON documents with the query engine: choose keys and field types, wait for the background scan, read FT.INFO, change and rebuild indexes behind aliases, and avoid the legacy commands that delete data."
+    lessons:
+      - id: creating-an-index
+        title: "Creating an index"
+        objective: "Create an index with FT.CREATE, PREFIX, FILTER and SCHEMA, wait for the scan, and see it follow writes."
+      - id: field-types
+        title: "Field types"
+        objective: "Choose TEXT, TAG, NUMERIC, GEO, GEOSHAPE or VECTOR, tune fields, list tags with FT.TAGVALS, and find indexing failures."
+      - id: indexing-json
+        title: "Indexing JSON"
+        objective: "Index JSON documents by JSONPath and alias, including nested members, arrays and vectors."
+      - id: managing-indexes
+        title: "Managing indexes"
+        objective: "Read FT.INFO, alter and drop indexes, rebuild behind aliases, and recognize the legacy document commands."
