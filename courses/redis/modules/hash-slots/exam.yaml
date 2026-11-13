@@ -1,0 +1,443 @@
+id: hash-slots-exam
+title: "[[hash-slots]] exam: hash slots and hash tags"
+intro: |
+  The practical part asks you to run a transaction on two tagged keys, find every key in one slot, and count every key in a cluster.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-slot-count
+    question: 'How many hash slots does a Redis cluster have?'
+    options:
+      - 'One per primary'
+      - '1024'
+      - text: '16384'
+        correct: true
+      - '65536'
+    explain: 'Always 16384, numbered 0 to 16383, whatever the number of primaries.'
+
+  - id: e-why-slots
+    question: 'Why does a cluster map keys to slots, and slots to primaries, instead of mapping keys to primaries directly?'
+    options:
+      - 'Slots compress the keys'
+      - text: 'To move data, the cluster moves whole slots, and every client can compute a key''s slot by itself'
+        correct: true
+      - 'Each slot is a separate database'
+      - 'Slots let one key live on two primaries'
+    explain: 'The slot is fixed by the key. Only the slot-to-primary table changes when data moves.'
+
+  - id: e-formula
+    question: 'How is a key''s slot computed, when the key has no hash tag?'
+    options:
+      - text: 'CRC16 of the key, modulo 16384'
+        correct: true
+      - 'SHA1 of the key, modulo the number of primaries'
+      - 'The key''s length, modulo 16384'
+      - 'The node that receives the first write picks one'
+    explain: 'The CRC16 variant is XMODEM. Python''s binascii.crc_hqx computes it when it starts from 0.'
+
+  - id: e-mask
+    question: 'The cluster specification writes the slot as CRC16(key) & 16383. Why is that the same as CRC16(key) mod 16384?'
+    options:
+      - 'It isn''t: one of them is a mistake'
+      - text: '16384 is 2 to the power 14, so the remainder is the low 14 bits, which & 16383 keeps'
+        correct: true
+      - 'CRC16 never returns a number above 16383'
+      - 'Both round to the nearest slot'
+    explain: '16383 is fourteen 1 bits in binary.'
+
+  - id: e-plain-server
+    question: 'What does CLUSTER KEYSLOT user:1 answer on a server started without cluster-enabled yes?'
+    options:
+      - 'The slot the key would have in a cluster'
+      - '0'
+      - text: 'ERR This instance has cluster support disabled'
+        correct: true
+      - 'MOVED to a cluster node'
+    explain: 'The CLUSTER commands only work on a server in cluster mode.'
+
+  - id: e-moved
+    question: 'user:1 is in slot 10778, served by 7001. You send SET user:1 alice to 7000 with plain redis-cli, without -c. What happens?'
+    options:
+      - '7000 stores it, and copies it to 7001 later'
+      - '7000 forwards it to 7001 and returns OK'
+      - text: '7000 answers MOVED 10778 127.0.0.1:7001, and nothing is written'
+        correct: true
+      - 'CROSSSLOT'
+    explain: 'A node never forwards a command. It names the slot and the node that serves it, and the client goes there.'
+
+  - id: e-dash-c
+    question: 'What does redis-cli -c change?'
+    options:
+      - 'It connects to every node at once'
+      - text: 'It follows MOVED and ASK redirects by itself'
+        correct: true
+      - 'It turns on cluster mode in the server'
+      - 'It hashes keys with a different function'
+    explain: 'It''s client-side cluster support: on a redirect, redis-cli connects to the node named and sends the command again.'
+
+  - id: e-same-node
+    question: 'user:1 is in slot 10778 and user:2 in slot 6777. One primary, 7001, serves both. What does MGET user:1 user:2 on 7001 answer?'
+    options:
+      - 'Both values, since one node holds both keys'
+      - 'The value of user:1 only'
+      - text: 'CROSSSLOT Keys in request don''t hash to the same slot'
+        correct: true
+      - 'MOVED'
+    explain: 'The rule is about slots, not nodes.'
+
+  - id: e-why-slot-rule
+    question: 'Why does a cluster refuse a multi-key command whose keys are in different slots, even when one node holds them all?'
+    options:
+      - 'Hashing several keys is slow'
+      - text: 'A slot can move to another node during a reshard, so a command spanning two slots could end up spanning two nodes'
+        correct: true
+      - 'Each slot has its own lock'
+      - 'Only so clients can cache the slot table'
+    explain: 'Restricting commands to one slot keeps every command on one node, whatever the cluster does to its slots.'
+
+  - id: e-rename
+    question: 'user:1 is in slot 10778 and user:9 in slot 11026. What does RENAME user:1 user:9 answer?'
+    options:
+      - 'OK'
+      - text: 'CROSSSLOT'
+        correct: true
+      - 'MOVED to the node for user:9'
+      - 'ERR no such key'
+    explain: 'RENAME takes two keys, so both must be in one slot. COPY, SMOVE, LMOVE and the STORE commands are the same.'
+
+  - id: e-single-slot-list
+    question: 'Which of these commands needs all its keys in one slot in a Redis Open Source cluster?'
+    options:
+      - text: 'SINTERCARD, WATCH and SUNIONSTORE'
+        correct: true
+      - 'Only MSET and MGET'
+      - 'None: the cluster gathers the keys from every node'
+      - 'Only commands that write'
+    explain: 'Every command that takes several keys is single-slot in a cluster, reads and writes alike. Only a few module commands, such as TS.MGET, work differently.'
+
+  - id: e-tag-basic
+    question: 'Which part of the key {user:1}:cart does the cluster hash?'
+    options:
+      - '{user:1}:cart'
+      - text: 'user:1'
+        correct: true
+      - ':cart'
+      - '{user:1}'
+    explain: 'Only the text between the braces, so the key shares a slot with every key whose hashed text is user:1.'
+
+  - id: e-tag-plain
+    question: 'Do user:1 and {user:1}:cart share a slot?'
+    options:
+      - text: 'Yes: the first is hashed whole, as user:1, and the second hashes its tag, user:1'
+        correct: true
+      - 'No: only keys that both have a tag can share a slot'
+      - 'Only if user:1 was written first'
+      - 'No: braces change the hash function'
+    explain: 'The slot depends only on the text that''s hashed, and here it''s the same text.'
+
+  - id: e-tag-first
+    question: 'Which part of foo{bar}{zap} does the cluster hash?'
+    options:
+      - 'foo{bar}{zap}'
+      - text: 'bar'
+        correct: true
+      - 'zap'
+      - 'bar}{zap'
+    explain: 'Only the first pair of braces counts.'
+
+  - id: e-tag-nested
+    question: 'Which part of foo{{bar}}zap does the cluster hash?'
+    options:
+      - 'bar'
+      - text: '{bar'
+        correct: true
+      - '{bar}'
+      - 'The whole key'
+    explain: 'Everything between the first { and the first } after it, which here starts with a second {.'
+
+  - id: e-tag-empty
+    question: 'Which part of foo{}{bar} does the cluster hash?'
+    options:
+      - 'bar'
+      - 'An empty string'
+      - text: 'The whole key'
+        correct: true
+      - 'foo'
+    explain: 'The first pair of braces is empty, so there''s no tag, and the cluster doesn''t look for a later pair.'
+
+  - id: e-tag-unclosed
+    question: 'Which part of foo{bar does the cluster hash?'
+    options:
+      - 'bar'
+      - 'foo'
+      - text: 'The whole key, since no } follows the {'
+        correct: true
+      - 'Nothing: the key is refused'
+    explain: 'A tag needs a closing brace after the opening one.'
+
+  - id: e-hot-tag
+    question: 'A shop tags every user''s keys {users}, as in {users}:42:cart, so that any multi-key command works. What does that cost?'
+    options:
+      - 'Nothing'
+      - text: 'Every user''s keys share one slot, so one primary holds them all and serves every request for them'
+        correct: true
+      - 'Each key takes a little more memory'
+      - 'MULTI stops working on them'
+    explain: 'A tag that matches too much defeats the cluster: the load stays on one primary.'
+
+  - id: e-good-tag
+    question: 'Commands need an order''s status and its items together. Which keys spread the load and still let one command touch both?'
+    options:
+      - text: '{order:1001}:status and {order:1001}:items'
+        correct: true
+      - '{orders}:1001:status and {orders}:1001:items'
+      - 'order:1001:status and order:1001:items'
+      - '{status}:order:1001 and {items}:order:1001'
+    explain: 'Tag by the unit commands need together: one order. Different orders still land in different slots.'
+
+  - id: e-multi-crossslot
+    question: 'On 7001, which serves both slots, you send MULTI, SET user:1 x, SET user:2 y and EXEC, with the keys in different slots. What happens?'
+    options:
+      - 'Both SETs run atomically'
+      - 'The first SET runs, and the second fails'
+      - text: 'Both SETs are queued, then EXEC answers CROSSSLOT, and neither runs'
+        correct: true
+      - 'The second SET gets MOVED'
+    explain: 'The keys of a transaction are checked together when EXEC runs.'
+
+  - id: e-multi-moved
+    question: 'In a transaction on 7001, you queue SET user:1 x, then GET user:9, whose slot is served by 7002. What happens?'
+    options:
+      - 'Both are queued, and EXEC runs them on two nodes'
+      - text: 'GET user:9 gets MOVED instead of QUEUED, and EXEC answers EXECABORT, so nothing runs'
+        correct: true
+      - 'EXEC runs SET user:1 x and skips the GET'
+      - '7001 fetches user:9 from 7002'
+    explain: 'A command that can''t be queued makes EXEC discard the whole transaction.'
+
+  - id: e-cli-multi
+    question: 'You pipe MULTI, SET {user:2}:c x, SET {user:2}:d y and EXEC into redis-cli -c -p 7000, and the slot is on 7001. What happens?'
+    options:
+      - 'The whole transaction moves to 7001 and runs there'
+      - text: 'The first SET is redirected to 7001 on a new connection with no transaction open, both SETs run on their own, and EXEC fails'
+        correct: true
+      - '7000 runs the transaction'
+      - 'redis-cli refuses to send MULTI in cluster mode'
+    explain: 'A transaction lives on one connection. Send MULTI to the node that serves the slot.'
+
+  - id: e-script-declared
+    question: 'EVAL "return redis.call(''GET'', KEYS[1])" 2 user:1 user:2, with the keys in different slots. What happens?'
+    options:
+      - 'It returns the value of user:1'
+      - text: 'It''s refused with CROSSSLOT before it runs'
+        correct: true
+      - 'It runs on both nodes'
+      - 'It fails partway, with a script error'
+    explain: 'The keys a script declares are checked like a command''s keys.'
+
+  - id: e-script-compat
+    question: 'A script with no #!lua line declares user:1, and also reads user:2, which is in another slot on the same node. What happens?'
+    options:
+      - 'CROSSSLOT'
+      - text: 'It runs and returns the value of user:2'
+        correct: true
+      - 'It''s refused because the key isn''t declared'
+      - 'It returns nil for user:2'
+    explain: 'Scripts without a #!lua line keep the rules from before Redis 7.0: any key the node holds is allowed. It breaks once a reshard moves user:2.'
+
+  - id: e-script-shebang
+    question: 'The same script starts with #!lua and no flags. What happens?'
+    options:
+      - 'It returns the value of user:2'
+      - text: 'It fails: Script attempted to access keys that do not hash to the same slot'
+        correct: true
+      - 'MOVED'
+      - 'It returns nil'
+    explain: 'With #!lua, every key a script touches must be in the slot of its declared keys.'
+
+  - id: e-allow-cross
+    question: 'A #!lua script with flags=allow-cross-slot-keys runs on 7000 and reads user:2, whose slot is on 7001. What happens?'
+    options:
+      - 'The flag lets it read user:2 from 7001'
+      - text: 'It fails: the node only runs a script on keys it holds'
+        correct: true
+      - 'It returns nil'
+      - 'The script moves to 7001'
+    explain: 'The flag only allows several slots on the same node. Keys on other nodes are never reachable from a script.'
+
+  - id: e-pipeline
+    question: 'A pipeline to 7001 holds SET user:1 x, SET user:2 y and SET a z. 7001 serves the first two slots, and 7002 serves the slot of a. What happens?'
+    options:
+      - 'The whole pipeline fails with CROSSSLOT'
+      - text: 'The first two run, and SET a z gets MOVED'
+        correct: true
+      - 'Nothing runs until all three slots are on one node'
+      - '7001 forwards SET a z to 7002'
+    explain: 'A pipeline is a batch of separate commands, each checked on its own.'
+
+  - id: e-countkeys
+    question: 'You ask 7000, which doesn''t serve slot 10778, for CLUSTER COUNTKEYSINSLOT 10778. What does it answer?'
+    options:
+      - 'MOVED to the node that serves it'
+      - text: '0'
+        correct: true
+      - 'The count from the node that serves it'
+      - 'An error'
+    explain: 'It counts the keys that node holds in the slot, which here is none.'
+
+  - id: e-invalid-slot
+    question: 'What does CLUSTER COUNTKEYSINSLOT 16384 answer?'
+    options:
+      - '0'
+      - 'The count for slot 0'
+      - text: 'ERR Invalid slot'
+        correct: true
+      - 'The total number of keys'
+    explain: 'Slots run from 0 to 16383.'
+
+  - id: e-dbsize
+    question: 'A cluster holds 60 keys over three primaries. What does DBSIZE on one of them answer?'
+    options:
+      - '60'
+      - text: 'The number of keys that primary holds'
+        correct: true
+      - '20, always'
+      - 'An error in cluster mode'
+    explain: 'DBSIZE, KEYS, SCAN and FLUSHALL act on the node you send them to.'
+
+  - id: e-cluster-call
+    question: 'What does redis-cli --cluster call 127.0.0.1:7000 DBSIZE do?'
+    options:
+      - 'Asks 7000 for the cluster''s total'
+      - text: 'Sends DBSIZE to every node in the cluster and prints each answer'
+        correct: true
+      - 'Sends DBSIZE to 7000 only'
+      - 'Adds 7000 to the cluster'
+    explain: 'It finds the nodes from 7000''s cluster table, then calls each one.'
+
+  - id: e-json-mget
+    question: 'JSON.MGET j:1 j:2 j:3 ''$.n'' runs on the node holding j:1, while j:2 and j:3 are on other nodes. What does it answer?'
+    options:
+      - 'CROSSSLOT'
+      - 'All three values'
+      - text: 'The value of j:1, and nil for j:2 and j:3'
+        correct: true
+      - 'MOVED for j:2'
+    explain: 'JSON.MGET declares only its first key, so the cluster routes it by that key, and it answers for the keys on that node. The docs call these partial results.'
+
+  - id: e-ts-mget
+    question: 'TS.MGET FILTER kind=cpu runs on one node, and the matching series are on three. What does it answer?'
+    options:
+      - 'Only the series on that node'
+      - 'CROSSSLOT'
+      - text: 'All three series: it asks every shard'
+        correct: true
+      - 'MOVED'
+    explain: 'It selects series by label, not by key, and fans out to every shard. That''s also why it can''t run inside MULTI or a script.'
+
+  - id: e-cluster-nodes
+    question: 'After the node ID, a line of CLUSTER NODES reads 127.0.0.1:7001@17001 master - 0 1700000000000 2 connected 5461-10922. What are 17001 and 5461-10922?'
+    options:
+      - 'The replica''s port, and its key count'
+      - text: 'The cluster bus port, and the slots this primary serves'
+        correct: true
+      - 'The process ID, and the memory used'
+      - 'The client port, and the configuration epoch'
+    explain: 'The nodes talk to each other over the bus port. A primary''s line ends with its slot ranges.'
+
+  - id: e-cmd-keyslot
+    kind: command
+    question: 'Ask a cluster node which hash slot the key order:1001 belongs to.'
+    accept:
+      - CLUSTER KEYSLOT order:1001
+    pattern: '^(?i:cluster keyslot) order:1001$'
+    explain: 'It answers 241.'
+
+  - id: e-cmd-count
+    kind: command
+    question: 'Count the keys this node holds in slot 241.'
+    accept:
+      - CLUSTER COUNTKEYSINSLOT 241
+    pattern: '^(?i:cluster countkeysinslot) 241$'
+    explain: 'A node that doesn''t serve the slot answers 0.'
+
+  - id: e-cmd-getkeys
+    kind: command
+    question: 'List up to 20 of the keys this node holds in slot 241.'
+    accept:
+      - CLUSTER GETKEYSINSLOT 241 20
+    pattern: '^(?i:cluster getkeysinslot) 241 20$'
+    explain: 'The count is required. Resharding tools call it in batches.'
+
+  - id: e-cmd-mset
+    kind: command
+    question: 'With one command, set {order:7}:status to paid and {order:7}:total to 30.'
+    accept:
+      - MSET {order:7}:status paid {order:7}:total 30
+    pattern: '^(?i:mset) (\{order:7\}:status paid \{order:7\}:total 30|\{order:7\}:total 30 \{order:7\}:status paid)$'
+    explain: 'Both keys hash order:7, so they share a slot.'
+
+practical:
+  tasks:
+    - id: p-cart
+      title: A transaction on one cart
+      goal: |
+        A three-primary cluster runs on 7000 to 7002. In one `MULTI`/`EXEC` transaction, set `{cart:9}:total` to `30` and push `lamp` and then `desk` onto the list `{cart:9}:items`. The transaction must run as one: `EXEC` has to succeed on the node that serves the cart's slot.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+      hints:
+        - "`CLUSTER KEYSLOT {cart:9}:total` gives the slot, and `CLUSTER NODES` the primary that serves it."
+        - "Pipe the four commands into `redis-cli -p <that port>`, without `-c`, so a redirect can't split the transaction."
+      checks:
+        - name: the cart holds its total and items
+          run: "echo \"$(redis-cli -c -p 7000 GET '{cart:9}:total') $(redis-cli -c -p 7000 LRANGE '{cart:9}:items' 0 -1 | paste -sd ' ')\""
+          expect: 30 lamp desk
+        - name: an EXEC succeeded on the cart's primary
+          run: "s=$(redis-cli -p 7000 CLUSTER KEYSLOT '{cart:9}:total'); p=$(redis-cli -p 7000 CLUSTER NODES | awk -v s=$s '{ split($9, r, \"-\"); if ($9 != \"\" && s >= r[1] && s <= r[2]) print substr($2, 11, 4) }'); redis-cli -p $p INFO commandstats | tr -d '\\r' | sed -n 's/^cmdstat_exec:calls=\\([0-9]*\\),.*failed_calls=\\([0-9]*\\).*/\\1 \\2/p' | awk '$1 > $2 { print \"succeeded\" }'"
+          expect: succeeded
+      solution: |
+        printf 'MULTI\nSET {cart:9}:total 30\nRPUSH {cart:9}:items lamp desk\nEXEC\n' | redis-cli -p 7000
+
+    - id: p-slot-keys
+      title: Every key in one slot
+      goal: |
+        A three-primary cluster runs on 7000 to 7002, with keys spread over it. Write the names of every key in the same slot as `order:1002` into `~/slot.txt`, one per line, in any order.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        for k in order:1002 '{order:1002}:items' '{order:1002}:status' order:1001 order:1003 '{order:1003}:items' user:1 user:2; do redis-cli -c -p 7000 SET "$k" x > /dev/null; done
+        rm -f ~/slot.txt
+      hints:
+        - "Find the slot with `CLUSTER KEYSLOT`, and the primary that serves it with `CLUSTER NODES` or a `MOVED` reply."
+        - "`CLUSTER GETKEYSINSLOT <slot> 100` on that primary lists the keys. Other nodes list none."
+      checks:
+        - name: the slot's keys are in the file
+          run: LC_ALL=C sort ~/slot.txt
+          expect: |
+            order:1002
+            {order:1002}:items
+            {order:1002}:status
+      solution: |
+        redis-cli -p 7002 CLUSTER GETKEYSINSLOT $(redis-cli -p 7000 CLUSTER KEYSLOT order:1002) 100 > ~/slot.txt
+
+    - id: p-total
+      title: Every key in the cluster
+      goal: |
+        A three-primary cluster runs on 7000 to 7002, with keys spread over it. Write the total number of keys in the cluster, as a bare number, into `~/total.txt`.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        for i in $(seq 1 60); do redis-cli -c -p 7000 SET item:$i x > /dev/null; done
+        rm -f ~/total.txt
+      hints:
+        - "`DBSIZE` counts only the node you ask."
+        - "Ask each primary and add the answers, or read them from `redis-cli --cluster call 127.0.0.1:7000 DBSIZE`."
+      checks:
+        - name: the total is right
+          run: "t=0; for p in 7000 7001 7002; do t=$((t + $(redis-cli -p $p DBSIZE))); done; [ \"$(tr -d ' \\n' < ~/total.txt)\" = \"$t\" ] && echo right"
+          expect: right
+      solution: |
+        t=0; for p in 7000 7001 7002; do t=$((t + $(redis-cli -p $p DBSIZE))); done; echo $t > ~/total.txt

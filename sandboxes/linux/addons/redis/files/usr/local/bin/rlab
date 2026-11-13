@@ -63,7 +63,16 @@ start_server() {
 
 linkup() { redis-cli -p "$1" info replication | grep -q 'master_link_status:up'; }
 sentinels_see() { [ "$(redis-cli -p "$1" sentinel master mymaster | awk 'p {print; exit} $0 == "num-other-sentinels" {p = 1}')" = "$2" ]; }
-cluster_ok() { redis-cli -p 7000 cluster info | grep -q 'cluster_state:ok'; }
+# every node, not just 7000: the others learn the cluster is ok a moment later, by gossip, and
+# answer CLUSTERDOWN until then; a replica also needs its link up before it can serve reads
+cluster_ok() {
+  cp=7000
+  while [ "$cp" -lt "$1" ]; do
+    redis-cli -p "$cp" cluster info | grep -q 'cluster_state:ok' || return 1
+    if redis-cli -p "$cp" role | head -1 | grep -q slave; then linkup "$cp" || return 1; fi
+    cp=$((cp + 1))
+  done
+}
 
 case "${1:-}" in
   server)
@@ -119,7 +128,7 @@ case "${1:-}" in
     done
     # shellcheck disable=SC2086
     redis-cli --cluster create $hosts --cluster-replicas "$nr" --cluster-yes >/dev/null
-    wait_for "the cluster to be ok" cluster_ok
+    wait_for "the cluster to be ok" cluster_ok $((7000 + total))
     echo "cluster 7000-$((7000 + total - 1)): $np primaries, replicas for each: $nr"
     ;;
   expose)

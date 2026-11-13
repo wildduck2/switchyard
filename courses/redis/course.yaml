@@ -938,3 +938,11 @@ modules:
       - id: upgrading-a-replicated-set
         title: "Upgrading a replicated set"
         objective: "Upgrade an 8.8 primary and two replicas to 8.10 one server at a time, with partial resyncs and a FAILOVER hand-over, and see what TIMEOUT, FORCE and ABORT do to the write pause."
+  - id: hash-slots
+    part: "Cluster"
+    title: "Hash slots"
+    outcome: "Explain how a cluster splits its keys over 16384 hash slots, compute a key's slot, group related keys into one slot with hash tags so multi-key commands, transactions and scripts work on them, and look into a slot's keys."
+    lessons:
+      - id: slots-and-hash-tags
+        title: "Hash slots and hash tags"
+        objective: "Compute slots with CLUSTER KEYSLOT and by hand, see MOVED and CROSSSLOT, tag keys into one slot, and count a slot's keys with COUNTKEYSINSLOT and GETKEYSINSLOT."
