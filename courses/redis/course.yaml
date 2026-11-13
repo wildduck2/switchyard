@@ -300,3 +300,20 @@ modules:
       - id: geo-internals
         title: "How geo indexes work"
         objective: "Explain interleaved geohash bits, neighbouring-cell searches and precision, and when to use the query engine's geo fields."
+  - id: arrays
+    part: "Core data types"
+    title: "Arrays"
+    outcome: "Use the 8.8 Array type for data addressed by position: write and read by index and range, append at a cursor, keep a ring of recent values, search and aggregate on the server, and read how sparse arrays are stored."
+    lessons:
+      - id: the-array-type
+        title: "The Array type"
+        objective: "Store and read by index with ARSET and ARGET, tell length from count, and choose arrays over lists and hashes."
+      - id: reading-arrays
+        title: "Reading arrays"
+        objective: "Read with ARGET, ARMGET, ARGETRANGE, ARSCAN and ARLASTITEMS, search with ARGREP, and read and move the cursor with ARNEXT and ARSEEK."
+      - id: writing-arrays
+        title: "Writing arrays"
+        objective: "Write with ARSET, ARMSET, ARINSERT and ARRING, delete with ARDEL and ARDELRANGE, and aggregate with AROP."
+      - id: array-internals
+        title: "How arrays are stored"
+        objective: "Read the sliced-array layout with ARINFO, and explain dense and sparse slices and their memory."
