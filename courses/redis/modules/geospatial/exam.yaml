@@ -1,0 +1,403 @@
+id: geospatial-exam
+title: "[[geospatial]] exam: Geospatial"
+intro: |
+  The practical part asks you to build a small geo index, find the places nearest a point, and store distances from a hub as a sorted set.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-order
+    question: 'In GEOADD, which coordinate comes first?'
+    options:
+      - 'Latitude'
+      - text: 'Longitude'
+        correct: true
+      - 'Either'
+      - 'The geohash'
+    explain: 'x before y: longitude, latitude, member.'
+
+  - id: e-swapped
+    question: 'You swap longitude and latitude for Lisbon. What happens?'
+    options:
+      - 'GEOADD fails'
+      - text: 'It stores a valid place somewhere else, often in another ocean'
+        correct: true
+      - 'Redis swaps them back'
+      - 'It stores nothing'
+    explain: 'Many swapped pairs are still in range.'
+
+  - id: e-poles
+    question: 'Why can a point at latitude 89 not be stored?'
+    options:
+      - 'Latitudes are limited to 45'
+      - text: 'The Web Mercator encoding stops at about 85.05 degrees'
+        correct: true
+      - 'Only longitudes up to 89 are allowed'
+      - 'It can be'
+    explain: 'The poles cannot be stored.'
+
+  - id: e-type
+    question: 'What does TYPE return for a geo index?'
+    options:
+      - 'geo'
+      - text: 'zset'
+        correct: true
+      - 'hash'
+      - 'string'
+    explain: 'A geo index is a sorted set.'
+
+  - id: e-remove
+    question: 'How do you remove a place?'
+    options:
+      - 'GEODEL'
+      - text: 'ZREM'
+        correct: true
+      - 'GEOREM'
+      - 'DEL key member'
+    explain: 'There is no GEODEL.'
+
+  - id: e-nx
+    question: 'What does GEOADD NX do for a member that already exists?'
+    options:
+      - 'Moves it'
+      - text: 'Leaves it where it is'
+        correct: true
+      - 'Fails'
+      - 'Duplicates it'
+    explain: 'NX only adds new members.'
+
+  - id: e-ch
+    question: 'Why add CH to GEOADD XX?'
+    options:
+      - 'To change units'
+      - text: 'So the reply counts members whose position changed, not only added ones'
+        correct: true
+      - 'To check the coordinates'
+      - 'To compress'
+    explain: 'XX never adds, so without CH it always returns 0.'
+
+  - id: e-geopos-exact
+    question: 'Why does GEOPOS return slightly different coordinates from those stored?'
+    options:
+      - 'Rounding in redis-cli'
+      - text: 'The 52-bit geohash keeps about 0.6 m of precision'
+        correct: true
+      - 'The Earth rotates'
+      - 'It returns the city centre'
+    explain: 'Positions are cell centres.'
+
+  - id: e-geodist-unit
+    question: 'What unit does GEODIST use by default?'
+    options:
+      - 'Kilometres'
+      - text: 'Metres'
+        correct: true
+      - 'Miles'
+      - 'Degrees'
+    explain: 'Pass km, mi or ft.'
+
+  - id: e-haversine
+    question: 'What does GEODIST assume about the Earth?'
+    options:
+      - 'It is flat'
+      - text: 'It is a sphere, so results can be off by up to about 0.5%'
+        correct: true
+      - 'It is an exact ellipsoid'
+      - 'Nothing'
+    explain: 'The haversine formula.'
+
+  - id: e-missing
+    question: 'What does GEODIST return if one member is missing?'
+    options:
+      - '0'
+      - text: 'nil'
+        correct: true
+      - 'An error'
+      - '-1'
+    explain: 'Missing members give nil.'
+
+  - id: e-geohash-prefix
+    question: 'Two places share a long GEOHASH prefix. What does that tell you?'
+    options:
+      - 'Nothing'
+      - text: 'They are close together'
+        correct: true
+      - 'They are in the same country'
+      - 'They were added together'
+    explain: 'But close places may not share a prefix, across a cell boundary.'
+
+  - id: e-boundary
+    question: 'London and Paris share no geohash prefix. Why?'
+    options:
+      - 'They are on different continents'
+      - text: 'A boundary between top-level cells runs between them'
+        correct: true
+      - 'Geohashes are random'
+      - 'London is west of 0'
+    explain: 'That is why searches read neighbouring cells.'
+
+  - id: e-asc
+    question: 'What order does GEOSEARCH return without ASC or DESC?'
+    options:
+      - 'Nearest first'
+      - text: 'Unspecified'
+        correct: true
+      - 'Alphabetical'
+      - 'Farthest first'
+    explain: 'Ask for ASC to get nearest first.'
+
+  - id: e-self
+    question: 'GEOSEARCH FROMMEMBER Paris BYRADIUS 500 km. Is Paris in the result?'
+    options:
+      - 'No'
+      - text: 'Yes, at distance 0'
+        correct: true
+      - 'Only with WITHDIST'
+      - 'Only with ANY'
+    explain: 'The centre member is within any radius of itself.'
+
+  - id: e-box
+    question: 'Which search fits a map view?'
+    options:
+      - 'BYRADIUS'
+      - text: 'BYBOX'
+        correct: true
+      - 'FROMMEMBER'
+      - 'STOREDIST'
+    explain: 'A rectangle centred on the point.'
+
+  - id: e-any
+    question: 'What does COUNT 5 ANY change?'
+    options:
+      - 'Returns the 5 nearest'
+      - text: 'Returns as soon as 5 matches are found, not necessarily the nearest'
+        correct: true
+      - 'Returns 5 random places in the world'
+      - 'Nothing'
+    explain: 'Faster on large indexes.'
+
+  - id: e-withcoord
+    question: 'What does WITHCOORD add?'
+    options:
+      - 'The distance'
+      - text: 'Each place''s longitude and latitude'
+        correct: true
+      - 'The geohash score'
+      - 'The member count'
+    explain: 'WITHDIST adds distances, WITHHASH scores.'
+
+  - id: e-storedist
+    question: 'What does STOREDIST do in GEOSEARCHSTORE?'
+    options:
+      - 'Stores the coordinates'
+      - text: 'Stores each member with its distance from the centre as the score'
+        correct: true
+      - 'Stores only the nearest'
+      - 'Stores the geohash string'
+    explain: 'The result is a sorted set of distances.'
+
+  - id: e-georadius
+    question: 'GEORADIUS key lon lat 10 km is the old form of what?'
+    options:
+      - text: 'GEOSEARCH key FROMLONLAT lon lat BYRADIUS 10 km'
+        correct: true
+      - 'GEOSEARCH key FROMMEMBER lon BYRADIUS 10 km'
+      - 'GEODIST key lon lat'
+      - 'GEOSEARCHSTORE key lon lat 10 km'
+    explain: 'The radius commands are deprecated since 6.2.'
+
+  - id: e-ro
+    question: 'Why do GEORADIUS_RO and GEORADIUSBYMEMBER_RO exist?'
+    options:
+      - 'They are faster'
+      - text: 'The originals take STORE and are flagged as writes, so replicas refuse them'
+        correct: true
+      - 'They round coordinates'
+      - 'For clusters'
+    explain: 'GEOSEARCH is read-only already.'
+
+  - id: e-interleave
+    question: 'How is a geohash score built?'
+    options:
+      - 'Latitude times longitude'
+      - text: 'Longitude and latitude bits interleaved into 52 bits'
+        correct: true
+      - 'A hash of the member name'
+      - 'The distance from 0,0'
+    explain: 'A score prefix is a cell on the map.'
+
+  - id: e-neighbours
+    question: 'Why does a radius search read nine cells?'
+    options:
+      - 'For replication'
+      - text: 'The centre cell and its eight neighbours cover places across cell boundaries'
+        correct: true
+      - 'To sort'
+      - 'It reads one'
+    explain: 'Then it filters by exact distance.'
+
+  - id: e-cost
+    question: 'What does a GEOSEARCH cost?'
+    options:
+      - 'O(1)'
+      - text: 'O(N + log M): the index size M and the members N in the searched area'
+        correct: true
+      - 'O(M) always'
+      - 'O(N squared)'
+    explain: 'Large radii over dense indexes read many members.'
+
+  - id: e-query-engine
+    question: 'Places must be filtered by distance and also by rating and category. What fits?'
+    options:
+      - 'A geo set alone'
+      - text: 'Hashes or JSON indexed with the query engine''s GEO field'
+        correct: true
+      - 'Several geo sets intersected'
+      - 'A list'
+    explain: 'The query engine combines geo with other filters.'
+
+  - id: e-polygon
+    question: 'Which can search inside a polygon?'
+    options:
+      - 'GEOSEARCH BYBOX'
+      - text: 'The query engine''s GEOSHAPE field'
+        correct: true
+      - 'GEORADIUS'
+      - 'Nothing in Redis'
+    explain: 'GEOSEARCH does circles and boxes.'
+
+  - id: e-cmd-geoadd
+    kind: command
+    question: 'Add `oslo` at longitude 10.75, latitude 59.91 to `cities`.'
+    accept:
+      - redis-cli GEOADD cities 10.75 59.91 oslo
+    pattern: '^(redis-cli )?(?i:geoadd) cities 10\.75 59\.91 oslo$'
+    explain: 'Longitude, latitude, member.'
+
+  - id: e-cmd-geodist
+    kind: command
+    question: 'Measure the distance from `oslo` to `bergen` in `cities`, in kilometres.'
+    accept:
+      - redis-cli GEODIST cities oslo bergen km
+    pattern: '^(redis-cli )?(?i:geodist) cities oslo bergen (?i:km)$'
+    explain: 'The unit comes last.'
+
+  - id: e-cmd-geopos
+    kind: command
+    question: 'Read the position of `oslo` in `cities`.'
+    accept:
+      - redis-cli GEOPOS cities oslo
+    pattern: '^(redis-cli )?(?i:geopos) cities oslo$'
+    explain: 'Longitude and latitude.'
+
+  - id: e-cmd-geohash
+    kind: command
+    question: 'Get the standard geohash string of `oslo` in `cities`.'
+    accept:
+      - redis-cli GEOHASH cities oslo
+    pattern: '^(redis-cli )?(?i:geohash) cities oslo$'
+    explain: '11 characters.'
+
+  - id: e-cmd-search-member
+    kind: command
+    question: 'List the places in `cities` within 300 km of `oslo`, nearest first.'
+    accept:
+      - redis-cli GEOSEARCH cities FROMMEMBER oslo BYRADIUS 300 km ASC
+    pattern: '^(redis-cli )?(?i:geosearch) cities (?i:frommember) oslo (?i:byradius) 300 (?i:km) (?i:asc)$'
+    explain: 'FROMMEMBER, BYRADIUS, ASC.'
+
+  - id: e-cmd-search-point
+    kind: command
+    question: 'List the places in `cities` within 50 km of longitude 5.32, latitude 60.39.'
+    accept:
+      - redis-cli GEOSEARCH cities FROMLONLAT 5.32 60.39 BYRADIUS 50 km
+    pattern: '^(redis-cli )?(?i:geosearch) cities (?i:fromlonlat) 5\.32 60\.39 (?i:byradius) 50 (?i:km)( (?i:asc))?$'
+    explain: 'FROMLONLAT takes longitude, latitude.'
+
+  - id: e-cmd-zrem
+    kind: command
+    question: 'Remove `oslo` from `cities`.'
+    accept:
+      - redis-cli ZREM cities oslo
+    pattern: '^(redis-cli )?(?i:zrem) cities oslo$'
+    explain: 'A geo index is a sorted set.'
+
+  - id: e-cmd-count
+    kind: command
+    question: 'Count the places in `cities`.'
+    accept:
+      - redis-cli ZCARD cities
+    pattern: '^(redis-cli )?(?i:zcard) cities$'
+    explain: 'ZCARD on the sorted set.'
+
+  - id: e-cmd-box
+    kind: command
+    question: 'List places in `cities` in a 200 km by 100 km box around `oslo`.'
+    accept:
+      - redis-cli GEOSEARCH cities FROMMEMBER oslo BYBOX 200 100 km
+    pattern: '^(redis-cli )?(?i:geosearch) cities (?i:frommember) oslo (?i:bybox) 200 100 (?i:km)( (?i:asc))?$'
+    explain: 'Width then height.'
+
+  - id: e-cmd-store
+    kind: command
+    question: 'Store in `near` the places in `cities` within 100 km of `oslo`.'
+    accept:
+      - redis-cli GEOSEARCHSTORE near cities FROMMEMBER oslo BYRADIUS 100 km
+    pattern: '^(redis-cli )?(?i:geosearchstore) near cities (?i:frommember) oslo (?i:byradius) 100 (?i:km)$'
+    explain: 'Destination, then source.'
+
+practical:
+  tasks:
+    - id: p-index
+      title: A small index
+      goal: |
+        Create the geo index `exam:stops` with `a` at longitude -9.14, latitude 38.72, `b` at longitude -9.13, latitude 38.71, and `c` at longitude -8.61, latitude 41.15, in one command.
+      hints:
+        - '`GEOADD exam:stops -9.14 38.72 a -9.13 38.71 b -8.61 41.15 c`'
+      setup: |
+        redis-cli DEL exam:stops >/dev/null
+      checks:
+        - name: three stops
+          run: redis-cli --raw ZCARD exam:stops
+          expect: "3"
+        - name: a and b are within 2 km, c is not
+          run: redis-cli --raw GEOSEARCH exam:stops FROMMEMBER a BYRADIUS 2 km ASC
+          expect: |
+            a
+            b
+      solution: |
+        redis-cli GEOADD exam:stops -9.14 38.72 a -9.13 38.71 b -8.61 41.15 c
+
+    - id: p-nearest
+      title: The two nearest cities
+      goal: |
+        Write the two cities in `geo:cities` nearest to longitude 4.35, latitude 50.85 (Brussels), nearest first, names only, to `/home/learner/lab/exam-geo/near.txt`. Search within 1000 km.
+      hints:
+        - '`GEOSEARCH geo:cities FROMLONLAT 4.35 50.85 BYRADIUS 1000 km ASC COUNT 2`'
+      folder: /home/learner/lab/exam-geo
+      setup: |
+        mkdir -p /home/learner/lab/exam-geo
+      checks:
+        - name: near.txt has Amsterdam then Paris
+          run: cat /home/learner/lab/exam-geo/near.txt
+          expect: |
+            Amsterdam
+            Paris
+      solution: |
+        redis-cli --raw GEOSEARCH geo:cities FROMLONLAT 4.35 50.85 BYRADIUS 1000 km ASC COUNT 2 > ~/lab/exam-geo/near.txt
+
+    - id: p-hub
+      title: Distances from a hub
+      goal: |
+        Store in `exam:hub` every city in `geo:cities` within 1200 km of `Madrid`, scored by its distance from Madrid in kilometres.
+      hints:
+        - '`GEOSEARCHSTORE exam:hub geo:cities FROMMEMBER Madrid BYRADIUS 1200 km STOREDIST`'
+      setup: |
+        redis-cli DEL exam:hub >/dev/null
+      checks:
+        - name: Lisbon is scored at about 500 km
+          run: 's=$(redis-cli --raw ZSCORE exam:hub Lisbon); awk -v s="$s" ''BEGIN { print (s > 450 && s < 550) ? "about 500" : "score is " s }'''
+          expect: about 500
+      solution: |
+        redis-cli GEOSEARCHSTORE exam:hub geo:cities FROMMEMBER Madrid BYRADIUS 1200 km STOREDIST

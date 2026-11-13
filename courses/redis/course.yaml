@@ -283,3 +283,20 @@ modules:
       - id: accuracy-and-representation
         title: "Accuracy and how it is stored"
         objective: "Explain registers and the 0.81% error, watch the sparse-to-dense switch, measure the error, and use PFDEBUG and PFSELFTEST."
+  - id: geospatial
+    part: "Core data types"
+    title: "Geospatial"
+    outcome: "Store places in a geo index, read positions and distances, search by radius and box around a member or a point, and explain the geohash scores underneath."
+    lessons:
+      - id: adding-places
+        title: "Adding places"
+        objective: "Add places with GEOADD, longitude first, with NX, XX and CH, and use sorted-set commands on a geo index."
+      - id: distances-and-positions
+        title: "Positions and distances"
+        objective: "Read GEOPOS, measure with GEODIST in each unit, and read GEOHASH strings."
+      - id: geosearch
+        title: "GEOSEARCH"
+        objective: "Search by radius and box around a member or point, with ordering, COUNT ANY and the WITH options, store results, and map the GEORADIUS family to GEOSEARCH."
+      - id: geo-internals
+        title: "How geo indexes work"
+        objective: "Explain interleaved geohash bits, neighbouring-cell searches and precision, and when to use the query engine's geo fields."
