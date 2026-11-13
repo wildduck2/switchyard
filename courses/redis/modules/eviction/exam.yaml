@@ -1,0 +1,388 @@
+id: eviction-exam
+title: "[[eviction]] exam: Eviction"
+intro: |
+  The practical part asks you to make a server refuse writes at its cap, protect data while caching with TTLs, and read frequency counters.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-maxmemory
+    question: 'What does maxmemory limit?'
+    options:
+      - 'RSS'
+      - text: 'used_memory, the bytes Redis allocates'
+        correct: true
+      - 'The number of keys'
+      - 'Disk usage'
+    explain: 'Leave headroom below the machine''s RAM.'
+
+  - id: e-default
+    question: 'What is the default maxmemory-policy?'
+    options:
+      - 'allkeys-lru'
+      - 'volatile-lru'
+      - text: 'noeviction'
+        correct: true
+      - 'allkeys-random'
+    explain: 'Writes fail at the cap.'
+
+  - id: e-oom
+    question: 'Under noeviction at the cap, which still works?'
+    options:
+      - 'SET'
+      - 'LPUSH'
+      - text: 'GET and DEL'
+        correct: true
+      - 'HSET'
+    explain: 'Only commands needing more memory are refused.'
+
+  - id: e-when-noevict
+    question: 'When is noeviction the right policy?'
+    options:
+      - 'For caches'
+      - text: 'When Redis holds data that must not silently disappear, such as a queue'
+        correct: true
+      - 'Never'
+      - 'On replicas'
+    explain: 'The application gets an error to handle.'
+
+  - id: e-allkeys-volatile
+    question: 'What separates allkeys- policies from volatile- ones?'
+    options:
+      - 'Speed'
+      - text: 'volatile- policies only evict keys that have a TTL'
+        correct: true
+      - 'volatile- evicts the newest keys'
+      - 'allkeys- needs LFU'
+    explain: 'So persistent keys can live beside cache entries.'
+
+  - id: e-volatile-none
+    question: 'volatile-lfu, and no keys have a TTL. What happens at the cap?'
+    options:
+      - 'LFU over all keys'
+      - text: 'Writes fail with OOM, as under noeviction'
+        correct: true
+      - 'Random eviction'
+      - 'The server stops'
+    explain: 'No candidates.'
+
+  - id: e-ttl
+    question: 'Which key does volatile-ttl evict?'
+    options:
+      - 'The oldest key'
+      - text: 'The key with a TTL that is nearest to expiring'
+        correct: true
+      - 'The least used'
+      - 'A random key'
+    explain: 'It was going soon anyway.'
+
+  - id: e-lrm
+    question: 'What does LRM stand for, and what refreshes it?'
+    options:
+      - 'Least Recently Mapped; reads'
+      - text: 'Least Recently Modified; only writes'
+        correct: true
+      - 'Last Read Marker; any access'
+      - 'Least Read Memory; nothing'
+    explain: 'New in 8.6.'
+
+  - id: e-lrm-when
+    question: 'When does LRM fit better than LRU?'
+    options:
+      - 'Always'
+      - text: 'When keys read often but not rewritten for long should be the ones to go, since they are stale'
+        correct: true
+      - 'For queues'
+      - 'Never'
+    explain: 'Reads do not save a key under LRM.'
+
+  - id: e-random
+    question: 'Why did allkeys-random lose hot keys that LRU kept?'
+    options:
+      - 'They were bigger'
+      - text: 'Random eviction ignores use, so hot keys go as often as any'
+        correct: true
+      - 'Random prefers new keys'
+      - 'They had TTLs'
+    explain: 'LRU uses recency.'
+
+  - id: e-script-oom
+    question: 'Why did the lesson write keys with --pipe instead of one Lua script?'
+    options:
+      - 'Scripts cannot SET'
+      - text: 'Redis checks memory when a script starts, not before each write inside it'
+        correct: true
+      - 'Scripts are slower'
+      - 'To avoid the AOF'
+    explain: 'Separate commands each evict as needed.'
+
+  - id: e-sample
+    question: 'How does approximated LRU pick a victim?'
+    options:
+      - 'From a sorted list of all keys'
+      - text: 'It samples maxmemory-samples keys and evicts the best from a 16-entry pool'
+        correct: true
+      - 'It evicts the first key'
+      - 'It asks the client'
+    explain: 'No global list.'
+
+  - id: e-samples-ten
+    question: 'What does raising maxmemory-samples from 5 to 10 change?'
+    options:
+      - 'Nothing'
+      - text: 'Closer to exact LRU, at more CPU per eviction'
+        correct: true
+      - 'Fewer evictions'
+      - 'More memory'
+    explain: 'The maximum is 64.'
+
+  - id: e-clock
+    question: 'What resolution does the LRU clock have?'
+    options:
+      - '1 ms'
+      - text: '1 second'
+        correct: true
+      - '1 minute'
+      - 'Exact'
+    explain: 'OBJECT IDLETIME is in seconds.'
+
+  - id: e-idle
+    question: 'What does OBJECT IDLETIME return?'
+    options:
+      - 'The TTL'
+      - text: 'Seconds since the key was last accessed'
+        correct: true
+      - 'Access count'
+      - 'Creation time'
+    explain: 'A read resets it.'
+
+  - id: e-freq-policy
+    question: 'When can you use OBJECT FREQ?'
+    options:
+      - 'Always'
+      - text: 'Only while an LFU policy is in force'
+        correct: true
+      - 'Only on replicas'
+      - 'Only with DEBUG'
+    explain: 'The header bits hold a counter only under LFU.'
+
+  - id: e-freq-new
+    question: 'What is a new key''s LFU counter?'
+    options:
+      - '0'
+      - '1'
+      - text: '5'
+        correct: true
+      - '255'
+    explain: 'So new keys are not evicted at once.'
+
+  - id: e-log
+    question: 'Why does the counter grow logarithmically?'
+    options:
+      - 'For speed'
+      - text: 'So 8 bits span keys read a few times to millions of times'
+        correct: true
+      - 'Redis cannot count higher'
+      - 'To decay'
+    explain: 'About 150 after 100,000 reads with the default factor.'
+
+  - id: e-factor
+    question: 'What does lowering lfu-log-factor do?'
+    options:
+      - 'Slows the counter'
+      - text: 'Makes the counter rise faster and saturate at 255 sooner'
+        correct: true
+      - 'Changes decay'
+      - 'Nothing'
+    explain: 'Finer distinctions among less popular keys.'
+
+  - id: e-decay
+    question: 'What does lfu-decay-time 1 mean?'
+    options:
+      - 'Keys expire after a minute'
+      - text: 'An idle key''s counter falls by one per idle minute'
+        correct: true
+      - 'Counters reset hourly'
+      - 'Decay is off'
+    explain: '0 turns decay off.'
+
+  - id: e-lfu-when
+    question: 'Which workload suits LFU over LRU?'
+    options:
+      - 'Interest that shifts quickly'
+      - text: 'A stable set of popular keys that one-off scans should not displace'
+        correct: true
+      - 'Queues'
+      - 'Sessions'
+    explain: 'A single read barely moves the counter.'
+
+  - id: e-hotkeys
+    question: 'What does redis-cli --hotkeys need?'
+    options:
+      - 'A replica'
+      - text: 'An LFU eviction policy'
+        correct: true
+      - 'DEBUG enabled'
+      - 'io-threads'
+    explain: 'It reads the frequency counters.'
+
+  - id: e-evicted
+    question: 'What does evicted_keys in INFO stats count?'
+    options:
+      - 'Expired keys'
+      - text: 'Keys evicted since the server started'
+        correct: true
+      - 'Deleted keys'
+      - 'Keys over the cap now'
+    explain: 'A jump means the cap is too small for the working set.'
+
+  - id: e-tenacity
+    question: 'What does maxmemory-eviction-tenacity trade?'
+    options:
+      - 'Accuracy for memory'
+      - text: 'Command latency against how far memory may overshoot the cap'
+        correct: true
+      - 'LRU for LFU'
+      - 'Speed for durability'
+    explain: '100 evicts regardless of latency.'
+
+  - id: e-replica
+    question: 'Does a replica evict by its own maxmemory by default?'
+    options:
+      - 'Yes'
+      - text: 'No; it ignores it and applies the primary''s evictions'
+        correct: true
+      - 'Only with LFU'
+      - 'Only with volatile- policies'
+    explain: 'So copies stay identical.'
+
+  - id: e-clients
+    question: 'What does maxmemory-clients limit?'
+    options:
+      - 'The number of clients'
+      - text: 'The memory all client connections use together, evicting the biggest clients'
+        correct: true
+      - 'Client output buffer per class'
+      - 'Keys per client'
+    explain: 'evicted_clients counts them.'
+
+  - id: e-cmd-cap
+    kind: command
+    question: 'Cap the server at 512 MB at runtime.'
+    accept:
+      - CONFIG SET maxmemory 512mb
+    pattern: '^(?i:config set) maxmemory 512mb$'
+    explain: 'Bytes or units.'
+
+  - id: e-cmd-policy
+    kind: command
+    question: 'Evict any key by least frequent use.'
+    accept:
+      - CONFIG SET maxmemory-policy allkeys-lfu
+    pattern: '^(?i:config set) maxmemory-policy allkeys-lfu$'
+    explain: 'Then OBJECT FREQ works.'
+
+  - id: e-cmd-freq
+    kind: command
+    question: 'Read the LFU counter of `page:home`.'
+    accept:
+      - OBJECT FREQ page:home
+    pattern: '^(?i:object freq) page:home$'
+    explain: 'Only under an LFU policy.'
+
+  - id: e-cmd-samples
+    kind: command
+    question: 'Make eviction sample 10 keys at a time.'
+    accept:
+      - CONFIG SET maxmemory-samples 10
+    pattern: '^(?i:config set) maxmemory-samples 10$'
+    explain: 'Closer to exact LRU.'
+
+practical:
+  tasks:
+    - id: p-refuse
+      title: Refuse writes at the cap
+      goal: |
+        Start a private server on port 6404 that saves nothing, with its files in `/home/learner/lab/cap`, as a daemon, capped at 2 MB with the policy that never evicts. Then try to write 5,000 keys of 1,000 bytes as separate commands, and save the `--pipe` summary line to `/home/learner/lab/cap/result.txt`. Leave the server running.
+      hints:
+        - "`redis-server --port 6404 --save '' --maxmemory 2mb --maxmemory-policy noeviction --dir ~/lab/cap --logfile ~/lab/cap/log --daemonize yes`"
+        - "Generate RESP with awk as `fill.sh` does, pipe it to `redis-cli -p 6404 --pipe 2> /dev/null | tail -1`."
+      setup: |
+        redis-cli -p 6404 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/cap
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+      checks:
+        - name: noeviction at 2 MB
+          run: redis-cli -p 6404 CONFIG GET maxmemory-policy | tail -1; redis-cli -p 6404 CONFIG GET maxmemory | tail -1
+          expect: |
+            noeviction
+            2097152
+        - name: some writes were refused and nothing was evicted
+          run: 'grep -q ''replies: 5000'' /home/learner/lab/cap/result.txt && e=$(sed -n ''s/^errors: \([0-9]*\),.*/\1/p'' /home/learner/lab/cap/result.txt) && [ "$e" -gt 0 ] && redis-cli -p 6404 INFO stats | tr -d ''\r'' | grep -x ''evicted_keys:0'''
+          expect: evicted_keys:0
+      solution: |
+        mkdir -p ~/lab/cap
+        redis-server --port 6404 --save '' --maxmemory 2mb --maxmemory-policy noeviction --dir ~/lab/cap --logfile ~/lab/cap/log --daemonize yes
+        until redis-cli -p 6404 PING > /dev/null 2>&1; do sleep 0.1; done
+        v=$(head -c 1000 /dev/zero | tr '\0' x); seq 1 5000 | awk -v v="$v" '{ k = "k:" $1; printf "*3\r\n$3\r\nSET\r\n$%d\r\n%s\r\n$%d\r\n%s\r\n", length(k), k, length(v), v }' | redis-cli -p 6404 --pipe 2> /dev/null | tail -1 > ~/lab/cap/result.txt
+        cat ~/lab/cap/result.txt
+
+    - id: p-protect
+      title: Cache beside data that must stay
+      goal: |
+        A private server on port 6405, capped at 4 MB, holds 500 keys `keep:*` with no TTL that must never be evicted. Set a policy under which only keys with a TTL are evicted, by least recent use. Then write 6,000 cache keys `cache:1` to `cache:6000` of 1,000 bytes each with a TTL of 600 seconds, as separate commands. All 500 `keep:` keys must survive and every cache write must succeed.
+      hints:
+        - "`redis-cli -p 6405 CONFIG SET maxmemory-policy volatile-lru`"
+        - "Write `SET cache:<n> <value> EX 600` through `--pipe`, as `fill.sh` does with a TTL."
+      setup: |
+        redis-cli -p 6405 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        mkdir -p /tmp/protect
+        redis-server --port 6405 --save '' --maxmemory 4mb --dir /tmp/protect --logfile /tmp/protect/log --daemonize yes
+        i=0; until redis-cli -p 6405 PING >/dev/null 2>&1 || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        seq 1 500 | awk '{ printf "SET keep:%d important\n", $1 }' | redis-cli -p 6405 >/dev/null
+      checks:
+        - name: the policy evicts only keys with a TTL, by LRU
+          run: redis-cli -p 6405 CONFIG GET maxmemory-policy | tail -1
+          expect: volatile-lru
+        - name: every keep key survived
+          run: 'redis-cli -p 6405 EVAL "return #redis.call(''KEYS'', ''keep:*'')" 0'
+          expect: "500"
+        - name: cache keys were evicted to make room
+          run: e=$(redis-cli -p 6405 INFO stats | sed -n 's/^evicted_keys:\([0-9]*\).*/\1/p'); [ "$e" -gt 0 ] && redis-cli -p 6405 EXISTS cache:6000
+          expect: "1"
+      solution: |
+        redis-cli -p 6405 CONFIG SET maxmemory-policy volatile-lru
+        v=$(head -c 1000 /dev/zero | tr '\0' x); seq 1 6000 | awk -v v="$v" '{ k = "cache:" $1; printf "*5\r\n$3\r\nSET\r\n$%d\r\n%s\r\n$%d\r\n%s\r\n$2\r\nEX\r\n$3\r\n600\r\n", length(k), k, length(v), v }' | redis-cli -p 6405 --pipe 2> /dev/null | tail -1
+
+    - id: p-freq
+      title: Who is hot
+      goal: |
+        A private server on port 6406 holds the keys `a`, `b` and `c`, under an LFU policy. Read `a` 5,000 times, `b` 50 times and `c` never, then save the keys ordered from the highest LFU counter to the lowest, one per line, to `/home/learner/lab/hot.txt`.
+      hints:
+        - "`redis-cli -p 6406 EVAL \"for i = 1, 5000 do redis.call('GET', KEYS[1]) end return 1\" 1 a`"
+        - "`for k in a b c; do echo \"$(redis-cli -p 6406 OBJECT FREQ $k) $k\"; done | sort -rn | cut -d' ' -f2`"
+      setup: |
+        redis-cli -p 6406 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        mkdir -p /tmp/lfu-exam /home/learner/lab
+        chown learner:learner /home/learner/lab
+        rm -f /home/learner/lab/hot.txt
+        redis-server --port 6406 --save '' --maxmemory 16mb --maxmemory-policy allkeys-lfu --dir /tmp/lfu-exam --logfile /tmp/lfu-exam/log --daemonize yes
+        i=0; until redis-cli -p 6406 PING >/dev/null 2>&1 || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6406 MSET a 1 b 2 c 3 >/dev/null
+      checks:
+        - name: ordered by frequency
+          run: cat /home/learner/lab/hot.txt
+          expect: |
+            a
+            b
+            c
+        - name: a was read often
+          run: f=$(redis-cli -p 6406 OBJECT FREQ a); [ "$f" -gt 20 ] && echo hot
+          expect: hot
+      solution: |
+        redis-cli -p 6406 EVAL "for i = 1, 5000 do redis.call('GET', KEYS[1]) end return 1" 1 a
+        redis-cli -p 6406 EVAL "for i = 1, 50 do redis.call('GET', KEYS[1]) end return 1" 1 b
+        for k in a b c; do echo "$(redis-cli -p 6406 OBJECT FREQ $k) $k"; done | sort -rn | cut -d' ' -f2 > ~/lab/hot.txt
+        cat ~/lab/hot.txt

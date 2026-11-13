@@ -812,3 +812,14 @@ modules:
       - id: fragmentation-and-defrag
         title: "Fragmentation and active defragmentation"
         objective: "Create fragmentation, remove it with active defragmentation, and tune the defrag settings."
+  - id: eviction
+    part: "Inside the server"
+    title: "Eviction"
+    outcome: "Cap memory with maxmemory, choose among noeviction and the LRU, LFU, LRM, random and TTL policies, and understand sampled eviction, LFU counters and eviction statistics."
+    lessons:
+      - id: eviction-policies
+        title: "maxmemory and the eviction policies"
+        objective: "Cap memory, refuse writes or evict, and compare LRU, random and LRM on a hot set of keys."
+      - id: sampling-and-lfu
+        title: "Approximate LRU, LFU counters and tenacity"
+        objective: "Explain sampled eviction, read LFU counters and their tuning, and read eviction statistics."
