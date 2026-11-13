@@ -562,3 +562,20 @@ modules:
       - id: watch
         title: "WATCH and optimistic locking"
         objective: "Write check-and-set with WATCH, see conflicts, know what counts as a change, and use UNWATCH."
+  - id: lua-scripting
+    part: "Programming Redis"
+    title: "Lua scripting"
+    outcome: "Run atomic logic inside Redis with Lua: EVAL with KEYS and ARGV, the script cache and EVALSHA, the Lua API, flags and the debugger, and the limits that SCRIPT KILL enforces."
+    lessons:
+      - id: eval
+        title: "EVAL, KEYS and ARGV"
+        objective: "Run scripts with EVAL and EVAL_RO, pass keys and arguments, and convert values and replies."
+      - id: the-script-cache
+        title: "The script cache"
+        objective: "Load and call scripts by hash with SCRIPT LOAD and EVALSHA, and manage the cache."
+      - id: the-lua-api
+        title: "The Lua API"
+        objective: "Use call and pcall, reply helpers, setresp, log, sha1hex, libraries, flags and the debugger."
+      - id: killing-scripts
+        title: "Long-running scripts and SCRIPT KILL"
+        objective: "Recognize BUSY, stop scripts with SCRIPT KILL, and understand UNKILLABLE."

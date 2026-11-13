@@ -1,0 +1,411 @@
+id: lua-scripting-exam
+title: "[[lua-scripting]] exam: Lua scripting"
+intro: |
+  The practical part asks you to write an atomic script, call it through the cache, and handle errors inside it.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-atomic
+    question: 'What happens to other clients while a script runs?'
+    options:
+      - 'They run in parallel'
+      - text: 'Their commands wait; nothing else runs'
+        correct: true
+      - 'They are disconnected'
+      - 'They read stale data'
+    explain: 'That is what makes a script atomic.'
+
+  - id: e-keys
+    question: 'In EVAL script 2 a b c d, what are KEYS and ARGV?'
+    options:
+      - 'KEYS {a,b,c,d}'
+      - text: 'KEYS {a,b}, ARGV {c,d}'
+        correct: true
+      - 'KEYS {2}, ARGV {a,b,c,d}'
+      - 'KEYS {a}, ARGV {b,c,d}'
+    explain: 'numkeys says how many are keys.'
+
+  - id: e-keys-why
+    question: 'Why must key names go in KEYS?'
+    options:
+      - 'Lua cannot build strings'
+      - text: 'So Redis knows the keys before running, for clusters and ACLs'
+        correct: true
+      - 'ARGV is limited'
+      - 'For speed only'
+    explain: 'A cluster routes the script by them.'
+
+  - id: e-float
+    question: 'A script returns 9.75. What does the client get?'
+    options:
+      - '"9.75"'
+      - text: '(integer) 9'
+        correct: true
+      - '(integer) 10'
+      - 'An error'
+    explain: 'Return tostring(x) for decimals.'
+
+  - id: e-false
+    question: 'What does false become in a script''s reply?'
+    options:
+      - '0'
+      - text: 'nil'
+        correct: true
+      - '"false"'
+      - 'An error'
+    explain: 'true becomes 1.'
+
+  - id: e-nil-array
+    question: 'A script returns {1, nil, 3}. What does the client get?'
+    options:
+      - '1, nil, 3'
+      - text: 'Just 1; the array stops at the nil'
+        correct: true
+      - 'An error'
+      - '1, 3'
+    explain: 'Lua tables end at the first nil.'
+
+  - id: e-get-missing
+    question: 'redis.call(''GET'', missing) returns what in Lua?'
+    options:
+      - 'nil'
+      - text: 'false'
+        correct: true
+      - 'An empty string'
+      - 'An error'
+    explain: 'A nil reply arrives as false.'
+
+  - id: e-eval-ro
+    question: 'What does EVAL_RO refuse?'
+    options:
+      - 'Reads'
+      - text: 'Write commands'
+        correct: true
+      - 'Scripts longer than 1 KB'
+      - 'KEYS'
+    explain: 'Safe on replicas and read-only users.'
+
+  - id: e-cli-eval
+    question: 'In redis-cli --eval f.lua k1 k2 , a1, what separates keys from arguments?'
+    options:
+      - 'A semicolon'
+      - text: 'A comma with spaces around it'
+        correct: true
+      - 'Two dashes'
+      - 'numkeys'
+    explain: 'k1 k2 , a1.'
+
+  - id: e-sha
+    question: 'What names a script in the cache?'
+    options:
+      - 'A random id'
+      - text: 'The SHA1 of its text'
+        correct: true
+      - 'Its first line'
+      - 'The key it uses'
+    explain: 'SCRIPT LOAD returns it.'
+
+  - id: e-noscript
+    question: 'EVALSHA fails with NOSCRIPT. What do clients do?'
+    options:
+      - 'Fail'
+      - text: 'Send the full script with EVAL, which caches it'
+        correct: true
+      - 'Call SCRIPT FLUSH'
+      - 'Retry EVALSHA'
+    explain: 'Client libraries do it for you.'
+
+  - id: e-cache-restart
+    question: 'What happens to the script cache on restart?'
+    options:
+      - 'It is restored from RDB'
+      - text: 'It is empty'
+        correct: true
+      - 'It is restored from AOF'
+      - 'It is copied from a replica'
+    explain: 'Functions persist; scripts do not.'
+
+  - id: e-replica
+    question: 'Why can EVALSHA_RO fail on a replica for a hash loaded on the primary?'
+    options:
+      - 'Replicas forbid scripts'
+      - text: 'Replicas receive script effects, not scripts, so their cache differs'
+        correct: true
+      - 'The hash changes'
+      - 'It cannot'
+    explain: 'Each server has its own cache.'
+
+  - id: e-inline-values
+    question: 'Why not paste values into a script''s text?'
+    options:
+      - 'Lua forbids it'
+      - text: 'Each variant is a new cached script and fills the cache'
+        correct: true
+      - 'It is slower to parse'
+      - 'It breaks KEYS'
+    explain: 'Pass them in ARGV.'
+
+  - id: e-pcall
+    question: 'How does redis.pcall differ from redis.call on failure?'
+    options:
+      - 'It retries'
+      - text: 'It returns a table with an err field instead of raising'
+        correct: true
+      - 'It rolls back'
+      - 'It ignores the error'
+    explain: 'call stops the script.'
+
+  - id: e-rollback
+    question: 'A script writes, then fails. What about the write?'
+    options:
+      - 'Rolled back'
+      - text: 'It stays'
+        correct: true
+      - 'Replicated only'
+      - 'Logged'
+    explain: 'Validate first, write last.'
+
+  - id: e-error-reply
+    question: 'How does a script return a custom error?'
+    options:
+      - 'error("x")'
+      - text: 'return redis.error_reply(''CODE message'')'
+        correct: true
+      - 'return nil'
+      - 'redis.log'
+    explain: 'Or a table with an err field.'
+
+  - id: e-setresp
+    question: 'What does redis.setresp(3) change?'
+    options:
+      - 'The client''s protocol'
+      - text: 'redis.call returns RESP3 types, such as maps, inside the script'
+        correct: true
+      - 'The script''s speed'
+      - 'Replication'
+    explain: 'A RESP3 client then receives them as such.'
+
+  - id: e-sandbox
+    question: 'Why is os.time unavailable in scripts?'
+    options:
+      - 'A Lua 5.1 limit'
+      - text: 'The sandbox removes anything that could differ on a replica or reach outside Redis'
+        correct: true
+      - 'It is slow'
+      - 'It is deprecated'
+    explain: 'Use redis.call(''TIME'').'
+
+  - id: e-globals
+    question: 'What does x = 5 (no local) do in a script?'
+    options:
+      - 'Creates a global'
+      - text: 'Fails: globals are read-only'
+        correct: true
+      - 'Creates a key'
+      - 'Nothing'
+    explain: 'Use local.'
+
+  - id: e-cjson
+    question: 'Which bundled library parses JSON?'
+    options:
+      - 'json'
+      - text: 'cjson'
+        correct: true
+      - 'struct'
+      - 'bit'
+    explain: 'cjson.decode and cjson.encode.'
+
+  - id: e-flags
+    question: 'What does #!lua flags=no-writes do?'
+    options:
+      - 'Hides the script'
+      - text: 'Declares the script read-only, and Redis enforces it'
+        correct: true
+      - 'Makes it faster'
+      - 'Disables logging'
+    explain: 'It may then run on replicas.'
+
+  - id: e-effects
+    question: 'What do replicas receive when a script runs?'
+    options:
+      - 'The script'
+      - text: 'The commands it ran, its effects'
+        correct: true
+      - 'Nothing'
+      - 'Its hash'
+    explain: 'So time and randomness agree everywhere.'
+
+  - id: e-ldb
+    question: 'Where do writes made under redis-cli --ldb go by default?'
+    options:
+      - 'The real dataset'
+      - text: 'A fork, rolled back when the session ends'
+        correct: true
+      - 'A replica'
+      - 'Nowhere'
+    explain: '--ldb-sync-mode keeps them and blocks the server.'
+
+  - id: e-busy
+    question: 'When do other clients get BUSY?'
+    options:
+      - 'Immediately'
+      - text: 'After the script has run for busy-reply-threshold'
+        correct: true
+      - 'Never'
+      - 'After 1 second'
+    explain: 'Before that, they wait.'
+
+  - id: e-kill
+    question: 'Which script can SCRIPT KILL stop?'
+    options:
+      - 'Any script'
+      - text: 'One that has not written yet'
+        correct: true
+      - 'Only EVALSHA scripts'
+      - 'Only on replicas'
+    explain: 'Others are UNKILLABLE.'
+
+  - id: e-unkillable
+    question: 'A script that wrote loops forever. What are the options?'
+    options:
+      - 'SCRIPT KILL'
+      - text: 'SHUTDOWN NOSAVE, losing writes since the last save'
+        correct: true
+      - 'FLUSHALL'
+      - 'CONFIG SET busy-reply-threshold 0'
+    explain: 'Hence validate before writing.'
+
+  - id: e-cmd-eval
+    kind: command
+    question: 'Run a script that returns the value of the key `motd`, passing it in KEYS.'
+    accept:
+      - redis-cli EVAL "return redis.call('GET', KEYS[1])" 1 motd
+    pattern: '^(redis-cli )?(?i:eval) "return redis\.call\(''(?i:get)'', KEYS\[1\]\)" 1 motd$'
+    explain: 'numkeys 1.'
+
+  - id: e-cmd-load
+    kind: command
+    question: 'Load the script `return 1` into the cache without running it.'
+    accept:
+      - redis-cli SCRIPT LOAD "return 1"
+    pattern: '^(redis-cli )?(?i:script load) ("return 1"|''return 1'')$'
+    explain: 'It returns the hash.'
+
+  - id: e-cmd-exists
+    kind: command
+    question: 'Check whether the script with hash `e0e1f9fabfc9d4800c877a703b823ac0578ff8db` is cached.'
+    accept:
+      - redis-cli SCRIPT EXISTS e0e1f9fabfc9d4800c877a703b823ac0578ff8db
+    pattern: '^(redis-cli )?(?i:script exists) e0e1f9fabfc9d4800c877a703b823ac0578ff8db$'
+    explain: '1 or 0 per hash.'
+
+  - id: e-cmd-flush
+    kind: command
+    question: 'Empty the script cache in the background.'
+    accept:
+      - redis-cli SCRIPT FLUSH ASYNC
+    pattern: '^(redis-cli )?(?i:script flush async)$'
+    explain: 'SYNC does it at once.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'Stop the running script that has not written yet.'
+    accept:
+      - redis-cli SCRIPT KILL
+    pattern: '^(redis-cli )?(?i:script kill)$'
+    explain: 'UNKILLABLE otherwise.'
+
+  - id: e-cmd-evalsha
+    kind: command
+    question: 'Run the cached script `e0e1f9fabfc9d4800c877a703b823ac0578ff8db` with no keys.'
+    accept:
+      - redis-cli EVALSHA e0e1f9fabfc9d4800c877a703b823ac0578ff8db 0
+    pattern: '^(redis-cli )?(?i:evalsha) e0e1f9fabfc9d4800c877a703b823ac0578ff8db 0$'
+    explain: 'numkeys is required.'
+
+  - id: e-cmd-file
+    kind: command
+    question: 'Run `limit.lua` with the key `rl:9` and the arguments `60` and `5`.'
+    accept:
+      - redis-cli --eval limit.lua rl:9 , 60 5
+    pattern: '^redis-cli --eval limit\.lua rl:9 , 60 5$'
+    explain: 'Spaces around the comma.'
+
+  - id: e-cmd-ro
+    kind: command
+    question: 'Run read-only the script `return redis.call(''TTL'', KEYS[1])` on the key `session:1`.'
+    accept:
+      - redis-cli EVAL_RO "return redis.call('TTL', KEYS[1])" 1 session:1
+    pattern: '^(redis-cli )?(?i:eval_ro) "return redis\.call\(''(?i:ttl)'', KEYS\[1\]\)" 1 session:1$'
+    explain: 'Writes would be refused.'
+
+practical:
+  tasks:
+    - id: p-reserve
+      title: Reserve a ticket atomically
+      goal: |
+        Write a script, run with `EVAL`, that takes a hash of remaining tickets per show in `KEYS[1]` and a show name in `ARGV[1]`: if the show has tickets left, it decrements them by one and returns the number left; otherwise it returns the error reply `SOLDOUT no tickets`. Run it three times for `jazz`, which starts with 2 tickets, writing the third call's output to `/home/learner/lab/exam-lua/third.txt`.
+      hints:
+        - "`local n = tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or '0'); if n <= 0 then return redis.error_reply('SOLDOUT no tickets') end; return redis.call('HINCRBY', KEYS[1], ARGV[1], -1)`"
+      folder: /home/learner/lab/exam-lua
+      setup: |
+        mkdir -p /home/learner/lab/exam-lua
+        redis-cli DEL exam:tickets >/dev/null
+        redis-cli HSET exam:tickets jazz 2 rock 5 >/dev/null
+      checks:
+        - name: jazz is at 0, not below
+          run: redis-cli HGET exam:tickets jazz
+          expect: "0"
+        - name: the third call was refused
+          run: cat /home/learner/lab/exam-lua/third.txt
+          expect: SOLDOUT no tickets
+        - name: rock is untouched
+          run: redis-cli HGET exam:tickets rock
+          expect: "5"
+      solution: |
+        s="local n = tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or '0'); if n <= 0 then return redis.error_reply('SOLDOUT no tickets') end; return redis.call('HINCRBY', KEYS[1], ARGV[1], -1)"
+        redis-cli EVAL "$s" 1 exam:tickets jazz
+        redis-cli EVAL "$s" 1 exam:tickets jazz
+        redis-cli EVAL "$s" 1 exam:tickets jazz > ~/lab/exam-lua/third.txt 2>&1
+
+    - id: p-cache
+      title: Through the cache
+      goal: |
+        Load a script that appends `ARGV[1]` to the list in `KEYS[1]` and trims the list to its last 3 elements, returning the list's length. Write its hash to `/home/learner/lab/exam-lua/sha.txt`, then call it by hash four times on `exam:recent` with the values `a`, `b`, `c` and `d`.
+      hints:
+        - "`redis-cli SCRIPT LOAD \"redis.call('RPUSH', KEYS[1], ARGV[1]); redis.call('LTRIM', KEYS[1], -3, -1); return redis.call('LLEN', KEYS[1])\" > ~/lab/exam-lua/sha.txt`"
+      folder: /home/learner/lab/exam-lua
+      setup: |
+        mkdir -p /home/learner/lab/exam-lua
+        redis-cli DEL exam:recent >/dev/null
+        redis-cli SCRIPT FLUSH >/dev/null
+      checks:
+        - name: the hash is cached
+          run: redis-cli SCRIPT EXISTS "$(cat /home/learner/lab/exam-lua/sha.txt)"
+          expect: "1"
+        - name: the list holds the last three
+          run: redis-cli LRANGE exam:recent 0 -1 | tr '\n' ' '
+          expect: "b c d "
+      solution: |
+        redis-cli SCRIPT LOAD "redis.call('RPUSH', KEYS[1], ARGV[1]); redis.call('LTRIM', KEYS[1], -3, -1); return redis.call('LLEN', KEYS[1])" > ~/lab/exam-lua/sha.txt
+        for v in a b c d; do redis-cli EVALSHA $(cat ~/lab/exam-lua/sha.txt) 1 exam:recent $v; done
+
+    - id: p-json
+      title: Update JSON in a string
+      goal: |
+        `exam:profile` is a string holding JSON. Write a script that decodes it with `cjson`, sets the field named in `ARGV[1]` to the value in `ARGV[2]`, stores it back, and returns the new JSON. Use it to set `city` to `Lisbon`.
+      hints:
+        - "`local o = cjson.decode(redis.call('GET', KEYS[1])); o[ARGV[1]] = ARGV[2]; local s = cjson.encode(o); redis.call('SET', KEYS[1], s); return s`"
+      setup: |
+        redis-cli SET exam:profile '{"name":"Ada"}' >/dev/null
+      checks:
+        - name: city is Lisbon
+          run: redis-cli EVAL_RO "return cjson.decode(redis.call('GET', KEYS[1])).city" 1 exam:profile
+          expect: Lisbon
+        - name: name is kept
+          run: redis-cli EVAL_RO "return cjson.decode(redis.call('GET', KEYS[1])).name" 1 exam:profile
+          expect: Ada
+      solution: |
+        redis-cli EVAL "local o = cjson.decode(redis.call('GET', KEYS[1])); o[ARGV[1]] = ARGV[2]; local s = cjson.encode(o); redis.call('SET', KEYS[1], s); return s" 1 exam:profile city Lisbon
