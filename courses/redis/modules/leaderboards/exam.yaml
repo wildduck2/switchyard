@@ -1,0 +1,421 @@
+id: leaderboards-exam
+title: "[[leaderboards]] exam: Leaderboards"
+intro: |
+  The practical part asks you to show a player's neighbourhood on a board, rank ties by time, and build a weekly board from daily ones.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'Why does a sorted set suit a leaderboard?'
+    options:
+      - 'It stores names'
+      - text: 'It keeps members ordered by score, with updates, ranks and ranges in O(log N)'
+        correct: true
+      - 'It is the smallest type'
+      - 'It expires members'
+    explain: 'A skip list keeps the order.'
+
+  - id: e-incr
+    question: 'Which command adds a match''s points to a player''s running total?'
+    options:
+      - 'ZADD'
+      - text: 'ZINCRBY'
+        correct: true
+      - 'INCRBY'
+      - 'ZUNIONSTORE'
+    explain: 'It creates the member at 0 if needed.'
+
+  - id: e-gt
+    question: 'ZADD lb GT CH 900 user:7 replies 0 while user:7 has 1200. Why?'
+    options:
+      - 'The key is missing'
+      - text: 'GT refused the lower score, so nothing changed'
+        correct: true
+      - 'CH hides the change'
+      - 'user:7 is new'
+    explain: 'CH counts changed members.'
+
+  - id: e-ch
+    question: 'What does CH change in ZADD''s reply?'
+    options:
+      - 'Nothing'
+      - text: 'It counts changed members, not just new ones'
+        correct: true
+      - 'It returns the new score'
+      - 'It returns the rank'
+    explain: 'So it can say whether a best improved.'
+
+  - id: e-zero
+    question: 'ZREVRANK returns 9 for a player. What do you show them?'
+    options:
+      - '9th'
+      - text: '10th'
+        correct: true
+      - '8th'
+      - 'Top 9'
+    explain: 'Ranks are 0-based.'
+
+  - id: e-withscore
+    question: 'What does ZREVRANK lb user:7 WITHSCORE return?'
+    options:
+      - 'The score only'
+      - text: 'The 0-based rank and the score'
+        correct: true
+      - 'The 1-based rank'
+      - 'The neighbours'
+    explain: 'One command for both.'
+
+  - id: e-names
+    question: 'Why store player ids, not names, as members?'
+    options:
+      - 'Names are too long'
+      - text: 'A rename would otherwise break the entry; names are looked up in the player''s hash'
+        correct: true
+      - 'Members must be numeric'
+      - 'For sorting'
+    explain: 'Ids are stable.'
+
+  - id: e-pipeline
+    question: 'How does the service fetch ten names for the top ten without ten round trips?'
+    options:
+      - 'One HGETALL'
+      - text: 'Promise.all over the HGETs, which node-redis pipelines'
+        correct: true
+      - 'A MULTI'
+      - 'ZRANGE returns names'
+    explain: 'One round trip.'
+
+  - id: e-around
+    question: 'A player is at 0-based rank 100. Which REV range shows them with 2 above and 2 below?'
+    options:
+      - '100 104'
+      - text: '98 102'
+        correct: true
+      - '96 100'
+      - '0 102'
+    explain: 'rank − k to rank + k.'
+
+  - id: e-page
+    question: 'Which REV range is page 3 at 20 per page?'
+    options:
+      - '60 80'
+      - text: '40 59'
+        correct: true
+      - '41 60'
+      - '3 23'
+    explain: '(page − 1) × size to that plus size − 1.'
+
+  - id: e-zcount
+    question: 'How many players scored at least 1,500?'
+    options:
+      - 'ZRANGEBYSCORE then count in the client'
+      - text: 'ZCOUNT lb 1500 +inf'
+        correct: true
+      - 'ZCARD lb'
+      - 'ZRANK lb 1500'
+    explain: 'O(log N).'
+
+  - id: e-scale
+    question: 'How does ZREVRANK''s cost change from a thousand to a million players?'
+    options:
+      - 'A thousand times slower'
+      - text: 'Barely; it is O(log N)'
+        correct: true
+      - 'It becomes O(1)'
+      - 'Twice as slow'
+    explain: 'The round trip dominates.'
+
+  - id: e-memory
+    question: 'What limits the size of a leaderboard?'
+    options:
+      - 'Rank lookup time'
+      - text: 'Memory, tens of bytes per member'
+        correct: true
+      - 'A hard cap of 1 million members'
+      - 'Score precision'
+    explain: 'About 75 bytes per member in the lesson.'
+
+  - id: e-deep
+    question: 'Why keep pages small even though ZRANGE finds a start rank in O(log N)?'
+    options:
+      - 'It does not'
+      - text: 'The reply includes every member from start to stop, which costs O(M)'
+        correct: true
+      - 'Redis limits pages to 100'
+      - 'Ranks change'
+    explain: 'O(log N + M).'
+
+  - id: e-ties
+    question: 'How are equal scores ordered in ZRANGE?'
+    options:
+      - 'By insertion time'
+      - text: 'By member string, byte order'
+        correct: true
+      - 'Randomly'
+      - 'By TTL'
+    explain: 'Reversed with REV.'
+
+  - id: e-precision
+    question: 'Up to what integer is a sorted-set score exact?'
+    options:
+      - '2^32'
+      - text: '2^53'
+        correct: true
+      - '2^64'
+      - '10^9'
+    explain: 'Scores are 64-bit floats.'
+
+  - id: e-composite
+    question: 'How does the lesson break ties in favour of whoever scored first?'
+    options:
+      - 'With a second sorted set'
+      - text: 'Points times 2^25 plus a value that is larger the earlier the score was set'
+        correct: true
+      - 'By member name'
+      - 'With ZADD NX'
+    explain: 'decode divides by 2^25.'
+
+  - id: e-composite-range
+    question: 'Why 2^25 for the time part?'
+    options:
+      - 'It is the maximum'
+      - text: 'It holds the seconds in about a year, leaving 2^28 for points within 2^53'
+        correct: true
+      - 'Redis requires it'
+      - 'For milliseconds'
+    explain: '2^25 seconds is 388 days.'
+
+  - id: e-shared
+    question: 'Scores 700, 700, 400. What is the shared rank of the player on 400?'
+    options:
+      - '2'
+      - text: '3'
+        correct: true
+      - '1'
+      - '4'
+    explain: 'Two scored more: ZCOUNT ''(400'' +inf is 2.'
+
+  - id: e-exclusive
+    question: 'What does ''(500'' mean in ZCOUNT lb ''(500'' +inf?'
+    options:
+      - 'Including 500'
+      - text: 'Strictly greater than 500'
+        correct: true
+      - 'Less than 500'
+      - 'Rank 500'
+    explain: 'The parenthesis excludes the bound.'
+
+  - id: e-daily
+    question: 'Why give daily board keys an expiry?'
+    options:
+      - 'Required by ZUNIONSTORE'
+      - text: 'So old days disappear by themselves after they are no longer combined'
+        correct: true
+      - 'To reset scores at midnight'
+      - 'For replication'
+    explain: 'Eight days covers a weekly board.'
+
+  - id: e-sum
+    question: 'What does ZUNIONSTORE week 7 d1 ... d7 compute by default?'
+    options:
+      - 'Each player''s best day'
+      - text: 'Each player''s total over the seven days'
+        correct: true
+      - 'The number of days played'
+      - 'The intersection'
+    explain: 'AGGREGATE SUM is the default.'
+
+  - id: e-max
+    question: 'Which AGGREGATE gives each player''s best single day?'
+    options:
+      - 'SUM'
+      - text: 'MAX'
+        correct: true
+      - 'COUNT'
+      - 'MIN'
+    explain: 'MIN gives the worst.'
+
+  - id: e-count
+    question: 'ZUNIONSTORE days 7 d1 ... d7 AGGREGATE COUNT gives user:7 a score of 4. What does it mean?'
+    options:
+      - 'Four points'
+      - text: 'user:7 appears on four of the seven daily boards'
+        correct: true
+      - 'Fourth place'
+      - 'Four games on one day'
+    explain: 'COUNT arrived in 8.8.'
+
+  - id: e-weights
+    question: 'What does WEIGHTS do in ZUNIONSTORE?'
+    options:
+      - 'Limits the members'
+      - text: 'Multiplies each input set''s scores before combining'
+        correct: true
+      - 'Sorts the output'
+      - 'Sets TTLs'
+    explain: 'Make recent days count more.'
+
+  - id: e-zunion
+    question: 'When is ZUNION better than ZUNIONSTORE?'
+    options:
+      - 'Always'
+      - text: 'For a one-off question where the combined board need not be kept'
+        correct: true
+      - 'For top lists'
+      - 'Never'
+    explain: 'It has no REV, so top lists use STORE then ZRANGE REV.'
+
+  - id: e-friends
+    question: 'Why WEIGHTS 1 0 in ZINTERSTORE with a board and a friends set?'
+    options:
+      - 'To exclude the player'
+      - text: 'So the set''s implicit scores of 1 do not add to the board''s scores'
+        correct: true
+      - 'To sort friends first'
+      - 'It is required'
+    explain: 'The intersection filters; the weights keep scores.'
+
+  - id: e-friends-cost
+    question: 'Why is a friends board quick against a board of millions?'
+    options:
+      - 'It is cached'
+      - text: 'ZINTERSTORE''s work grows with the smallest input, the friends set'
+        correct: true
+      - 'It reads only the top'
+      - 'Sets are faster'
+    explain: 'A few hundred friends, a few hundred lookups.'
+
+  - id: e-cmd-best
+    kind: command
+    question: 'Record 950 for `user:3` on `lb:arcade`, only if it beats their current score.'
+    accept:
+      - ZADD lb:arcade GT 950 user:3
+    pattern: '^(?i:zadd) lb:arcade (?i:gt)( (?i:ch))? 950 user:3$'
+    explain: 'GT keeps the best.'
+
+  - id: e-cmd-rank
+    kind: command
+    question: 'Get the 0-based rank and score of `user:3` on `lb:arcade`, highest first.'
+    accept:
+      - ZREVRANK lb:arcade user:3 WITHSCORE
+    pattern: '^(?i:zrevrank) lb:arcade user:3 (?i:withscore)$'
+    explain: 'Add 1 for display.'
+
+  - id: e-cmd-top
+    kind: command
+    question: 'List the top 10 of `lb:arcade` with scores, highest first, using ZRANGE.'
+    accept:
+      - ZRANGE lb:arcade 0 9 REV WITHSCORES
+    pattern: '^(?i:zrange) lb:arcade 0 9 (?i:(rev withscores|withscores rev))$'
+    explain: 'ZREVRANGE is the older form.'
+
+  - id: e-cmd-week
+    kind: command
+    question: 'Store the totals of `lb:d1` and `lb:d2` in `lb:week`.'
+    accept:
+      - ZUNIONSTORE lb:week 2 lb:d1 lb:d2
+    pattern: '^(?i:zunionstore) lb:week 2 lb:d1 lb:d2( (?i:aggregate sum))?$'
+    explain: 'SUM is the default.'
+
+practical:
+  tasks:
+    - id: p-around
+      title: Around me
+      goal: |
+        The board `lb:exam` holds 100 players, `user:1` to `user:100`. In `/home/learner/app/exam-games`, write `around.ts`: it prints the 1-based ranks and member names of the players from 2 above to 2 below `user:50`, highest first, one per line as `<rank> <member>`.
+      hints:
+        - "`const r = await redis.zRevRank('lb:exam', 'user:50')`, then `zRange('lb:exam', r - 2, r + 2, { REV: true })`."
+      folder: /home/learner/app/exam-games
+      setup: |
+        rm -rf /home/learner/app/exam-games
+        mkdir -p /home/learner/app/exam-games
+        cd /home/learner/app/exam-games
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL lb:exam >/dev/null
+        for i in $(seq 1 100); do echo "ZADD lb:exam $(( (i * 37) % 101 )) user:$i"; done | redis-cli >/dev/null
+      checks:
+        - name: the neighbourhood is right
+          run: cd /home/learner/app/exam-games && node around.ts > /tmp/around.out; r=$(redis-cli ZREVRANK lb:exam user:50); redis-cli ZRANGE lb:exam $((r - 2)) $((r + 2)) REV | awk -v s=$((r - 2)) '{print s + NR, $0}' | diff - /tmp/around.out > /dev/null && echo match
+          expect: match
+        - name: it type-checks
+          run: cd /home/learner/app/exam-games && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-games
+        cat > around.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const r = await redis.zRevRank('lb:exam', 'user:50')
+        if (r !== null) {
+          const start = Math.max(r - 2, 0)
+          const rows = await redis.zRange('lb:exam', start, r + 2, { REV: true })
+          rows.forEach((m, i) => console.log(`${start + i + 1} ${m}`))
+        }
+        await redis.close()
+        EOF
+        node around.ts
+
+    - id: p-fair
+      title: First to the score wins
+      goal: |
+        Three players reached 700 points at different times. Write `lb:fair:exam` so that, highest first, the order is `user:2` (reached 700 first), then `user:1`, then `user:3` (last), with `user:9` on 800 above them all. Encode the points and an "earlier is larger" time value into each score so that `ZREVRANGE lb:fair:exam 0 -1` gives that order and `floor(score / 1000000)` gives each player's points.
+      hints:
+        - "Score = points × 1000000 + something larger for earlier players, below 1000000: for example 700999998, 700999997 and 700999996."
+      setup: |
+        redis-cli DEL lb:fair:exam >/dev/null
+      checks:
+        - name: the order is right
+          run: redis-cli ZREVRANGE lb:fair:exam 0 -1
+          expect: |
+            user:9
+            user:2
+            user:1
+            user:3
+        - name: the points decode
+          run: for m in user:9 user:2 user:1 user:3; do s=$(redis-cli ZSCORE lb:fair:exam $m); echo $(( ${s%.*} / 1000000 )); done
+          expect: |
+            800
+            700
+            700
+            700
+      solution: |
+        redis-cli ZADD lb:fair:exam 800999999 user:9 700999998 user:2 700999997 user:1 700999996 user:3
+
+    - id: p-week
+      title: A weekly board
+      goal: |
+        The daily boards `lb:exam:mon`, `lb:exam:tue` and `lb:exam:wed` are set up for you. Build `lb:exam:total` with each player's total over the three days, and `lb:exam:played` with the number of those days each player appears on.
+      hints:
+        - "`ZUNIONSTORE lb:exam:total 3 lb:exam:mon lb:exam:tue lb:exam:wed`"
+        - "`... AGGREGATE COUNT` for the days played."
+      setup: |
+        redis-cli DEL lb:exam:mon lb:exam:tue lb:exam:wed lb:exam:total lb:exam:played >/dev/null
+        redis-cli ZADD lb:exam:mon 50 user:1 40 user:2 >/dev/null
+        redis-cli ZADD lb:exam:tue 30 user:1 70 user:3 >/dev/null
+        redis-cli ZADD lb:exam:wed 20 user:1 10 user:2 >/dev/null
+      checks:
+        - name: the totals are right
+          run: redis-cli ZREVRANGE lb:exam:total 0 -1 WITHSCORES
+          expect: |
+            user:1
+            100
+            user:3
+            70
+            user:2
+            50
+        - name: the days played are right
+          run: redis-cli ZMSCORE lb:exam:played user:1 user:2 user:3
+          expect: |
+            3
+            2
+            1
+      solution: |
+        redis-cli ZUNIONSTORE lb:exam:total 3 lb:exam:mon lb:exam:tue lb:exam:wed
+        redis-cli ZUNIONSTORE lb:exam:played 3 lb:exam:mon lb:exam:tue lb:exam:wed AGGREGATE COUNT

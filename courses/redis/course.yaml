@@ -736,3 +736,15 @@ modules:
       - id: ties-and-windows
         title: "Ties, time windows and friends"
         objective: "Break ties by time, share ranks, combine daily boards with ZUNIONSTORE, and intersect with friends."
+  - id: queues-and-jobs
+    part: "Use cases"
+    title: "Queues and jobs"
+    outcome: "Run background jobs on Redis: a reliable list queue with crash recovery, delayed and priority jobs, and a stream-based system with visibility timeouts, retries and dead letters."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: list-queues
+        title: "A reliable job queue on lists"
+        objective: "Queue jobs for worker processes with BLMOVE, recover a crashed worker's job, delay and prioritise jobs."
+      - id: stream-jobs
+        title: "Jobs on streams, with retries and dead letters"
+        objective: "Consume jobs with a group, take over stuck ones with XAUTOCLAIM, retry, and dead-letter failures."
