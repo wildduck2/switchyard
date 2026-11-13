@@ -1,0 +1,52 @@
+id: redis
+title: Redis
+icon: redis
+# a draft until every module and exam is written and the whole course passes on the sandbox
+# runner. The design it answers to is docs/superpowers/specs/2026-11-13-redis-course-design.md
+status: draft
+# catalog position, after system-design
+order: 10
+tagline: Every data type, every feature, and the server underneath.
+level: Intermediate to expert
+# the topics the catalog card shows under the course's name
+tags: ["Data types", "Search", "Operations"]
+description: >-
+  All of Redis Open Source 8, as a master class, built on the Redis documentation and command
+  reference end to end. It starts with the server, redis-cli and the keyspace, then every data type
+  with the encoding behind it: strings, lists, hashes, sets, sorted sets, bitmaps, HyperLogLog, geo,
+  arrays and streams with consumer groups. Then the features that used to be modules and now ship
+  inside the server: JSON, the query engine with full-text, aggregation and vector search, vector
+  sets, time series, and Bloom filters and the other probabilistic types. It goes on to transactions,
+  Lua and functions, pub/sub and keyspace notifications, the RESP protocol byte by byte, client-side
+  caching and node-redis, then builds the real use cases end to end: caching, sessions, rate
+  limiters, leaderboards, job queues, locks, analytics and semantic search. The last parts are the
+  server itself: the event loop, memory and eviction, RDB and AOF, replication, Sentinel, Cluster,
+  ACLs and TLS, observability, benchmarking and incidents. Every lesson explains one idea, shows it
+  on a real server with its real output, then checks that you can do it yourself. Each module ends
+  with an exam: a timed theory part and a practical part graded in the sandbox.
+# one node with Redis on it, started with the machine and loaded with the lab data. The application
+# modules add the typescript and redis-apps add-ons, and the replication and Sentinel drills a
+# second and third node
+sandbox: { profile: linux, nodes: 1, shell: bash, addons: [redis] }
+resources:
+  - title: "Redis documentation"
+    url: https://redis.io/docs/latest/
+    kind: reference
+    note: "The official docs for Redis Open Source: data types, features, operations and the reference."
+  - title: "Redis command reference"
+    url: https://redis.io/docs/latest/commands/
+    kind: reference
+    note: "Every command, with its complexity, its ACL categories, the version that added it and its replies in RESP2 and RESP3."
+  - title: "Redis serialization protocol specification"
+    url: https://redis.io/docs/latest/develop/reference/protocol-spec/
+    kind: spec
+    note: "RESP2 and RESP3, the wire protocol every client speaks."
+  - title: "Redis on GitHub"
+    url: https://github.com/redis/redis
+    kind: docs
+    note: "The server's source, its release notes and the default redis.conf with every setting explained."
+  - title: "node-redis"
+    url: https://github.com/redis/node-redis
+    kind: reference
+    note: "The official Node.js client the application lessons use."
+modules: []

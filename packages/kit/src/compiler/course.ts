@@ -10,7 +10,16 @@ export const RESERVED = { module: ["resources"], lesson: ["exam"] } as const
 const SLUG = /^[a-z0-9][a-z0-9-]*$/
 
 /** every icon the site can draw; `satisfies` fails the build when the two lists part */
-const ICONS = { docker: true, git: true, kubernetes: true, linux: true, postgresql: true, rust: true, typescript: true } satisfies Record<CourseIcon, true>
+const ICONS = {
+  docker: true,
+  git: true,
+  kubernetes: true,
+  linux: true,
+  postgresql: true,
+  redis: true,
+  rust: true,
+  typescript: true,
+} satisfies Record<CourseIcon, true>
 
 function icon(v: string, file: string): CourseIcon {
   if (!Object.hasOwn(ICONS, v)) throw new ContentError(file, null, `icon must be one of ${Object.keys(ICONS).join(", ")}, not "${v}"`)
