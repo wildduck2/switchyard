@@ -380,7 +380,7 @@ module's lessons never mention, and `commands` and `pages` refuse a command or a
 | `JSON.ARRPOP` | module | 1.0.0 | `json-in-depth/arrays-in-json` |
 | `JSON.ARRTRIM` | module | 1.0.0 | `json-in-depth/arrays-in-json` |
 | `JSON.CLEAR` | module | 2.0.0 | `json/json-types-and-memory` |
-| `JSON.DEBUG` | module | 1.0.0 | `probabilistic/bloom-filters` |
+| `JSON.DEBUG` | module | 1.0.0 | `json/json-types-and-memory` |
 | `JSON.DEL` | module | 1.0.0 | `json/reading-and-writing` |
 | `JSON.FORGET` | module | 1.0.0 | `json/reading-and-writing` |
 | `JSON.GET` | module | 1.0.0 | `json/reading-and-writing` |

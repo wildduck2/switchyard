@@ -384,3 +384,20 @@ modules:
       - id: json-types-and-memory
         title: "JSON types and memory"
         objective: "Read types, clear and toggle values, read documents as RESP, and measure memory with JSON.DEBUG MEMORY and FPHA."
+  - id: json-in-depth
+    part: "The features that used to be modules"
+    title: "JSON in depth"
+    outcome: "Change arrays, numbers, strings and objects inside documents in place, keep concurrent updates safe with single commands and filter conditions, and choose between a document and a hash."
+    lessons:
+      - id: arrays-in-json
+        title: "Arrays in JSON"
+        objective: "Append, insert, count, find, pop and trim array elements, and read per-match replies."
+      - id: numbers-and-strings
+        title: "Numbers and strings in JSON"
+        objective: "Change numbers in place with NUMINCRBY, NUMMULTBY and NUMPOWBY, and grow and measure strings with STRAPPEND and STRLEN."
+      - id: objects
+        title: "Objects in JSON"
+        objective: "List and count members with OBJKEYS and OBJLEN, and add, remove and rename members."
+      - id: atomic-updates
+        title: "Atomic updates, and when to use a hash"
+        objective: "Avoid lost updates with in-place commands, filter conditions and JSON.MSET, and choose between JSON and a hash."
