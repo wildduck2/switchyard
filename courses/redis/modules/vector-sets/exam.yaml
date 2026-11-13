@@ -1,0 +1,444 @@
+id: vector-sets-exam
+title: "[[vector-sets]] exam: Vector sets"
+intro: |
+  The practical part asks you to build a vector set with attributes from the lab's articles, run a filtered similarity search, and maintain a set.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What is a vector set?'
+    options:
+      - 'A hash with a vector field'
+      - text: 'A key holding named vectors in an HNSW graph'
+        correct: true
+      - 'A query engine index'
+      - 'A sorted set of distances'
+    explain: 'A native type, like a sorted set for vectors.'
+
+  - id: e-vs-qe
+    question: 'What does a vector set not offer that the query engine does?'
+    options:
+      - 'Similarity search'
+      - 'Filtering'
+      - text: 'Full-text search over document fields'
+        correct: true
+      - 'Quantization'
+    explain: 'Use the query engine when vectors belong to searchable documents.'
+
+  - id: e-type
+    question: 'What does TYPE return for a vector set?'
+    options:
+      - 'zset'
+      - text: 'vectorset'
+        correct: true
+      - 'hnsw'
+      - 'module'
+    explain: 'A native type since 8.0.'
+
+  - id: e-vadd-0
+    question: 'VADD returns 0. What does it mean?'
+    options:
+      - 'It failed'
+      - text: 'The element existed and its vector was updated'
+        correct: true
+      - 'The set was empty'
+      - 'The vector was rejected'
+    explain: '1 means a new element.'
+
+  - id: e-dim
+    question: 'A set holds 2-dimension vectors. What does VADD with 3 numbers do?'
+    options:
+      - 'Truncates it'
+      - text: 'Fails with a dimension mismatch'
+        correct: true
+      - 'Creates a second graph'
+      - 'Pads the others'
+    explain: 'The first vector fixes the dimension.'
+
+  - id: e-fp32
+    question: 'What does FP32 take in VADD?'
+    options:
+      - 'A list of numbers'
+      - text: 'The vector as packed 32-bit float bytes'
+        correct: true
+      - 'A JSON array'
+      - 'A key name'
+    explain: 'VALUES takes numbers.'
+
+  - id: e-quant
+    question: 'What is the default quantization of a vector set?'
+    options:
+      - 'None, 32-bit floats'
+      - text: 'int8, one byte per number'
+        correct: true
+      - 'Binary, one bit per number'
+      - 'float16'
+    explain: 'NOQUANT and BIN change it.'
+
+  - id: e-bin
+    question: 'When is BIN quantization a fit?'
+    options:
+      - 'When scores must be precise'
+      - text: 'For very large sets where a rough first pass is enough'
+        correct: true
+      - 'For small sets'
+      - 'Never'
+    explain: 'One bit per number squashes scores.'
+
+  - id: e-flag-order
+    question: 'Where do NOQUANT, BIN, CAS, M, EF and SETATTR go in VADD?'
+    options:
+      - 'Before the vector'
+      - text: 'After the element name'
+        correct: true
+      - 'Anywhere'
+      - 'In a separate command'
+    explain: 'REDUCE goes before the vector.'
+
+  - id: e-reduce
+    question: 'What does REDUCE 64 do?'
+    options:
+      - 'Keeps 64 elements'
+      - text: 'Projects each vector to 64 dimensions'
+        correct: true
+      - 'Sets M to 64'
+      - 'Rounds to 64 levels'
+    explain: 'A random projection fixed at creation.'
+
+  - id: e-m
+    question: 'A set was created with M 32. What does a VADD with M 16 do?'
+    options:
+      - 'Changes M'
+      - text: 'Fails: M is fixed by the first VADD'
+        correct: true
+      - 'Is ignored'
+      - 'Creates a second set'
+    explain: 'Rebuild the set to change it.'
+
+  - id: e-cas
+    question: 'What does CAS on VADD allow?'
+    options:
+      - 'Conditional deletes'
+      - text: 'Neighbour search on a background thread, then a checked insert, so adds run in parallel'
+        correct: true
+      - 'Atomic attribute updates'
+      - 'Compression'
+    explain: 'Insertion is the slow part.'
+
+  - id: e-score
+    question: 'What does a VSIM score of 1 mean?'
+    options:
+      - 'The farthest element'
+      - text: 'The same direction as the query'
+        correct: true
+      - 'Distance 1'
+      - 'The first result'
+    explain: 'It is a similarity: 1 same, 0 opposite.'
+
+  - id: e-score-half
+    question: 'What VSIM score does an element at a right angle to the query get?'
+    options:
+      - '0'
+      - text: '0.5'
+        correct: true
+      - '1'
+      - '0.707'
+    explain: 'Halfway between same and opposite.'
+
+  - id: e-ele
+    question: 'What does VSIM key ELE doc:9 do?'
+    options:
+      - 'Fetches doc:9'
+      - text: 'Uses doc:9''s own vector as the query'
+        correct: true
+      - 'Deletes doc:9'
+      - 'Excludes doc:9'
+    explain: 'More like this one; it comes first itself.'
+
+  - id: e-count
+    question: 'How many results does VSIM return by default?'
+    options:
+      - '1'
+      - '5'
+      - text: '10'
+        correct: true
+      - 'All'
+    explain: 'COUNT changes it.'
+
+  - id: e-epsilon
+    question: 'What does EPSILON 0.4 do in VSIM?'
+    options:
+      - 'Returns 40% of results'
+      - text: 'Drops results with a similarity below 0.6'
+        correct: true
+      - 'Sets EF to 0.4'
+      - 'Adds noise'
+    explain: 'COUNT becomes an upper limit.'
+
+  - id: e-truth
+    question: 'Why use TRUTH?'
+    options:
+      - 'For faster queries'
+      - text: 'To get exact results by scanning, as a reference for recall'
+        correct: true
+      - 'To verify attributes'
+      - 'To skip quantization'
+    explain: 'Slow; not for production queries.'
+
+  - id: e-ef
+    question: 'What does raising EF in VSIM do?'
+    options:
+      - 'Returns more results'
+      - text: 'Keeps more candidates during the graph search, for better recall'
+        correct: true
+      - 'Changes M'
+      - 'Raises scores'
+    explain: 'It costs time.'
+
+  - id: e-setattr
+    question: 'How do you attach attributes when adding an element?'
+    options:
+      - text: 'VADD ... element SETATTR ''{"k":"v"}'''
+        correct: true
+      - 'HSET'
+      - 'VADD ... ATTR k v'
+      - 'JSON.SET'
+    explain: 'VSETATTR sets them later.'
+
+  - id: e-filter-syntax
+    question: 'Which FILTER keeps elements whose genre is jazz?'
+    options:
+      - 'genre == jazz'
+      - text: '.genre == "jazz"'
+        correct: true
+      - '@genre:{jazz}'
+      - '$.genre == ''jazz'''
+    explain: 'Fields start with a dot; strings use double quotes.'
+
+  - id: e-filter-missing
+    question: 'An element has no attributes. Does it pass FILTER ''.price < 10''?'
+    options:
+      - 'Yes'
+      - text: 'No'
+        correct: true
+      - 'Only with WITHATTRIBS'
+      - 'It fails the query'
+    explain: 'Missing fields never match.'
+
+  - id: e-filter-in
+    question: 'Which filter matches years 2020 and 2022?'
+    options:
+      - text: '.year in [2020, 2022]'
+        correct: true
+      - '.year == 2020 | 2022'
+      - '.year:{2020 2022}'
+      - '.year between 2020 2022'
+    explain: 'in takes a list.'
+
+  - id: e-filter-ef
+    question: 'A selective FILTER returns fewer results than COUNT. What do you raise?'
+    options:
+      - 'M'
+      - text: 'FILTER-EF'
+        correct: true
+      - 'EPSILON'
+      - 'REDUCE'
+    explain: 'It caps how many candidates the walk visits.'
+
+  - id: e-unset
+    question: 'How do you remove an element''s attributes?'
+    options:
+      - 'VDELATTR'
+      - text: 'VSETATTR key element with an empty string'
+        correct: true
+      - 'VREM'
+      - 'HDEL'
+    explain: 'VGETATTR then returns nil.'
+
+  - id: e-vemb
+    question: 'Why does VEMB not return exactly the numbers added?'
+    options:
+      - 'It returns a neighbour'
+      - text: 'Vectors are normalized and quantized when stored'
+        correct: true
+      - 'It rounds for display'
+      - 'It returns the projected vector only'
+    explain: 'NOQUANT keeps more precision.'
+
+  - id: e-vrange
+    question: 'What does VRANGE order by?'
+    options:
+      - 'Similarity'
+      - text: 'Element names, byte by byte'
+        correct: true
+      - 'Insertion time'
+      - 'Attributes'
+    explain: 'Like ZRANGE BYLEX.'
+
+  - id: e-vrandmember
+    question: 'What does VRANDMEMBER key -5 return?'
+    options:
+      - '5 distinct elements'
+      - text: '5 elements, possibly repeated'
+        correct: true
+      - 'The last 5 elements'
+      - 'An error'
+    explain: 'A negative count allows repeats.'
+
+  - id: e-vlinks
+    question: 'What does VLINKS show?'
+    options:
+      - 'Keys that reference the element'
+      - text: 'The element''s neighbours in the graph, per layer'
+        correct: true
+      - 'Its attributes'
+      - 'Its replicas'
+    explain: 'Useful when an element is never returned.'
+
+  - id: e-cluster
+    question: 'How does a very large collection scale on a cluster with vector sets?'
+    options:
+      - 'One key spreads across shards'
+      - text: 'The application splits it over several keys and merges results'
+        correct: true
+      - 'It cannot'
+      - 'With REDUCE'
+    explain: 'One key lives on one node.'
+
+  - id: e-cmd-vadd
+    kind: command
+    question: 'Add element `p1` with the 2-dimension vector `0.5 0.5` to the vector set `pts`.'
+    accept:
+      - redis-cli VADD pts VALUES 2 0.5 0.5 p1
+    pattern: '^(redis-cli )?(?i:vadd) pts (?i:values) 2 0\.5 0\.5 p1$'
+    explain: 'VALUES, the dimension, the numbers, the name.'
+
+  - id: e-cmd-noquant
+    kind: command
+    question: 'Add element `p2` with vector `1 0` to `pts`, stored without quantization.'
+    accept:
+      - redis-cli VADD pts VALUES 2 1 0 p2 NOQUANT
+    pattern: '^(redis-cli )?(?i:vadd) pts (?i:values) 2 1 0 p2 (?i:noquant)$'
+    explain: 'The flag follows the element.'
+
+  - id: e-cmd-vsim
+    kind: command
+    question: 'Find the 3 elements of `pts` most similar to element `p1`, with their scores.'
+    accept:
+      - redis-cli VSIM pts ELE p1 WITHSCORES COUNT 3
+    pattern: '^(redis-cli )?(?i:vsim) pts (?i:ele) p1( (?i:withscores)| (?i:count) 3){2}$'
+    explain: 'p1 itself comes first.'
+
+  - id: e-cmd-filter
+    kind: command
+    question: 'Find elements of `pts` similar to `p1` whose attribute `color` is `"red"`.'
+    accept:
+      - redis-cli VSIM pts ELE p1 FILTER '.color == "red"'
+    pattern: '^(redis-cli )?(?i:vsim) pts (?i:ele) p1 (?i:filter) ''\.color ?== ?"red"''$'
+    explain: 'Single quotes outside, double inside.'
+
+  - id: e-cmd-setattr
+    kind: command
+    question: 'Set the attributes of `p1` in `pts` to `{"color":"red"}`.'
+    accept:
+      - redis-cli VSETATTR pts p1 '{"color":"red"}'
+    pattern: '^(redis-cli )?(?i:vsetattr) pts p1 ''\{"color": ?"red"\}''$'
+    explain: 'It replaces the whole object.'
+
+  - id: e-cmd-vrem
+    kind: command
+    question: 'Remove element `p2` from `pts`.'
+    accept:
+      - redis-cli VREM pts p2
+    pattern: '^(redis-cli )?(?i:vrem) pts p2$'
+    explain: 'It returns 1, or 0 if absent.'
+
+  - id: e-cmd-vinfo
+    kind: command
+    question: 'Show the quantization, M and dimension of `pts`.'
+    accept:
+      - redis-cli VINFO pts
+    pattern: '^(redis-cli )?(?i:vinfo) pts$'
+    explain: 'VDIM gives the dimension alone.'
+
+  - id: e-cmd-vismember
+    kind: command
+    question: 'Check whether `p9` is an element of `pts`.'
+    accept:
+      - redis-cli VISMEMBER pts p9
+    pattern: '^(redis-cli )?(?i:vismember) pts p9$'
+    explain: '1 or 0.'
+
+practical:
+  tasks:
+    - id: p-build
+      title: Articles with attributes
+      goal: |
+        Build a vector set `exam:arts` from the embeddings of `doc:1` to `doc:80`, each named by its key, with attributes holding its `topic` and its `year` as a number, for example `{"topic":"cooking","year":2025}`.
+      hints:
+        - "`a=\"{\\\"topic\\\":\\\"$(redis-cli HGET doc:$i topic)\\\",\\\"year\\\":$(redis-cli HGET doc:$i year)}\"`"
+        - "`redis-cli -X BLOB VADD exam:arts FP32 BLOB doc:$i SETATTR \"$a\" < e.bin`"
+      setup: redis-cli DEL exam:arts >/dev/null
+      checks:
+        - name: 80 elements of 384 dimensions
+          run: echo "$(redis-cli VCARD exam:arts) $(redis-cli VDIM exam:arts)"
+          expect: "80 384"
+        - name: every element has attributes
+          run: redis-cli --raw VINFO exam:arts | grep -A1 -x attributes-count | tail -1
+          expect: "80"
+        - name: doc:7 has its topic and year
+          run: redis-cli VGETATTR exam:arts doc:7 | grep -c "\"topic\":\"$(redis-cli HGET doc:7 topic)\".*\"year\":$(redis-cli HGET doc:7 year)"
+          expect: "1"
+      solution: |
+        for i in $(seq 1 80); do redis-cli --raw HGET doc:$i embedding | head -c 1536 > e.bin; a="{\"topic\":\"$(redis-cli HGET doc:$i topic)\",\"year\":$(redis-cli HGET doc:$i year)}"; redis-cli -X BLOB VADD exam:arts FP32 BLOB doc:$i SETATTR "$a" < e.bin > /dev/null; done
+
+    - id: p-filtered
+      title: A filtered search
+      goal: |
+        The vector set `exam:arts2` holds `doc:1` to `doc:80` with `topic` and `year` attributes. Write the 3 `travel` articles from 2021 or later most similar to `doc:4`, most similar first, without scores, as `VSIM` prints them with `--raw`, to `/home/learner/lab/exam-vset/travel.txt`.
+      hints:
+        - "`redis-cli --raw VSIM exam:arts2 ELE doc:4 COUNT 3 FILTER '.topic == \"travel\" and .year >= 2021'`"
+      folder: /home/learner/lab/exam-vset
+      setup: |
+        mkdir -p /home/learner/lab/exam-vset
+        redis-cli DEL exam:arts2 >/dev/null
+        for i in $(seq 1 80); do redis-cli --raw HGET doc:$i embedding | head -c 1536 > /tmp/exvset.bin; a="{\"topic\":\"$(redis-cli HGET doc:$i topic)\",\"year\":$(redis-cli HGET doc:$i year)}"; redis-cli -X BLOB VADD exam:arts2 FP32 BLOB doc:$i SETATTR "$a" < /tmp/exvset.bin > /dev/null; done
+      checks:
+        - name: three travel articles from 2021 on
+          run: while read k; do [ "$(redis-cli HGET "$k" topic)" = travel ] && [ "$(redis-cli HGET "$k" year)" -ge 2021 ] && echo ok; done < /home/learner/lab/exam-vset/travel.txt | wc -l | tr -d ' '
+          expect: "3"
+        - name: they match the exact answer
+          run: test "$(cat /home/learner/lab/exam-vset/travel.txt)" = "$(redis-cli --raw VSIM exam:arts2 ELE doc:4 COUNT 3 FILTER '.year >= 2021 and .topic == "travel"' TRUTH)" && echo match
+          expect: match
+      solution: |
+        redis-cli --raw VSIM exam:arts2 ELE doc:4 COUNT 3 FILTER '.topic == "travel" and .year >= 2021' > ~/lab/exam-vset/travel.txt
+
+    - id: p-maintain
+      title: Maintain a set
+      goal: |
+        The vector set `exam:pts` holds `a`, `b`, `c`, `d` and `e`. Remove `b` and `d`, give `a` the attributes `{"keep":true}`, and write the remaining names in byte order, as `VRANGE exam:pts - + 10` prints them with `--raw`, to `/home/learner/lab/exam-vset/names.txt`.
+      hints:
+        - "`redis-cli VREM exam:pts b`"
+        - "`redis-cli VSETATTR exam:pts a '{\"keep\":true}'`"
+      folder: /home/learner/lab/exam-vset
+      setup: |
+        mkdir -p /home/learner/lab/exam-vset
+        redis-cli DEL exam:pts >/dev/null
+        for n in a b c d e; do redis-cli VADD exam:pts VALUES 2 1 $(printf '%d' "'$n") $n >/dev/null; done
+      checks:
+        - name: three elements left
+          run: redis-cli VCARD exam:pts
+          expect: "3"
+        - name: a has its attributes
+          run: redis-cli VGETATTR exam:pts a
+          expect: '{"keep":true}'
+        - name: names.txt lists a, c, e
+          run: tr '\n' ' ' < /home/learner/lab/exam-vset/names.txt
+          expect: "a c e "
+      solution: |
+        redis-cli VREM exam:pts b
+        redis-cli VREM exam:pts d
+        redis-cli VSETATTR exam:pts a '{"keep":true}'
+        redis-cli --raw VRANGE exam:pts - + 10 > ~/lab/exam-vset/names.txt

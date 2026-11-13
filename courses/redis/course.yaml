@@ -483,3 +483,20 @@ modules:
       - id: tuning-hnsw
         title: "Tuning HNSW and SVS-VAMANA"
         objective: "Explain HNSW's layers, tune M, EF_CONSTRUCTION, EF_RUNTIME and EPSILON, measure recall, and compress with SVS-VAMANA."
+  - id: vector-sets
+    part: "The features that used to be modules"
+    title: "Vector sets"
+    outcome: "Use the vector set type: add vectors with their quantization and attributes, search by similarity with filters, inspect and maintain sets, and choose between vector sets and the query engine."
+    lessons:
+      - id: adding-vectors
+        title: "Vector sets and VADD"
+        objective: "Add vectors from numbers and bytes, choose quantization, project with REDUCE, and set M, EF and CAS."
+      - id: similarity
+        title: "Similarity search with VSIM"
+        objective: "Query by element, numbers or bytes, read similarity scores, and use COUNT, EPSILON, EF and TRUTH."
+      - id: vector-set-attributes
+        title: "Attributes and filtered search"
+        objective: "Attach JSON attributes, filter VSIM with expressions, and tune FILTER-EF."
+      - id: inspecting-vector-sets
+        title: "Inspecting and maintaining vector sets"
+        objective: "Use VCARD, VDIM, VINFO, VEMB, VLINKS, VISMEMBER, VRANDMEMBER, VRANGE and VREM, and choose between vector sets and the query engine."
