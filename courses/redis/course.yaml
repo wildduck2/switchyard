@@ -694,3 +694,18 @@ modules:
       - id: more-clients
         title: "C, PHP, Ruby, Rust, and object mapping"
         objective: "Read hiredis, Predis, redis-rb and redis-rs code, and know Redis OM, smart client handoffs and feature support."
+  - id: caching-and-sessions
+    part: "Use cases"
+    title: "Caching and sessions"
+    outcome: "Put Redis in front of a database with cache-aside, prefetching, write-through and write-behind, stop stampedes, and store web sessions with sliding and per-field expiry."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: cache-aside
+        title: "Cache-aside"
+        objective: "Cache database reads with TTLs and jitter, invalidate on writes in the right order, and stop a stampede."
+      - id: write-through
+        title: "Write-through, prefetching and write-behind"
+        objective: "Prefetch a table, update both stores on writes, and batch database writes through a stream."
+      - id: sessions
+        title: "Sessions"
+        objective: "Store sessions in hashes with sliding expiry, log out everywhere, and expire single fields."

@@ -138,6 +138,12 @@ describe("lint", () => {
     lesson(task("vim redis.conf\nexport X=1\nredis-cli\nless /var/log/redis/redis-server.log"))
     expect(lint(root, "hashes")).toHaveLength(4)
   })
+  it("reads a heredoc body as file content, not as typed commands", () => {
+    lesson(task("cat > cache.ts <<'EOF'\nexport const redis = createClient()\nless is more\nEOF\nnode cache.ts"))
+    expect(lint(root, "hashes")).toEqual([])
+    lesson(task("cat > cache.ts <<'EOF'\nexport const x = 1\nEOF\nexport X=1"))
+    expect(lint(root, "hashes")).toEqual(["field-expiry t: solution exports a variable later modules would inherit: export X=1"])
+  })
   it("refuses a fixed sleep in a check and passes one inside a polling loop", () => {
     lesson(task("redis-cli ping", "sleep 2\nredis-cli ping"))
     expect(lint(root, "hashes")).toEqual(["field-expiry t: a check sleeps a fixed time instead of polling"])

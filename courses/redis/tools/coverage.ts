@@ -180,7 +180,14 @@ export function lint(root: string, module: string): string[] {
     for (const m of md.matchAll(/^```task\n([\s\S]*?)^```$/gm)) {
       const t = Bun.YAML.parse(m[1] ?? "") as Task
       const where = `${lesson} ${t.id ?? "?"}`
+      let heredoc: string | null = null
       for (const line of (t.solution ?? "").split("\n")) {
+        // a heredoc body is file content, not a typed command: skip it up to its terminator
+        if (heredoc !== null) {
+          if (line.trim() === heredoc) heredoc = null
+          continue
+        }
+        heredoc = /<<-?\s*['"]?(\w+)['"]?/.exec(line)?.[1] ?? null
         if (ENDLESS.some((re) => re.test(line)) && !BOUNDED(line)) found.push(`${where}: solution runs a command that never returns: ${line.trim()}`)
         for (const [re, what] of FORBIDDEN) if (re.test(line)) found.push(`${where}: solution ${what}: ${line.trim()}`)
       }
