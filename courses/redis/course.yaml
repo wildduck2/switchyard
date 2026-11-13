@@ -252,3 +252,20 @@ modules:
       - id: sorted-set-encodings
         title: "How sorted sets are stored"
         objective: "Tell listpack from skiplist, explain the skiplist and hash pairing, and watch the conversion."
+  - id: bitmaps-and-bitfields
+    part: "Core data types"
+    title: "Bitmaps and bitfields"
+    outcome: "Use strings as arrays of bits and of small integers: set, count and find bits, combine bitmaps with every BITOP operator, and pack counters with BITFIELD."
+    lessons:
+      - id: bits
+        title: "Bits in a string"
+        objective: "Set and read bits with SETBIT and GETBIT, read bit order, and size a bitmap of IDs."
+      - id: counting-and-searching-bits
+        title: "Counting and finding bits"
+        objective: "Count with BITCOUNT and find with BITPOS, over byte or bit ranges."
+      - id: bitop
+        title: "BITOP"
+        objective: "Combine bitmaps with AND, OR, XOR, NOT and the 8.2 DIFF, DIFF1, ANDOR and ONE."
+      - id: bitfields
+        title: "Bitfields"
+        objective: "Read, write and increment packed integers with BITFIELD and its overflow modes, and read them on replicas with BITFIELD_RO."
