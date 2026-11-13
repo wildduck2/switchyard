@@ -610,3 +610,14 @@ modules:
       - id: delivery-guarantees
         title: "Delivery guarantees"
         objective: "Show at-most-once delivery and slow-subscriber disconnection, and choose between pub/sub, streams and lists."
+  - id: keyspace-notifications
+    part: "Programming Redis"
+    title: "Keyspace notifications"
+    outcome: "Have Redis publish key and hash-field changes on pub/sub channels, choose the events and channel families, and know when expiry events fire and what notifications cannot promise."
+    lessons:
+      - id: enabling-notifications
+        title: "Keyspace and keyevent notifications"
+        objective: "Enable notifications by class, read keyspace and keyevent channels, and time expired events."
+      - id: hash-field-events
+        title: "Hash field events"
+        objective: "Enable and read 8.8's field-level events with the S, T, I and V families."
