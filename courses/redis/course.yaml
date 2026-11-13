@@ -760,3 +760,15 @@ modules:
       - id: fencing-and-limits
         title: "Fencing tokens, lease pools, and the limits of Redis locks"
         objective: "Reject late writes with fencing tokens, allow N holders with a lease pool, and judge failover risk."
+  - id: realtime-analytics
+    part: "Use cases"
+    title: "Real-time analytics"
+    outcome: "Ingest event streams into counters, HyperLogLogs, Top-K, feature hashes, time series and t-digests, and serve a live dashboard from them."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: counters-and-uniques
+        title: "Counters, uniques, top pages and features"
+        objective: "Ingest page views into per-minute counters, unique visitor counts, a Top-K and an online feature store."
+      - id: a-dashboard
+        title: "A live dashboard"
+        objective: "Record labelled time series with compaction, keep percentiles in t-digests, and serve a dashboard endpoint."
