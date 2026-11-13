@@ -88,3 +88,26 @@ modules:
       - id: shutting-down
         title: "Shutting down"
         objective: "Stop a server cleanly with SHUTDOWN and its options or a signal, and say what each signal does and why a primary waits for its replicas."
+  - id: redis-cli
+    part: "Getting started"
+    title: "redis-cli in depth"
+    outcome: "Use every mode of redis-cli: one-shot and the prompt, its output formats and RESP3, safe scans and big-key reports, live stats and latency, mass insertion, and the modes that pull backups and watch replication."
+    lessons:
+      - id: one-shot-and-interactive
+        title: "One-shot and interactive"
+        objective: "Run commands from the shell and the prompt, connect by host, port, socket, database or URI, use help, repeat with -r and -i, read arguments from stdin with -x, and fail on errors with -e."
+      - id: output-and-resp3
+        title: "Output formats and RESP3"
+        objective: "Read formatted, raw, CSV, JSON and quoted-JSON output, know when redis-cli switches on its own, and see RESP3's maps and doubles with -3."
+      - id: scanning-the-keyspace
+        title: "Scanning the keyspace"
+        objective: "List keys safely with --scan and find the costly ones with --bigkeys, --memkeys, --keystats and --hotkeys, gently with -i."
+      - id: watching-the-server
+        title: "Watching the server"
+        objective: "Watch a server with --stat, --latency, --latency-history and MONITOR, each bounded, and say what MONITOR costs."
+      - id: mass-insertion
+        title: "Mass insertion with --pipe"
+        objective: "Load data with --pipe, write commands in RESP, read the error and reply counts, and load binary values safely."
+      - id: cli-special-modes
+        title: "redis-cli's special modes"
+        objective: "Pull a snapshot with --rdb, watch the replication stream with --replica, run a script file with --eval, and know --lru-test, --vset-recall, -c, --tls and --quoted-input."
