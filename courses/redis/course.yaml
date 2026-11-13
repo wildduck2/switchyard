@@ -593,3 +593,20 @@ modules:
       - id: managing-functions
         title: "Managing functions"
         objective: "List, watch, kill, delete, dump and restore function libraries."
+  - id: pub-sub
+    part: "Programming Redis"
+    title: "Pub/Sub"
+    outcome: "Send messages to live listeners with channels, patterns and shard channels, inspect them with PUBSUB, and know pub/sub's at-most-once delivery and when to use streams instead."
+    lessons:
+      - id: channels
+        title: "Channels, PUBLISH and SUBSCRIBE"
+        objective: "Subscribe, publish and unsubscribe, read message replies, and list channels and subscribers."
+      - id: patterns
+        title: "Pattern subscriptions"
+        objective: "Subscribe by glob with PSUBSCRIBE, read pmessages, and count patterns."
+      - id: sharded-pub-sub
+        title: "Sharded pub/sub"
+        objective: "Use SPUBLISH, SSUBSCRIBE and SUNSUBSCRIBE, and list shard channels."
+      - id: delivery-guarantees
+        title: "Delivery guarantees"
+        objective: "Show at-most-once delivery and slow-subscriber disconnection, and choose between pub/sub, streams and lists."

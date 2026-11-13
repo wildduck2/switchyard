@@ -1,0 +1,389 @@
+id: pub-sub-exam
+title: "[[pub-sub]] exam: Pub/Sub"
+intro: |
+  The practical part asks you to fan a message out to listeners, collect messages by pattern, and use shard channels.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What does PUBLISH do with a message?'
+    options:
+      - 'Stores it for later readers'
+      - text: 'Delivers it at once to every current subscriber, then forgets it'
+        correct: true
+      - 'Appends it to a stream'
+      - 'Sends it to one subscriber'
+    explain: 'Nothing is stored.'
+
+  - id: e-zero
+    question: 'PUBLISH returns 0. What happened?'
+    options:
+      - 'It failed'
+      - text: 'Nobody was subscribed; the message was dropped'
+        correct: true
+      - 'It is queued'
+      - 'It went to a replica'
+    explain: 'The reply counts receivers.'
+
+  - id: e-sub-reply
+    question: 'What does a subscriber receive first after SUBSCRIBE a b?'
+    options:
+      - 'Nothing'
+      - text: 'A subscribe reply per channel, with its running count'
+        correct: true
+      - 'All old messages'
+      - 'OK'
+    explain: 'subscribe, a, 1; subscribe, b, 2.'
+
+  - id: e-message
+    question: 'What are the parts of a message reply?'
+    options:
+      - text: 'message, the channel, the payload'
+        correct: true
+      - 'The channel and payload only'
+      - 'pmessage, pattern, payload'
+      - 'An id and payload'
+    explain: 'pmessage adds the pattern.'
+
+  - id: e-resp2-mode
+    question: 'Which command can a RESP2 connection still send after SUBSCRIBE?'
+    options:
+      - 'GET'
+      - 'PUBLISH'
+      - text: 'PING'
+        correct: true
+      - 'SET'
+    explain: 'Plus (P|S)SUBSCRIBE, (P|S)UNSUBSCRIBE, RESET and QUIT.'
+
+  - id: e-resp3
+    question: 'What changes under RESP3 for a subscribed connection?'
+    options:
+      - 'Messages are stored'
+      - text: 'Messages arrive as push replies, so ordinary commands can share the connection'
+        correct: true
+      - 'Patterns are disabled'
+      - 'Nothing'
+    explain: 'Push replies are a separate type.'
+
+  - id: e-unsub-all
+    question: 'What does UNSUBSCRIBE with no channels do?'
+    options:
+      - 'Nothing'
+      - text: 'Leaves every channel'
+        correct: true
+      - 'Closes the connection'
+      - 'Leaves patterns too'
+    explain: 'PUNSUBSCRIBE handles patterns.'
+
+  - id: e-channels
+    question: 'What does PUBSUB CHANNELS list?'
+    options:
+      - 'Every channel ever used'
+      - text: 'Channels with at least one subscriber now'
+        correct: true
+      - 'Patterns'
+      - 'Shard channels'
+    explain: 'Channels exist only while someone listens.'
+
+  - id: e-numsub
+    question: 'Does PUBSUB NUMSUB count pattern subscribers?'
+    options:
+      - 'Yes'
+      - text: 'No; only subscribers to that channel by name'
+        correct: true
+      - 'Only in RESP3'
+      - 'Only for shard channels'
+    explain: 'NUMPAT counts patterns.'
+
+  - id: e-db
+    question: 'Are channels per database?'
+    options:
+      - 'Yes'
+      - text: 'No; they are global to the server'
+        correct: true
+      - 'Only on db 0'
+      - 'Only in a cluster'
+    explain: 'Channel names are not keys.'
+
+  - id: e-psub
+    question: 'What does PSUBSCRIBE ''news.*'' subscribe to?'
+    options:
+      - 'The channel named news.*'
+      - text: 'Every channel matching the glob news.*'
+        correct: true
+      - 'Keys starting with news.'
+      - 'Shard channels'
+    explain: 'Globs as in KEYS.'
+
+  - id: e-pmessage
+    question: 'Why does pmessage include the channel as well as the pattern?'
+    options:
+      - 'For logging'
+      - text: 'So one handler can tell which matching channel the message came on'
+        correct: true
+      - 'For replication'
+      - 'It does not'
+    explain: 'pmessage, pattern, channel, payload.'
+
+  - id: e-overlap
+    question: 'One client subscribes to news.sport and to news.*. How many copies of a news.sport message does it get?'
+    options:
+      - 'One'
+      - text: 'Two'
+        correct: true
+      - 'None'
+      - 'It depends on order'
+    explain: 'One per matching subscription.'
+
+  - id: e-numpat
+    question: 'What does PUBSUB NUMPAT return?'
+    options:
+      - 'A list of patterns'
+      - text: 'The number of pattern subscriptions server-wide'
+        correct: true
+      - 'Messages per pattern'
+      - 'Channels matching a pattern'
+    explain: 'A number, not a list.'
+
+  - id: e-pattern-cost
+    question: 'Why avoid thousands of client-specific patterns?'
+    options:
+      - 'Patterns expire'
+      - text: 'Every PUBLISH checks the channel against every pattern'
+        correct: true
+      - 'Patterns use disk'
+      - 'They are limited to 100'
+    explain: 'Use plain channels for per-user traffic.'
+
+  - id: e-shard-why
+    question: 'Why use sharded pub/sub in a cluster?'
+    options:
+      - 'It stores messages'
+      - text: 'A channel lives on the shard owning its slot, so messages are not broadcast to every node'
+        correct: true
+      - 'It supports patterns'
+      - 'It is faster on one server'
+    explain: 'Ordinary PUBLISH goes to every node.'
+
+  - id: e-shard-namespace
+    question: 'A client SSUBSCRIBEs to x. PUBLISH x hi runs. What does it receive?'
+    options:
+      - 'smessage'
+      - 'message'
+      - text: 'Nothing'
+        correct: true
+      - 'An error'
+    explain: 'Separate namespaces.'
+
+  - id: e-smessage
+    question: 'How does a shard channel message arrive?'
+    options:
+      - 'message'
+      - text: 'smessage'
+        correct: true
+      - 'pmessage'
+      - 'push'
+    explain: 'With the channel and payload.'
+
+  - id: e-shard-pattern
+    question: 'Is there a sharded pattern subscription?'
+    options:
+      - 'Yes, SPSUBSCRIBE'
+      - text: 'No; a pattern could match channels on any shard'
+        correct: true
+      - 'Only with hash tags'
+      - 'Only in 8.10'
+    explain: 'Use plain PSUBSCRIBE.'
+
+  - id: e-hashtag
+    question: 'How do you keep two shard channels on one shard?'
+    options:
+      - 'Name them alike'
+      - text: 'Use the same hash tag, such as room:{42}:chat and room:{42}:typing'
+        correct: true
+      - 'Subscribe in one command'
+      - 'You cannot'
+    explain: 'Slots come from the hash tag.'
+
+  - id: e-atmost
+    question: 'What delivery guarantee does pub/sub give?'
+    options:
+      - 'Exactly once'
+      - 'At least once'
+      - text: 'At most once'
+        correct: true
+      - 'Ordered and durable'
+    explain: 'A disconnected subscriber misses messages.'
+
+  - id: e-reconnect
+    question: 'A subscriber reconnects after 10 seconds. What does it get?'
+    options:
+      - 'The missed messages'
+      - text: 'Only messages published after it resubscribes'
+        correct: true
+      - 'The last message'
+      - 'An error'
+    explain: 'There is no history.'
+
+  - id: e-slow
+    question: 'What happens to a subscriber that reads too slowly?'
+    options:
+      - 'The publisher waits'
+      - text: 'It is disconnected when its output buffer passes the pubsub limit'
+        correct: true
+      - 'Messages go to disk'
+      - 'Nothing'
+    explain: 'client-output-buffer-limit pubsub.'
+
+  - id: e-durable
+    question: 'Every consumer must process every order, even after a restart. What do you use?'
+    options:
+      - 'Pub/sub'
+      - text: 'A stream with consumer groups'
+        correct: true
+      - 'Sharded pub/sub'
+      - 'PSUBSCRIBE'
+    explain: 'Streams keep history and track acknowledgements.'
+
+  - id: e-wait
+    question: 'How should a script wait for a background subscriber before publishing?'
+    options:
+      - 'sleep 1'
+      - text: 'Poll PUBSUB NUMSUB (or NUMPAT) until it reports the subscriber'
+        correct: true
+      - 'Publish twice'
+      - 'Use WAIT'
+    explain: 'Never guess a fixed time.'
+
+  - id: e-cmd-publish
+    kind: command
+    question: 'Send `restock` on the channel `inventory`.'
+    accept:
+      - redis-cli PUBLISH inventory restock
+    pattern: '^(redis-cli )?(?i:publish) inventory restock$'
+    explain: 'It returns the receiver count.'
+
+  - id: e-cmd-subscribe
+    kind: command
+    question: 'Listen on the channels `alerts` and `audit`.'
+    accept:
+      - redis-cli SUBSCRIBE alerts audit
+    pattern: '^(redis-cli )?(?i:subscribe) (alerts audit|audit alerts)$'
+    explain: 'One reply per channel.'
+
+  - id: e-cmd-psubscribe
+    kind: command
+    question: 'Listen on every channel starting `metrics.`.'
+    accept:
+      - redis-cli PSUBSCRIBE 'metrics.*'
+    pattern: '^(redis-cli )?(?i:psubscribe) (''metrics\.\*''|"metrics\.\*"|metrics\.\*)$'
+    explain: 'Quote the glob in a shell.'
+
+  - id: e-cmd-numsub
+    kind: command
+    question: 'Count the subscribers of `alerts`.'
+    accept:
+      - redis-cli PUBSUB NUMSUB alerts
+    pattern: '^(redis-cli )?(?i:pubsub numsub) alerts$'
+    explain: 'Pattern subscribers are not counted.'
+
+  - id: e-cmd-channels
+    kind: command
+    question: 'List the active channels starting `user.`.'
+    accept:
+      - redis-cli PUBSUB CHANNELS 'user.*'
+    pattern: '^(redis-cli )?(?i:pubsub channels) (''user\.\*''|"user\.\*"|user\.\*)$'
+    explain: 'Without a pattern, all of them.'
+
+  - id: e-cmd-spublish
+    kind: command
+    question: 'Send `move` on the shard channel `game:{9}`.'
+    accept:
+      - redis-cli SPUBLISH 'game:{9}' move
+    pattern: '^(redis-cli )?(?i:spublish) (''game:\{9\}''|"game:\{9\}"|game:\{9\}) move$'
+    explain: 'SSUBSCRIBE on the other side.'
+
+  - id: e-cmd-shardnumsub
+    kind: command
+    question: 'Count the subscribers of the shard channel `game:{9}`.'
+    accept:
+      - redis-cli PUBSUB SHARDNUMSUB 'game:{9}'
+    pattern: '^(redis-cli )?(?i:pubsub shardnumsub) (''game:\{9\}''|"game:\{9\}"|game:\{9\})$'
+    explain: 'For the node it is sent to.'
+
+  - id: e-cmd-numpat
+    kind: command
+    question: 'Count the pattern subscriptions on the server.'
+    accept:
+      - redis-cli PUBSUB NUMPAT
+    pattern: '^(redis-cli )?(?i:pubsub numpat)$'
+    explain: 'A single number.'
+
+practical:
+  tasks:
+    - id: p-fanout
+      title: Fan out to two listeners
+      goal: |
+        In one command line, start two background subscribers to `exam:news` for 3 seconds each, writing to `/home/learner/lab/exam-ps/a.out` and `/home/learner/lab/exam-ps/b.out`; wait until both are registered; publish `breaking` and write `PUBLISH`'s reply to `/home/learner/lab/exam-ps/count.txt`; and wait for the subscribers to finish.
+      hints:
+        - "`(timeout 3 redis-cli SUBSCRIBE exam:news < /dev/null > ~/lab/exam-ps/a.out &)` twice, with different files."
+        - "`until [ \"$(redis-cli PUBSUB NUMSUB exam:news | tail -1)\" = 2 ]; do sleep 0.1; done`"
+      folder: /home/learner/lab/exam-ps
+      setup: |
+        mkdir -p /home/learner/lab/exam-ps
+        rm -f /home/learner/lab/exam-ps/a.out /home/learner/lab/exam-ps/b.out /home/learner/lab/exam-ps/count.txt
+      checks:
+        - name: PUBLISH reached two subscribers
+          run: cat /home/learner/lab/exam-ps/count.txt
+          expect: "2"
+        - name: both listeners got it
+          run: cat /home/learner/lab/exam-ps/a.out /home/learner/lab/exam-ps/b.out | grep -c -x breaking
+          expect: "2"
+      solution: |
+        (timeout 3 redis-cli SUBSCRIBE exam:news < /dev/null > ~/lab/exam-ps/a.out &); (timeout 3 redis-cli SUBSCRIBE exam:news < /dev/null > ~/lab/exam-ps/b.out &); until [ "$(redis-cli PUBSUB NUMSUB exam:news | tail -1)" = 2 ]; do sleep 0.1; done; redis-cli PUBLISH exam:news breaking > ~/lab/exam-ps/count.txt; sleep 3
+
+    - id: p-pattern
+      title: Collect by pattern
+      goal: |
+        In one command line, subscribe in the background for 3 seconds to every channel matching `exam:sensor:*`, writing to `/home/learner/lab/exam-ps/sensors.out`; wait until registered; publish `21` to `exam:sensor:kitchen`, `19` to `exam:sensor:hall`, and `x` to `exam:other`; and wait for the subscriber to finish.
+      hints:
+        - "`(timeout 3 redis-cli PSUBSCRIBE 'exam:sensor:*' < /dev/null > ~/lab/exam-ps/sensors.out &)`"
+      folder: /home/learner/lab/exam-ps
+      setup: |
+        mkdir -p /home/learner/lab/exam-ps
+        rm -f /home/learner/lab/exam-ps/sensors.out
+      checks:
+        - name: two pmessages
+          run: grep -c -x pmessage /home/learner/lab/exam-ps/sensors.out
+          expect: "2"
+        - name: the kitchen reading came on its channel
+          run: grep -B1 -x 21 /home/learner/lab/exam-ps/sensors.out | head -1
+          expect: exam:sensor:kitchen
+        - name: exam:other did not match
+          run: grep -c -x exam:other /home/learner/lab/exam-ps/sensors.out
+          expect: "0"
+      solution: |
+        (timeout 3 redis-cli PSUBSCRIBE 'exam:sensor:*' < /dev/null > ~/lab/exam-ps/sensors.out &); until [ "$(redis-cli PUBSUB NUMPAT)" -ge 1 ]; do sleep 0.1; done; redis-cli PUBLISH exam:sensor:kitchen 21; redis-cli PUBLISH exam:sensor:hall 19; redis-cli PUBLISH exam:other x; sleep 3
+
+    - id: p-shard
+      title: Shard channels
+      goal: |
+        In one command line, subscribe in the background for 3 seconds to the shard channel `exam:{room}:chat`, writing to `/home/learner/lab/exam-ps/chat.out`; wait until registered; send `hi` with the sharded publish command and `lost` with the ordinary one; and wait for the subscriber to finish.
+      hints:
+        - "`(timeout 3 redis-cli SSUBSCRIBE 'exam:{room}:chat' < /dev/null > ~/lab/exam-ps/chat.out &)`"
+        - "`until [ \"$(redis-cli PUBSUB SHARDNUMSUB 'exam:{room}:chat' | tail -1)\" = 1 ]; do sleep 0.1; done`"
+      folder: /home/learner/lab/exam-ps
+      setup: |
+        mkdir -p /home/learner/lab/exam-ps
+        rm -f /home/learner/lab/exam-ps/chat.out
+      checks:
+        - name: hi arrived as an smessage
+          run: grep -A2 -x smessage /home/learner/lab/exam-ps/chat.out | tail -1
+          expect: hi
+        - name: the ordinary publish did not arrive
+          run: grep -c -x lost /home/learner/lab/exam-ps/chat.out
+          expect: "0"
+      solution: |
+        (timeout 3 redis-cli SSUBSCRIBE 'exam:{room}:chat' < /dev/null > ~/lab/exam-ps/chat.out &); until [ "$(redis-cli PUBSUB SHARDNUMSUB 'exam:{room}:chat' | tail -1)" = 1 ]; do sleep 0.1; done; redis-cli SPUBLISH 'exam:{room}:chat' hi; redis-cli PUBLISH 'exam:{room}:chat' lost; sleep 3
