@@ -212,3 +212,20 @@ modules:
       - id: hash-encodings
         title: "How hashes are stored"
         objective: "Tell listpack, listpackex, hashtable and template-listpack apart, watch conversions, and load compact hashes with HIMPORT."
+  - id: sets
+    part: "Core data types"
+    title: "Sets"
+    outcome: "Use sets for unique members and fast membership tests, combine them on the server, draw from them at random, and keep numeric sets compact."
+    lessons:
+      - id: members
+        title: "Members"
+        objective: "Add, remove, test, count, list and move members with SADD, SREM, SISMEMBER, SMISMEMBER, SCARD, SMEMBERS and SMOVE."
+      - id: set-algebra
+        title: "Set algebra"
+        objective: "Intersect, unite and subtract sets, store the results, and count them without building them with SINTERCARD, SUNIONCARD and SDIFFCARD."
+      - id: random-members
+        title: "Random members and scanning"
+        objective: "Sample with SRANDMEMBER, draw without repeats with SPOP, and iterate with SSCAN."
+      - id: set-encodings
+        title: "How sets are stored"
+        objective: "Tell intset, listpack and hashtable apart, watch conversions, and measure what an intset saves."
