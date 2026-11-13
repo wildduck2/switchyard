@@ -916,3 +916,17 @@ modules:
       - id: sentinel-clients
         title: "Clients that ask Sentinel"
         objective: "Find the primary the way a Sentinel client does, see why clients get disconnected in a failover, and keep a node-redis app writing through one."
+  - id: sentinel-drills
+    part: "Replication and high availability"
+    title: "Sentinel failure drills"
+    outcome: "Spread a primary, two replicas and three Sentinels over three machines, then break them on purpose: crash the primary, cut it off from the others, take away the Sentinels' majority, crash the leader halfway through a failover and jam the primary with a script, and read each outcome in the logs and the configuration epochs."
+    lessons:
+      - id: three-machines
+        title: "Sentinel on three machines"
+        objective: "Run one server and one Sentinel on each of three machines, all known by host name, crash the primary and follow the failover, its epoch and the old primary's return."
+      - id: a-partitioned-primary
+        title: "Cutting off the primary"
+        objective: "Cut the primary's machine off from the others, watch two primaries take writes, see the minority's writes lost when the network heals, and bound that loss with min-replicas-to-write."
+      - id: failovers-that-go-wrong
+        title: "Failovers that go wrong"
+        objective: "Watch a failover fail for want of a majority, a leader crash halfway with SENTINEL SIMULATE-FAILURE, and Sentinel kill a busy script before failing over a primary it can't unblock."

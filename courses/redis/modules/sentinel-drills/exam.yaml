@@ -1,0 +1,604 @@
+id: sentinel-drills-exam
+title: "[[sentinel-drills]] exam: Sentinel on three machines, cutting off the primary, failovers that go wrong"
+intro: |
+  The practical part asks you to make a lone Sentinel try a failover it can't win, to crash a Sentinel right after it wins an election, to recover a primary stuck in a script that already wrote, and to make a server refuse writes it can't replicate.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-three-boxes
+    question: 'Three machines each run a Redis server and a Sentinel, with a quorum of 2. One machine, the primary''s, loses its power. What happens?'
+    options:
+      - 'Nothing: the quorum counts the Sentinel that went down with the primary'
+      - text: 'The other two Sentinels see the primary down, which meets the quorum, and as two of three they are a majority, so they elect a leader and fail over'
+        correct: true
+      - 'The replicas elect a new primary among themselves'
+      - 'The failover waits until the third Sentinel is back'
+    explain: 'This is the documentation''s basic three-box setup. Any one machine can fail.'
+
+  - id: e-announce-primary
+    question: 'Why does the server that starts as the primary also get replica-announce-ip?'
+    options:
+      - 'Clients read it to find the primary'
+      - text: 'After a failover it is a replica, and Sentinel learns replicas'' addresses from the primary''s INFO; without it, it would show up by IP address'
+        correct: true
+      - 'Sentinel refuses to monitor a primary without it'
+      - 'It is the name the primary''s Sentinel announces'
+    explain: 'The documentation''s rule is names everywhere: replica-announce-ip on every server, sentinel announce-ip on every Sentinel.'
+
+  - id: e-resolve-announce
+    question: 'What does sentinel announce-hostnames yes add to sentinel resolve-hostnames yes?'
+    options:
+      - 'Nothing: they are the same setting'
+      - text: 'Sentinel then uses names in its replies to clients, in its configuration file and in the REPLICAOF commands it sends, instead of IP addresses'
+        correct: true
+      - 'Sentinel resolves names faster'
+      - 'Replicas start announcing their names'
+    explain: 'resolve-hostnames only lets Sentinel accept names. It still refers to instances by IP address when it announces them.'
+
+  - id: e-resolve-order
+    question: 'A sentinel.conf has sentinel monitor mymaster node1 6379 2 before sentinel resolve-hostnames yes. What happens?'
+    options:
+      - 'Nothing: the order of the lines doesn''t matter'
+      - text: 'The monitor line names a host before Sentinel accepts names, so Sentinel can''t use it and refuses to start'
+        correct: true
+      - 'Sentinel monitors node1 by IP address instead'
+      - 'Sentinel starts and resolves the name later'
+    explain: 'Sentinel applies its file line by line. resolve-hostnames must come first.'
+
+  - id: e-names-conditions
+    question: 'What does the documentation ask for before you turn host names on in Sentinel?'
+    options:
+      - 'TLS on every connection'
+      - text: 'Names that resolve quickly and reliably everywhere, and names used for every server and every Sentinel, without mixing in addresses'
+        correct: true
+      - 'A DNS server on every machine'
+      - 'A quorum of at least 3'
+    explain: 'A slow lookup slows Sentinel down. replica-announce-ip and sentinel announce-ip carry the names.'
+
+  - id: e-leader-anywhere
+    question: 'The primary''s Redis server crashed, but the Sentinel on the same machine is still running. Can that Sentinel lead the failover?'
+    options:
+      - 'No: Sentinels on the failed primary''s machine are excluded'
+      - text: 'Yes: whichever Sentinel collects a majority of votes leads, wherever it runs'
+        correct: true
+      - 'Only if it has the lowest ID'
+      - 'Only with a quorum of 1'
+    explain: 'The machine lost a process, not its Sentinel.'
+
+  - id: e-vote-early
+    question: 'A Sentinel''s log shows +vote-for-leader before its own +odown for the same primary. How?'
+    options:
+      - 'Its clock is wrong'
+      - text: 'Another Sentinel reached ODOWN first and asked for its vote; a Sentinel gives its vote to the first one that asks in a new epoch'
+        correct: true
+      - 'It voted for itself before checking'
+      - 'Votes are cast before the primary is checked'
+    explain: 'The order of these lines differs between Sentinels and between runs.'
+
+  - id: e-config-epoch
+    question: 'After a failover, every Sentinel reports config-epoch 1 for mymaster. What is it?'
+    options:
+      - 'The number of failovers this Sentinel led'
+      - text: 'The version of mymaster''s configuration: the failover that changed the primary won epoch 1'
+        correct: true
+      - 'The number of seconds the failover took'
+      - 'The number of votes the leader got'
+    explain: 'A Sentinel takes any configuration with a higher epoch than its own. That is how the result reaches every Sentinel.'
+
+  - id: e-propagation
+    question: 'How does a Sentinel that took no part in a failover learn the new primary?'
+    options:
+      - 'The new primary tells it with REPLICAOF'
+      - text: 'The other Sentinels'' hello messages carry the configuration with a higher epoch than its own, and it takes it'
+        correct: true
+      - 'It runs its own failover and reaches the same result'
+      - 'An operator runs SENTINEL RESET'
+    explain: 'Configuration propagation needs no vote. The highest epoch wins.'
+
+  - id: e-returning
+    question: 'A crashed primary restarts from a configuration file with no replicaof line. What happens next?'
+    options:
+      - 'It stays a primary until someone runs REPLICAOF by hand'
+      - 'The new primary steps down for it'
+      - text: 'It starts as a primary, and after a few seconds a Sentinel sends it REPLICAOF and CONFIG REWRITE; its data is replaced by the new primary''s'
+        correct: true
+      - 'It refuses to start while a Sentinel watches its address'
+    explain: 'Sentinel waits a little to be sure the report isn''t stale. Writes to it in the meantime are lost.'
+
+  - id: e-rewrite
+    question: 'Why run CONFIG REWRITE after rlab expose and CONFIG SET replica-announce-ip?'
+    options:
+      - 'CONFIG SET only applies after a rewrite'
+      - text: 'A server that restarts, after a crash for example, would otherwise come back without them, out of reach of the other machines'
+        correct: true
+      - 'Sentinel reads servers'' settings from their files'
+      - 'The replicas copy the file'
+    explain: 'CONFIG SET changes only the running server.'
+
+  - id: e-segfault
+    question: 'What does DEBUG SEGFAULT do?'
+    options:
+      - 'Writes a snapshot and exits'
+      - text: 'Crashes the server at once with a segmentation fault, signal 11, without saving anything, like a bug would'
+        correct: true
+      - 'Freezes the server for a while'
+      - 'Disconnects every client'
+    explain: 'The server log gets a crash report. The client prints "Error: Server closed the connection".'
+
+  - id: e-blackhole
+    question: 'What does ip route add blackhole 192.0.2.3 do on a machine?'
+    options:
+      - 'Blocks every packet from 192.0.2.3'
+      - text: 'The machine drops every packet it would send to 192.0.2.3'
+        correct: true
+      - 'Sends packets for 192.0.2.3 to the loopback'
+      - 'Makes 192.0.2.3 unreachable for every machine on the network'
+    explain: 'A route decides where a machine sends a packet. A blackhole route sends it nowhere.'
+
+  - id: e-cut-errors
+    question: 'node1 has blackhole routes for node2 and node3. What does redis-cli report on each side?'
+    options:
+      - text: 'On node1, an immediate "Invalid argument"; on node2, a timeout, since node1''s answers never arrive'
+        correct: true
+      - '"Connection refused" on both sides'
+      - '"Invalid argument" on both sides'
+      - 'node2 still connects, because the routes are on node1'
+    explain: 'The kernel refuses to send node1''s packet. node2''s packets arrive, but nothing comes back.'
+
+  - id: e-tcp-quiet
+    question: 'Only node1 has blackhole routes. Why do connections that were open before the cut also stop carrying node2''s messages to node1?'
+    options:
+      - 'The kernel closes every open connection when a route changes'
+      - text: 'TCP needs acknowledgments: once node2''s packets go unanswered, it stops sending new data and only retries the old packets'
+        correct: true
+      - 'node2 sees the route and stops sending'
+      - 'Redis closes connections it hasn''t heard from for a second'
+    explain: 'So a one-way cut silences both directions for Redis and Sentinel.'
+
+  - id: e-minority-view
+    question: 'During the partition, what does the Sentinel on the cut-off primary''s machine report?'
+    options:
+      - 'The primary is down, and it waits for votes'
+      - text: 'The primary is fine, at epoch 0, since it reaches it over the loopback; the other two Sentinels are s_down'
+        correct: true
+      - 'The new primary, from the others'' hello messages'
+      - 'Nothing: it stops answering'
+    explain: 'Even if it saw the primary down, one Sentinel of three couldn''t win a vote.'
+
+  - id: e-split-brain
+    question: 'During the partition, a client next to the old primary writes order:1001 and gets OK. What happens to it when the network heals?'
+    options:
+      - 'It is copied to the new primary'
+      - 'Sentinel merges the two primaries'' keys'
+      - text: 'It is lost: the old primary becomes a replica, and the full sync replaces its data'
+        correct: true
+      - 'It is kept, and the old primary becomes the primary again'
+    explain: 'Every write the old primary took after the cut is thrown away.'
+
+  - id: e-last-wins
+    question: 'How does the documentation describe the consistency of Redis with Sentinel?'
+    options:
+      - 'Strongly consistent, as long as a majority is up'
+      - text: 'Eventually consistent, where the merge function is "last failover wins"'
+        correct: true
+      - 'Consistent for keys written through Sentinel'
+      - 'Linearizable with min-replicas-to-write'
+    explain: 'The data of an old primary is discarded to replicate the current one.'
+
+  - id: e-heal
+    question: 'The partition heals. Which events does the cut-off Sentinel log?'
+    options:
+      - '+try-failover and +elected-leader'
+      - text: '+new-epoch 1, +config-update-from naming the Sentinel it learned from, and +switch-master'
+        correct: true
+      - '-odown and -sdown only'
+      - '+reset-master'
+    explain: 'It takes the configuration with the higher epoch, without a vote.'
+
+  - id: e-min-replicas
+    question: 'A primary has min-replicas-to-write 1 and min-replicas-max-lag 10, and a partition cuts it off from its replicas. What do its clients see?'
+    options:
+      - 'Every write fails at once'
+      - text: 'Writes keep working until the newest replica acknowledgment is more than 10 seconds old, then fail with NOREPLICAS'
+        correct: true
+      - 'Writes block until a replica is back'
+      - 'Writes keep working until Sentinel promotes a replica'
+    explain: 'Replicas acknowledge every second. A replica is good while its last acknowledgment is at most max-lag seconds old.'
+
+  - id: e-good-replicas
+    question: 'Cut off, a primary refuses writes, and INFO replication shows min_slaves_good_slaves:0 while both replicas are listed state=online with lag=11. What does that mean?'
+    options:
+      - 'The replicas are in sync, but the setting is wrong'
+      - text: 'The primary hasn''t dropped their connections, but their last acknowledgments are 11 seconds old, older than max-lag, so neither counts as good'
+        correct: true
+      - 'The replicas are 11 commands behind'
+      - 'The replicas are syncing'
+    explain: 'lag is the age of the last acknowledgment, in seconds.'
+
+  - id: e-bounded
+    question: 'With min-replicas-to-write 1 and max-lag 10, does a cut-off primary still lose writes?'
+    options:
+      - 'No: it refuses every write it can''t replicate'
+      - text: 'Yes, but only those it took before it started refusing, about 10 seconds of them, instead of the whole partition''s'
+        correct: true
+      - 'No, if the clients retry'
+      - 'Yes, all of them, the same as without the setting'
+    explain: 'The setting bounds the loss; it doesn''t prevent it.'
+
+  - id: e-no-free-lunch
+    question: 'What does min-replicas-to-write 1 cost a primary with two replicas?'
+    options:
+      - 'Every write waits for a replica'
+      - text: 'If both replicas are down, the healthy primary refuses writes too'
+        correct: true
+      - 'It can no longer be failed over'
+      - 'Reads go to the replicas'
+    explain: 'The documentation calls it a trade-off: "there is no free lunch".'
+
+  - id: e-every-server
+    question: 'Why set min-replicas-to-write on the replicas too?'
+    options:
+      - 'Replicas use it to decide when to resync'
+      - text: 'Any replica can be the primary after a failover, and it needs the same protection then'
+        correct: true
+      - 'Sentinel copies it from the replicas to the primary'
+      - 'Otherwise the replicas refuse to sync'
+    explain: 'In the lesson, the second partition cut off a server that had started as a replica.'
+
+  - id: e-quorum-majority
+    question: 'Five Sentinels watch a primary with a quorum of 2, and two of them see it down. What else does a failover need?'
+    options:
+      - 'Nothing'
+      - text: 'A leader elected by a majority of all the Sentinels, three of the five'
+        correct: true
+      - 'All five Sentinels to agree'
+      - 'A replica with priority 0'
+    explain: 'The quorum detects the failure; the majority authorizes the failover.'
+
+  - id: e-ckquorum-alone
+    question: 'One Sentinel of three is left, with a quorum of 1. What does SENTINEL CKQUORUM answer?'
+    options:
+      - 'OK 1 usable Sentinels'
+      - text: 'NOQUORUM: not enough available Sentinels to reach the majority and authorize a failover'
+        correct: true
+      - 'An error: the others can''t be reached'
+      - 'OK, because the quorum is met'
+    explain: 'With the quorum still at 2, it would also say it can''t reach the quorum.'
+
+  - id: e-abort
+    question: 'A lone Sentinel with a quorum of 1 sees the primary down. What does its log show?'
+    options:
+      - '+switch-master after a failover it ran alone'
+      - text: '+odown with #quorum 1/1, +try-failover, a vote for itself, then -failover-abort-not-elected'
+        correct: true
+      - 'Nothing, since one Sentinel can''t reach ODOWN'
+      - '-odown at once'
+    explain: 'It can detect the failure but never act on it. The primary stays the same.'
+
+  - id: e-retry
+    question: 'A Sentinel''s failover attempt was aborted, and the primary is still down. When does it try again?'
+    options:
+      - 'At once'
+      - text: 'After twice the failover-timeout, in a new epoch'
+        correct: true
+      - 'Never, until it is restarted'
+      - 'After down-after-milliseconds'
+    explain: 'The same delay keeps a Sentinel from starting a failover right after voting for another one.'
+
+  - id: e-simulate-modes
+    question: 'What is the difference between SIMULATE-FAILURE crash-after-election and crash-after-promotion?'
+    options:
+      - 'One crashes the primary, the other the replica'
+      - text: 'The first makes the Sentinel exit as soon as it wins the vote; the second, right after it sends REPLICAOF NO ONE to the replica it picked'
+        correct: true
+      - 'The first applies to every Sentinel, the second to one'
+      - 'They are aliases'
+    explain: 'Both are testing commands. help lists them, and the crash is logged as "Sentinel CRASH because of SENTINEL simulate-failure".'
+
+  - id: e-half-done
+    question: 'The leader crashed right after promoting a replica. What is the state just after?'
+    options:
+      - 'Every Sentinel already names the promoted replica'
+      - text: 'The promoted replica is a primary with no replicas, while the other Sentinels still name the old primary and the other replica still follows it'
+        correct: true
+      - 'The promoted replica is demoted at once'
+      - 'The old primary takes over again'
+    explain: 'The leader never announced the new configuration.'
+
+  - id: e-next-delay
+    question: 'The surviving Sentinels log "Next failover delay: I will not start a failover before ...". Why?'
+    options:
+      - 'The primary asked them to wait'
+      - text: 'They voted for another Sentinel in that epoch, and won''t start a failover of their own for twice the failover-timeout'
+        correct: true
+      - 'down-after-milliseconds hasn''t passed'
+      - 'They wait for the crashed Sentinel'
+    explain: 'With a failover-timeout of 10 seconds, about 20 seconds after their vote.'
+
+  - id: e-redo
+    question: 'After the leader of epoch 1 crashed, the others ran the failover in epoch 2. Which replica did the new leader pick?'
+    options:
+      - 'A random one'
+      - text: 'It ran the selection again and picked the same replica, the one with the lowest priority, which was already a primary'
+        correct: true
+      - 'The old primary'
+      - 'The replica with the most data'
+    explain: '+selected-slave in its log names it.'
+
+  - id: e-switch-order
+    question: 'Why does the Sentinel that lost the vote log +switch-master before the leader does?'
+    options:
+      - 'Its clock is ahead'
+      - text: 'The leader announces the new primary in its hello messages as soon as it promotes it, and logs +switch-master itself only at +failover-end'
+        correct: true
+      - 'The loser runs a failover of its own'
+      - 'The leader never logs +switch-master'
+    explain: '+failover-end comes once the leader has pointed the other replicas at the new primary.'
+
+  - id: e-busy
+    question: 'What does a server answer while a Lua script has run for longer than busy-reply-threshold?'
+    options:
+      - 'Nothing: it accepts no connections'
+      - text: 'A BUSY error to every command except SCRIPT KILL and SHUTDOWN NOSAVE'
+        correct: true
+      - 'The results, after the script ends'
+      - 'LOADING'
+    explain: 'busy-reply-threshold is 5000 milliseconds by default.'
+
+  - id: e-sentinel-busy
+    question: 'A primary is stuck in a script that writes nothing. What does Sentinel do?'
+    options:
+      - 'Fails it over at once'
+      - text: 'BUSY isn''t a valid answer, so the primary goes subjectively down, and Sentinel sends SCRIPT KILL, which ends the script'
+        correct: true
+      - 'Sends SHUTDOWN NOSAVE'
+      - 'Waits for the script to end'
+    explain: 'The client running the script gets "Script killed by user with SCRIPT KILL", and INFO commandstats counts the call.'
+
+  - id: e-unkillable
+    question: 'Why does SCRIPT KILL answer UNKILLABLE for a script that wrote a key before it started looping?'
+    options:
+      - 'The script was started by another client'
+      - text: 'Killing it would leave half its work done; a script runs entirely or not at all'
+        correct: true
+      - 'Sentinel sent SCRIPT KILL first'
+      - 'The key has an expiry'
+    explain: 'The way out is SHUTDOWN NOSAVE, or a failover.'
+
+  - id: e-stagger
+    question: 'In the BUSY drill, two Sentinels got a down-after-milliseconds of 30 seconds. Why?'
+    options:
+      - 'SCRIPT KILL needs 30 seconds'
+      - text: 'If all three held the primary down at once, they could fail it over before the SCRIPT KILL took effect'
+        correct: true
+      - 'Only one Sentinel may send SCRIPT KILL'
+      - 'busy-reply-threshold is 30 seconds'
+    explain: 'With equal timeouts, the failover and the kill race. That can happen on a real system too.'
+
+  - id: e-script-writes
+    question: 'The primary stuck in a writing script was failed over. Does the new primary have the key the script wrote?'
+    options:
+      - 'Yes: writes are replicated as they happen'
+      - text: 'No: a script''s writes are sent to the replicas when it ends, and this one never ended'
+        correct: true
+      - 'Yes, after SHUTDOWN NOSAVE'
+      - 'Only if the replica was in sync'
+    explain: 'SHUTDOWN NOSAVE then stops the old primary without saving, so the write is gone everywhere.'
+
+  - id: e-shutdown-nosave
+    question: 'Why SHUTDOWN NOSAVE, and not SHUTDOWN, for a server stuck in a script that wrote?'
+    options:
+      - 'SHUTDOWN waits for the script to end before it stops the server'
+      - 'They are the same'
+      - text: 'BUSY allows only SCRIPT KILL and SHUTDOWN NOSAVE, and not saving keeps the half-done script out of the snapshot'
+        correct: true
+      - 'NOSAVE also kills the script''s client'
+    explain: 'The server''s BUSY error names the only two commands it still accepts.'
+
+  - id: e-cmd-quorum
+    kind: command
+    question: 'On this Sentinel, lower the quorum of mymaster to 1.'
+    accept:
+      - SENTINEL SET mymaster quorum 1
+    pattern: '^(?i:sentinel set) mymaster (?i:quorum) 1$'
+    explain: 'It changes only this Sentinel.'
+
+  - id: e-cmd-simulate
+    kind: command
+    question: 'Make this Sentinel crash right after it promotes a replica, the next time it leads a failover.'
+    accept:
+      - SENTINEL SIMULATE-FAILURE crash-after-promotion
+    pattern: '^(?i:sentinel simulate-failure) (?i:crash-after-promotion)$'
+    explain: 'help lists the two crashes, and resets them.'
+
+  - id: e-cmd-blackhole
+    kind: command
+    question: 'As root, make this machine drop every packet it sends to 192.0.2.3.'
+    accept:
+      - ip route add blackhole 192.0.2.3
+    pattern: '^ip route add blackhole 192\.0\.2\.3(/32)?$'
+    explain: 'Run it on both sides for a cut in both directions.'
+
+  - id: e-cmd-flush
+    kind: command
+    question: 'As root, remove every blackhole route on this machine at once.'
+    accept:
+      - ip route flush type blackhole
+    pattern: '^ip route flush type blackhole$'
+    explain: 'It exits 0 even when there is none.'
+
+  - id: e-cmd-announce
+    kind: command
+    question: 'At runtime, make this Sentinel announce itself as node3.'
+    accept:
+      - SENTINEL CONFIG SET announce-ip node3
+    pattern: '^(?i:sentinel config set) (?i:announce-ip) node3$'
+    explain: 'Sentinel writes it to its file as sentinel announce-ip "node3".'
+
+  - id: e-cmd-min-replicas
+    kind: command
+    question: 'Make this server refuse writes when no replica has acknowledged within min-replicas-max-lag seconds.'
+    accept:
+      - CONFIG SET min-replicas-to-write 1
+    pattern: '^(?i:config set) (?i:min-replicas-to-write) 1$'
+    explain: 'The server answers NOREPLICAS while it has fewer good replicas.'
+
+practical:
+  tasks:
+    - id: p-abort
+      title: A failover nobody authorizes
+      goal: |
+        The lab server on 6379 is the primary of `mymaster`, with replicas on 6380 and 6381. Of its three Sentinels, only the one on 26379 is still running. Make that Sentinel see the primary down on its own and start a failover, which it must then abandon because it wasn't elected. 6379 must still be the primary afterwards.
+      setup: |
+        redis-cli PING 2>&1 | grep -q BUSY && redis-cli SCRIPT KILL > /dev/null 2>&1
+        redis-cli PING 2>&1 | grep -q BUSY && redis-cli SHUTDOWN NOSAVE > /dev/null 2>&1
+        [ "$(redis-cli PING 2> /dev/null)" = PONG ] || sudo runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes --pidfile /run/redis/redis-server.pid
+        i=0; until [ "$(redis-cli PING 2> /dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        rlab stop > /dev/null 2>&1
+        redis-cli REPLICAOF NO ONE > /dev/null
+        redis-cli CONFIG SET min-replicas-to-write 0 > /dev/null
+        redis-cli CONFIG SET min-replicas-max-lag 10 > /dev/null
+        redis-cli CONFIG REWRITE > /dev/null
+        rlab replicas 2 > /dev/null
+        redis-cli -p 6380 CONFIG SET replica-priority 10 > /dev/null
+        rlab sentinel 3 > /dev/null
+        redis-cli -p 26380 SHUTDOWN > /dev/null 2>&1
+        redis-cli -p 26381 SHUTDOWN > /dev/null 2>&1
+      hints:
+        - "Alone, 26379 can't reach a quorum of 2."
+        - "Then the primary has to stop answering for longer than the attempt takes, about 20 seconds."
+      checks:
+        - name: 26379 saw the primary down on its own
+          run: 'grep -o ''+odown master mymaster 127.0.0.1 6379 #quorum 1/1'' /var/lib/rlab/26379/log | head -1'
+          expect: "+odown master mymaster 127.0.0.1 6379 #quorum 1/1"
+          within: 20
+        - name: it abandoned the failover, not elected
+          run: grep -o 'failover-abort-not-elected master mymaster' /var/lib/rlab/26379/log | head -1
+          expect: failover-abort-not-elected master mymaster
+          within: 40
+        - name: the primary is still 6379
+          run: redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME mymaster | tail -1
+          expect: "6379"
+      solution: |
+        redis-cli -p 26379 SENTINEL SET mymaster quorum 1
+        (redis-cli DEBUG SLEEP 25 > /dev/null &)
+
+    - id: p-crash
+      title: A leader that dies after its election
+      goal: |
+        The lab server on 6379 is the primary of `mymaster`, with replicas on 6380 and 6381, priority 10 on 6380, and three Sentinels on 26379, 26380 and 26381. Arrange for the Sentinel on 26379 to lead the next failover and to crash as soon as it is elected, before it changes anything. Then make the primary fail, and let the other two Sentinels carry out the failover in a later epoch.
+      setup: |
+        redis-cli PING 2>&1 | grep -q BUSY && redis-cli SCRIPT KILL > /dev/null 2>&1
+        redis-cli PING 2>&1 | grep -q BUSY && redis-cli SHUTDOWN NOSAVE > /dev/null 2>&1
+        [ "$(redis-cli PING 2> /dev/null)" = PONG ] || sudo runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes --pidfile /run/redis/redis-server.pid
+        i=0; until [ "$(redis-cli PING 2> /dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        rlab stop > /dev/null 2>&1
+        redis-cli REPLICAOF NO ONE > /dev/null
+        redis-cli CONFIG SET min-replicas-to-write 0 > /dev/null
+        redis-cli CONFIG SET min-replicas-max-lag 10 > /dev/null
+        redis-cli CONFIG REWRITE > /dev/null
+        rlab replicas 2 > /dev/null
+        redis-cli -p 6380 CONFIG SET replica-priority 10 > /dev/null
+        rlab sentinel 3 > /dev/null
+      hints:
+        - "`SENTINEL SIMULATE-FAILURE` has a crash for right after the election."
+        - "For 26379 to lead, it must see the primary down before the others: give it alone a quorum of 1 and a shorter `down-after-milliseconds`."
+        - "The others wait about 20 seconds before they try, so keep the primary down for 45: `(redis-cli DEBUG SLEEP 45 > /dev/null &)`."
+      checks:
+        - name: 26379 crashed on purpose
+          run: 'redis-cli -p 26379 PING 2>&1; grep -o "Sentinel CRASH because of SENTINEL simulate-failure" /var/lib/rlab/26379/log'
+          expect: |
+            Could not connect to Redis at 127.0.0.1:26379: Connection refused
+            Sentinel CRASH because of SENTINEL simulate-failure
+          within: 20
+        - name: the others failed over to 6380, in epoch 2
+          run: 'redis-cli -p 26380 SENTINEL MASTER mymaster | paste - - | grep -E "^(port|config-epoch)\s"'
+          expect: |
+            port	6380
+            config-epoch	2
+          within: 45
+      solution: |
+        redis-cli -p 26379 SENTINEL SET mymaster quorum 1 down-after-milliseconds 2000
+        redis-cli -p 26379 SENTINEL SIMULATE-FAILURE crash-after-election
+        (redis-cli DEBUG SLEEP 45 > /dev/null &)
+
+    - id: p-busy
+      title: A primary stuck in a script
+      goal: |
+        The lab server on 6379 was the primary of `mymaster`, with replicas on 6380 and 6381, priority 10 on 6380, and three Sentinels. A client has just started a Lua script on it that wrote a key and now loops forever. Wait until the Sentinels have failed it over, then end the stuck server without saving and start it again, the way the course starts it, so that it comes back as a replica of the new primary.
+      setup: |
+        redis-cli PING 2>&1 | grep -q BUSY && redis-cli SCRIPT KILL > /dev/null 2>&1
+        redis-cli PING 2>&1 | grep -q BUSY && redis-cli SHUTDOWN NOSAVE > /dev/null 2>&1
+        [ "$(redis-cli PING 2> /dev/null)" = PONG ] || sudo runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes --pidfile /run/redis/redis-server.pid
+        i=0; until [ "$(redis-cli PING 2> /dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        rlab stop > /dev/null 2>&1
+        redis-cli REPLICAOF NO ONE > /dev/null
+        redis-cli CONFIG SET min-replicas-to-write 0 > /dev/null
+        redis-cli CONFIG SET min-replicas-max-lag 10 > /dev/null
+        redis-cli CONFIG REWRITE > /dev/null
+        redis-cli DEL stuck > /dev/null
+        rlab replicas 2 > /dev/null
+        redis-cli -p 6380 CONFIG SET replica-priority 10 > /dev/null
+        rlab sentinel 3 > /dev/null
+        (redis-cli EVAL "redis.call('SET', 'stuck', 1) while true do end" 0 < /dev/null > /dev/null 2>&1 &)
+      hints:
+        - "`redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME mymaster` tells you when the failover is done."
+        - "The BUSY error names the one command that ends the server."
+        - "`sudo runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes --pidfile /run/redis/redis-server.pid` starts it."
+      checks:
+        - name: 6380 is the primary
+          run: redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME mymaster | tail -1
+          expect: "6380"
+        - name: 6379 is its replica, in sync
+          run: redis-cli ROLE | sed -n '1p;3p;4p'
+          expect: |
+            slave
+            6380
+            connected
+          within: 40
+        - name: the script's write is nowhere
+          run: 'redis-cli -p 6380 EXISTS stuck; redis-cli EXISTS stuck'
+          expect: |
+            0
+            0
+      solution: |
+        i=0; until [ "$(redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME mymaster | tail -1)" = 6380 ] || [ $i -ge 300 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli SHUTDOWN NOSAVE
+        sudo runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes --pidfile /run/redis/redis-server.pid
+
+    - id: p-bound
+      title: Writes only with two good replicas
+      goal: |
+        Make the lab server on 6379 refuse writes unless at least two replicas have acknowledged within the last 8 seconds, and keep that over a restart. It has one replica now, on 6380, so a write should be refused right away.
+      setup: |
+        redis-cli PING 2>&1 | grep -q BUSY && redis-cli SCRIPT KILL > /dev/null 2>&1
+        redis-cli PING 2>&1 | grep -q BUSY && redis-cli SHUTDOWN NOSAVE > /dev/null 2>&1
+        [ "$(redis-cli PING 2> /dev/null)" = PONG ] || sudo runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes --pidfile /run/redis/redis-server.pid
+        i=0; until [ "$(redis-cli PING 2> /dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        rlab stop > /dev/null 2>&1
+        redis-cli REPLICAOF NO ONE > /dev/null
+        redis-cli CONFIG SET min-replicas-to-write 0 > /dev/null
+        redis-cli CONFIG SET min-replicas-max-lag 10 > /dev/null
+        redis-cli CONFIG REWRITE > /dev/null
+        rlab replicas 1 > /dev/null
+      hints:
+        - "`min-replicas-to-write` and `min-replicas-max-lag`."
+        - "`CONFIG REWRITE` keeps them over a restart."
+      checks:
+        - name: a write is refused
+          run: redis-cli SET p:probe 1 2>&1
+          expect: "NOREPLICAS Not enough good replicas to write."
+        - name: the settings are in the configuration file
+          run: grep -E '^min-replicas-(to-write|max-lag) ' /etc/redis/redis.conf | LC_ALL=C sort
+          expect: |
+            min-replicas-max-lag 8
+            min-replicas-to-write 2
+        - name: the one replica counts as good
+          run: redis-cli INFO replication | tr -d '\r' | grep '^min_slaves_good_slaves:'
+          expect: min_slaves_good_slaves:1
+      solution: |
+        redis-cli CONFIG SET min-replicas-to-write 2
+        redis-cli CONFIG SET min-replicas-max-lag 8
+        redis-cli CONFIG REWRITE

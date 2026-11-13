@@ -144,6 +144,12 @@ describe("lint", () => {
     lesson(task("redis-cli CONFIG SET latency-monitor-threshold 100"))
     expect(lint(root, "hashes")).toEqual([])
   })
+  it("passes SENTINEL MONITOR, which returns", () => {
+    lesson(task("redis-cli -p 26379 SENTINEL MONITOR mymaster node1 6379 2"))
+    expect(lint(root, "hashes")).toEqual([])
+    lesson(task("redis-cli -p 26379 MONITOR"))
+    expect(lint(root, "hashes")).toHaveLength(1)
+  })
   it("reads a heredoc body as file content, not as typed commands", () => {
     lesson(task("cat > cache.ts <<'EOF'\nexport const redis = createClient()\nless is more\nEOF\nnode cache.ts"))
     expect(lint(root, "hashes")).toEqual([])

@@ -93,6 +93,8 @@ reset: |
   # It is not started here: the base's reset runs after this one and starts everything in start.d
   rlab stop 2>/dev/null || true
   pkill -x redis-sentinel 2>/dev/null || true
+  # the Sentinel drills cut a machine off with blackhole routes, and a lesson left half done keeps them
+  ip route flush type blackhole 2>/dev/null || true
   # by name, not with SHUTDOWN: a lesson may have set a password or renamed the command
   pkill -x redis-server 2>/dev/null || true
   i=0
