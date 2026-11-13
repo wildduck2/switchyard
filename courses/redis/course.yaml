@@ -158,3 +158,20 @@ modules:
       - id: string-encodings
         title: "How strings are stored"
         objective: "Tell the int, embstr and raw encodings apart, measure them, and explain SDS and the shared integers."
+  - id: expiry
+    part: "Core data types"
+    title: "Expiry"
+    outcome: "Give keys a time to live and read it back exactly, explain how Redis removes expired keys lazily and in its background cycle, and keep expiry consistent across replicas, files and clocks."
+    lessons:
+      - id: setting-expiry
+        title: "Setting an expiry"
+        objective: "Set and remove TTLs with EXPIRE, PEXPIRE, EXPIREAT, PEXPIREAT and PERSIST, use NX, XX, GT and LT, and know which commands keep or clear a TTL."
+      - id: reading-ttls
+        title: "Reading TTLs"
+        objective: "Read TTL, PTTL, EXPIRETIME and PEXPIRETIME, tell -1 from -2, and compare moments rather than countdowns."
+      - id: how-expiry-works
+        title: "How expiry works"
+        objective: "Show lazy expiry alone, explain the active cycle's sampling, and read and tune its statistics with hz and active-expire-effort."
+      - id: expiry-everywhere
+        title: "Expiry in replicas, files and clocks"
+        objective: "Explain how replicas, the AOF and snapshots handle expiry, and what a wrong clock does to it."

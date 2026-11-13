@@ -1,7 +1,8 @@
 #!/bin/sh
 # rlab: the Redis course's lab topologies, every one a set of plain redis-server and
 # redis-sentinel processes on this machine, each with a folder of its own under /var/lib/rlab.
-#   rlab server [--old] <port> [redis-server args...]   one more server; --old runs 8.8
+#   rlab server [--old] <port> [redis-server args...]   one more server; --old runs 8.8. Like the
+#                                  course's server, it allows DEBUG and MODULE from this machine
 #   rlab replicas <n>              n replicas of the server on 6379, on 6380 and up
 #   rlab sentinel <n>              n Sentinels on 26379 and up, watching 6379 as mymaster
 #   rlab cluster <primaries> [r]   a cluster on 7000 and up, r replicas for each primary
@@ -54,7 +55,8 @@ start_server() {
   # the module arguments split on spaces on purpose; the learner's own arguments are kept whole
   # shellcheck disable=SC2046
   (cd "$d" && "$bin" --port "$port" --dir "$d" --daemonize yes --pidfile "$d/pid" \
-    --logfile "$d/log" --save "" --appendonly no $(modargs "$md") "$@")
+    --logfile "$d/log" --save "" --appendonly no --enable-debug-command local --enable-module-command local \
+    $(modargs "$md") "$@")
   wait_for "the server on $port" pong "$port"
   echo "server $port"
 }
