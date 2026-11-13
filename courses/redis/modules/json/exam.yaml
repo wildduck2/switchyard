@@ -1,0 +1,422 @@
+id: json-exam
+title: "[[json]] exam: JSON"
+intro: |
+  The practical part asks you to build and patch a document, query it with JSONPath filters, and store a number array compactly.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-type
+    question: 'What does TYPE return for a JSON key?'
+    options:
+      - 'json'
+      - text: 'ReJSON-RL'
+        correct: true
+      - 'string'
+      - 'hash'
+    explain: 'The name it had as the RedisJSON module.'
+
+  - id: e-tree
+    question: 'How is a JSON document stored inside Redis?'
+    options:
+      - 'As the text it was given'
+      - text: 'As a parsed tree, so a path reaches any part directly'
+        correct: true
+      - 'As a hash of flattened fields'
+      - 'Compressed'
+    explain: 'That is what makes partial updates cheap.'
+
+  - id: e-root
+    question: 'What does `$` mean in a JSONPath?'
+    options:
+      - 'The last element'
+      - text: 'The root of the document'
+        correct: true
+      - 'A variable'
+      - 'The key name'
+    explain: 'Every JSONPath starts there.'
+
+  - id: e-array-reply
+    question: 'JSON.GET k ''$.age'' where age is 30. What comes back?'
+    options:
+      - '30'
+      - text: '[30]'
+        correct: true
+      - '{"age":30}'
+      - '"30"'
+    explain: 'JSONPath replies are arrays of matches.'
+
+  - id: e-legacy
+    question: 'JSON.GET k .age with the legacy syntax returns what?'
+    options:
+      - '[30]'
+      - text: '30'
+        correct: true
+      - 'An error'
+      - '{"age":30}'
+    explain: 'Legacy paths return the first match.'
+
+  - id: e-missing
+    question: 'A JSONPath matches nothing. What does JSON.GET return?'
+    options:
+      - 'nil'
+      - 'An error'
+      - text: '[]'
+        correct: true
+      - 'null'
+    explain: 'A missing legacy path is an error.'
+
+  - id: e-recursive
+    question: 'What does `$..price` match?'
+    options:
+      - 'The top-level price only'
+      - text: 'Every member named price at any depth'
+        correct: true
+      - 'The parent of price'
+      - 'Nothing; .. is invalid'
+    explain: 'Recursive descent.'
+
+  - id: e-wildcard
+    question: 'What does `$.tags[*]` return?'
+    options:
+      - 'The tags array'
+      - text: 'Every element of the tags array'
+        correct: true
+      - 'The first tag'
+      - 'The count of tags'
+    explain: '[*] is every element.'
+
+  - id: e-filter
+    question: 'Which path returns the items whose qty is over 2?'
+    options:
+      - '$.items.qty>2'
+      - text: '$.items[?(@.qty>2)]'
+        correct: true
+      - '$.items[qty>2]'
+      - '$.items(@.qty>2)'
+    explain: '@ is the current element.'
+
+  - id: e-filter-objects
+    question: 'Can a [?()] filter select members of an object?'
+    options:
+      - 'Yes'
+      - text: 'No; filters apply to arrays'
+        correct: true
+      - 'Only with ..'
+      - 'Only in RESP3'
+    explain: 'On an object it returns nothing.'
+
+  - id: e-union
+    question: 'Which path names the members a and b of the root?'
+    options:
+      - '$.a.b'
+      - text: '$["a","b"]'
+        correct: true
+      - '$.a|b'
+      - '$[a,b]'
+    explain: 'A union of names.'
+
+  - id: e-set-string
+    question: 'Which sets name to the string Ada?'
+    options:
+      - "JSON.SET k '$.name' Ada"
+      - text: "JSON.SET k '$.name' '\"Ada\"'"
+        correct: true
+      - "JSON.SET k name Ada"
+      - "JSON.SET k '$.name' 'Ada'"
+    explain: 'The value is JSON, so a string needs its quotes.'
+
+  - id: e-intermediate
+    question: "k is {}. What does JSON.SET k '$.a.b' 1 do?"
+    options:
+      - 'Creates a and b'
+      - text: 'Nothing and returns nil: only the last step of a path is created'
+        correct: true
+      - 'Fails with a syntax error'
+      - 'Creates "a.b"'
+    explain: 'Use JSON.MERGE or set the parent first.'
+
+  - id: e-nx
+    question: 'What does NX do in JSON.SET?'
+    options:
+      - text: 'Sets only if the path does not exist'
+        correct: true
+      - 'Sets only if it exists'
+      - 'Sets without validation'
+      - 'Sets with no expiry'
+    explain: 'XX is the opposite.'
+
+  - id: e-merge-null
+    question: 'In JSON.MERGE, what does {"trial":null} do?'
+    options:
+      - 'Sets trial to null'
+      - text: 'Deletes trial'
+        correct: true
+      - 'Is ignored'
+      - 'Fails'
+    explain: 'The merge-patch rule.'
+
+  - id: e-merge-arrays
+    question: 'How does JSON.MERGE treat an array in the patch?'
+    options:
+      - 'Appends it'
+      - 'Merges element by element'
+      - text: 'Replaces the array'
+        correct: true
+      - 'Ignores it'
+    explain: 'Arrays are values, not objects.'
+
+  - id: e-merge-create
+    question: 'Why can JSON.MERGE add {"address":{"city":"X"}} when JSON.SET $.address.city cannot?'
+    options:
+      - 'MERGE is faster'
+      - text: 'A merge creates missing objects as part of the patch'
+        correct: true
+      - 'SET cannot write strings'
+      - 'It cannot'
+    explain: 'Objects in a patch merge recursively.'
+
+  - id: e-mset
+    question: 'What does JSON.MSET guarantee?'
+    options:
+      - 'Nothing'
+      - text: 'All its key-path-value sets happen atomically'
+        correct: true
+      - 'It sets one key only'
+      - 'It validates against a schema'
+    explain: 'Keys must share a slot in a cluster.'
+
+  - id: e-mget-missing
+    question: 'What does JSON.MGET return for a missing key?'
+    options:
+      - '[]'
+      - text: 'nil'
+        correct: true
+      - 'An error'
+      - '{}'
+    explain: 'One reply per key.'
+
+  - id: e-del-reply
+    question: 'What does JSON.DEL return?'
+    options:
+      - 'OK'
+      - text: 'How many values it deleted'
+        correct: true
+      - 'The deleted value'
+      - 'The remaining document'
+    explain: 'JSON.FORGET is an alias.'
+
+  - id: e-integer
+    question: 'JSON.TYPE on 3 and on 1.5 gives what?'
+    options:
+      - 'number and number'
+      - text: 'integer and number'
+        correct: true
+      - 'int and float'
+      - 'string and string'
+    explain: 'Integers and floats are kept apart.'
+
+  - id: e-clear
+    question: 'What does JSON.CLEAR do to a string?'
+    options:
+      - 'Empties it'
+      - text: 'Nothing'
+        correct: true
+      - 'Sets it to null'
+      - 'Deletes it'
+    explain: 'It empties containers and zeroes numbers.'
+
+  - id: e-toggle
+    question: 'Why use JSON.TOGGLE for a feature flag rather than read and write?'
+    options:
+      - 'It is shorter'
+      - text: 'It flips atomically, so two clients never lose a flip'
+        correct: true
+      - 'It works on strings'
+      - 'It sets a TTL'
+    explain: 'It returns the new values.'
+
+  - id: e-format-expand
+    question: 'Why does JSON.GET ... FORMAT EXPAND fail over a default connection?'
+    options:
+      - 'The option is misspelt'
+      - text: 'It needs RESP3'
+        correct: true
+      - 'It needs a cluster'
+      - 'It is deprecated'
+    explain: 'Use redis-cli -3 or a RESP3 client.'
+
+  - id: e-memory
+    question: 'Why can a JSON document use more memory than its text?'
+    options:
+      - 'It is stored twice'
+      - text: 'Every value is a node in a tree with its own overhead'
+        correct: true
+      - 'It is indexed'
+      - 'It cannot'
+    explain: 'Measure with JSON.DEBUG MEMORY.'
+
+  - id: e-fpha
+    question: 'What does FPHA FP32 on JSON.SET do?'
+    options:
+      - 'Rounds every number in the document'
+      - text: 'Stores a homogeneous number array as packed 32-bit floats'
+        correct: true
+      - 'Encrypts the array'
+      - 'Sorts the array'
+    explain: 'Added in 8.8; Redis packs all-float arrays itself, so FPHA pays when it picks a narrower width.'
+
+  - id: e-fpha-money
+    question: 'Why not use FPHA FP16 for prices?'
+    options:
+      - 'FP16 is slower'
+      - text: 'It rounds values to 16-bit floats'
+        correct: true
+      - 'It only stores integers'
+      - 'It is fine'
+    explain: 'Use it for vectors, which tolerate rounding.'
+
+  - id: e-hash-or-json
+    question: 'When is a hash better than a JSON document?'
+    options:
+      - 'For nested data'
+      - text: 'For a flat object of string fields'
+        correct: true
+      - 'For arrays'
+      - 'Never'
+    explain: 'It is smaller and faster.'
+
+  - id: e-cmd-set
+    kind: command
+    question: 'Create `cfg` as the JSON document {"debug":false}.'
+    accept:
+      - redis-cli JSON.SET cfg '$' '{"debug":false}'
+    pattern: '^(redis-cli )?(?i:json\.set) cfg (''\$''|"\$"|\$|\.) ''\{"debug": ?false\}''$'
+    explain: 'Root path, then the JSON.'
+
+  - id: e-cmd-get
+    kind: command
+    question: 'Read the `name` member of `user:1j` with a JSONPath.'
+    accept:
+      - redis-cli JSON.GET user:1j '$.name'
+    pattern: '^(redis-cli )?(--raw )?(?i:json\.get) user:1j (''\$\.name''|"\$\.name")$'
+    explain: 'Quote the path.'
+
+  - id: e-cmd-merge
+    kind: command
+    question: 'Remove the member `tmp` from the root of `doc` with a merge patch.'
+    accept:
+      - redis-cli JSON.MERGE doc '$' '{"tmp":null}'
+    pattern: '^(redis-cli )?(?i:json\.merge) doc (''\$''|"\$") ''\{"tmp": ?null\}''$'
+    explain: 'null deletes in a merge.'
+
+  - id: e-cmd-del
+    kind: command
+    question: 'Delete the `address` member of `user:1j`.'
+    accept:
+      - redis-cli JSON.DEL user:1j '$.address'
+    pattern: '^(redis-cli )?(?i:json\.(del|forget)) user:1j (''\$\.address''|"\$\.address"|\.address)$'
+    explain: 'JSON.FORGET does the same.'
+
+  - id: e-cmd-type
+    kind: command
+    question: 'Show the type of the `price` member of `item:1`.'
+    accept:
+      - redis-cli JSON.TYPE item:1 '$.price'
+    pattern: '^(redis-cli )?(?i:json\.type) item:1 (''\$\.price''|"\$\.price"|\.price)$'
+    explain: 'number or integer.'
+
+  - id: e-cmd-toggle
+    kind: command
+    question: 'Flip the boolean `beta` in `flags`.'
+    accept:
+      - redis-cli JSON.TOGGLE flags '$.beta'
+    pattern: '^(redis-cli )?(?i:json\.toggle) flags (''\$\.beta''|"\$\.beta"|\.beta)$'
+    explain: 'It returns the new value.'
+
+  - id: e-cmd-memory
+    kind: command
+    question: 'Measure the memory the document `item:1` uses.'
+    accept:
+      - redis-cli JSON.DEBUG MEMORY item:1
+    pattern: '^(redis-cli )?(?i:json\.debug) (?i:memory) item:1$'
+    explain: 'In bytes.'
+
+  - id: e-cmd-mget
+    kind: command
+    question: 'Read `$.stock` from `item:1` and `item:2` in one command.'
+    accept:
+      - redis-cli JSON.MGET item:1 item:2 '$.stock'
+    pattern: '^(redis-cli )?(--raw )?(?i:json\.mget) item:1 item:2 (''\$\.stock''|"\$\.stock")$'
+    explain: 'Keys first, the path last.'
+
+  - id: e-cmd-clear
+    kind: command
+    question: 'Empty the array `cart` in `session:1`.'
+    accept:
+      - redis-cli JSON.CLEAR session:1 '$.cart'
+    pattern: '^(redis-cli )?(?i:json\.clear) session:1 (''\$\.cart''|"\$\.cart"|\.cart)$'
+    explain: 'CLEAR empties containers.'
+
+  - id: e-cmd-fpha
+    kind: command
+    question: 'Store the array [0.1,0.2] at `vec` as packed 32-bit floats.'
+    accept:
+      - redis-cli JSON.SET vec '$' '[0.1,0.2]' FPHA FP32
+    pattern: '^(redis-cli )?(?i:json\.set) vec (''\$''|"\$") ''\[0\.1, ?0\.2\]'' (?i:fpha) (?i:fp32)$'
+    explain: 'FPHA comes after the value.'
+
+practical:
+  tasks:
+    - id: p-build
+      title: Build and patch
+      goal: |
+        Create `exam:acct` as the document `{"owner":"Ana","plan":"free","seats":1}`. Then, in one command, change `plan` to `"team"`, set `seats` to 5, and add `billing` with `cycle` = `"monthly"`.
+      hints:
+        - "`JSON.SET exam:acct '$' '...'`, then `JSON.MERGE exam:acct '$' '{...}'`."
+      setup: |
+        redis-cli DEL exam:acct >/dev/null
+      checks:
+        - name: the document is patched
+          run: redis-cli --raw JSON.GET exam:acct
+          expect: '{"owner":"Ana","plan":"team","seats":5,"billing":{"cycle":"monthly"}}'
+      solution: |
+        redis-cli JSON.SET exam:acct '$' '{"owner":"Ana","plan":"free","seats":1}'
+        redis-cli JSON.MERGE exam:acct '$' '{"plan":"team","seats":5,"billing":{"cycle":"monthly"}}'
+
+    - id: p-query
+      title: Query an order
+      goal: |
+        `exam:order` has an array `lines` of objects with `sku` and `qty`. Write the `sku` of every line with `qty` of at least 3, as `JSON.GET` with a JSONPath returns them, to `/home/learner/lab/exam-json/skus.json`.
+      hints:
+        - "`JSON.GET exam:order '$.lines[?(@.qty>=3)].sku'`"
+      folder: /home/learner/lab/exam-json
+      setup: |
+        mkdir -p /home/learner/lab/exam-json
+        redis-cli JSON.SET exam:order '$' '{"lines":[{"sku":"A","qty":1},{"sku":"B","qty":3},{"sku":"C","qty":7}]}' >/dev/null
+      checks:
+        - name: skus.json lists B and C
+          run: cat /home/learner/lab/exam-json/skus.json
+          expect: '["B","C"]'
+      solution: |
+        redis-cli --raw JSON.GET exam:order '$.lines[?(@.qty>=3)].sku' > ~/lab/exam-json/skus.json
+
+    - id: p-compact
+      title: A compact vector
+      goal: |
+        Store the array `[0.1,0.2,0.3,0.4]` at `exam:emb` as packed 32-bit floats, so that `JSON.DEBUG MEMORY` reports less than for the same array stored normally.
+      hints:
+        - "`JSON.SET exam:emb '$' '[0.1,0.2,0.3,0.4]' FPHA FP32`"
+      setup: |
+        redis-cli DEL exam:emb exam:emb:plain >/dev/null
+        redis-cli JSON.SET exam:emb:plain '$' '[0.1,0.2,0.3,0.4]' >/dev/null
+      checks:
+        - name: exam:emb reads the four values
+          run: redis-cli --raw JSON.GET exam:emb
+          expect: '[0.1,0.2,0.3,0.4]'
+        - name: it uses less memory than the plain array
+          run: a=$(redis-cli --raw JSON.DEBUG MEMORY exam:emb); b=$(redis-cli --raw JSON.DEBUG MEMORY exam:emb:plain); [ "$a" -gt 0 ] && [ "$a" -lt "$b" ] && echo smaller || echo "$a vs $b"
+          expect: smaller
+      solution: |
+        redis-cli JSON.SET exam:emb '$' '[0.1,0.2,0.3,0.4]' FPHA FP32

@@ -369,3 +369,18 @@ modules:
       - id: deletion-policies
         title: "Deletion policies"
         objective: "Delete and trim with KEEPREF, DELREF and ACKED using XDELEX, XACKDEL, XADD and XTRIM."
+  # ---------------------------------------------------------------- The features that used to be modules
+  - id: json
+    part: "The features that used to be modules"
+    title: "JSON"
+    outcome: "Store JSON documents and work on any part of them by path: JSONPath and legacy paths, setting, merging, reading and deleting, value types, and memory, including 8.8's compact number arrays."
+    lessons:
+      - id: documents-and-paths
+        title: "Documents and paths"
+        objective: "Store and read documents, write JSONPath with wildcards, recursive descent and filters, and tell its replies from legacy paths."
+      - id: reading-and-writing
+        title: "Reading and writing JSON"
+        objective: "Set with JSON.SET, NX and XX, patch with JSON.MERGE, use JSON.MSET and JSON.MGET, format output, and delete with JSON.DEL and JSON.FORGET."
+      - id: json-types-and-memory
+        title: "JSON types and memory"
+        objective: "Read types, clear and toggle values, read documents as RESP, and measure memory with JSON.DEBUG MEMORY and FPHA."
