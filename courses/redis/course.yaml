@@ -418,3 +418,20 @@ modules:
       - id: managing-indexes
         title: "Managing indexes"
         objective: "Read FT.INFO, alter and drop indexes, rebuild behind aliases, and recognize the legacy document commands."
+  - id: search-queries
+    part: "The features that used to be modules"
+    title: "Search queries"
+    outcome: "Write and tune FT.SEARCH queries: the full query syntax and its dialects, the options that shape replies, how results are scored and words matched, and how to explain and profile a query."
+    lessons:
+      - id: query-syntax
+        title: "Query syntax"
+        objective: "Combine words, phrases, wildcards, fuzzy terms, fields, tags, ranges and attributes, choose a dialect, and escape or parameterize values."
+      - id: search-options
+        title: "FT.SEARCH options"
+        objective: "Page, return, sort, restrict, highlight, summarize and time-bound searches."
+      - id: scoring-and-stemming
+        title: "Scoring, stemming and stop words"
+        objective: "Read and change scores, boost documents, and control stemming, stop words and phonetic matching."
+      - id: explain-and-profile
+        title: "Explain and profile"
+        objective: "Print a query's tree with FT.EXPLAIN and FT.EXPLAINCLI, profile it with FT.PROFILE, and apply the best practices."
