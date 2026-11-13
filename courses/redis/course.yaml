@@ -175,3 +175,23 @@ modules:
       - id: expiry-everywhere
         title: "Expiry in replicas, files and clocks"
         objective: "Explain how replicas, the AOF and snapshots handle expiry, and what a wrong clock does to it."
+  - id: lists
+    part: "Core data types"
+    title: "Lists"
+    outcome: "Use lists as stacks, queues and capped logs: push and pop at both ends, reach into the middle when you must, move elements atomically between lists, wait for work with blocking pops, and know how lists are stored."
+    lessons:
+      - id: pushing-and-popping
+        title: "Pushing and popping"
+        objective: "Push and pop at both ends with LPUSH, RPUSH, LPUSHX, RPUSHX, LPOP and RPOP, measure with LLEN, and build stacks, queues and capped lists."
+      - id: ranges-and-positions
+        title: "Ranges and positions"
+        objective: "Read with LRANGE and LINDEX, find with LPOS, change with LSET and LINSERT, remove with LREM and cut with LTRIM, knowing what each costs."
+      - id: moving-between-lists
+        title: "Moving between lists"
+        objective: "Move elements atomically with LMOVE, RPOPLPUSH and the 8.10 LMOVEM, pop from the first non-empty list with LMPOP, and build a reliable queue and a rotation."
+      - id: blocking-pops
+        title: "Blocking pops"
+        objective: "Wait for work with BLPOP, BRPOP, BLMOVE, BLMPOP and BLMOVEM, read blocked clients, unblock one, and use finite timeouts."
+      - id: list-encodings
+        title: "How lists are stored"
+        objective: "Tell listpack from quicklist, watch a list convert both ways, and read list-max-listpack-size and list-compress-depth."
