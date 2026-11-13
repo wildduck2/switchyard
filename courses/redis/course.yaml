@@ -335,3 +335,23 @@ modules:
       - id: stream-internals
         title: "How streams are stored"
         objective: "Explain the radix tree of listpack nodes, read XINFO STREAM's layout fields, and keep entries the same shape."
+  - id: consumer-groups
+    part: "Streams"
+    title: "Consumer groups"
+    outcome: "Share a stream between workers with consumer groups: create and move groups, read as a consumer, acknowledge, release and claim entries so no work is lost, and read a group's health."
+    lessons:
+      - id: creating-groups
+        title: "Creating consumer groups"
+        objective: "Create groups from 0, $ or an ID with XGROUP CREATE, move them with SETID, manage consumers, and destroy groups."
+      - id: reading-as-a-group
+        title: "Reading as a group"
+        objective: "Read new entries with >, a consumer's history with 0, wait with BLOCK, skip acknowledgement with NOACK, and take stalled work with the 8.4 CLAIM option."
+      - id: pending-and-acks
+        title: "Pending entries and acknowledgements"
+        objective: "Acknowledge with XACK, read the PEL with XPENDING, and release entries with the 8.8 XNACK in SILENT, FAIL and FATAL modes."
+      - id: claiming
+        title: "Claiming stalled entries"
+        objective: "Take stalled entries with XCLAIM and its options and with XAUTOCLAIM's cursor, and choose between a reaper and XREADGROUP CLAIM."
+      - id: inspecting-streams
+        title: "Inspecting streams and groups"
+        objective: "Read groups, consumers and the full stream with XINFO GROUPS, CONSUMERS and STREAM FULL, and tell lag from a stuck consumer."
