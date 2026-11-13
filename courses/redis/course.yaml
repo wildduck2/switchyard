@@ -901,3 +901,18 @@ modules:
       - id: replicas-and-expiry
         title: "Expiry and eviction on replicas"
         objective: "Watch a replica hide an expired key it may not delete, receive the primary's evictions as deletes, and repair a replica that evicted on its own."
+  - id: sentinel
+    part: "Replication and high availability"
+    title: "Sentinel"
+    outcome: "Run three Sentinels over a primary and its replicas, read and change their state with the SENTINEL commands, watch an automatic and a forced failover, and connect clients that follow the primary through Sentinel."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: setting-up-sentinel
+        title: "Setting up Sentinel"
+        objective: "Configure and start Sentinels, tell the quorum from the majority, and follow a first automatic failover in the log and in the configuration files."
+      - id: sentinel-commands
+        title: "The SENTINEL commands"
+        objective: "Read a Sentinel's view of primaries, replicas and Sentinels, force a failover, follow its events, and change Sentinels at runtime."
+      - id: sentinel-clients
+        title: "Clients that ask Sentinel"
+        objective: "Find the primary the way a Sentinel client does, see why clients get disconnected in a failover, and keep a node-redis app writing through one."

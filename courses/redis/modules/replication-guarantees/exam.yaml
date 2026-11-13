@@ -452,6 +452,9 @@ practical:
       setup: |
         kill -CONT $(cat /var/lib/rlab/*/pid 2>/dev/null) 2>/dev/null
         rlab stop > /dev/null 2>&1
+        redis-cli CONFIG SET min-replicas-to-write 0 > /dev/null
+        redis-cli CONFIG SET min-replicas-max-lag 10 > /dev/null
+        redis-cli CONFIG REWRITE > /dev/null
         rlab server 6390 > /dev/null
         rlab server 6391 --replicaof 127.0.0.1 6390 > /dev/null
         i=0; until redis-cli -p 6391 INFO replication | grep -q master_link_status:up || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
@@ -495,6 +498,9 @@ practical:
       setup: |
         kill -CONT $(cat /var/lib/rlab/*/pid 2>/dev/null) 2>/dev/null
         rlab stop > /dev/null 2>&1
+        redis-cli CONFIG SET min-replicas-to-write 0 > /dev/null
+        redis-cli CONFIG SET min-replicas-max-lag 10 > /dev/null
+        redis-cli CONFIG REWRITE > /dev/null
         rlab server 6392 > /dev/null
         rlab server 6393 --replicaof 127.0.0.1 6392 --maxmemory 2mb --maxmemory-policy allkeys-random --replica-ignore-maxmemory no > /dev/null
         i=0; until redis-cli -p 6393 INFO replication | grep -q master_link_status:up || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
