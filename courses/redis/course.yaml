@@ -662,3 +662,18 @@ modules:
       - id: errors-and-reconnects
         title: "Errors, reconnects and pools"
         objective: "Handle reply and network errors, shape reconnects, fail fast, and pool blocking commands."
+  - id: client-side-caching
+    part: "Clients and the protocol"
+    title: "Client-side caching"
+    outcome: "Cache hot values in the application's memory and keep them correct with server-assisted invalidation: tracking, redirects, broadcasting, and node-redis's built-in cache."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: tracking
+        title: "Tracking and invalidation"
+        objective: "Turn on CLIENT TRACKING, read invalidations over RESP3 and REDIRECT, and choose what is tracked."
+      - id: broadcasting
+        title: "Broadcasting, limits and races"
+        objective: "Track by prefix with BCAST, cap the invalidation table, and handle races and lost connections."
+      - id: node-redis-cache
+        title: "Client-side caching in node-redis"
+        objective: "Enable clientSideCache over RESP3, size it, read its statistics, and know what it caches."
