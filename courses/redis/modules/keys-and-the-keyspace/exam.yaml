@@ -1,0 +1,471 @@
+id: keys-and-the-keyspace-exam
+title: "[[keys-and-the-keyspace]] exam: Keys and the keyspace"
+intro: |
+  The practical part asks you to copy and rename keys safely, move keys between databases and servers, and sort a set by values held in hashes.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-name-scheme
+    question: 'Which key name follows the usual type:id:detail scheme for user 42''s cart?'
+    options:
+      - text: '`user:42:cart`'
+        correct: true
+      - '`cart`'
+      - '`42-user-cart`'
+      - '`users/42/cart`'
+    explain: 'Object type, id, then the detail, separated by colons.'
+
+  - id: e-colon
+    question: 'What does Redis do with the colons in `user:42:cart`?'
+    options:
+      - 'Builds a tree of folders'
+      - text: 'Nothing: the name is one string, and the colons are a convention'
+        correct: true
+      - 'Stores the parts in a hash'
+      - 'Uses them to pick a database'
+    explain: 'Tools draw trees at the colons, but the server sees one binary-safe string.'
+
+  - id: e-user-input
+    question: 'Why not put a raw user name into a key such as `profile:{name}`?'
+    options:
+      - 'Key names cannot hold letters'
+      - text: 'Characters such as : or * in the input can collide with other keys or match patterns you did not intend'
+        correct: true
+      - 'It makes the key expire'
+      - 'It is slower to read'
+    explain: 'Use an ID, or hash the input.'
+
+  - id: e-long-name
+    question: 'A cache key would be a 2,000-character URL. What is the usual fix?'
+    options:
+      - 'Cut the query string off'
+      - text: 'Hash the URL to a short fixed length behind a prefix'
+        correct: true
+      - 'Store it in database 1'
+      - 'Compress it'
+    explain: 'Cutting would make different URLs collide; a hash keeps them apart.'
+
+  - id: e-exists-twice
+    question: 'user:1 exists. What does `EXISTS user:1 user:1` return?'
+    options:
+      - '1'
+      - text: '2'
+        correct: true
+      - '0'
+      - 'An error'
+    explain: 'EXISTS counts every key named, repeats included.'
+
+  - id: e-type-none
+    question: 'What does `TYPE` return for a key that does not exist?'
+    options:
+      - '(nil)'
+      - 'An error'
+      - text: '`none`'
+        correct: true
+      - '`string`'
+    explain: 'A missing key has type none.'
+
+  - id: e-dbsize-cost
+    question: 'What is the cost of `DBSIZE`?'
+    options:
+      - text: 'O(1): the server keeps the count'
+        correct: true
+      - 'O(N) in the number of keys'
+      - 'O(log N)'
+      - 'It blocks like KEYS'
+    explain: 'It reads a counter.'
+
+  - id: e-del-big
+    question: 'Why can `DEL` on one key block the server for a long time?'
+    options:
+      - 'It writes the key to disk'
+      - text: 'It frees every element of a large collection before it answers'
+        correct: true
+      - 'It waits for the replicas'
+      - 'It rebuilds the hash table'
+    explain: 'UNLINK frees the memory in a background thread.'
+
+  - id: e-rename-overwrite
+    question: '`final` exists. What does `RENAME draft final` do?'
+    options:
+      - 'Fails, because final exists'
+      - text: 'Overwrites final with draft''s value'
+        correct: true
+      - 'Merges the two'
+      - 'Renames final to draft'
+    explain: 'RENAMENX refuses when the new name exists; RENAME overwrites.'
+
+  - id: e-rename-ttl
+    question: 'draft has a TTL of 60 seconds. After `RENAME draft final`, what TTL does final have?'
+    options:
+      - 'None'
+      - text: 'What remained of draft''s TTL'
+        correct: true
+      - 'A fresh 60 seconds'
+      - 'final''s old TTL'
+    explain: 'A rename keeps the key''s expiry.'
+
+  - id: e-copy-exists
+    question: '`COPY a b` returns 0. Why, most likely?'
+    options:
+      - text: 'b already exists and REPLACE was not given, or a does not exist'
+        correct: true
+      - 'COPY works only on strings'
+      - 'The server is read-only'
+      - 'COPY always returns 0'
+    explain: 'COPY refuses to overwrite without REPLACE, and copies nothing from a missing key.'
+
+  - id: e-copy-db
+    question: 'Which command copies `cfg` into database 3 under the same name?'
+    options:
+      - text: '`COPY cfg cfg DB 3`'
+        correct: true
+      - '`MOVE cfg 3`'
+      - '`SELECT 3 COPY cfg`'
+      - '`COPY cfg 3`'
+    explain: 'COPY takes DB to name the destination database; MOVE would remove the original.'
+
+  - id: e-encoding-int
+    question: 'What does `OBJECT ENCODING` report for a key holding `12345`?'
+    options:
+      - '`string`'
+      - text: '`int`'
+        correct: true
+      - '`embstr`'
+      - '`raw`'
+    explain: 'A string that is a number is stored as an integer.'
+
+  - id: e-encoding-embstr
+    question: 'Strings up to how many bytes are stored as `embstr`?'
+    options:
+      - '16'
+      - text: '44'
+        correct: true
+      - '64'
+      - '512'
+    explain: 'embstr puts the header and the bytes in one allocation; longer strings are raw.'
+
+  - id: e-shared-ints
+    question: 'Why is `OBJECT REFCOUNT` huge for a key holding `7`?'
+    options:
+      - 'The key was read many times'
+      - text: 'The server shares one object for each integer from 0 to 9999'
+        correct: true
+      - 'It counts replicas'
+      - 'It counts databases'
+    explain: 'Every key holding 7 points at the same object.'
+
+  - id: e-idle-freq
+    question: 'Under an LFU eviction policy, which OBJECT subcommand stops working?'
+    options:
+      - 'OBJECT ENCODING'
+      - text: 'OBJECT IDLETIME'
+        correct: true
+      - 'OBJECT FREQ'
+      - 'OBJECT REFCOUNT'
+    explain: 'IDLETIME and FREQ share one field in the key header, so each needs the other policy family.'
+
+  - id: e-touch
+    question: 'What does `TOUCH` do?'
+    options:
+      - 'Creates an empty key'
+      - text: 'Updates keys'' last-access time without reading them'
+        correct: true
+      - 'Resets the TTL'
+      - 'Locks a key'
+    explain: 'It returns how many of the keys existed.'
+
+  - id: e-scan-end
+    question: 'When is a SCAN iteration finished?'
+    options:
+      - 'When a batch is empty'
+      - text: 'When the server returns cursor 0'
+        correct: true
+      - 'After COUNT keys'
+      - 'After 10 calls'
+    explain: 'Empty batches with a non-zero cursor mean nothing matched in that batch.'
+
+  - id: e-scan-dupes
+    question: 'What may happen to a key during a full SCAN while the keyspace grows?'
+    options:
+      - 'It is skipped'
+      - text: 'It may be returned more than once'
+        correct: true
+      - 'It is locked'
+      - 'It is deleted'
+    explain: 'Keys present throughout are returned at least once, maybe more.'
+
+  - id: e-scan-count
+    question: 'What is SCAN''s COUNT?'
+    options:
+      - 'The exact number of keys per batch'
+      - text: 'A hint for how much work to do per call'
+        correct: true
+      - 'The total number of keys to return'
+      - 'The number of calls'
+    explain: 'A batch can hold more or fewer keys.'
+
+  - id: e-scan-type
+    question: 'What does `SCAN 0 TYPE stream` do?'
+    options:
+      - 'Creates a stream'
+      - text: 'Returns only stream keys, filtered on the server'
+        correct: true
+      - 'Scans the entries of a stream'
+      - 'Fails: TYPE is not an option'
+    explain: 'TYPE filtering was added in 6.0.'
+
+  - id: e-keys-danger
+    question: 'Why is `KEYS *` dangerous on a server with 50 million keys?'
+    options:
+      - 'It deletes keys'
+      - text: 'It walks the whole keyspace in one command, blocking every client meanwhile'
+        correct: true
+      - 'It returns only 10 keys'
+      - 'It needs a restart'
+    explain: 'Use SCAN, or keep a set of the keys you need to list.'
+
+  - id: e-hscan-novalues
+    question: 'What does `HSCAN user:1 0 NOVALUES` return?'
+    options:
+      - 'Nothing'
+      - text: 'The hash''s field names only, with a cursor'
+        correct: true
+      - 'The values only'
+      - 'The field count'
+    explain: 'NOVALUES drops the values from the reply.'
+
+  - id: e-dump-ttl
+    question: 'Does a DUMP payload carry the key''s TTL?'
+    options:
+      - 'Yes, always'
+      - text: 'No: RESTORE takes the TTL as an argument'
+        correct: true
+      - 'Only with ABSTTL'
+      - 'Only for strings'
+    explain: 'The payload holds the value, the RDB version and a checksum.'
+
+  - id: e-restore-busy
+    question: '`RESTORE k 0 payload` fails with BUSYKEY. What fixes it?'
+    options:
+      - 'ABSTTL'
+      - text: 'REPLACE'
+        correct: true
+      - 'IDLETIME 0'
+      - 'A new checksum'
+    explain: 'REPLACE overwrites an existing key.'
+
+  - id: e-restore-version
+    question: 'Why may a payload dumped on 8.10 fail to restore on 7.2?'
+    options:
+      - 'The checksum changed'
+      - text: 'Its RDB version is newer than 7.2 understands'
+        correct: true
+      - '7.2 has no RESTORE'
+      - 'Keys are case-sensitive'
+    explain: 'RESTORE refuses a newer RDB version.'
+
+  - id: e-migrate-local
+    question: 'After `MIGRATE` succeeds without COPY, where is the key?'
+    options:
+      - 'On both servers'
+      - text: 'Only on the target'
+        correct: true
+      - 'Only on the source'
+      - 'In a temporary key'
+    explain: 'MIGRATE moves the key and deletes the local one once the target answers OK.'
+
+  - id: e-migrate-keys
+    question: 'How do you migrate several keys in one MIGRATE?'
+    options:
+      - 'List them where the key goes'
+      - text: 'Give an empty key argument and list them after KEYS'
+        correct: true
+      - 'Use a pattern'
+      - 'You cannot'
+    explain: 'MIGRATE host port "" db timeout KEYS a b c.'
+
+  - id: e-move
+    question: 'What does `MOVE k 2` return when k already exists in database 2?'
+    options:
+      - text: '0, and nothing moves'
+        correct: true
+      - '1, overwriting it'
+      - 'An error'
+      - '2'
+    explain: 'MOVE never overwrites.'
+
+  - id: e-select-scope
+    question: 'Which connections does `SELECT 3` affect?'
+    options:
+      - 'All of them'
+      - text: 'Only the one that sent it'
+        correct: true
+      - 'All of that client''s'
+      - 'New ones'
+    explain: 'The selected database is per connection.'
+
+  - id: e-swapdb
+    question: 'What is `SWAPDB 0 1` good for?'
+    options:
+      - 'Copying a database'
+      - text: 'Switching clients to a data set built offline, atomically'
+        correct: true
+      - 'Backing up a database'
+      - 'Merging databases'
+    explain: 'Clients on database 0 see database 1''s keys at once.'
+
+  - id: e-flush-async
+    question: 'Why use `FLUSHALL ASYNC` on a large server?'
+    options:
+      - 'It keeps the data'
+      - text: 'It frees the memory in a background thread instead of blocking'
+        correct: true
+      - 'It flushes replicas first'
+      - 'It is the only form allowed'
+    explain: 'A synchronous flush blocks while it frees everything.'
+
+  - id: e-cluster-db
+    question: 'Which databases can Redis Cluster use?'
+    options:
+      - 'All 16'
+      - text: 'Only database 0'
+        correct: true
+      - 'One per node'
+      - 'Any, set per slot'
+    explain: 'Use prefixes or separate clusters for separate data.'
+
+  - id: e-sort-alpha
+    question: 'Why does `SORT names` fail on a set of words?'
+    options:
+      - 'Sets cannot be sorted'
+      - text: 'SORT compares as numbers unless ALPHA is given'
+        correct: true
+      - 'It needs LIMIT'
+      - 'It needs BY'
+    explain: 'ALPHA sorts as strings.'
+
+  - id: e-sort-ro
+    question: 'Why does a read-only replica refuse `SORT` even without STORE?'
+    options:
+      - 'Replicas cannot sort'
+      - text: 'SORT is flagged as a write command because it can STORE; SORT_RO is the read-only form'
+        correct: true
+      - 'SORT needs a lock'
+      - 'Replicas have no sets'
+    explain: 'SORT_RO arrived in 7.0.'
+
+  - id: e-cmd-copy
+    kind: command
+    question: 'Copy `product:1` to `product:1:old`, overwriting it if it exists.'
+    accept:
+      - redis-cli COPY product:1 product:1:old REPLACE
+    pattern: '^(redis-cli )?(?i:copy) product:1 product:1:old (?i:replace)$'
+    explain: 'REPLACE lets COPY overwrite.'
+
+  - id: e-cmd-renamenx
+    kind: command
+    question: 'Rename `tmp` to `report`, but only if `report` does not exist.'
+    accept:
+      - redis-cli RENAMENX tmp report
+    pattern: '^(redis-cli )?(?i:renamenx) tmp report$'
+    explain: 'RENAMENX returns 0 when the target exists.'
+
+  - id: e-cmd-encoding
+    kind: command
+    question: 'Show how the hash `user:1` is stored internally.'
+    accept:
+      - redis-cli OBJECT ENCODING user:1
+    pattern: '^(redis-cli )?(?i:object) (?i:encoding) user:1$'
+    explain: 'A small hash is a listpack.'
+
+  - id: e-cmd-scan-type
+    kind: command
+    question: 'Start a SCAN that returns only sorted-set keys.'
+    accept:
+      - redis-cli SCAN 0 TYPE zset
+    pattern: '^(redis-cli )?(?i:scan) 0 (?i:type) zset( (?i:count) [0-9]+)?$'
+    explain: 'TYPE filters on the server.'
+
+  - id: e-cmd-flushdb-async
+    kind: command
+    question: 'Empty database 4 without blocking the server.'
+    accept:
+      - redis-cli -n 4 FLUSHDB ASYNC
+    pattern: '^redis-cli -n 4 (?i:flushdb) (?i:async)$'
+    explain: 'ASYNC frees the memory in the background.'
+
+practical:
+  tasks:
+    - id: p-copy-rename
+      title: Back up, then promote
+      goal: |
+        Copy the hash `exam:cfg:live` to `exam:cfg:backup`, overwriting the stale backup there, then rename `exam:cfg:draft` to `exam:cfg:live`, replacing the live one. In the end `exam:cfg:backup` holds the old live values and `exam:cfg:live` holds the draft's.
+      hints:
+        - '`COPY ... REPLACE` first, then `RENAME`.'
+      setup: |
+        if ! redis-cli EXISTS exam:cfg:draft | grep -q 1 && ! redis-cli HGET exam:cfg:live v | grep -qx draft; then
+          redis-cli DEL exam:cfg:live exam:cfg:backup exam:cfg:draft >/dev/null
+          redis-cli HSET exam:cfg:live v live mode on >/dev/null
+          redis-cli SET exam:cfg:backup stale >/dev/null
+          redis-cli HSET exam:cfg:draft v draft mode off >/dev/null
+        fi
+      checks:
+        - name: backup holds the old live values
+          run: redis-cli --raw HMGET exam:cfg:backup v mode
+          expect: |
+            live
+            on
+        - name: live holds the draft's values and draft is gone
+          run: redis-cli --raw HMGET exam:cfg:live v mode; redis-cli --raw EXISTS exam:cfg:draft
+          expect: |
+            draft
+            off
+            0
+      solution: |
+        redis-cli COPY exam:cfg:live exam:cfg:backup REPLACE
+        redis-cli RENAME exam:cfg:draft exam:cfg:live
+
+    - id: p-move-db
+      title: Archive into another database
+      goal: |
+        Move the keys `exam:old:1` and `exam:old:2` from database 0 to database 8, so they exist only in database 8.
+      hints:
+        - '`MOVE key 8` moves one key.'
+      setup: |
+        if [ "$(redis-cli -n 8 EXISTS exam:old:1 exam:old:2)" != 2 ]; then
+          redis-cli -n 8 DEL exam:old:1 exam:old:2 >/dev/null
+          redis-cli MSET exam:old:1 a exam:old:2 b >/dev/null
+        fi
+      checks:
+        - name: both are in database 8
+          run: redis-cli -n 8 --raw MGET exam:old:1 exam:old:2
+          expect: |
+            a
+            b
+        - name: neither is in database 0
+          run: redis-cli --raw EXISTS exam:old:1 exam:old:2
+          expect: "0"
+      solution: |
+        redis-cli MOVE exam:old:1 8
+        redis-cli MOVE exam:old:2 8
+
+    - id: p-sort-by
+      title: Cheapest first
+      goal: |
+        The set `exam:picks` holds product IDs. Store their IDs sorted by each product's `price` field, cheapest first, as the list `exam:picks:sorted`.
+      hints:
+        - "`SORT exam:picks BY 'product:*->price' STORE exam:picks:sorted`"
+      setup: |
+        redis-cli DEL exam:picks >/dev/null
+        redis-cli SADD exam:picks 21 22 23 24 25 >/dev/null
+      checks:
+        - name: exam:picks:sorted is the IDs by price
+          run: |
+            exp=$(for i in 21 22 23 24 25; do echo "$(redis-cli --raw HGET product:$i price) $i"; done | sort -n | cut -d' ' -f2)
+            test "$(redis-cli --raw LRANGE exam:picks:sorted 0 -1)" = "$exp" && echo sorted
+          expect: sorted
+      solution: |
+        redis-cli SORT exam:picks BY 'product:*->price' STORE exam:picks:sorted

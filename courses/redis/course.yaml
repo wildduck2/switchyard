@@ -111,3 +111,26 @@ modules:
       - id: cli-special-modes
         title: "redis-cli's special modes"
         objective: "Pull a snapshot with --rdb, watch the replication stream with --replica, run a script file with --eval, and know --lru-test, --vset-recall, -c, --tls and --quoted-input."
+  - id: keys-and-the-keyspace
+    part: "Getting started"
+    title: "Keys and the keyspace"
+    outcome: "Name keys well, use the commands that work on any key, iterate the keyspace safely, move values whole between keys, databases and servers, and sort collections by their own or other keys' values."
+    lessons:
+      - id: naming-keys
+        title: "Naming keys"
+        objective: "Design key names as type:id:detail, weigh length against clarity, and see how names drive scans, ACLs, search prefixes and cluster hash tags."
+      - id: key-commands
+        title: "Commands for any key"
+        objective: "Use EXISTS, TYPE, DBSIZE, DEL, RENAME, RENAMENX, COPY, TOUCH and RANDOMKEY, and read OBJECT ENCODING, IDLETIME, REFCOUNT and FREQ."
+      - id: scan
+        title: "SCAN and KEYS"
+        objective: "Iterate with SCAN's cursor, MATCH, COUNT and TYPE, state its guarantees, and say why KEYS blocks."
+      - id: dump-restore-and-migrate
+        title: "DUMP, RESTORE, MIGRATE and MOVE"
+        objective: "Serialize and recreate values with DUMP and RESTORE and its options, move keys between servers with MIGRATE and between databases with MOVE."
+      - id: databases
+        title: "Databases"
+        objective: "Switch databases with SELECT, swap them with SWAPDB, empty them with FLUSHDB and FLUSHALL, and say why production uses database 0."
+      - id: sort
+        title: "SORT and SORT_RO"
+        objective: "Sort lists, sets and sorted sets by value or by other keys with BY and GET, store the result, and use SORT_RO on replicas."
