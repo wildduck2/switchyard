@@ -499,6 +499,7 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "linux-vm",
     "linux-vm-rh",
     "linux-x11",
+    "redis",
     "rust",
     "sql",
     "typescript",
