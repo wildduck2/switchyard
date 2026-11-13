@@ -638,3 +638,27 @@ modules:
       - id: client-commands
         title: "Managing connections with CLIENT"
         objective: "Identify, list, kill, unblock, pause and reset connections, and change their behaviour."
+  - id: node-redis
+    part: "Clients and the protocol"
+    title: "node-redis"
+    outcome: "Build TypeScript applications on node-redis: connect, call typed commands, pipeline and transact, run scripts and functions, use JSON, search, vectors and time series, and survive errors and reconnects."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: connecting
+        title: "Connecting from TypeScript"
+        objective: "Set up a project, connect with a URL, name the connection, choose RESP3, and understand multiplexing."
+      - id: commands-and-types
+        title: "Commands and their types"
+        objective: "Call commands with typed options and replies, handle null, read Buffers, and use sendCommand."
+      - id: pipelines-and-transactions
+        title: "Pipelines and transactions"
+        objective: "Pipeline automatically, run multi().exec() and execAsPipeline(), and retry WATCH conflicts."
+      - id: scripts-and-functions
+        title: "Scripts and functions from TypeScript"
+        objective: "Run eval, register typed scripts with defineScript, and call functions with fCall."
+      - id: stack-apis
+        title: "JSON, search, vectors and time series from TypeScript"
+        objective: "Use client.json, client.ft, KNN with Buffers, client.ts and the probabilistic APIs."
+      - id: errors-and-reconnects
+        title: "Errors, reconnects and pools"
+        objective: "Handle reply and network errors, shape reconnects, fail fast, and pool blocking commands."

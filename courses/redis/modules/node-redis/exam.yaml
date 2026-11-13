@@ -1,0 +1,428 @@
+id: node-redis-exam
+title: "[[node-redis]] exam: node-redis"
+intro: |
+  The practical part asks you to write three small TypeScript programs with node-redis: a typed lookup, an atomic batch, and a resilient search.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-esm
+    question: 'Why does ~/app need "type": "module" in package.json?'
+    options:
+      - 'node-redis requires it'
+      - text: 'So files are ES modules and top-level await compiles'
+        correct: true
+      - 'For RESP3'
+      - 'To enable tsc'
+    explain: 'CommonJS files cannot await at the top level.'
+
+  - id: e-listener
+    question: 'What happens to a node-redis process if the connection fails and no error listener exists?'
+    options:
+      - 'The error is ignored'
+      - text: 'Node ends the process on the unhandled error event'
+        correct: true
+      - 'The client reconnects silently'
+      - 'Commands return null'
+    explain: 'Register client.on(''error'') before connect().'
+
+  - id: e-url
+    question: 'What does redis://app:s3cret@cache.internal:6380/2 select?'
+    options:
+      - 'Port 2'
+      - text: 'User app, password s3cret, host cache.internal, port 6380, database 2'
+        correct: true
+      - 'Two connections'
+      - 'TLS'
+    explain: 'rediss:// would add TLS.'
+
+  - id: e-mux
+    question: 'How many TCP connections does one node-redis client use?'
+    options:
+      - 'One per command'
+      - text: 'One, multiplexing all commands'
+        correct: true
+      - 'A pool of 10'
+      - 'One per await'
+    explain: 'Concurrent commands are pipelined on it.'
+
+  - id: e-blocking
+    question: 'Why not run BLPOP on the shared client?'
+    options:
+      - 'It is not supported'
+      - text: 'It occupies the connection, stalling every other command multiplexed on it'
+        correct: true
+      - 'It returns strings'
+      - 'It needs RESP3'
+    explain: 'Use duplicate() or createClientPool.'
+
+  - id: e-names
+    question: 'What is the node-redis method for HGETALL?'
+    options:
+      - 'hgetall'
+      - text: 'hGetAll'
+        correct: true
+      - 'getHashAll'
+      - 'HGETALL'
+    explain: 'Camel case.'
+
+  - id: e-get-type
+    question: 'What type does client.get return?'
+    options:
+      - 'string'
+      - text: 'Promise<string | null>'
+        correct: true
+      - 'Promise<unknown>'
+      - 'Promise<Buffer>'
+    explain: 'A missing key is null.'
+
+  - id: e-hash-type
+    question: 'What are the values of client.hGetAll''s result?'
+    options:
+      - 'Numbers where possible'
+      - text: 'Strings'
+        correct: true
+      - 'Buffers'
+      - 'Typed per field'
+    explain: 'Convert numbers yourself.'
+
+  - id: e-score
+    question: 'What does client.zScore return?'
+    options:
+      - 'A string'
+      - text: 'A number, or null'
+        correct: true
+      - 'A Buffer'
+      - 'An object'
+    explain: 'node-redis converts it.'
+
+  - id: e-set-options
+    question: 'How is SET k v EX 60 NX written in node-redis?'
+    options:
+      - 'client.set(''k'', ''v'', ''EX'', 60, ''NX'')'
+      - text: 'client.set(''k'', ''v'', { expiration: { type: ''EX'', value: 60 }, condition: ''NX'' })'
+        correct: true
+      - 'client.setEx(''k'', 60)'
+      - 'client.set({ k: ''v'' })'
+    explain: 'Option objects that tsc checks.'
+
+  - id: e-buffer
+    question: 'How do you read a packed vector without corrupting it?'
+    options:
+      - 'client.get as usual'
+      - text: 'A withTypeMapping view that maps BLOB_STRING to Buffer'
+        correct: true
+      - 'JSON.parse'
+      - 'sendCommand'
+    explain: 'Text decoding corrupts binary.'
+
+  - id: e-sendcommand
+    question: 'When is sendCommand needed?'
+    options:
+      - 'For every command'
+      - text: 'For a command without a method; its reply is untyped'
+        correct: true
+      - 'For pipelines'
+      - 'For RESP3'
+    explain: 'Give the reply a type yourself.'
+
+  - id: e-auto
+    question: 'Why is Promise.all over many SETs faster than awaiting each?'
+    options:
+      - 'It opens connections'
+      - text: 'The commands are pipelined in one round trip'
+        correct: true
+      - 'It uses MULTI'
+      - 'It skips replies'
+    explain: 'Automatic pipelining.'
+
+  - id: e-exec
+    question: 'What does client.multi()...exec() send?'
+    options:
+      - 'Each command separately'
+      - text: 'MULTI, the queued commands and EXEC'
+        correct: true
+      - 'A Lua script'
+      - 'FCALL'
+    explain: 'An atomic transaction.'
+
+  - id: e-exec-error
+    question: 'A command in exec() fails at runtime. What does node-redis do?'
+    options:
+      - 'Rolls back'
+      - text: 'Rejects the promise with an error carrying .replies and .errorIndexes; the other commands applied'
+        correct: true
+      - 'Returns null'
+      - 'Retries'
+    explain: 'As on the server, there is no rollback.'
+
+  - id: e-pipeline
+    question: 'What does execAsPipeline() do?'
+    options:
+      - 'Runs a transaction'
+      - text: 'Sends the queued commands in one round trip without MULTI'
+        correct: true
+      - 'Runs a script'
+      - 'Runs on a pool'
+    explain: 'Not atomic.'
+
+  - id: e-watcherror
+    question: 'What does exec() throw when a watched key changed?'
+    options:
+      - 'SimpleError'
+      - text: 'WatchError'
+        correct: true
+      - 'TypeError'
+      - 'Nothing; it returns null'
+    explain: 'Catch it and retry, a bounded number of times.'
+
+  - id: e-watch-conn
+    question: 'Why WATCH on a duplicate() connection?'
+    options:
+      - 'Faster'
+      - text: 'Watches belong to a connection, and the shared client carries everyone''s commands'
+        correct: true
+      - 'RESP3 needs it'
+      - 'WATCH is not on clients'
+    explain: 'Close it afterwards.'
+
+  - id: e-definescript
+    question: 'What does defineScript give over eval?'
+    options:
+      - 'Atomicity'
+      - text: 'A typed method that calls EVALSHA, with EVAL only on NOSCRIPT'
+        correct: true
+      - 'Persistence'
+      - 'Replication'
+    explain: 'The script text is not resent each call.'
+
+  - id: e-fcallro
+    question: 'Which function can fCallRo call?'
+    options:
+      - 'Any'
+      - text: 'One registered with the no-writes flag'
+        correct: true
+      - 'Only Lua scripts'
+      - 'Only on replicas'
+    explain: 'It sends FCALL_RO.'
+
+  - id: e-ftsearch
+    question: 'What shape does client.ft.search return?'
+    options:
+      - 'A flat array'
+      - text: '{ total, documents: [{ id, value }] }'
+        correct: true
+      - 'Only keys'
+      - 'A Map'
+    explain: 'value holds the returned fields.'
+
+  - id: e-knn
+    question: 'How is a query vector passed to client.ft.search?'
+    options:
+      - 'As numbers in the query'
+      - text: 'As a Buffer in PARAMS, with DIALECT 2'
+        correct: true
+      - 'As JSON'
+      - 'As a key'
+    explain: 'Packed float32 bytes.'
+
+  - id: e-retry
+    question: 'A network error interrupts an INCR. Why not retry it automatically?'
+    options:
+      - 'INCR is slow'
+      - text: 'The first attempt may have applied, so a retry could double it'
+        correct: true
+      - 'node-redis forbids it'
+      - 'It is always safe'
+    explain: 'Retry only idempotent commands.'
+
+  - id: e-reconnect
+    question: 'What does a reconnectStrategy that returns an Error do?'
+    options:
+      - 'Retries at once'
+      - text: 'Stops reconnecting; connect() rejects with it'
+        correct: true
+      - 'Logs it'
+      - 'Switches servers'
+    explain: 'A number means wait that many milliseconds.'
+
+  - id: e-offline
+    question: 'What does disableOfflineQueue do?'
+    options:
+      - 'Disables reconnects'
+      - text: 'Makes commands fail at once while disconnected, instead of queueing'
+        correct: true
+      - 'Disables pipelining'
+      - 'Drops replies'
+    explain: 'Fail fast and fall back.'
+
+  - id: e-cmd-connect
+    kind: command
+    question: 'Create a node-redis client for the local server named `api` (just the expression).'
+    accept:
+      - "createClient({ name: 'api' })"
+    pattern: '^createClient\(\{ ?name: ?[''"]api[''"],? ?\}\)$'
+    explain: 'url defaults to localhost.'
+
+  - id: e-cmd-hgetall
+    kind: command
+    question: 'Await the fields of the hash `user:7` with node-redis.'
+    accept:
+      - "await client.hGetAll('user:7')"
+    pattern: '^await client\.hGetAll\([''"]user:7[''"]\)$'
+    explain: 'An object of strings.'
+
+  - id: e-cmd-multi
+    kind: command
+    question: 'Await a transaction that increments `a` and `b`.'
+    accept:
+      - "await client.multi().incr('a').incr('b').exec()"
+    pattern: '^await client\.multi\(\)\.incr\([''"]a[''"]\)\.incr\([''"]b[''"]\)\.exec\(\)$'
+    explain: 'Replies come back in order.'
+
+  - id: e-cmd-pipeline
+    kind: command
+    question: 'Await a pipelined batch that gets `a` and `b`, without a transaction.'
+    accept:
+      - "await client.multi().get('a').get('b').execAsPipeline()"
+    pattern: '^await client\.multi\(\)\.get\([''"]a[''"]\)\.get\([''"]b[''"]\)\.execAsPipeline\(\)$'
+    explain: 'One round trip, not atomic.'
+
+  - id: e-cmd-fcall
+    kind: command
+    question: 'Await a call to the function `bump` on the key `hits` with the argument `1`.'
+    accept:
+      - "await client.fCall('bump', { keys: ['hits'], arguments: ['1'] })"
+    pattern: '^await client\.fCall\([''"]bump[''"], ?\{ ?keys: ?\[[''"]hits[''"]\], ?arguments: ?\[[''"]1[''"]\] ?\}\)$'
+    explain: 'Arguments are strings.'
+
+  - id: e-cmd-json
+    kind: command
+    question: 'Await the `$.name` path of the JSON document `catalog:1`.'
+    accept:
+      - "await client.json.get('catalog:1', { path: '$.name' })"
+    pattern: '^await client\.json\.get\([''"]catalog:1[''"], ?\{ ?path: ?[''"]\$\.name[''"] ?\}\)$'
+    explain: 'An array, as JSONPath returns.'
+
+  - id: e-cmd-pool
+    kind: command
+    question: 'Create a client pool of up to 8 connections to the local server (just the expression).'
+    accept:
+      - "createClientPool({}, { maximum: 8 })"
+    pattern: '^createClientPool\(\{\}, ?\{ ?(minimum: ?[0-9]+, ?)?maximum: ?8 ?\}\)$'
+    explain: 'For blocking commands.'
+
+  - id: e-cmd-tsc
+    kind: command
+    question: 'Type-check the project in the current directory without emitting files.'
+    accept:
+      - tsc -p .
+    pattern: '^tsc -p \.( --noEmit)?$'
+    explain: 'The tsconfig sets noEmit.'
+
+practical:
+  tasks:
+    - id: p-lookup
+      title: A typed lookup
+      goal: |
+        In `/home/learner/app/exam-nr`, write `lookup.ts`: it reads the hash `user:<n>` for the number given as its first command-line argument, and prints the user's `name` and `country` separated by a space, or `missing` if there is no such user. `node lookup.ts 1` and `node lookup.ts 9999` must work, and `tsc -p .` must pass.
+      hints:
+        - "`const id = process.argv[2]`; an empty `hGetAll` result means the key is missing."
+      folder: /home/learner/app/exam-nr
+      setup: |
+        rm -rf /home/learner/app/exam-nr
+        mkdir -p /home/learner/app/exam-nr
+        echo '{ "type": "module" }' > /home/learner/app/exam-nr/package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true } }\n' > /home/learner/app/exam-nr/tsconfig.json
+        chown -R learner:learner /home/learner/app
+      checks:
+        - name: user 1 is found
+          run: cd /home/learner/app/exam-nr && test "$(node lookup.ts 1)" = "$(redis-cli HGET user:1 name) $(redis-cli HGET user:1 country)" && echo match
+          expect: match
+        - name: a missing user prints missing
+          run: cd /home/learner/app/exam-nr && node lookup.ts 9999
+          expect: missing
+        - name: it type-checks
+          run: cd /home/learner/app/exam-nr && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-nr
+        cat > lookup.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const client = createClient()
+        client.on('error', (err) => console.error('Redis error:', err.message))
+        await client.connect()
+        const user = await client.hGetAll(`user:${process.argv[2]}`)
+        console.log(user.name ? `${user.name} ${user.country}` : 'missing')
+        await client.close()
+        EOF
+        node lookup.ts 1
+
+    - id: p-order
+      title: An atomic order
+      goal: |
+        In `/home/learner/app/exam-nr`, write `order.ts`: in one transaction it decrements `exam:stock:pen` by 3, pushes `pen:3` onto the list `exam:orders`, and increments `exam:ordercount`; then it prints the transaction's replies as JSON with `JSON.stringify`.
+      hints:
+        - "`await client.multi().decrBy('exam:stock:pen', 3).rPush('exam:orders', 'pen:3').incr('exam:ordercount').exec()`"
+      folder: /home/learner/app/exam-nr
+      setup: |
+        rm -rf /home/learner/app/exam-nr
+        mkdir -p /home/learner/app/exam-nr
+        echo '{ "type": "module" }' > /home/learner/app/exam-nr/package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true } }\n' > /home/learner/app/exam-nr/tsconfig.json
+        chown -R learner:learner /home/learner/app
+        redis-cli SET exam:stock:pen 10 >/dev/null
+        redis-cli DEL exam:orders exam:ordercount >/dev/null
+      checks:
+        - name: the replies are printed
+          run: cd /home/learner/app/exam-nr && redis-cli SET exam:stock:pen 10 > /dev/null && redis-cli DEL exam:orders exam:ordercount > /dev/null && node order.ts
+          expect: "[7,1,1]"
+        - name: it uses a transaction
+          run: grep -c 'multi()' /home/learner/app/exam-nr/order.ts
+          expect: "1"
+      solution: |
+        cd ~/app/exam-nr
+        cat > order.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const client = createClient()
+        client.on('error', (err) => console.error('Redis error:', err.message))
+        await client.connect()
+        const replies = await client.multi().decrBy('exam:stock:pen', 3).rPush('exam:orders', 'pen:3').incr('exam:ordercount').exec()
+        console.log(JSON.stringify(replies))
+        await client.close()
+        EOF
+        node order.ts
+
+    - id: p-safe
+      title: Fail fast
+      goal: |
+        In `/home/learner/app/exam-nr`, write `safe.ts`: it tries to connect to `redis://localhost:6391` (nothing listens there) with offline queueing disabled and no reconnects, and prints `fallback` when the connection fails, within a second or two.
+      hints:
+        - "`createClient({ url: 'redis://localhost:6391', disableOfflineQueue: true, socket: { reconnectStrategy: false, connectTimeout: 500 } })`"
+      folder: /home/learner/app/exam-nr
+      setup: |
+        rm -rf /home/learner/app/exam-nr
+        mkdir -p /home/learner/app/exam-nr
+        echo '{ "type": "module" }' > /home/learner/app/exam-nr/package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true } }\n' > /home/learner/app/exam-nr/tsconfig.json
+        chown -R learner:learner /home/learner/app
+      checks:
+        - name: it falls back quickly
+          run: cd /home/learner/app/exam-nr && timeout 10 node safe.ts 2>/dev/null | tail -1
+          expect: fallback
+        - name: offline queueing is disabled
+          run: 'grep -c ''disableOfflineQueue: true'' /home/learner/app/exam-nr/safe.ts'
+          expect: "1"
+      solution: |
+        cd ~/app/exam-nr
+        cat > safe.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const client = createClient({ url: 'redis://localhost:6391', disableOfflineQueue: true, socket: { reconnectStrategy: false, connectTimeout: 500 } })
+        client.on('error', () => {})
+        await client.connect().catch(() => console.log('fallback'))
+        EOF
+        node safe.ts
