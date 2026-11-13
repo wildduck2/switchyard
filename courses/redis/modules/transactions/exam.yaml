@@ -1,0 +1,396 @@
+id: transactions-exam
+title: "[[transactions]] exam: Transactions"
+intro: |
+  The practical part asks you to run a transaction and read its replies, survive a conflict with WATCH, and decide not to write.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-connection
+    question: 'Why must MULTI, the commands and EXEC go over one connection?'
+    options:
+      - 'For speed'
+      - text: 'A transaction belongs to the connection that started it'
+        correct: true
+      - 'EXEC needs authentication'
+      - 'They need not'
+    explain: 'Another connection gets EXEC without MULTI.'
+
+  - id: e-queued
+    question: 'What does a command reply between MULTI and EXEC?'
+    options:
+      - 'Its result'
+      - text: 'QUEUED'
+        correct: true
+      - 'OK'
+      - 'Nothing'
+    explain: 'Results come back in EXEC''s list.'
+
+  - id: e-exec-reply
+    question: 'What does EXEC return when it runs?'
+    options:
+      - 'OK'
+      - text: 'An array of the queued commands'' replies, in order'
+        correct: true
+      - 'The last reply'
+      - 'The number of commands'
+    explain: 'Check each one.'
+
+  - id: e-isolation
+    question: 'What does EXEC guarantee about other clients?'
+    options:
+      - 'They are blocked until the client disconnects'
+      - text: 'None of their commands runs between the queued commands'
+        correct: true
+      - 'They see the changes only after a save'
+      - 'Nothing'
+    explain: 'The queue runs back to back.'
+
+  - id: e-discard
+    question: 'What does DISCARD do?'
+    options:
+      - 'Rolls back an EXEC'
+      - text: 'Drops the queued commands and leaves queueing mode'
+        correct: true
+      - 'Deletes the watched keys'
+      - 'Closes the connection'
+    explain: 'Nothing queued runs.'
+
+  - id: e-queue-error
+    question: 'A queued command is misspelled. What happens at EXEC?'
+    options:
+      - 'The others run'
+      - text: 'EXECABORT: nothing runs'
+        correct: true
+      - 'Only commands before it run'
+      - 'EXEC waits'
+    explain: 'Queueing errors abort the whole transaction.'
+
+  - id: e-runtime-error
+    question: 'A queued LPUSH hits a string key. What happens at EXEC?'
+    options:
+      - 'Nothing runs'
+      - text: 'LPUSH fails with WRONGTYPE; the other commands run'
+        correct: true
+      - 'Everything rolls back'
+      - 'The string becomes a list'
+    explain: 'Runtime errors fail alone.'
+
+  - id: e-rollback
+    question: 'Does Redis roll back a transaction after a runtime error?'
+    options:
+      - 'Yes'
+      - text: 'No'
+        correct: true
+      - 'Only with WATCH'
+      - 'Only for writes'
+    explain: 'Runtime errors are programming errors to catch in tests.'
+
+  - id: e-nested
+    question: 'What does MULTI inside MULTI do?'
+    options:
+      - 'Starts a nested transaction'
+      - text: 'Returns an error; transactions cannot nest'
+        correct: true
+      - 'Ends the first'
+      - 'Is queued'
+    explain: 'One transaction at a time per connection.'
+
+  - id: e-watch-inside
+    question: 'Where must WATCH go?'
+    options:
+      - 'After MULTI'
+      - text: 'Before MULTI'
+        correct: true
+      - 'After EXEC'
+      - 'Anywhere'
+    explain: 'WATCH inside MULTI is an error.'
+
+  - id: e-blocking
+    question: 'How does BLPOP behave inside a transaction?'
+    options:
+      - 'It blocks the server'
+      - text: 'It does not block; it returns at once as if timed out'
+        correct: true
+      - 'It is refused'
+      - 'It blocks only the client'
+    explain: 'A transaction never waits.'
+
+  - id: e-read-inside
+    question: 'Why can''t a transaction read a value and decide what to write?'
+    options:
+      - 'Reads are not allowed'
+      - text: 'Queued commands return nothing until EXEC'
+        correct: true
+      - 'Reads are slow'
+      - 'It can'
+    explain: 'Use WATCH or a script.'
+
+  - id: e-optimistic
+    question: 'What is optimistic locking?'
+    options:
+      - 'Locking every key before writing'
+      - text: 'Writing only if the data did not change since it was read, retrying otherwise'
+        correct: true
+      - 'Assuming writes never conflict'
+      - 'A Redis lock command'
+    explain: 'No one is locked out.'
+
+  - id: e-watch-nil
+    question: 'EXEC returns nil. What happened?'
+    options:
+      - 'The commands ran'
+      - text: 'A watched key changed, so nothing ran'
+        correct: true
+      - 'A runtime error'
+      - 'A timeout'
+    explain: 'Retry from the WATCH.'
+
+  - id: e-own-write
+    question: 'Does the watching client''s own write to a watched key abort EXEC?'
+    options:
+      - 'No'
+      - text: 'Yes; any write counts'
+        correct: true
+      - 'Only if the value changed'
+      - 'Only on a replica'
+    explain: 'Even setting the same value.'
+
+  - id: e-expire
+    question: 'A watched key expires before EXEC. What happens?'
+    options:
+      - 'Nothing'
+      - text: 'EXEC returns nil'
+        correct: true
+      - 'The key is restored'
+      - 'An error'
+    explain: 'Expiry counts as a change.'
+
+  - id: e-unwatch
+    question: 'When do you call UNWATCH?'
+    options:
+      - 'Always after EXEC'
+      - text: 'When the client decides not to write, so later transactions are not aborted'
+        correct: true
+      - 'Before WATCH'
+      - 'Never'
+    explain: 'EXEC and DISCARD clear watches anyway.'
+
+  - id: e-watch-lifetime
+    question: 'What clears a connection''s watches?'
+    options:
+      - 'Only UNWATCH'
+      - text: 'EXEC, DISCARD, UNWATCH or closing the connection'
+        correct: true
+      - 'A timeout'
+      - 'FLUSHALL only'
+    explain: 'Watches are per connection.'
+
+  - id: e-multiple
+    question: 'WATCH a b. Only b changes. What does EXEC do?'
+    options:
+      - 'Runs, since a is unchanged'
+      - text: 'Returns nil; any watched key changing aborts it'
+        correct: true
+      - 'Runs commands on a only'
+      - 'Errors'
+    explain: 'All watched keys must be untouched.'
+
+  - id: e-hot
+    question: 'Many clients WATCH one hot key. What goes wrong?'
+    options:
+      - 'Deadlock'
+      - text: 'Most EXECs return nil and retry, wasting work'
+        correct: true
+      - 'Data loss'
+      - 'Nothing'
+    explain: 'A script avoids retries.'
+
+  - id: e-script
+    question: 'Why does a script not need WATCH?'
+    options:
+      - 'Scripts lock keys'
+      - text: 'It reads and writes inside Redis atomically'
+        correct: true
+      - 'Scripts run on replicas'
+      - 'It does'
+    explain: 'No gap between read and write.'
+
+  - id: e-client-info
+    question: 'In CLIENT INFO, what does multi=-1 mean?'
+    options:
+      - 'An error'
+      - text: 'The connection is not in a transaction'
+        correct: true
+      - 'One command is queued'
+      - 'Unlimited'
+    explain: 'Otherwise it counts queued commands.'
+
+  - id: e-pipelined
+    question: 'How do clients usually send a transaction?'
+    options:
+      - 'One command per round trip'
+      - text: 'Pipelined: MULTI, the commands and EXEC together'
+        correct: true
+      - 'Through a script'
+      - 'Over two connections'
+    explain: 'One round trip for the lot.'
+
+  - id: e-guarantee
+    question: 'Which is not a transaction guarantee?'
+    options:
+      - 'No other command runs between the queued ones'
+      - 'Nothing runs after a queueing error'
+      - text: 'Rollback after a runtime error'
+        correct: true
+      - 'Replies arrive in order'
+    explain: 'There is no rollback.'
+
+  - id: e-check
+    question: 'What should a client always do with EXEC''s reply?'
+    options:
+      - 'Ignore it'
+      - text: 'Check for nil and for an error in each element'
+        correct: true
+      - 'Re-run it'
+      - 'Count it'
+    explain: 'nil means retry; an error means a bug.'
+
+  - id: e-cmd-multi
+    kind: command
+    question: 'In one redis-cli session, add 1 to `hits` and to `total` in a transaction.'
+    accept:
+      - printf 'MULTI\nINCR hits\nINCR total\nEXEC\n' | redis-cli
+    pattern: '^printf ''MULTI\\nINCR (hits\\nINCR total|total\\nINCR hits)\\nEXEC\\n'' \| redis-cli$'
+    explain: 'One connection.'
+
+  - id: e-cmd-discard
+    kind: command
+    question: 'In one session, start a transaction, queue DEL users, then drop it.'
+    accept:
+      - printf 'MULTI\nDEL users\nDISCARD\n' | redis-cli
+    pattern: '^printf ''MULTI\\nDEL users\\nDISCARD\\n'' \| redis-cli$'
+    explain: 'Nothing runs.'
+
+  - id: e-cmd-watch
+    kind: command
+    question: 'Watch the key `seat:12A` on the current connection.'
+    accept:
+      - WATCH seat:12A
+    pattern: '^(redis-cli )?(?i:watch) seat:12A$'
+    explain: 'Before MULTI.'
+
+  - id: e-cmd-unwatch
+    kind: command
+    question: 'Drop every watch on the current connection.'
+    accept:
+      - UNWATCH
+    pattern: '^(redis-cli )?(?i:unwatch)$'
+    explain: 'For the path that does not write.'
+
+  - id: e-cmd-exec
+    kind: command
+    question: 'Run the queued transaction.'
+    accept:
+      - EXEC
+    pattern: '^(redis-cli )?(?i:exec)$'
+    explain: 'It returns the replies, or nil after a conflict.'
+
+  - id: e-cmd-multi-only
+    kind: command
+    question: 'Start queueing a transaction on the current connection.'
+    accept:
+      - MULTI
+    pattern: '^(redis-cli )?(?i:multi)$'
+    explain: 'Replies OK.'
+
+  - id: e-cmd-info
+    kind: command
+    question: 'Show the current connection''s details, including its multi and watch counts.'
+    accept:
+      - CLIENT INFO
+    pattern: '^(redis-cli )?(?i:client info)$'
+    explain: 'multi and watch fields.'
+
+  - id: e-cmd-cas
+    kind: command
+    question: 'In one session, watch `seat:12A`, read it, then in a transaction set it to `taken`.'
+    accept:
+      - "{ echo WATCH seat:12A; echo GET seat:12A; echo MULTI; echo SET seat:12A taken; echo EXEC; } | redis-cli"
+    pattern: '^\{ echo WATCH seat:12A; echo GET seat:12A; echo MULTI; echo SET seat:12A taken; echo EXEC; \} \| redis-cli$'
+    explain: 'Check nil and retry in real code.'
+
+practical:
+  tasks:
+    - id: p-order
+      title: Place an order
+      goal: |
+        In one transaction, decrease `exam:stock:pen` by 2, add 2 to the field `pen` of the hash `exam:order:9`, and push `exam:order:9` onto the list `exam:orders`. Write the whole session's output, with `--raw`, to `/home/learner/lab/exam-tx/order.txt`.
+      hints:
+        - "`printf 'MULTI\\nDECRBY exam:stock:pen 2\\nHINCRBY exam:order:9 pen 2\\nRPUSH exam:orders exam:order:9\\nEXEC\\n' | redis-cli --raw > ~/lab/exam-tx/order.txt`"
+      folder: /home/learner/lab/exam-tx
+      setup: |
+        mkdir -p /home/learner/lab/exam-tx
+        redis-cli SET exam:stock:pen 10 >/dev/null
+        redis-cli DEL exam:order:9 exam:orders >/dev/null
+      checks:
+        - name: the stock dropped
+          run: redis-cli GET exam:stock:pen
+          expect: "8"
+        - name: the order holds 2 pens and is listed
+          run: echo "$(redis-cli HGET exam:order:9 pen) $(redis-cli LRANGE exam:orders 0 -1)"
+          expect: "2 exam:order:9"
+        - name: the session queued three commands
+          run: grep -c -x QUEUED /home/learner/lab/exam-tx/order.txt
+          expect: "3"
+      solution: |
+        printf 'MULTI\nDECRBY exam:stock:pen 2\nHINCRBY exam:order:9 pen 2\nRPUSH exam:orders exam:order:9\nEXEC\n' | redis-cli --raw > ~/lab/exam-tx/order.txt
+
+    - id: p-conflict
+      title: Survive a conflict
+      goal: |
+        Stage a conflict and recover from it. In one session, WATCH `exam:seat`, read it, wait 0.3 seconds, have a second `redis-cli` set `exam:seat` to `taken`, then in a transaction set it to `mine`; write the session's output, with `--raw`, to `/home/learner/lab/exam-tx/first.txt`. That `EXEC` returns nil. Then run the session again without the second client, and write its output to `/home/learner/lab/exam-tx/second.txt`.
+      hints:
+        - "`{ echo WATCH exam:seat; echo GET exam:seat; sleep 0.3; redis-cli SET exam:seat taken > /dev/null; echo MULTI; echo SET exam:seat mine; echo EXEC; } | redis-cli --raw > ~/lab/exam-tx/first.txt`"
+      folder: /home/learner/lab/exam-tx
+      setup: |
+        mkdir -p /home/learner/lab/exam-tx
+        redis-cli SET exam:seat free >/dev/null
+      checks:
+        - name: the first EXEC returned nil
+          run: grep -q -x QUEUED /home/learner/lab/exam-tx/first.txt && tail -1 /home/learner/lab/exam-tx/first.txt | tr -d '\n' | wc -c | tr -d ' '
+          expect: "0"
+        - name: the second EXEC committed
+          run: tail -1 /home/learner/lab/exam-tx/second.txt
+          expect: OK
+        - name: the seat is mine
+          run: redis-cli GET exam:seat
+          expect: mine
+      solution: |
+        { echo WATCH exam:seat; echo GET exam:seat; sleep 0.3; redis-cli SET exam:seat taken > /dev/null; echo MULTI; echo SET exam:seat mine; echo EXEC; } | redis-cli --raw > ~/lab/exam-tx/first.txt
+        { echo WATCH exam:seat; echo GET exam:seat; echo MULTI; echo SET exam:seat mine; echo EXEC; } | redis-cli --raw > ~/lab/exam-tx/second.txt
+
+    - id: p-decline
+      title: Decide not to write
+      goal: |
+        `exam:credit` holds 5, too little for a purchase of 20. In one session, WATCH it, read it, then drop the watch with `UNWATCH` and run an unrelated transaction that increments `exam:declined`. Write the session's output, with `--raw`, to `/home/learner/lab/exam-tx/decline.txt`.
+      hints:
+        - "`{ echo WATCH exam:credit; echo GET exam:credit; echo UNWATCH; echo MULTI; echo INCR exam:declined; echo EXEC; } | redis-cli --raw`"
+      folder: /home/learner/lab/exam-tx
+      setup: |
+        mkdir -p /home/learner/lab/exam-tx
+        redis-cli SET exam:credit 5 >/dev/null
+        redis-cli DEL exam:declined >/dev/null
+      checks:
+        - name: the credit is untouched
+          run: redis-cli GET exam:credit
+          expect: "5"
+        - name: the decline was counted
+          run: redis-cli GET exam:declined
+          expect: "1"
+        - name: the session read 5 and unwatched
+          run: sed -n '2p;3p' /home/learner/lab/exam-tx/decline.txt | tr '\n' ' '
+          expect: "5 OK "
+      solution: |
+        { echo WATCH exam:credit; echo GET exam:credit; echo UNWATCH; echo MULTI; echo INCR exam:declined; echo EXEC; } | redis-cli --raw > ~/lab/exam-tx/decline.txt

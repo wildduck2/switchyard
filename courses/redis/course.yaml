@@ -551,3 +551,14 @@ modules:
       - id: mass-insertion
         title: "Mass insertion with --pipe"
         objective: "Write the Redis protocol, generate it from data, and load it with redis-cli --pipe."
+  - id: transactions
+    part: "Programming Redis"
+    title: "Transactions"
+    outcome: "Group commands with MULTI and EXEC, understand which errors abort and which do not, and make read-then-write safe with WATCH."
+    lessons:
+      - id: multi-and-exec
+        title: "MULTI, EXEC and DISCARD"
+        objective: "Queue and run transactions, drop them, and tell queueing errors from runtime errors."
+      - id: watch
+        title: "WATCH and optimistic locking"
+        objective: "Write check-and-set with WATCH, see conflicts, know what counts as a change, and use UNWATCH."
