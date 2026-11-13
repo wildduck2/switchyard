@@ -1,0 +1,444 @@
+id: aggregations-exam
+title: "[[aggregations]] exam: Aggregations"
+intro: |
+  The practical part asks you to build a grouped report, compute and filter with APPLY and FILTER, and export a result through a cursor.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-vs-search
+    question: 'What does FT.AGGREGATE return that FT.SEARCH does not?'
+    options:
+      - 'Documents in score order'
+      - text: 'Rows computed by a pipeline, such as counts and averages per group'
+        correct: true
+      - 'Highlighted text'
+      - 'Only keys'
+    explain: 'Search returns documents; aggregate returns rows.'
+
+  - id: e-order
+    question: 'In what order do the steps after the query run?'
+    options:
+      - 'GROUPBY first, then the rest'
+      - text: 'In the order they are written'
+        correct: true
+      - 'SORTBY last always'
+      - 'In parallel'
+    explain: 'A SORTBY before GROUPBY sorts documents; after, groups.'
+
+  - id: e-groupby0
+    question: 'What does GROUPBY 0 do?'
+    options:
+      - 'Nothing'
+      - text: 'Puts every row in one group, for totals'
+        correct: true
+      - 'Groups by the first field'
+      - 'Removes all rows'
+    explain: 'Then REDUCE computes over everything.'
+
+  - id: e-count-args
+    question: 'Why is it REDUCE COUNT 0?'
+    options:
+      - 'It counts zeros'
+      - text: 'COUNT takes no arguments, and the number counts them'
+        correct: true
+      - 'It starts at 0'
+      - 'It is a limit'
+    explain: 'SUM 1 @x takes one.'
+
+  - id: e-multi-group
+    question: 'GROUPBY 2 @category @brand gives how many rows for 6 categories and 8 brands, all combined?'
+    options:
+      - '14'
+      - text: 'Up to 48, one per combination present'
+        correct: true
+      - '6'
+      - '8'
+    explain: 'One row per distinct pair.'
+
+  - id: e-median
+    question: 'Which reducer gives the median price?'
+    options:
+      - 'AVG 1 @price'
+      - text: 'QUANTILE 2 @price 0.5'
+        correct: true
+      - 'MEDIAN 1 @price'
+      - 'MID 1 @price'
+    explain: 'Any quantile from 0 to 1.'
+
+  - id: e-distinctish
+    question: 'How does COUNT_DISTINCTISH differ from COUNT_DISTINCT?'
+    options:
+      - 'It counts duplicates'
+      - text: 'It estimates with a HyperLogLog, using less memory'
+        correct: true
+      - 'It is exact'
+      - 'It counts only numbers'
+    explain: 'Good enough for large groups.'
+
+  - id: e-firstvalue
+    question: 'What does REDUCE FIRST_VALUE 4 @name BY @price DESC AS top give per group?'
+    options:
+      - 'The first name alphabetically'
+      - text: 'The name of the most expensive item'
+        correct: true
+      - 'The highest price'
+      - 'All names'
+    explain: 'A top item per group in one step.'
+
+  - id: e-tolist
+    question: 'What does REDUCE TOLIST 1 @brand AS brands return per group?'
+    options:
+      - 'A count of brands'
+      - text: 'The distinct brands, as a list'
+        correct: true
+      - 'The first brand'
+      - 'A random brand'
+    explain: 'RANDOM_SAMPLE picks a few at random.'
+
+  - id: e-lower
+    question: 'Why do grouped tag values come back lower-cased?'
+    options:
+      - 'GROUPBY lowers them'
+      - text: 'SORTABLE values are stored normalized unless the field has UNF'
+        correct: true
+      - 'TAG fields are always lower case'
+      - 'It is a display option'
+    explain: 'The aggregation reads the sortable copy.'
+
+  - id: e-sortby-max
+    question: 'What does MAX 3 in SORTBY 2 @price DESC MAX 3 do?'
+    options:
+      - 'Caps prices at 3'
+      - text: 'Keeps only the top 3 rows, letting the engine avoid a full sort'
+        correct: true
+      - 'Sorts by 3 fields'
+      - 'Limits to 3 groups'
+    explain: 'LIMIT pages after it.'
+
+  - id: e-load
+    question: 'Which rows fields are in an aggregation without LOAD?'
+    options:
+      - 'Every field'
+      - text: 'The SORTABLE fields'
+        correct: true
+      - 'Only TEXT fields'
+      - 'None'
+    explain: 'LOAD reads others from the document.'
+
+  - id: e-apply-load
+    question: 'APPLY ''upper(@color)'' fails with "Property not loaded nor in pipeline". Why?'
+    options:
+      - 'upper is not a function'
+      - text: 'color is not SORTABLE and was not loaded'
+        correct: true
+      - 'color is a TAG'
+      - 'APPLY needs GROUPBY'
+    explain: 'Put LOAD 1 @color before the APPLY.'
+
+  - id: e-loadstar
+    question: 'Why avoid LOAD * on big results?'
+    options:
+      - 'It is not allowed'
+      - text: 'It reads every field of every row'
+        correct: true
+      - 'It drops sortable fields'
+      - 'It sorts the result'
+    explain: 'Load only what the pipeline needs.'
+
+  - id: e-apply
+    question: 'What does APPLY ''@price * @stock'' AS value do?'
+    options:
+      - 'Updates the documents'
+      - text: 'Adds a computed field value to every row'
+        correct: true
+      - 'Sorts by value'
+      - 'Filters rows'
+    explain: 'Documents are never changed by an aggregation.'
+
+  - id: e-groupby-drops
+    question: 'After GROUPBY 1 @category REDUCE COUNT 0 AS n, which fields remain?'
+    options:
+      - 'Every field loaded before'
+      - text: 'category and n'
+        correct: true
+      - 'Only n'
+      - 'The SORTABLE fields'
+    explain: 'Reduce anything else you need.'
+
+  - id: e-band
+    question: 'What does APPLY ''floor(@price / 100) * 100'' AS band give for 345.20?'
+    options:
+      - '345'
+      - '400'
+      - text: '300'
+        correct: true
+      - '3'
+    explain: 'The start of its 100-wide band.'
+
+  - id: e-month
+    question: 'What does monthofyear return for a time in November?'
+    options:
+      - '11'
+      - text: '10'
+        correct: true
+      - 'Nov'
+      - '0'
+    explain: 'It counts from 0.'
+
+  - id: e-day
+    question: 'What does day(@ts) return?'
+    options:
+      - 'The day of the month'
+      - text: 'The timestamp rounded down to the start of its day'
+        correct: true
+      - 'The weekday'
+      - 'The number of days since 1970'
+    explain: 'Group by it for a row per day.'
+
+  - id: e-geodistance
+    question: 'What unit does geodistance return?'
+    options:
+      - 'Kilometers'
+      - text: 'Meters'
+        correct: true
+      - 'Miles'
+      - 'Degrees'
+    explain: 'Divide by 1000 for km.'
+
+  - id: e-filter-where
+    question: 'Where does FILTER act like SQL''s HAVING?'
+    options:
+      - 'Before GROUPBY'
+      - text: 'After GROUPBY, on the groups'
+        correct: true
+      - 'In the query'
+      - 'Only with LOAD'
+    explain: 'Before GROUPBY it acts like WHERE.'
+
+  - id: e-filter-vs-query
+    question: 'Why put @stock:[0 0] in the query rather than FILTER ''@stock == 0''?'
+    options:
+      - 'FILTER cannot compare'
+      - text: 'The query uses the index; FILTER reads every row'
+        correct: true
+      - 'It is the same'
+      - 'FILTER needs DIALECT 2'
+    explain: 'Filter in the query when you can.'
+
+  - id: e-params
+    question: 'What does PARAMS 4 lo 100 hi 200 allow?'
+    options:
+      - 'Four results'
+      - text: 'Using $lo and $hi in the query, with dialect 2'
+        correct: true
+      - 'Paging'
+      - 'Grouping by two fields'
+    explain: 'Values are never parsed as syntax.'
+
+  - id: e-cursor-why
+    question: 'Why use a cursor rather than LIMIT for a large export?'
+    options:
+      - 'LIMIT cannot go past 10'
+      - text: 'Each LIMIT page reruns the pipeline; a cursor continues where it stopped'
+        correct: true
+      - 'Cursors sort faster'
+      - 'Cursors use less disk'
+    explain: 'The server keeps the pipeline state.'
+
+  - id: e-cursor-end
+    question: 'FT.CURSOR READ returns rows and cursor id 0. What next?'
+    options:
+      - 'Read again'
+      - text: 'Stop; those were the last rows and the cursor is freed'
+        correct: true
+      - 'Delete it'
+      - 'Wait MAXIDLE'
+    explain: 'Reading 0 fails.'
+
+  - id: e-cursor-del
+    question: 'Why FT.CURSOR DEL a cursor you stop reading?'
+    options:
+      - 'To reset it'
+      - text: 'It holds server memory until it ends or MAXIDLE passes'
+        correct: true
+      - 'Cursors are shared'
+      - 'It is not needed'
+    explain: 'Free it as soon as you are done.'
+
+  - id: e-maxidle
+    question: 'What is the default MAXIDLE of a cursor?'
+    options:
+      - '1 second'
+      - text: '300000 ms, five minutes, which is also the maximum'
+        correct: true
+      - 'Unlimited'
+      - '1 hour'
+    explain: 'Set less with MAXIDLE on WITHCURSOR.'
+
+  - id: e-cursor-sort
+    question: 'Why does the first read of a cursor with SORTBY take longest?'
+    options:
+      - 'It allocates the cursor'
+      - text: 'Sorting needs every row before the first can be returned'
+        correct: true
+      - 'It loads the index'
+      - 'It does not'
+    explain: 'Later reads are cheap.'
+
+  - id: e-cursor-cluster
+    question: 'In a cluster, where must FT.CURSOR READ go?'
+    options:
+      - 'Any node'
+      - text: 'To the node that created the cursor'
+        correct: true
+      - 'The master of slot 0'
+      - 'Every node'
+    explain: 'Client libraries route it.'
+
+  - id: e-cursor-gc
+    question: 'What does FT.CURSOR GC index 0 do?'
+    options:
+      - 'Deletes every cursor'
+      - text: 'Collects idle cursors now, instead of waiting'
+        correct: true
+      - 'Reads cursor 0'
+      - 'Resets MAXIDLE'
+    explain: 'Meant for tests.'
+
+  - id: e-cmd-count
+    kind: command
+    question: 'Count the products per `category` in index `products`, naming the count `n`.'
+    accept:
+      - redis-cli FT.AGGREGATE products '*' GROUPBY 1 @category REDUCE COUNT 0 AS n
+    pattern: '^(redis-cli )?(?i:ft\.aggregate) products (''\*''|"\*"|\*) (?i:groupby) 1 @category (?i:reduce count) 0 (?i:as) n$'
+    explain: 'Quote * for the shell.'
+
+  - id: e-cmd-avg
+    kind: command
+    question: 'Give the average `price` of all products in `products` in one row, named `avg`.'
+    accept:
+      - redis-cli FT.AGGREGATE products '*' GROUPBY 0 REDUCE AVG 1 @price AS avg
+    pattern: '^(redis-cli )?(?i:ft\.aggregate) products (''\*''|"\*"|\*) (?i:groupby) 0 (?i:reduce avg) 1 @price (?i:as) avg$'
+    explain: 'GROUPBY 0 is one group.'
+
+  - id: e-cmd-load
+    kind: command
+    question: 'Return the `name` and `color` of every product in `products`, loading both fields.'
+    accept:
+      - redis-cli FT.AGGREGATE products '*' LOAD 2 @name @color
+    pattern: '^(redis-cli )?(?i:ft\.aggregate) products (''\*''|"\*"|\*) (?i:load) 2 (@name @color|@color @name)$'
+    explain: 'The count is the number of fields.'
+
+  - id: e-cmd-apply
+    kind: command
+    question: 'Add a field `cents` to each row of `products`, the `price` times 100.'
+    accept:
+      - redis-cli FT.AGGREGATE products '*' APPLY '@price * 100' AS cents
+    pattern: '^(redis-cli )?(?i:ft\.aggregate) products (''\*''|"\*"|\*) (?i:apply) (''@price ?\* ?100''|"@price ?\* ?100") (?i:as) cents$'
+    explain: 'Quote the expression.'
+
+  - id: e-cmd-having
+    kind: command
+    question: 'Count products per `brand` in `products` as `n`, keeping only brands with more than 60.'
+    accept:
+      - redis-cli FT.AGGREGATE products '*' GROUPBY 1 @brand REDUCE COUNT 0 AS n FILTER '@n > 60'
+    pattern: '^(redis-cli )?(?i:ft\.aggregate) products (''\*''|"\*"|\*) (?i:groupby) 1 @brand (?i:reduce count) 0 (?i:as) n (?i:filter) (''@n ?> ?60''|"@n ?> ?60")$'
+    explain: 'FILTER after the GROUPBY.'
+
+  - id: e-cmd-cursor
+    kind: command
+    question: 'Start an aggregation over all of `products`, loading `name`, read through a cursor of 50 rows per batch.'
+    accept:
+      - redis-cli FT.AGGREGATE products '*' LOAD 1 @name WITHCURSOR COUNT 50
+    pattern: '^(redis-cli )?(?i:ft\.aggregate) products (''\*''|"\*"|\*) (?i:load) 1 @name (?i:withcursor count) 50( (?i:maxidle) [0-9]+)?$'
+    explain: 'The reply ends with the cursor id.'
+
+  - id: e-cmd-read
+    kind: command
+    question: 'Read the next batch of cursor `4242` on index `products`.'
+    accept:
+      - redis-cli FT.CURSOR READ products 4242
+    pattern: '^(redis-cli )?(?i:ft\.cursor read) products 4242( (?i:count) [0-9]+)?$'
+    explain: 'COUNT changes the batch size.'
+
+  - id: e-cmd-del
+    kind: command
+    question: 'Free cursor `4242` on index `products`.'
+    accept:
+      - redis-cli FT.CURSOR DEL products 4242
+    pattern: '^(redis-cli )?(?i:ft\.cursor del) products 4242$'
+    explain: 'Do this when you stop reading early.'
+
+practical:
+  tasks:
+    - id: p-report
+      title: A category report
+      goal: |
+        Create an index named `exam_products` over the `product:` hashes with `category` as a sortable TAG and `price` and `stock` as sortable NUMERIC fields. Then write, per category, the number of products as `n` and the highest price as `top`, sorted by `n` descending, as `FT.AGGREGATE` prints it with `--raw`, to `/home/learner/lab/exam-agg/report.txt`.
+      hints:
+        - "`GROUPBY 1 @category REDUCE COUNT 0 AS n REDUCE MAX 1 @price AS top SORTBY 2 @n DESC`"
+      folder: /home/learner/lab/exam-agg
+      setup: |
+        mkdir -p /home/learner/lab/exam-agg
+        redis-cli FT.DROPINDEX exam_products >/dev/null 2>&1
+      checks:
+        - name: six categories
+          run: grep -x -c top /home/learner/lab/exam-agg/report.txt
+          expect: "6"
+        - name: the counts add up to 500
+          run: awk 'p {s += $1} {p = ($0 == "n")} END {print s}' /home/learner/lab/exam-agg/report.txt
+          expect: "500"
+        - name: the largest category comes first
+          run: awk 'p {print; exit} {p = ($0 == "n")}' /home/learner/lab/exam-agg/report.txt
+          expect: "88"
+      solution: |
+        redis-cli FT.CREATE exam_products ON HASH PREFIX 1 product: SCHEMA category TAG SORTABLE price NUMERIC SORTABLE stock NUMERIC SORTABLE
+        until [ "$(redis-cli FT.INFO exam_products | grep -A1 '^percent_indexed$' | tail -1)" = 1 ]; do sleep 0.1; done
+        redis-cli --raw FT.AGGREGATE exam_products '*' GROUPBY 1 @category REDUCE COUNT 0 AS n REDUCE MAX 1 @price AS top SORTBY 2 @n DESC > ~/lab/exam-agg/report.txt
+
+    - id: p-value
+      title: Valuable categories
+      goal: |
+        Using an index named `exam_value` over the `product:` hashes (create it, with `category` a sortable TAG and `price` and `stock` sortable NUMERIC), write each category whose total stock value, price times stock, is above 15,000,000, with the total named `value`, as `FT.AGGREGATE` prints it with `--raw`, to `/home/learner/lab/exam-agg/value.txt`.
+      hints:
+        - "`APPLY '@price * @stock' AS v GROUPBY 1 @category REDUCE SUM 1 @v AS value FILTER '@value > 15000000'`"
+      folder: /home/learner/lab/exam-agg
+      setup: |
+        mkdir -p /home/learner/lab/exam-agg
+        redis-cli FT.DROPINDEX exam_value >/dev/null 2>&1
+      checks:
+        - name: every total is above 15 million
+          run: 'awk ''p {if ($1 <= 15000000) bad = 1; n++} {p = ($0 == "value")} END {print (n > 0 && !bad) ? "ok" : "bad"}'' /home/learner/lab/exam-agg/value.txt'
+          expect: ok
+        - name: value.txt matches the aggregation
+          run: test "$(sort /home/learner/lab/exam-agg/value.txt)" = "$(redis-cli --raw FT.AGGREGATE exam_value '*' APPLY '@stock * @price' AS x GROUPBY 1 @category REDUCE SUM 1 @x AS value FILTER '@value > 15000000' | sort)" && echo match
+          expect: match
+      solution: |
+        redis-cli FT.CREATE exam_value ON HASH PREFIX 1 product: SCHEMA category TAG SORTABLE price NUMERIC SORTABLE stock NUMERIC SORTABLE
+        until [ "$(redis-cli FT.INFO exam_value | grep -A1 '^percent_indexed$' | tail -1)" = 1 ]; do sleep 0.1; done
+        redis-cli --raw FT.AGGREGATE exam_value '*' APPLY '@price * @stock' AS v GROUPBY 1 @category REDUCE SUM 1 @v AS value FILTER '@value > 15000000' > ~/lab/exam-agg/value.txt
+
+    - id: p-cursor
+      title: Export through a cursor
+      goal: |
+        The index `exam_users` covers the `user:` hashes with `plan` as a sortable TAG and `email` as TEXT. Export the `email` of every user on the `team` plan to `/home/learner/lab/exam-agg/emails.txt`, one per line, reading through a cursor of 20 rows per batch.
+      hints:
+        - "With `--raw`, each row is `email` then the value; the last line of each reply is the cursor id."
+      folder: /home/learner/lab/exam-agg
+      setup: |
+        mkdir -p /home/learner/lab/exam-agg
+        rm -f /home/learner/lab/exam-agg/emails.txt
+        redis-cli FT.DROPINDEX exam_users >/dev/null 2>&1
+        redis-cli FT.CREATE exam_users ON HASH PREFIX 1 user: SCHEMA plan TAG SORTABLE email TEXT >/dev/null
+        i=0; until [ "$(redis-cli FT.INFO exam_users | grep -A1 '^percent_indexed$' | tail -1)" = 1 ] || [ $i -ge 300 ]; do sleep 0.1; i=$((i+1)); done
+      checks:
+        - name: one email per team user
+          run: test "$(wc -l < /home/learner/lab/exam-agg/emails.txt | tr -d ' ')" = "$(redis-cli FT.SEARCH exam_users '@plan:{team}' LIMIT 0 0)" && echo match
+          expect: match
+        - name: every line is an email
+          run: grep -c -v '@example.com$' /home/learner/lab/exam-agg/emails.txt
+          expect: "0"
+      solution: |
+        out=$(redis-cli --raw FT.AGGREGATE exam_users '@plan:{team}' LOAD 1 @email WITHCURSOR COUNT 20); c=$(printf '%s\n' "$out" | tail -1); printf '%s\n' "$out" | awk 'p {print} {p = ($0 == "email")}' > ~/lab/exam-agg/emails.txt; while [ "$c" != 0 ]; do out=$(redis-cli --raw FT.CURSOR READ exam_users "$c"); c=$(printf '%s\n' "$out" | tail -1); printf '%s\n' "$out" | awk 'p {print} {p = ($0 == "email")}' >> ~/lab/exam-agg/emails.txt; done

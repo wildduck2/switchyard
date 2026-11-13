@@ -435,3 +435,17 @@ modules:
       - id: explain-and-profile
         title: "Explain and profile"
         objective: "Print a query's tree with FT.EXPLAIN and FT.EXPLAINCLI, profile it with FT.PROFILE, and apply the best practices."
+  - id: aggregations
+    part: "The features that used to be modules"
+    title: "Aggregations"
+    outcome: "Build reports with FT.AGGREGATE: group and reduce rows, compute fields with APPLY, filter before and after grouping, and read large results through cursors."
+    lessons:
+      - id: aggregate-pipelines
+        title: "Aggregate pipelines"
+        objective: "Group with GROUPBY, compute with every REDUCE function, sort, page and LOAD fields."
+      - id: apply-and-filter
+        title: "APPLY and FILTER"
+        objective: "Compute fields with arithmetic and the string, number, time and geo functions, and filter rows and groups."
+      - id: cursors
+        title: "Cursors"
+        objective: "Read an aggregation in batches with WITHCURSOR and FT.CURSOR READ, and free cursors with DEL, MAXIDLE and GC."
