@@ -1,0 +1,430 @@
+id: vector-search-exam
+title: "[[vector-search]] exam: Vector search"
+intro: |
+  The practical part asks you to index vectors for a filtered semantic search, find near-duplicates with a range, and check an approximate index against an exact one.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-embedding
+    question: 'What is an embedding?'
+    options:
+      - 'A compressed copy of a text'
+      - text: 'A list of numbers a model computes so that similar meanings land close together'
+        correct: true
+      - 'A hash of a document'
+      - 'An index entry'
+    explain: 'Similar becomes near.'
+
+  - id: e-bytes
+    question: 'How is a 384-dimension FLOAT32 vector stored in a hash?'
+    options:
+      - 'As 384 comma-separated numbers'
+      - text: 'As 1,536 bytes of packed little-endian floats in one field'
+        correct: true
+      - 'As 384 fields'
+      - 'As JSON'
+    explain: '384 times 4 bytes.'
+
+  - id: e-json
+    question: 'How is a vector stored in a JSON document?'
+    options:
+      - 'As packed bytes in a string'
+      - text: 'As an array of numbers'
+        correct: true
+      - 'As a nested object'
+      - 'It cannot be'
+    explain: 'Easier to read, bigger in the document.'
+
+  - id: e-count
+    question: 'In VECTOR HNSW 6 TYPE FLOAT32 DIM 384 DISTANCE_METRIC COSINE, what is 6?'
+    options:
+      - 'The dimension'
+      - 'The number of layers'
+      - text: 'The number of attribute words that follow'
+        correct: true
+      - 'M'
+    explain: 'Three names and three values.'
+
+  - id: e-flat
+    question: 'What does a FLAT vector index do on a query?'
+    options:
+      - 'Walks a graph'
+      - text: 'Compares the query with every vector, exactly'
+        correct: true
+      - 'Uses a tree'
+      - 'Samples vectors'
+    explain: 'Exact, slower as the set grows.'
+
+  - id: e-hnsw-approx
+    question: 'Why is HNSW approximate?'
+    options:
+      - 'It rounds distances'
+      - text: 'Its walk can stop at a near vector that is not the nearest'
+        correct: true
+      - 'It samples documents'
+      - 'It compresses vectors'
+    explain: 'Recall measures how often.'
+
+  - id: e-l2
+    question: 'Which metric is the straight-line distance between points?'
+    options:
+      - text: 'L2'
+        correct: true
+      - 'IP'
+      - 'COSINE'
+      - 'HAMMING'
+    explain: 'Euclidean distance.'
+
+  - id: e-cosine
+    question: 'What does COSINE distance ignore?'
+    options:
+      - 'Direction'
+      - text: 'Vector length'
+        correct: true
+      - 'Negative values'
+      - 'The last dimension'
+    explain: 'It compares direction only.'
+
+  - id: e-metric-choice
+    question: 'How do you choose the distance metric?'
+    options:
+      - 'Always L2'
+      - text: 'Use the one the embedding model was trained for'
+        correct: true
+      - 'The fastest one'
+      - 'COSINE for numbers, L2 for text'
+    explain: 'The model''s documentation says.'
+
+  - id: e-dim
+    question: 'An index has DIM 384 and the vectors have 768 numbers. What happens?'
+    options:
+      - 'The vectors are truncated'
+      - text: 'Every document fails to index, and hash_indexing_failures rises'
+        correct: true
+      - 'The writes fail'
+      - 'The index pads them'
+    explain: 'DIM must match the model.'
+
+  - id: e-model-change
+    question: 'You switch embedding models. What must happen?'
+    options:
+      - 'Nothing'
+      - text: 'Recompute every vector and rebuild the index'
+        correct: true
+      - 'Only change the metric'
+      - 'Only query vectors change'
+    explain: 'Different models make different spaces.'
+
+  - id: e-knn-syntax
+    question: 'Which query finds the 5 nearest vectors to $vec in @embedding?'
+    options:
+      - '@embedding:[KNN 5 $vec]'
+      - text: '*=>[KNN 5 @embedding $vec]'
+        correct: true
+      - 'KNN 5 @embedding'
+      - '@embedding:[VECTOR_RANGE 5 $vec]'
+    explain: 'The filter, then =>, then the KNN clause.'
+
+  - id: e-dialect
+    question: 'Why does a KNN query fail with a syntax error near "=>["?'
+    options:
+      - 'Wrong field'
+      - text: 'It needs DIALECT 2'
+        correct: true
+      - 'The vector is too long'
+      - 'KNN needs SORTBY'
+    explain: 'Vector syntax does not parse in dialect 1.'
+
+  - id: e-score-name
+    question: 'Without AS, what is the distance field of @embedding called?'
+    options:
+      - 'dist'
+      - text: '__embedding_score'
+        correct: true
+      - 'score'
+      - 'distance'
+    explain: 'AS names it.'
+
+  - id: e-sortby
+    question: 'Why add SORTBY dist to a KNN query?'
+    options:
+      - 'KNN needs it to run'
+      - text: 'Otherwise results come in text-score order'
+        correct: true
+      - 'To limit results'
+      - 'To compute distances'
+    explain: 'Nearest first.'
+
+  - id: e-params
+    question: 'How does the query vector reach FT.SEARCH?'
+    options:
+      - 'In the query string as numbers'
+      - text: 'As a binary parameter in PARAMS, referred to as $vec'
+        correct: true
+      - 'From a key'
+      - 'From a file path'
+    explain: 'redis-cli -X reads it from stdin.'
+
+  - id: e-filtered
+    question: 'What does ''@year:[2024 +inf]=>[KNN 5 @embedding $vec]'' return?'
+    options:
+      - 'The 5 nearest, then those from 2024'
+      - text: 'The 5 nearest among documents from 2024 on'
+        correct: true
+      - 'All documents from 2024'
+      - 'An error'
+    explain: 'The filter chooses the candidates.'
+
+  - id: e-adhoc
+    question: 'When is HYBRID_POLICY ADHOC_BF a good choice?'
+    options:
+      - 'When the filter matches most documents'
+      - text: 'When the filter matches few documents'
+        correct: true
+      - 'Never'
+      - 'Only for FLAT'
+    explain: 'It computes distances for each filtered document.'
+
+  - id: e-batches
+    question: 'What does HYBRID_POLICY BATCHES do?'
+    options:
+      - 'Splits the query'
+      - text: 'Walks the graph in batches and keeps results that pass the filter'
+        correct: true
+      - 'Runs several queries'
+      - 'Sorts in batches'
+    explain: 'BATCH_SIZE sets the batch.'
+
+  - id: e-range
+    question: 'What does @embedding:[VECTOR_RANGE 0.2 $vec] find?'
+    options:
+      - 'The 0.2 nearest'
+      - text: 'Every vector within distance 0.2'
+        correct: true
+      - '20% of the vectors'
+      - 'The nearest vector if closer than 0.2'
+    explain: 'However many there are.'
+
+  - id: e-yield
+    question: 'How do you name the distance in a range query?'
+    options:
+      - 'AS dist'
+      - text: '=>{$YIELD_DISTANCE_AS: dist}'
+        correct: true
+      - 'RETURN dist'
+      - 'It cannot be named'
+    explain: 'A query attribute.'
+
+  - id: e-range-combine
+    question: 'How do you combine a vector range with a tag filter?'
+    options:
+      - 'With =>'
+      - text: 'With a space, as with any query terms'
+        correct: true
+      - 'With FILTER'
+      - 'It cannot be combined'
+    explain: 'A range is a plain query term.'
+
+  - id: e-m
+    question: 'What does M set in HNSW?'
+    options:
+      - 'The number of layers'
+      - text: 'How many links each vector keeps per layer'
+        correct: true
+      - 'Query candidates'
+      - 'The dimension'
+    explain: 'More links, better recall, more memory.'
+
+  - id: e-efc
+    question: 'When does EF_CONSTRUCTION take effect?'
+    options:
+      - 'On every query'
+      - text: 'When vectors are added to the graph'
+        correct: true
+      - 'On FT.INFO'
+      - 'Never'
+    explain: 'It is fixed at index creation.'
+
+  - id: e-efr
+    question: 'Recall is low on a live HNSW index. What can you change without a rebuild?'
+    options:
+      - 'M'
+      - 'EF_CONSTRUCTION'
+      - text: 'EF_RUNTIME, per query'
+        correct: true
+      - 'DIM'
+    explain: 'The others are build-time.'
+
+  - id: e-efr-flat
+    question: 'What happens when a query passes EF_RUNTIME to a FLAT index?'
+    options:
+      - 'It is ignored'
+      - text: 'The query fails'
+        correct: true
+      - 'It switches to HNSW'
+      - 'It raises recall'
+    explain: 'EF_RUNTIME is an HNSW parameter.'
+
+  - id: e-recall
+    question: 'How do you measure an HNSW index''s recall?'
+    options:
+      - 'FT.INFO recall'
+      - text: 'Compare its results with an exact FLAT index for the same queries'
+        correct: true
+      - 'Count hash_indexing_failures'
+      - 'Raise M until results stop changing'
+    explain: 'FLAT is the ground truth.'
+
+  - id: e-layers
+    question: 'Why does HNSW have upper layers?'
+    options:
+      - 'To store duplicates'
+      - text: 'To cross the space in a few long hops before searching nearby'
+        correct: true
+      - 'For replication'
+      - 'To hold deleted vectors'
+    explain: 'They make the search fast.'
+
+  - id: e-svs
+    question: 'What is SVS-VAMANA''s main draw?'
+    options:
+      - 'Exact results'
+      - text: 'Compression of vectors to 8 or 4 bits per element'
+        correct: true
+      - 'Multiple layers'
+      - 'No memory use'
+    explain: 'COMPRESSION LVQ8 and others.'
+
+  - id: e-choose
+    question: 'Which index suits 20,000 vectors where results must be exact?'
+    options:
+      - text: 'FLAT'
+        correct: true
+      - 'HNSW with M 64'
+      - 'SVS-VAMANA LVQ4'
+      - 'Any'
+    explain: 'Small and exact is FLAT''s job.'
+
+  - id: e-cmd-create
+    kind: command
+    question: 'Create an index `img` over hashes starting `img:` with `vec` as an HNSW FLOAT32 vector of 512 dimensions and L2 distance.'
+    accept:
+      - 'redis-cli FT.CREATE img ON HASH PREFIX 1 img: SCHEMA vec VECTOR HNSW 6 TYPE FLOAT32 DIM 512 DISTANCE_METRIC L2'
+    pattern: '^(redis-cli )?(?i:ft\.create) img (?i:on hash) (?i:prefix) 1 img: (?i:schema) vec (?i:vector) (?i:hnsw) 6( (?i:type) (?i:float32)| (?i:dim) 512| (?i:distance_metric) (?i:l2)){3}$'
+    explain: 'Six attribute words.'
+
+  - id: e-cmd-flat
+    kind: command
+    question: 'Create an index `exact` over `doc:` hashes with `embedding` as a FLAT FLOAT32 vector of 384 dimensions and cosine distance.'
+    accept:
+      - 'redis-cli FT.CREATE exact ON HASH PREFIX 1 doc: SCHEMA embedding VECTOR FLAT 6 TYPE FLOAT32 DIM 384 DISTANCE_METRIC COSINE'
+    pattern: '^(redis-cli )?(?i:ft\.create) exact (?i:on hash) (?i:prefix) 1 doc: (?i:schema) embedding (?i:vector) (?i:flat) 6( (?i:type) (?i:float32)| (?i:dim) 384| (?i:distance_metric) (?i:cosine)){3}$'
+    explain: 'FLAT is exact.'
+
+  - id: e-cmd-knn
+    kind: command
+    question: 'On index `img`, find the 4 nearest to the parameter `$v` in `@vec`, named `d`, sorted by `d`, with `v` passed as `BLOB`, in dialect 2.'
+    accept:
+      - redis-cli FT.SEARCH img '*=>[KNN 4 @vec $v AS d]' PARAMS 2 v BLOB SORTBY d DIALECT 2
+    pattern: '^(redis-cli )?(-X BLOB )?(?i:ft\.search) img ''\*=>\[(?i:knn) 4 @vec \$v (?i:as) d\]''( (?i:params) 2 v BLOB| (?i:sortby) d( (?i:asc))?| (?i:dialect) 2){3}$'
+    explain: 'With redis-cli -X BLOB reading the bytes.'
+
+  - id: e-cmd-range
+    kind: command
+    question: 'On index `img`, count the vectors within distance 0.3 of `$v` in `@vec`, with `v` as `BLOB`, in dialect 2.'
+    accept:
+      - redis-cli FT.SEARCH img '@vec:[VECTOR_RANGE 0.3 $v]' PARAMS 2 v BLOB LIMIT 0 0 DIALECT 2
+    pattern: '^(redis-cli )?(-X BLOB )?(?i:ft\.search) img ''@vec:\[(?i:vector_range) 0\.3 \$v\]''( (?i:params) 2 v BLOB| (?i:limit) 0 0| (?i:dialect) 2){3}$'
+    explain: 'LIMIT 0 0 returns the count.'
+
+  - id: e-cmd-ef
+    kind: command
+    question: 'On index `img`, find the 10 nearest to `$v` in `@vec` with an EF_RUNTIME of 100, with `v` as `BLOB`, in dialect 2.'
+    accept:
+      - redis-cli FT.SEARCH img '*=>[KNN 10 @vec $v EF_RUNTIME 100]' PARAMS 2 v BLOB DIALECT 2
+    pattern: '^(redis-cli )?(-X BLOB )?(?i:ft\.search) img ''\*=>\[(?i:knn) 10 @vec \$v (?i:ef_runtime) 100( (?i:as) [a-z_]+)?\]''( (?i:params) 2 v BLOB| (?i:dialect) 2| (?i:sortby) [a-z_]+){2,3}$'
+    explain: 'Inside the brackets.'
+
+  - id: e-cmd-copy
+    kind: command
+    question: 'Store the vector in the file `v.bin` as the field `vec` of the hash `img:9`, reading the file with redis-cli.'
+    accept:
+      - redis-cli -x HSET img:9 vec < v.bin
+    pattern: '^redis-cli -x (?i:hset) img:9 vec < v\.bin$'
+    explain: '-x fills the last argument.'
+
+  - id: e-cmd-info
+    kind: command
+    question: 'Show the vector index''s memory and settings for index `img`.'
+    accept:
+      - redis-cli FT.INFO img
+    pattern: '^(redis-cli )?(?i:ft\.info) img$'
+    explain: 'Look for vector_index_sz_mb, M and ef_runtime.'
+
+practical:
+  tasks:
+    - id: p-semantic
+      title: Filtered semantic search
+      goal: |
+        Create an index `exam_vec` over the `doc:` hashes with `topic` as TAG, `year` as sortable NUMERIC and `embedding` as an HNSW FLOAT32 vector of 384 dimensions with cosine distance. Then write the keys of the 3 `gardening` articles from 2022 or later nearest to the vector of `doc:3`, nearest first, as `FT.SEARCH ... NOCONTENT` prints them with `--raw`, to `/home/learner/lab/exam-vs/garden.txt`.
+      hints:
+        - "`'(@topic:{gardening} @year:[2022 +inf])=>[KNN 3 @embedding $vec AS d]' ... SORTBY d NOCONTENT DIALECT 2`"
+      folder: /home/learner/lab/exam-vs
+      setup: |
+        mkdir -p /home/learner/lab/exam-vs
+        redis-cli FT.DROPINDEX exam_vec >/dev/null 2>&1
+      checks:
+        - name: three keys, all gardening from 2022 on
+          run: tail -n +2 /home/learner/lab/exam-vs/garden.txt | while read k; do t=$(redis-cli HGET "$k" topic); y=$(redis-cli HGET "$k" year); [ "$t" = gardening ] && [ "$y" -ge 2022 ] && echo ok; done | wc -l | tr -d ' '
+          expect: "3"
+        - name: the order matches the exact nearest
+          run: redis-cli --raw HGET doc:3 embedding | head -c 1536 > /tmp/exvs3.bin; test "$(tail -n +2 /home/learner/lab/exam-vs/garden.txt)" = "$(redis-cli --raw -X BLOB FT.SEARCH exam_vec '(@topic:{gardening} @year>=2022)=>[KNN 3 @embedding $q AS x]' PARAMS 2 q BLOB SORTBY x NOCONTENT DIALECT 2 < /tmp/exvs3.bin | tail -n +2)" && echo match
+          expect: match
+      solution: |
+        redis-cli FT.CREATE exam_vec ON HASH PREFIX 1 doc: SCHEMA topic TAG year NUMERIC SORTABLE embedding VECTOR HNSW 6 TYPE FLOAT32 DIM 384 DISTANCE_METRIC COSINE
+        until [ "$(redis-cli FT.INFO exam_vec | grep -A1 '^percent_indexed$' | tail -1)" = 1 ]; do sleep 0.1; done
+        redis-cli --raw HGET doc:3 embedding | head -c 1536 > ~/lab/exam-vs/q3.bin
+        redis-cli --raw -X BLOB FT.SEARCH exam_vec '(@topic:{gardening} @year:[2022 +inf])=>[KNN 3 @embedding $vec AS d]' PARAMS 2 vec BLOB SORTBY d NOCONTENT DIALECT 2 < ~/lab/exam-vs/q3.bin > ~/lab/exam-vs/garden.txt
+
+    - id: p-dupes
+      title: Near-duplicate titles
+      goal: |
+        Create an index `exam_dup` over the `doc:` hashes with `embedding` as a FLAT FLOAT32 vector of 384 dimensions with cosine distance. Then write the keys of every article within cosine distance 0.02 of `doc:2`'s vector, nearest first, as `FT.SEARCH ... NOCONTENT` prints them with `--raw` (count, then keys), to `/home/learner/lab/exam-vs/dupes.txt`.
+      hints:
+        - "`'@embedding:[VECTOR_RANGE 0.02 $vec]=>{$YIELD_DISTANCE_AS: d}' ... SORTBY d NOCONTENT DIALECT 2`"
+      folder: /home/learner/lab/exam-vs
+      setup: |
+        mkdir -p /home/learner/lab/exam-vs
+        redis-cli FT.DROPINDEX exam_dup >/dev/null 2>&1
+      checks:
+        - name: doc:2 comes first
+          run: sed -n 2p /home/learner/lab/exam-vs/dupes.txt
+          expect: doc:2
+        - name: the list matches the range
+          run: redis-cli --raw HGET doc:2 embedding | head -c 1536 > /tmp/exvs2.bin; test "$(sort /home/learner/lab/exam-vs/dupes.txt)" = "$(redis-cli --raw -X BLOB FT.SEARCH exam_dup '@embedding:[VECTOR_RANGE 0.02 $q]' PARAMS 2 q BLOB NOCONTENT DIALECT 2 LIMIT 0 100 < /tmp/exvs2.bin | sort)" && echo match
+          expect: match
+      solution: |
+        redis-cli FT.CREATE exam_dup ON HASH PREFIX 1 doc: SCHEMA embedding VECTOR FLAT 6 TYPE FLOAT32 DIM 384 DISTANCE_METRIC COSINE
+        until [ "$(redis-cli FT.INFO exam_dup | grep -A1 '^percent_indexed$' | tail -1)" = 1 ]; do sleep 0.1; done
+        redis-cli --raw HGET doc:2 embedding | head -c 1536 > ~/lab/exam-vs/q2.bin
+        redis-cli --raw -X BLOB FT.SEARCH exam_dup '@embedding:[VECTOR_RANGE 0.02 $vec]=>{$YIELD_DISTANCE_AS: d}' PARAMS 2 vec BLOB SORTBY d NOCONTENT DIALECT 2 < ~/lab/exam-vs/q2.bin > ~/lab/exam-vs/dupes.txt
+
+    - id: p-tuned
+      title: A tuned HNSW index
+      goal: |
+        Create an index `exam_hnsw` over the `doc:` hashes with `embedding` as an HNSW FLOAT32 vector of 384 dimensions with cosine distance, `M` of 32 and a default `EF_RUNTIME` of 40.
+      hints:
+        - "`VECTOR HNSW 10 TYPE FLOAT32 DIM 384 DISTANCE_METRIC COSINE M 32 EF_RUNTIME 40`"
+      setup: |
+        redis-cli FT.DROPINDEX exam_hnsw >/dev/null 2>&1
+      checks:
+        - name: the index holds 2000 documents
+          run: i=0; until [ "$(redis-cli FT.INFO exam_hnsw 2>/dev/null | grep -A1 '^percent_indexed$' | tail -1)" = 1 ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done; redis-cli FT.INFO exam_hnsw | grep -A1 '^num_docs$' | tail -1
+          expect: "2000"
+        - name: M and EF_RUNTIME are set
+          run: redis-cli FT.INFO exam_hnsw | grep -A1 -E '^(M|ef_runtime)$' | grep -v -e '^--$' -e '^M$' -e ef_ | tr '\n' ' '
+          expect: "32 40 "
+      solution: |
+        redis-cli FT.CREATE exam_hnsw ON HASH PREFIX 1 doc: SCHEMA embedding VECTOR HNSW 10 TYPE FLOAT32 DIM 384 DISTANCE_METRIC COSINE M 32 EF_RUNTIME 40

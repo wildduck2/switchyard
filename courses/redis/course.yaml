@@ -469,3 +469,17 @@ modules:
       - id: engine-configuration
         title: "Engine configuration"
         objective: "Read and set search-* settings with CONFIG and FT.CONFIG, and know the main ones and extensions."
+  - id: vector-search
+    part: "The features that used to be modules"
+    title: "Vector search"
+    outcome: "Store embeddings and search them by meaning: vector fields and metrics, KNN and range queries with filters, and tuning HNSW and SVS-VAMANA for recall, speed and memory."
+    lessons:
+      - id: vector-fields
+        title: "Vectors and vector fields"
+        objective: "Explain embeddings, store vectors in hashes and JSON, and declare VECTOR fields with an algorithm, type, dimension and metric."
+      - id: knn-queries
+        title: "KNN and range queries"
+        objective: "Find nearest neighbours with KNN and VECTOR_RANGE, filter the candidates, and compare HNSW with FLAT."
+      - id: tuning-hnsw
+        title: "Tuning HNSW and SVS-VAMANA"
+        objective: "Explain HNSW's layers, tune M, EF_CONSTRUCTION, EF_RUNTIME and EPSILON, measure recall, and compress with SVS-VAMANA."
