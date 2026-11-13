@@ -1,0 +1,440 @@
+id: time-series-exam
+title: "[[time-series]] exam: Time series"
+intro: |
+  The practical part asks you to set up series for a fleet of meters, write and correct samples, report from them, and keep a compacted tier.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-sample
+    question: 'What is a sample in a time series?'
+    options:
+      - 'A key and a value'
+      - text: 'A timestamp in milliseconds and a number'
+        correct: true
+      - 'A label and a value'
+      - 'A string with a TTL'
+    explain: 'Kept in time order, in compressed chunks.'
+
+  - id: e-vs-zset
+    question: 'Why use a time series rather than a sorted set of timestamps?'
+    options:
+      - 'Sorted sets cannot hold numbers'
+      - text: 'Far less memory per sample, and aggregation, retention and compaction built in'
+        correct: true
+      - 'Sorted sets are slower to read'
+      - 'Time series are replicated'
+    explain: 'A sample costs about a byte or two compressed.'
+
+  - id: e-retention
+    question: 'RETENTION 86400000 keeps which samples?'
+    options:
+      - 'The last 86400000 samples'
+      - text: 'Those within a day of the series'' newest sample'
+        correct: true
+      - 'Those within a day of the server clock'
+      - 'All, for a day'
+    explain: 'Measured from the newest timestamp.'
+
+  - id: e-dup-default
+    question: 'What is the default DUPLICATE_POLICY?'
+    options:
+      - 'LAST'
+      - 'FIRST'
+      - text: 'BLOCK, which rejects a second sample at the same timestamp'
+        correct: true
+      - 'SUM'
+    explain: 'ts-duplicate-policy sets the server default.'
+
+  - id: e-ignore
+    question: 'What does IGNORE 60000 0.5 do?'
+    options:
+      - 'Ignores samples older than a minute'
+      - text: 'Drops a sample within 60 s and 0.5 of the last one'
+        correct: true
+      - 'Rounds values to 0.5'
+      - 'Ignores errors for 60 s'
+    explain: 'It needs DUPLICATE_POLICY LAST.'
+
+  - id: e-labels
+    question: 'What are labels for?'
+    options:
+      - 'Display names'
+      - text: 'Finding series by what they measure in multi-series queries'
+        correct: true
+      - 'Access control'
+      - 'Chunk sizing'
+    explain: 'TS.QUERYINDEX and TS.MRANGE filter by them.'
+
+  - id: e-alter
+    question: 'Which can TS.ALTER not change?'
+    options:
+      - 'RETENTION'
+      - 'LABELS'
+      - text: 'ENCODING'
+        correct: true
+      - 'DUPLICATE_POLICY'
+    explain: 'Create a new series for that.'
+
+  - id: e-alter-labels
+    question: 'What does TS.ALTER key LABELS a 1 do to existing labels?'
+    options:
+      - 'Adds a=1 to them'
+      - text: 'Replaces them all with a=1'
+        correct: true
+      - 'Fails if labels exist'
+      - 'Nothing'
+    explain: 'Pass every label you want to keep.'
+
+  - id: e-del
+    question: 'What does TS.DEL key from to remove?'
+    options:
+      - 'The key'
+      - text: 'The samples in that time range'
+        correct: true
+      - 'Labels'
+      - 'Rules'
+    explain: 'DEL removes the series.'
+
+  - id: e-star
+    question: 'What does * as the timestamp in TS.ADD mean?'
+    options:
+      - 'Every timestamp'
+      - text: 'The server''s current time'
+        correct: true
+      - 'The next free timestamp'
+      - 'The newest sample''s timestamp'
+    explain: 'Send the real time for values measured elsewhere.'
+
+  - id: e-add-create
+    question: 'TS.ADD to a missing key with LABELS. What happens?'
+    options:
+      - 'An error'
+      - text: 'The series is created with those labels'
+        correct: true
+      - 'The labels are ignored'
+      - 'It waits for TS.CREATE'
+    explain: 'Create options apply only when it creates the key.'
+
+  - id: e-on-dup
+    question: 'What does ON_DUPLICATE MAX do on TS.ADD?'
+    options:
+      - 'Changes the series policy'
+      - text: 'Keeps the higher of the two values for this call'
+        correct: true
+      - 'Rejects the sample'
+      - 'Adds the values'
+    explain: 'The series policy stays.'
+
+  - id: e-late
+    question: 'A sample arrives older than the newest. What does TS.ADD do?'
+    options:
+      - 'Rejects it'
+      - text: 'Inserts it in order, recompressing its chunk'
+        correct: true
+      - 'Appends it at the end'
+      - 'Replaces the newest'
+    explain: 'Unless it is older than the retention window.'
+
+  - id: e-madd
+    question: 'How does TS.MADD differ from TS.ADD?'
+    options:
+      - 'It creates series'
+      - text: 'It writes to several series in one call but does not create them'
+        correct: true
+      - 'It is atomic across shards'
+      - 'It takes labels'
+    explain: 'Replies are per sample.'
+
+  - id: e-incrby
+    question: 'A counter is at 7 at t=1000. What does TS.INCRBY k 3 TIMESTAMP 1000 do?'
+    options:
+      - 'Writes 3 at 1000'
+      - text: 'Changes the sample at 1000 to 10'
+        correct: true
+      - 'Appends 10 at 1001'
+      - 'Fails'
+    explain: 'Same timestamp: it adds to the newest sample.'
+
+  - id: e-incr-past
+    question: 'Can TS.INCRBY write a timestamp older than the newest?'
+    options:
+      - 'Yes'
+      - text: 'No; it must be equal or later'
+        correct: true
+      - 'Only with ON_DUPLICATE'
+      - 'Only within retention'
+    explain: 'Counters only move forward.'
+
+  - id: e-get
+    question: 'What does TS.GET return?'
+    options:
+      - 'The first sample'
+      - text: 'The newest sample'
+        correct: true
+      - 'The series info'
+      - 'All samples'
+    explain: 'The live reading.'
+
+  - id: e-agg
+    question: 'What does AGGREGATION avg 3600000 do in TS.RANGE?'
+    options:
+      - 'Averages the whole range'
+      - text: 'Returns one average per hour-long bucket'
+        correct: true
+      - 'Returns 3600000 averages'
+      - 'Smooths each sample'
+    explain: 'Buckets are stamped with their start by default.'
+
+  - id: e-twa
+    question: 'Why twa rather than avg for irregular samples?'
+    options:
+      - 'It is faster'
+      - text: 'It weights each value by how long it held'
+        correct: true
+      - 'It ignores outliers'
+      - 'It counts NaNs'
+    explain: 'avg weights every sample equally.'
+
+  - id: e-empty
+    question: 'What does EMPTY add to an aggregated range?'
+    options:
+      - text: 'Buckets with no samples, as NaN'
+        correct: true
+      - 'Empty series'
+      - 'Zero values for gaps'
+      - 'Nothing'
+    explain: 'Charts show gaps as gaps.'
+
+  - id: e-buckettimestamp
+    question: 'What does BUCKETTIMESTAMP mid change?'
+    options:
+      - 'The bucket length'
+      - text: 'Each bucket is stamped with its middle'
+        correct: true
+      - 'The alignment'
+      - 'The aggregator'
+    explain: 'It must follow the aggregation arguments.'
+
+  - id: e-align
+    question: 'What does ALIGN start require?'
+    options:
+      - 'DIALECT 2'
+      - text: 'An explicit from timestamp, not -'
+        correct: true
+      - 'BUCKETTIMESTAMP'
+      - 'A compaction rule'
+    explain: 'Buckets start at the query''s start.'
+
+  - id: e-nrange
+    question: 'What does TS.NRANGE (8.10) return?'
+    options:
+      - 'Ranges of series matching a filter'
+      - text: 'Rows by timestamp with one value column per listed key'
+        correct: true
+      - 'The number of samples'
+      - 'Normalized values'
+    explain: 'Ready for a table or chart.'
+
+  - id: e-read
+    question: 'What does TS.READ key ts BLOCK 5000 1 do?'
+    options:
+      - 'Blocks writes for 5 s'
+      - text: 'Waits up to 5 s until at least one sample at or after ts exists'
+        correct: true
+      - 'Reads 5000 samples'
+      - 'Reads one sample 5 s old'
+    explain: 'Like XREAD BLOCK on streams.'
+
+  - id: e-filter-need
+    question: 'Why does TS.QUERYINDEX room!=kitchen fail?'
+    options:
+      - '!= is not supported'
+      - text: 'At least one label=value matcher is required'
+        correct: true
+      - 'room is not a label'
+      - 'It needs quotes'
+    explain: 'Combine it with an = filter.'
+
+  - id: e-absent
+    question: 'Which filter matches series without a host label?'
+    options:
+      - 'host!='
+      - text: 'host='
+        correct: true
+      - '!host'
+      - 'host=()'
+    explain: 'host!= means present.'
+
+  - id: e-querylabels
+    question: 'What does TS.QUERYLABELS VALUES room return?'
+    options:
+      - 'Series with a room label'
+      - text: 'The distinct values of the room label'
+        correct: true
+      - 'Label names'
+      - 'Samples per room'
+    explain: 'New in 8.10.'
+
+  - id: e-groupby
+    question: 'In TS.MRANGE, what does GROUPBY region REDUCE sum do?'
+    options:
+      - 'Sums each series over time'
+      - text: 'Adds the series that share a region value, timestamp by timestamp'
+        correct: true
+      - 'Counts regions'
+      - 'Sorts by region'
+    explain: 'AGGREGATION buckets time; REDUCE combines series.'
+
+  - id: e-rule-open
+    question: 'Why is the newest bucket missing from a compacted series?'
+    options:
+      - 'A bug'
+      - text: 'A bucket is written when a sample of the next bucket arrives; LATEST shows the open one'
+        correct: true
+      - 'Retention removed it'
+      - 'Rules run hourly'
+    explain: 'More samples may still come.'
+
+  - id: e-rule-backfill
+    question: 'Does a new compaction rule aggregate existing samples?'
+    options:
+      - 'Yes'
+      - text: 'No, only samples added after it'
+        correct: true
+      - 'Only within retention'
+      - 'Only with LATEST'
+    explain: 'Aggregate history with TS.RANGE and TS.MADD.'
+
+  - id: e-cmd-create
+    kind: command
+    question: 'Create the series `temp:attic` keeping 30 days, with the label `room` `attic`.'
+    accept:
+      - redis-cli TS.CREATE temp:attic RETENTION 2592000000 LABELS room attic
+    pattern: '^(redis-cli )?(?i:ts\.create) temp:attic (?i:retention) 2592000000 (?i:labels) room attic$'
+    explain: '30 days is 2592000000 ms.'
+
+  - id: e-cmd-add
+    kind: command
+    question: 'Add the value 21.5 to `temp:attic` at the server''s current time.'
+    accept:
+      - redis-cli TS.ADD temp:attic '*' 21.5
+    pattern: '^(redis-cli )?(?i:ts\.add) temp:attic (''\*''|"\*"|\\\*|\*) 21\.5$'
+    explain: 'Quote * in the shell.'
+
+  - id: e-cmd-range
+    kind: command
+    question: 'Read the daily maximum of `temp:attic` over all its samples.'
+    accept:
+      - redis-cli TS.RANGE temp:attic - + AGGREGATION max 86400000
+    pattern: '^(redis-cli )?(?i:ts\.range) temp:attic - \+ (?i:aggregation) (?i:max) 86400000$'
+    explain: 'A day is 86400000 ms.'
+
+  - id: e-cmd-revrange
+    kind: command
+    question: 'Read the 5 newest samples of `temp:attic`.'
+    accept:
+      - redis-cli TS.REVRANGE temp:attic - + COUNT 5
+    pattern: '^(redis-cli )?(?i:ts\.revrange) temp:attic - \+ (?i:count) 5$'
+    explain: 'Newest first.'
+
+  - id: e-cmd-mget
+    kind: command
+    question: 'Read the newest sample of every series labelled `kind=power`.'
+    accept:
+      - redis-cli TS.MGET FILTER kind=power
+    pattern: '^(redis-cli )?(?i:ts\.mget)( (?i:withlabels)| (?i:latest))* (?i:filter) kind=power$'
+    explain: 'FILTER comes last.'
+
+  - id: e-cmd-queryindex
+    kind: command
+    question: 'List the keys of the series labelled `room=attic`.'
+    accept:
+      - redis-cli TS.QUERYINDEX room=attic
+    pattern: '^(redis-cli )?(?i:ts\.queryindex) room=attic$'
+    explain: 'Labels, not key patterns.'
+
+  - id: e-cmd-rule
+    kind: command
+    question: 'Write the hourly average of `temp:attic` into the existing series `temp:attic:1h`.'
+    accept:
+      - redis-cli TS.CREATERULE temp:attic temp:attic:1h AGGREGATION avg 3600000
+    pattern: '^(redis-cli )?(?i:ts\.createrule) temp:attic temp:attic:1h (?i:aggregation) (?i:avg) 3600000$'
+    explain: 'Source, destination, aggregation.'
+
+  - id: e-cmd-incr
+    kind: command
+    question: 'Add 1 to the counter `visits` at timestamp 60000.'
+    accept:
+      - redis-cli TS.INCRBY visits 1 TIMESTAMP 60000
+    pattern: '^(redis-cli )?(?i:ts\.incrby) visits 1 (?i:timestamp) 60000$'
+    explain: 'It creates the series if needed.'
+
+practical:
+  tasks:
+    - id: p-fleet
+      title: A fleet of meters
+      goal: |
+        Create the series `exam:meter:1` and `exam:meter:2`, each keeping 7 days of samples, keeping the last of two samples at the same timestamp, and labelled `kind=power` and `site=north` (meter 1) or `site=south` (meter 2). Then add, in one command, 100 to meter 1 and 200 to meter 2 at timestamp 1767225600000.
+      hints:
+        - "`redis-cli TS.CREATE exam:meter:1 RETENTION 604800000 DUPLICATE_POLICY LAST LABELS kind power site north`"
+        - "`redis-cli TS.MADD exam:meter:1 1767225600000 100 exam:meter:2 1767225600000 200`"
+      setup: redis-cli DEL exam:meter:1 exam:meter:2 >/dev/null
+      checks:
+        - name: both series are labelled power
+          run: redis-cli TS.QUERYINDEX kind=power | grep -c '^exam:meter:'
+          expect: "2"
+        - name: meter 2 is in the south
+          run: redis-cli TS.QUERYINDEX kind=power site=south
+          expect: exam:meter:2
+        - name: the samples are in
+          run: echo "$(redis-cli TS.GET exam:meter:1 | tail -1) $(redis-cli TS.GET exam:meter:2 | tail -1)"
+          expect: "100 200"
+        - name: retention and policy are set
+          run: redis-cli TS.INFO exam:meter:2 | grep -A1 -x -e retentionTime -e duplicatePolicy | grep -v -e '^--$' -e retentionTime -e duplicatePolicy | tr '\n' ' '
+          expect: "604800000 last "
+      solution: |
+        redis-cli TS.CREATE exam:meter:1 RETENTION 604800000 DUPLICATE_POLICY LAST LABELS kind power site north
+        redis-cli TS.CREATE exam:meter:2 RETENTION 604800000 DUPLICATE_POLICY LAST LABELS kind power site south
+        redis-cli TS.MADD exam:meter:1 1767225600000 100 exam:meter:2 1767225600000 200
+
+    - id: p-report
+      title: A daily report
+      goal: |
+        Write, for each `kind` of the lab's sensor series, the highest value of the day, from one `TS.MRANGE` over all four sensors grouped by `kind` with the `max` reducer and a daily `max` aggregation, printed with `--raw`, to `/home/learner/lab/exam-ts/report.txt`.
+      hints:
+        - "`redis-cli --raw TS.MRANGE - + AGGREGATION max 86400000 FILTER 'sensor=(1,2,3,4)' GROUPBY kind REDUCE max`"
+      folder: /home/learner/lab/exam-ts
+      setup: mkdir -p /home/learner/lab/exam-ts
+      checks:
+        - name: two kinds
+          run: grep -c '^kind=' /home/learner/lab/exam-ts/report.txt
+          expect: "2"
+        - name: the file matches the query
+          run: test "$(cat /home/learner/lab/exam-ts/report.txt)" = "$(redis-cli --raw TS.MRANGE - + AGGREGATION max 86400000 FILTER 'sensor=(4,3,2,1)' GROUPBY kind REDUCE max)" && echo match
+          expect: match
+      solution: |
+        redis-cli --raw TS.MRANGE - + AGGREGATION max 86400000 FILTER 'sensor=(1,2,3,4)' GROUPBY kind REDUCE max > ~/lab/exam-ts/report.txt
+
+    - id: p-tier
+      title: An hourly tier
+      goal: |
+        The series `exam:flow` is empty. Create `exam:flow:1h` with the label `res=1h` and a rule that writes the hourly sum of `exam:flow` into it. Then add the value 1 to `exam:flow` at every minute from 1767225600000 for 2 hours and 1 minute (121 samples), so that the first two hourly sums are written.
+      hints:
+        - "`redis-cli TS.CREATERULE exam:flow exam:flow:1h AGGREGATION sum 3600000`"
+        - "`for i in $(seq 0 120); do redis-cli TS.ADD exam:flow $((1767225600000 + i * 60000)) 1 > /dev/null; done`"
+      setup: |
+        redis-cli DEL exam:flow exam:flow:1h >/dev/null
+        redis-cli TS.CREATE exam:flow >/dev/null
+      checks:
+        - name: two hourly sums of 60
+          run: redis-cli TS.RANGE exam:flow:1h - + | tr '\n' ' '
+          expect: "1767225600000 60 1767229200000 60 "
+        - name: the rule is in place
+          run: redis-cli TS.INFO exam:flow:1h | grep -A1 -x sourceKey | tail -1
+          expect: exam:flow
+      solution: |
+        redis-cli TS.CREATE exam:flow:1h LABELS res 1h
+        redis-cli TS.CREATERULE exam:flow exam:flow:1h AGGREGATION sum 3600000
+        for i in $(seq 0 120); do redis-cli TS.ADD exam:flow $((1767225600000 + i * 60000)) 1 > /dev/null; done
