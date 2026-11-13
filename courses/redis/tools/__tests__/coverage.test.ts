@@ -138,6 +138,12 @@ describe("lint", () => {
     lesson(task("vim redis.conf\nexport X=1\nredis-cli\nless /var/log/redis/redis-server.log"))
     expect(lint(root, "hashes")).toHaveLength(4)
   })
+  it("refuses MONITOR but not a config name that contains the word", () => {
+    lesson(task("redis-cli MONITOR"))
+    expect(lint(root, "hashes")).toHaveLength(1)
+    lesson(task("redis-cli CONFIG SET latency-monitor-threshold 100"))
+    expect(lint(root, "hashes")).toEqual([])
+  })
   it("reads a heredoc body as file content, not as typed commands", () => {
     lesson(task("cat > cache.ts <<'EOF'\nexport const redis = createClient()\nless is more\nEOF\nnode cache.ts"))
     expect(lint(root, "hashes")).toEqual([])

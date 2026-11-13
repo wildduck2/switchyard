@@ -1,0 +1,370 @@
+id: event-loop-and-threads-exam
+title: "[[event-loop-and-threads]] exam: The event loop and threads"
+intro: |
+  The practical part asks you to run a private server with I/O threads, measure a blocked client, and pause writes.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-main
+    question: 'How many threads execute commands in a Redis server?'
+    options:
+      - 'One per client'
+      - 'One per CPU'
+      - text: 'One, the main thread'
+        correct: true
+      - 'As many as io-threads'
+    explain: 'Other threads do I/O and cleanup.'
+
+  - id: e-epoll
+    question: 'What does the event loop use on Linux to wait for sockets?'
+    options:
+      - 'One thread per socket'
+      - text: 'epoll'
+        correct: true
+      - 'select only'
+      - 'Polling every millisecond'
+    explain: 'INFO server shows multiplexing_api:epoll.'
+
+  - id: e-atomic
+    question: 'Why can no client see a half-done LPUSH?'
+    options:
+      - 'LPUSH takes a lock'
+      - text: 'The main thread runs each command to completion before the next'
+        correct: true
+      - 'Lists are copied'
+      - 'I/O threads wait'
+    explain: 'Atomic by construction.'
+
+  - id: e-sequence
+    question: 'Are a GET and a SET sent one after another atomic together?'
+    options:
+      - 'Yes, always'
+      - text: 'No; another client''s command can run between them'
+        correct: true
+      - 'Only with pipelining'
+      - 'Only with io-threads'
+    explain: 'Use MULTI or a script.'
+
+  - id: e-servercron
+    question: 'What does serverCron do?'
+    options:
+      - 'Executes client commands'
+      - text: 'Periodic work: expiry sampling, statistics, client timeouts, resizing, child processes'
+        correct: true
+      - 'Writes the AOF'
+      - 'Accepts connections'
+    explain: 'It runs hz times a second.'
+
+  - id: e-hz
+    question: 'What does raising hz from 10 to 100 change?'
+    options:
+      - 'Throughput'
+      - text: 'Periodic work runs more often: faster expiry and timeouts, more idle CPU'
+        correct: true
+      - 'The number of threads'
+      - 'Nothing'
+    explain: 'A trade-off.'
+
+  - id: e-eventloop-usec
+    question: 'Which INFO field shows how long a recent turn of the loop took?'
+    options:
+      - 'eventloop_cycles'
+      - text: 'instantaneous_eventloop_duration_usec'
+        correct: true
+      - 'total_commands_processed'
+      - 'latest_fork_usec'
+    explain: 'If it grows, every client waits longer.'
+
+  - id: e-bio
+    question: 'Which thread frees values deleted with UNLINK?'
+    options:
+      - 'redis-server'
+      - text: 'bio_lazy_free'
+        correct: true
+      - 'io_thd_1'
+      - 'jemalloc_bg_thd'
+    explain: 'Off the main thread.'
+
+  - id: e-bio-aof
+    question: 'What does bio_aof do?'
+    options:
+      - 'Rewrites the AOF'
+      - text: 'Calls fsync on the append-only file in the background'
+        correct: true
+      - 'Reads clients'
+      - 'Frees memory'
+    explain: 'So the loop does not wait on the disk.'
+
+  - id: e-jemalloc
+    question: 'What are the jemalloc_bg_thd threads?'
+    options:
+      - 'I/O threads'
+      - text: 'The allocator''s background threads, returning freed memory to the OS'
+        correct: true
+      - 'Lua threads'
+      - 'Replication threads'
+    explain: 'jemalloc is Redis''s allocator.'
+
+  - id: e-threads-proc
+    question: 'Where do you see a process''s thread names on Linux?'
+    options:
+      - '/proc/<pid>/status only'
+      - text: '/proc/<pid>/task/*/comm'
+        correct: true
+      - '/etc/threads'
+      - 'INFO threads'
+    explain: 'One directory per thread.'
+
+  - id: e-io
+    question: 'What do I/O threads do?'
+    options:
+      - 'Execute commands in parallel'
+      - text: 'Read and parse requests and write replies for their clients'
+        correct: true
+      - 'Save snapshots'
+      - 'Run scripts'
+    explain: 'Execution stays on the main thread.'
+
+  - id: e-io-config
+    question: 'How do you change io-threads?'
+    options:
+      - 'CONFIG SET io-threads 4'
+      - text: 'At startup, in the config file or on the command line'
+        correct: true
+      - 'CLIENT IO 4'
+      - 'It cannot be changed'
+    explain: 'It is immutable at runtime.'
+
+  - id: e-io-when
+    question: 'When do I/O threads help?'
+    options:
+      - 'Always'
+      - text: 'With many busy connections and large replies, when socket work saturates the main thread'
+        correct: true
+      - 'With few clients'
+      - 'For Lua scripts'
+    explain: 'Hence the default of 1.'
+
+  - id: e-info-threads
+    question: 'What does INFO threads list?'
+    options:
+      - 'All OS threads'
+      - text: 'Each I/O thread with its clients, reads and writes'
+        correct: true
+      - 'Lua stacks'
+      - 'Replicas'
+    explain: 'io_thread_0 is the main thread.'
+
+  - id: e-slow
+    question: 'A command takes 1 second. What happens to every other client meanwhile?'
+    options:
+      - 'They are served by I/O threads'
+      - text: 'Their commands wait'
+        correct: true
+      - 'They get BUSY'
+      - 'They are disconnected'
+    explain: 'BUSY is only for long scripts.'
+
+  - id: e-keys
+    question: 'Why is KEYS dangerous in production?'
+    options:
+      - 'It deletes keys'
+      - text: 'It walks the whole keyspace in one command, blocking everyone'
+        correct: true
+      - 'It is not supported'
+      - 'It returns too few keys'
+    explain: 'Use SCAN.'
+
+  - id: e-scan
+    question: 'Why does SCAN not block like KEYS?'
+    options:
+      - 'It runs on another thread'
+      - text: 'It returns a small batch per call, so other clients run between calls'
+        correct: true
+      - 'It skips keys'
+      - 'It caches results'
+    explain: 'Many short commands instead of one long one.'
+
+  - id: e-populate
+    question: 'What does DEBUG POPULATE 1000 t do?'
+    options:
+      - 'Deletes 1000 keys'
+      - text: 'Creates 1000 test keys named from the prefix t'
+        correct: true
+      - 'Sleeps 1000 ms'
+      - 'Fills memory'
+    explain: 'Useful for experiments, never in production.'
+
+  - id: e-debug-local
+    question: 'With enable-debug-command set to local, who can run DEBUG?'
+    options:
+      - 'Nobody'
+      - 'Everyone'
+      - text: 'Clients connected from the same machine'
+        correct: true
+      - 'Only replicas'
+    explain: 'The default is no.'
+
+  - id: e-busy
+    question: 'When does a client receive BUSY?'
+    options:
+      - 'During BGSAVE'
+      - text: 'When a script has run longer than busy-reply-threshold'
+        correct: true
+      - 'When memory is full'
+      - 'During CLIENT PAUSE'
+    explain: 'The script keeps running.'
+
+  - id: e-script-kill
+    question: 'When does SCRIPT KILL fail?'
+    options:
+      - 'Never'
+      - text: 'When the script has already written, since stopping it would break atomicity'
+        correct: true
+      - 'When it is read-only'
+      - 'When another client asks'
+    explain: 'Then only SHUTDOWN NOSAVE stops it.'
+
+  - id: e-pause
+    question: 'What does CLIENT PAUSE 2000 WRITE do?'
+    options:
+      - 'Disconnects writers'
+      - text: 'Holds commands that modify data for 2 seconds while reads continue'
+        correct: true
+      - 'Pauses replication'
+      - 'Makes writes fail'
+    explain: 'Used around manual failovers.'
+
+  - id: e-fork
+    question: 'Why can BGSAVE add latency to the main thread?'
+    options:
+      - 'It writes on the main thread'
+      - text: 'The fork that starts it copies the page tables, which takes longer for a larger dataset'
+        correct: true
+      - 'It locks keys'
+      - 'It disables I/O threads'
+    explain: 'INFO stats shows latest_fork_usec.'
+
+  - id: e-thp
+    question: 'Why should transparent huge pages be disabled for Redis?'
+    options:
+      - 'They waste memory'
+      - text: 'After a fork, copy-on-write copies 2 MB pages instead of 4 KB ones, causing latency'
+        correct: true
+      - 'They slow epoll'
+      - 'They break AOF'
+    explain: 'The server warns at startup.'
+
+  - id: e-expiry-storm
+    question: 'What causes an expiry storm?'
+    options:
+      - 'Too many replicas'
+      - text: 'Many keys with the same expiry time expiring together'
+        correct: true
+      - 'A low hz'
+      - 'Large values'
+    explain: 'Add jitter to TTLs.'
+
+  - id: e-cmd-sleep
+    kind: command
+    question: 'Make the local server''s main thread sleep for half a second.'
+    accept:
+      - DEBUG SLEEP 0.5
+    pattern: '^(?i:debug sleep) 0?\.5$'
+    explain: 'Only for experiments.'
+
+  - id: e-cmd-pause
+    kind: command
+    question: 'Hold write commands for 3 seconds, letting reads through.'
+    accept:
+      - CLIENT PAUSE 3000 WRITE
+    pattern: '^(?i:client pause) 3000 (?i:write)$'
+    explain: 'CLIENT UNPAUSE ends it early.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'Stop a long-running script that has not written yet.'
+    accept:
+      - SCRIPT KILL
+    pattern: '^(?i:script kill)$'
+    explain: 'FUNCTION KILL for functions.'
+
+  - id: e-cmd-flushasync
+    kind: command
+    question: 'Empty the current database without blocking the main thread.'
+    accept:
+      - FLUSHDB ASYNC
+    pattern: '^(?i:flushdb async)$'
+    explain: 'A background thread frees the memory.'
+
+practical:
+  tasks:
+    - id: p-io
+      title: Four I/O threads
+      goal: |
+        Start a private Redis server on port 6393 with 4 I/O threads, saving nothing, with its log at `/home/learner/lab/io3/log`, as a daemon, and leave it running. Then save the names of its threads, one per line and sorted, to `/home/learner/lab/io3/threads.txt`.
+      hints:
+        - "`mkdir -p ~/lab/io3 && redis-server --port 6393 --io-threads 4 --save '' --dir ~/lab/io3 --logfile ~/lab/io3/log --daemonize yes`"
+        - "`p=$(redis-cli -p 6393 INFO server | sed -n 's/^process_id:\\([0-9]*\\).*/\\1/p'); cat /proc/$p/task/*/comm | sort > ~/lab/io3/threads.txt`"
+      setup: |
+        redis-cli -p 6393 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/io3
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+      checks:
+        - name: four I/O threads in INFO
+          run: redis-cli -p 6393 INFO threads | grep -c '^io_thread_'
+          expect: "4"
+        - name: the thread names were saved
+          run: grep -c '^io_thd_' /home/learner/lab/io3/threads.txt; grep -c -x redis-server /home/learner/lab/io3/threads.txt
+          expect: |
+            3
+            1
+      solution: |
+        mkdir -p ~/lab/io3
+        redis-server --port 6393 --io-threads 4 --save '' --dir ~/lab/io3 --logfile ~/lab/io3/log --daemonize yes
+        until redis-cli -p 6393 PING > /dev/null 2>&1; do sleep 0.1; done
+        p=$(redis-cli -p 6393 INFO server | sed -n 's/^process_id:\([0-9]*\).*/\1/p'); cat /proc/$p/task/*/comm | sort > ~/lab/io3/threads.txt
+
+    - id: p-blocked
+      title: Measure a blocked client
+      goal: |
+        Start `DEBUG SLEEP 1` in the background, then time a `PING` sent 0.1 seconds later, and save the PING's elapsed time in milliseconds, as a whole number, to `/home/learner/lab/blocked.txt`.
+      hints:
+        - "`(redis-cli DEBUG SLEEP 1 > /dev/null &); sleep 0.1; s=$(date +%s%3N); redis-cli PING > /dev/null; echo $(( $(date +%s%3N) - s )) > ~/lab/blocked.txt`"
+      setup: |
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+        rm -f /home/learner/lab/blocked.txt
+      checks:
+        - name: the PING waited for most of the sleep
+          run: v=$(cat /home/learner/lab/blocked.txt); [ "$v" -ge 600 ] && [ "$v" -le 2000 ] && echo blocked
+          expect: blocked
+      solution: |
+        (redis-cli DEBUG SLEEP 1 > /dev/null &); sleep 0.1; s=$(date +%s%3N); redis-cli PING > /dev/null; echo $(( $(date +%s%3N) - s )) > ~/lab/blocked.txt
+        cat ~/lab/blocked.txt
+
+    - id: p-pause
+      title: Pause the writers
+      goal: |
+        Pause writes on the server for 2 seconds. While the pause is on, run `INCR exam:paused` and save how long it took in milliseconds, as a whole number, to `/home/learner/lab/paused.txt`.
+      hints:
+        - "`redis-cli CLIENT PAUSE 2000 WRITE; s=$(date +%s%3N); redis-cli INCR exam:paused > /dev/null; echo $(( $(date +%s%3N) - s )) > ~/lab/paused.txt`"
+      setup: |
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+        rm -f /home/learner/lab/paused.txt
+        redis-cli CLIENT UNPAUSE >/dev/null
+        redis-cli DEL exam:paused >/dev/null
+      checks:
+        - name: the write waited for the pause
+          run: v=$(cat /home/learner/lab/paused.txt); [ "$v" -ge 1500 ] && [ "$v" -le 3500 ] && echo waited
+          expect: waited
+        - name: the write happened afterwards
+          run: redis-cli GET exam:paused
+          expect: "1"
+      solution: |
+        redis-cli CLIENT PAUSE 2000 WRITE; s=$(date +%s%3N); redis-cli INCR exam:paused > /dev/null; echo $(( $(date +%s%3N) - s )) > ~/lab/paused.txt
+        cat ~/lab/paused.txt

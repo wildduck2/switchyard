@@ -147,7 +147,7 @@ export function check(root: string, module: string): string[] {
 // commands that wait for ever unless something bounds them
 const ENDLESS = [
   /\bredis-cli\b.*\b(P|S)?SUBSCRIBE\b/i,
-  /\bredis-cli\b.*\bMONITOR\b/i,
+  /\bredis-cli\b.*\sMONITOR(\s|$)/i,
   /\bredis-cli\b.*--(stat|latency|latency-history|latency-dist)\b/,
   /\bredis-cli\b.*--ldb\b/,
   /\bredis-cli\b.*\b(BLPOP|BRPOP|BLMOVE|BLMPOP|BRPOPLPUSH|BZPOPMIN|BZPOPMAX|BZMPOP)\b.*\s0(\s|$)/i,

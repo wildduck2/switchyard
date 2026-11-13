@@ -787,3 +787,14 @@ modules:
       - id: rag-retrieval
         title: "Retrieval for RAG, recommendations and memory"
         objective: "Retrieve passages for a prompt, recommend similar items and profiles, and recall per-user memories."
+  - id: event-loop-and-threads
+    part: "Inside the server"
+    title: "The event loop and threads"
+    outcome: "Explain how one main thread serves every client through an event loop, name the server's other threads, and find and avoid what blocks the loop."
+    lessons:
+      - id: the-event-loop
+        title: "The event loop and its threads"
+        objective: "Follow the event loop, see commands run one at a time, and name the bio, allocator and I/O threads."
+      - id: blocking-the-server
+        title: "What blocks the server"
+        objective: "Measure slow commands, busy scripts and pauses delaying other clients, and know the sources of latency."
