@@ -49,4 +49,22 @@ resources:
     url: https://github.com/redis/node-redis
     kind: reference
     note: "The official Node.js client the application lessons use."
-modules: []
+modules:
+  # ---------------------------------------------------------------- Getting started
+  - id: what-redis-is
+    part: "Getting started"
+    title: "What Redis is"
+    outcome: "Say what Redis is and how its data is shaped, know what Redis Open Source 8 ships, and read any command's page and its own documentation from the server."
+    lessons:
+      - id: what-redis-is
+        title: "What Redis is"
+        objective: "Ask a running server for its version and contents with PING, INFO, DBSIZE and TYPE, and explain keys, typed values, memory first and one command at a time."
+      - id: the-data-model
+        title: "The data model"
+        objective: "Describe the flat keyspace and every type the server ships, read a WRONGTYPE error, choose a type by the operations it needs, and use PING, ECHO and TIME."
+      - id: redis-open-source-8
+        title: "Redis Open Source 8"
+        objective: "Say what Redis 8 folded into the server and what each release to 8.10 added, and find a server's version, modules and a command's since from the server itself."
+      - id: reading-a-command-page
+        title: "Reading a command page"
+        objective: "Read a command's syntax, complexity, ACL categories, arity, flags, keys and tips from its page and from COMMAND DOCS and COMMAND INFO, and list a container's subcommands with HELP."
