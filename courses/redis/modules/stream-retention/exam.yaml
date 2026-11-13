@@ -1,0 +1,352 @@
+id: stream-retention-exam
+title: "[[stream-retention]] exam: Stream retention"
+intro: |
+  The practical part asks you to cap a stream as it grows, erase chosen entries, and finish jobs so that only acknowledged entries are deleted.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-grow
+    question: 'What happens to a stream nobody trims?'
+    options:
+      - 'Redis trims it at 1 million entries'
+      - text: 'It grows until memory runs out'
+        correct: true
+      - 'Old entries expire after a day'
+      - 'It is evicted'
+    explain: 'Trim on XADD or with XTRIM.'
+
+  - id: e-maxlen
+    question: 'What does XTRIM s MAXLEN = 100 keep?'
+    options:
+      - 'The oldest 100'
+      - text: 'The newest 100 entries'
+        correct: true
+      - '100 per group'
+      - 'Entries under 100 bytes'
+    explain: 'It removes from the beginning.'
+
+  - id: e-minid
+    question: 'Why is MINID retention by age?'
+    options:
+      - 'It reads a timestamp field'
+      - text: 'Entry IDs start with milliseconds, so an ID threshold is a time threshold'
+        correct: true
+      - 'It uses the key TTL'
+      - 'It is not'
+    explain: 'Keep the last day with now minus 86,400,000.'
+
+  - id: e-xadd-trim
+    question: 'How do you keep a stream bounded without a separate job?'
+    options:
+      - 'EXPIRE'
+      - text: 'Pass MAXLEN or MINID to every XADD'
+        correct: true
+      - 'XDEL after each XADD'
+      - 'XSETID'
+    explain: 'The append trims as it goes.'
+
+  - id: e-approx
+    question: 'What does ~ change in a trim?'
+    options:
+      - 'Nothing'
+      - text: 'It removes only whole nodes, so a few more entries may remain, and it is much cheaper'
+        correct: true
+      - 'It trims more than asked'
+      - 'It trims in the background'
+    explain: 'The recommended form.'
+
+  - id: e-approx-result
+    question: 'A 1000-entry stream in nodes of 100 gets XTRIM MAXLEN ~ 150. How many remain?'
+    options:
+      - '150'
+      - text: '200'
+        correct: true
+      - '100'
+      - '1000'
+    explain: 'Removing another node would go under 150.'
+
+  - id: e-limit
+    question: 'What does LIMIT do in XTRIM MAXLEN ~ 1000 LIMIT 100?'
+    options:
+      - 'Keeps 100 entries'
+      - text: 'Removes at most 100 entries in this call'
+        correct: true
+      - 'Limits the reply'
+      - 'Works with = only'
+    explain: 'It spreads a big trim over many calls.'
+
+  - id: e-trim-groups
+    question: 'Does a plain trim respect unacknowledged entries?'
+    options:
+      - 'Yes, always'
+      - text: 'No; it can remove entries groups have not delivered or acknowledged'
+        correct: true
+      - 'Only with LIMIT'
+      - 'Only with ~'
+    explain: 'Use the ACKED policy to respect them.'
+
+  - id: e-xsetid
+    question: 'What is XSETID for?'
+    options:
+      - 'Changing an entry''s ID'
+      - text: 'Setting a stream''s last-generated ID and counters, used by replication and the AOF'
+        correct: true
+      - 'Moving a group'
+      - 'Deleting entries'
+    explain: 'It is an internal command.'
+
+  - id: e-xdel
+    question: 'What does XDEL return?'
+    options:
+      - 'OK'
+      - text: 'How many of the given entries it removed'
+        correct: true
+      - 'The remaining length'
+      - 'A code per ID'
+    explain: 'XDELEX returns codes per ID.'
+
+  - id: e-xdel-memory
+    question: 'Why does deleting scattered entries free little memory?'
+    options:
+      - 'XDEL is a no-op'
+      - text: 'Entries are flagged inside their node, which is freed only when all its entries are deleted'
+        correct: true
+      - 'Memory is freed on restart'
+      - 'It does'
+    explain: 'Trimming frees whole nodes.'
+
+  - id: e-dangling
+    question: 'An entry pending in a group is deleted with XDEL. What happens to the PEL?'
+    options:
+      - 'The entry leaves the PEL'
+      - text: 'Its ID stays in the PEL, pointing at nothing'
+        correct: true
+      - 'The group is destroyed'
+      - 'XDEL fails'
+    explain: 'XAUTOCLAIM reports and removes such IDs.'
+
+  - id: e-max-deleted
+    question: 'What does max-deleted-entry-id record?'
+    options:
+      - 'The last entry'
+      - text: 'The highest ID ever deleted from the stream'
+        correct: true
+      - 'The number of deletions'
+      - 'The next ID'
+    explain: 'Groups use it to compute lag.'
+
+  - id: e-keepref
+    question: 'What does KEEPREF do?'
+    options:
+      - 'Keeps the entry'
+      - text: 'Deletes the entry and leaves groups'' pending references alone'
+        correct: true
+      - 'Deletes only acknowledged entries'
+      - 'Removes references from groups'
+    explain: 'It is the old behaviour and the default.'
+
+  - id: e-delref
+    question: 'What does DELREF do?'
+    options:
+      - text: 'Deletes the entry and removes it from every group''s PEL'
+        correct: true
+      - 'Deletes the group'
+      - 'Keeps the entry'
+      - 'Delays the delete'
+    explain: 'Nothing dangles afterwards.'
+
+  - id: e-acked
+    question: 'What does ACKED do?'
+    options:
+      - 'Acknowledges the entry'
+      - text: 'Deletes the entry only if every group has acknowledged it'
+        correct: true
+      - 'Deletes unacknowledged entries'
+      - 'Removes the PEL'
+    explain: 'Otherwise it keeps it, code 2.'
+
+  - id: e-xdelex-codes
+    question: 'What do XDELEX''s codes 1, 2 and -1 mean?'
+    options:
+      - text: 'Deleted; kept because of ACKED; no such entry'
+        correct: true
+      - 'Deleted twice; deleted once; error'
+      - 'Pending; acknowledged; trimmed'
+      - 'One group; two groups; none'
+    explain: 'One code per ID.'
+
+  - id: e-xackdel
+    question: 'What does XACKDEL do?'
+    options:
+      - 'Acknowledges only'
+      - text: 'Acknowledges for a group and deletes, per the policy, in one step'
+        correct: true
+      - 'Deletes a group'
+      - 'Claims entries'
+    explain: 'Added in 8.2.'
+
+  - id: e-queue-policy
+    question: 'Which is the safe way to remove finished jobs from a stream used as a queue?'
+    options:
+      - 'XTRIM MAXLEN = 0'
+      - text: 'XACKDEL with ACKED as each job finishes'
+        correct: true
+      - 'XDEL every few minutes'
+      - 'EXPIRE the stream'
+    explain: 'Nothing unprocessed is deleted.'
+
+  - id: e-trim-acked
+    question: 'What does XTRIM q MAXLEN = 0 ACKED do to an entry that is delivered but unacknowledged?'
+    options:
+      - 'Removes it'
+      - text: 'Keeps it'
+        correct: true
+      - 'Acknowledges it'
+      - 'Fails'
+    explain: 'ACKED trims only what every group acknowledged.'
+
+  - id: e-since
+    question: 'Which release added the deletion policies?'
+    options:
+      - '7.0'
+      - text: '8.2'
+        correct: true
+      - '8.8'
+      - '6.2'
+    explain: 'With XDELEX and XACKDEL.'
+
+  - id: e-log-policy
+    question: 'For an event log read by several groups, what is a sensible retention?'
+    options:
+      - 'XDEL each event when read'
+      - text: 'Trim by age with MINID ~, accepting that a group too far behind loses events'
+        correct: true
+      - 'Never trim'
+      - 'ACKED only'
+    explain: 'A log keeps a window, not every unread event.'
+
+  - id: e-cmd-maxlen
+    kind: command
+    question: 'Trim `log` to about 1000 entries, cheaply.'
+    accept:
+      - redis-cli XTRIM log MAXLEN '~' 1000
+    pattern: '^(redis-cli )?(?i:xtrim) log (?i:maxlen) (''~''|"~"|\\~|~) 1000$'
+    explain: 'Quote the ~ in some shells.'
+
+  - id: e-cmd-minid
+    kind: command
+    question: 'Remove every entry of `log` with an ID below `1767225600000`.'
+    accept:
+      - redis-cli XTRIM log MINID 1767225600000
+    pattern: '^(redis-cli )?(?i:xtrim) log (?i:minid) (=? ?|''~'' |~ )?1767225600000(-0)?$'
+    explain: 'MINID trims by ID.'
+
+  - id: e-cmd-xadd-trim
+    kind: command
+    question: 'Append `n` = `1` to `log` with a generated ID, keeping at most 500 entries exactly.'
+    accept:
+      - redis-cli XADD log MAXLEN = 500 '*' n 1
+    pattern: '^(redis-cli )?(?i:xadd) log (?i:maxlen) (= )?500 (''\*''|"\*"|\\\*|\*) n 1$'
+    explain: 'Trimming options come before the ID.'
+
+  - id: e-cmd-xdel
+    kind: command
+    question: 'Delete entries `3-0` and `7-0` from `log`.'
+    accept:
+      - redis-cli XDEL log 3-0 7-0
+    pattern: '^(redis-cli )?(?i:xdel) log 3-0 7-0$'
+    explain: 'XDEL takes IDs.'
+
+  - id: e-cmd-delref
+    kind: command
+    question: 'Delete `5-0` from `q` and from every group''s pending list.'
+    accept:
+      - redis-cli XDELEX q DELREF IDS 1 5-0
+    pattern: '^(redis-cli )?(?i:xdelex) q (?i:delref) (?i:ids) 1 5-0$'
+    explain: 'The policy, then IDS and the count.'
+
+  - id: e-cmd-xackdel
+    kind: command
+    question: 'Acknowledge `9-0` in group `g` of `q` and delete it if every group has acknowledged it.'
+    accept:
+      - redis-cli XACKDEL q g ACKED IDS 1 9-0
+    pattern: '^(redis-cli )?(?i:xackdel) q g (?i:acked) (?i:ids) 1 9-0$'
+    explain: 'One command for both.'
+
+  - id: e-cmd-trim-acked
+    kind: command
+    question: 'Trim `q` to 100 entries, removing only entries every group has acknowledged.'
+    accept:
+      - redis-cli XTRIM q MAXLEN 100 ACKED
+    pattern: '^(redis-cli )?(?i:xtrim) q (?i:maxlen) (= |''~'' |~ )?100 (?i:acked)$'
+    explain: 'The policy comes last.'
+
+  - id: e-cmd-len
+    kind: command
+    question: 'Count the entries of `log`.'
+    accept:
+      - redis-cli XLEN log
+    pattern: '^(redis-cli )?(?i:xlen) log$'
+    explain: 'O(1).'
+
+practical:
+  tasks:
+    - id: p-cap
+      title: Cap as you go
+      goal: |
+        Append the entries `1-0` to `30-0` to `exam:events`, each with the field `n`, keeping at most 12 entries exactly as you go. It must end with `19-0` to `30-0`.
+      hints:
+        - '`XADD exam:events MAXLEN = 12 $i-0 n $i` in a loop.'
+      setup: |
+        redis-cli DEL exam:events >/dev/null
+      checks:
+        - name: 12 entries from 19-0 to 30-0
+          run: redis-cli --raw XLEN exam:events; redis-cli --raw XRANGE exam:events - + COUNT 1 | head -1
+          expect: |
+            12
+            19-0
+      solution: |
+        for i in $(seq 1 30); do redis-cli XADD exam:events MAXLEN = 12 $i-0 n $i; done
+
+    - id: p-erase
+      title: Erase a customer
+      goal: |
+        Delete every entry of `exam:log` whose `customer` field is `c9`.
+      hints:
+        - 'Find the IDs with XRANGE, then XDEL them.'
+      setup: |
+        redis-cli DEL exam:log >/dev/null
+        redis-cli XADD exam:log 1-0 customer c1 >/dev/null
+        redis-cli XADD exam:log 2-0 customer c9 >/dev/null
+        redis-cli XADD exam:log 3-0 customer c9 >/dev/null
+        redis-cli XADD exam:log 4-0 customer c2 >/dev/null
+      checks:
+        - name: no c9 entries and two left
+          run: redis-cli --raw XRANGE exam:log - + | grep -c '^c9$'; redis-cli --raw XLEN exam:log
+          expect: |
+            0
+            2
+      solution: |
+        redis-cli XDEL exam:log 2-0 3-0
+
+    - id: p-finish
+      title: Finish jobs safely
+      goal: |
+        In `exam:q`, group `g` has delivered `1-0`, `2-0` and `3-0` to consumer `w`. Jobs `1-0` and `3-0` are done. Acknowledge and delete them in one command, deleting only entries no group still needs.
+      hints:
+        - '`XACKDEL exam:q g ACKED IDS 2 1-0 3-0`'
+      setup: |
+        redis-cli DEL exam:q >/dev/null
+        for i in 1 2 3; do redis-cli XADD exam:q $i-0 job $i >/dev/null; done
+        redis-cli XGROUP CREATE exam:q g 0 >/dev/null
+        redis-cli XREADGROUP GROUP g w COUNT 3 STREAMS exam:q '>' >/dev/null
+      checks:
+        - name: only 2-0 remains, still pending
+          run: redis-cli --raw XRANGE exam:q - + | head -1; redis-cli --raw XPENDING exam:q g | head -1
+          expect: |
+            2-0
+            1
+      solution: |
+        redis-cli XACKDEL exam:q g ACKED IDS 2 1-0 3-0

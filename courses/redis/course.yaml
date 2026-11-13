@@ -355,3 +355,17 @@ modules:
       - id: inspecting-streams
         title: "Inspecting streams and groups"
         objective: "Read groups, consumers and the full stream with XINFO GROUPS, CONSUMERS and STREAM FULL, and tell lag from a stuck consumer."
+  - id: stream-retention
+    part: "Streams"
+    title: "Stream retention"
+    outcome: "Keep streams bounded by length or age, delete entries by ID, and use the 8.2 deletion policies so trimming and deleting respect consumer groups."
+    lessons:
+      - id: trimming
+        title: "Trimming a stream"
+        objective: "Trim with MAXLEN and MINID, on XADD or with XTRIM, exactly or with ~ and LIMIT, and know what XSETID is for."
+      - id: deleting-entries
+        title: "Deleting entries"
+        objective: "Delete by ID with XDEL, and explain its memory behaviour and the dangling references it leaves."
+      - id: deletion-policies
+        title: "Deletion policies"
+        objective: "Delete and trim with KEEPREF, DELREF and ACKED using XDELEX, XACKDEL, XADD and XTRIM."
