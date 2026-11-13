@@ -845,3 +845,17 @@ modules:
       - id: the-rdb-file
         title: "Inside the RDB file"
         objective: "Read the RDB format, check files with redis-check-rdb, catch corruption, and set the snapshot options."
+  - id: aof
+    part: "Persistence"
+    title: "The append-only file"
+    outcome: "Log every write with the AOF, choose an fsync policy, keep the log small with rewrites, read the multi-part directory and manifest, and recover truncated or damaged logs."
+    lessons:
+      - id: append-only
+        title: "The append-only file"
+        objective: "Turn on the AOF, read what it logs, choose appendfsync, and survive a kill -9 without losing writes."
+      - id: rewrites-and-the-manifest
+        title: "Rewrites and the manifest"
+        objective: "Rewrite the log with BGREWRITEAOF, read the base, incremental and manifest files, and set automatic rewrites."
+      - id: repairing
+        title: "Truncated and damaged AOFs"
+        objective: "Load a truncated tail, check logs with redis-check-aof, and repair damage with --fix after a backup."
