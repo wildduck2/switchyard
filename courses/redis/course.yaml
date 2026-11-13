@@ -195,3 +195,20 @@ modules:
       - id: list-encodings
         title: "How lists are stored"
         objective: "Tell listpack from quicklist, watch a list convert both ways, and read list-max-listpack-size and list-compress-depth."
+  - id: hashes
+    part: "Core data types"
+    title: "Hashes"
+    outcome: "Store objects as hashes: write, read, count and delete fields, scan and sample large hashes, expire single fields, and choose and measure the encodings, including 8.10's compact hashes."
+    lessons:
+      - id: fields
+        title: "Fields and values"
+        objective: "Use HSET, HSETNX, HGET, HMGET, HGETALL, HKEYS, HVALS, HEXISTS, HLEN, HSTRLEN, HINCRBY, HINCRBYFLOAT and HDEL, and choose between hashes, strings and JSON."
+      - id: scanning-hashes
+        title: "Scanning and sampling a hash"
+        objective: "Iterate with HSCAN, MATCH and NOVALUES, and sample with HRANDFIELD's counts and WITHVALUES."
+      - id: field-expiry
+        title: "Field expiry"
+        objective: "Expire single fields with HEXPIRE and its family, read and remove their TTLs, and set, read and delete fields with their expiry using HSETEX, HGETEX and HGETDEL."
+      - id: hash-encodings
+        title: "How hashes are stored"
+        objective: "Tell listpack, listpackex, hashtable and template-listpack apart, watch conversions, and load compact hashes with HIMPORT."
