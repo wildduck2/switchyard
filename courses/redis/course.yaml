@@ -834,3 +834,14 @@ modules:
       - id: big-keys
         title: "Finding and fixing big keys"
         objective: "Find big keys with redis-cli's scans, page through them, split them into buckets, and delete them safely."
+  - id: rdb
+    part: "Persistence"
+    title: "RDB snapshots"
+    outcome: "Persist data as RDB snapshots: take them with SAVE and BGSAVE, configure save points, read fork and copy-on-write costs, and check and trust the file."
+    lessons:
+      - id: snapshots
+        title: "RDB snapshots"
+        objective: "Snapshot with SAVE and BGSAVE, set save points, read INFO persistence, and see what a crash loses."
+      - id: the-rdb-file
+        title: "Inside the RDB file"
+        objective: "Read the RDB format, check files with redis-check-rdb, catch corruption, and set the snapshot options."

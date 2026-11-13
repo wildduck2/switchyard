@@ -1,0 +1,384 @@
+id: rdb-exam
+title: "[[rdb]] exam: RDB snapshots"
+intro: |
+  The practical part asks you to snapshot a server in the background, restore one from a snapshot, and find the damaged file among backups.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-rdb
+    question: 'What is an RDB file?'
+    options:
+      - 'A log of every write'
+      - text: 'A compact point-in-time snapshot of every key'
+        correct: true
+      - 'A replication buffer'
+      - 'A config file'
+    explain: 'The AOF is the log.'
+
+  - id: e-save
+    question: 'Why should SAVE not run on a live server?'
+    options:
+      - 'It loses data'
+      - text: 'It writes the file on the main thread, blocking every client until it finishes'
+        correct: true
+      - 'It needs a fork'
+      - 'It deletes the old file'
+    explain: 'Use BGSAVE.'
+
+  - id: e-bgsave
+    question: 'How does BGSAVE avoid blocking?'
+    options:
+      - 'It writes from an I/O thread'
+      - text: 'It forks a child that writes the parent''s memory as it was, while the parent serves clients'
+        correct: true
+      - 'It writes only changed keys'
+      - 'It pauses writes'
+    explain: 'The fork itself pauses briefly.'
+
+  - id: e-fork-cost
+    question: 'What does latest_fork_usec measure?'
+    options:
+      - 'The time to write the file'
+      - text: 'How long fork() held up the main thread'
+        correct: true
+      - 'The child''s CPU time'
+      - 'Disk latency'
+    explain: 'It grows with the dataset''s page tables.'
+
+  - id: e-cow
+    question: 'Why can a server need almost twice its data''s memory while saving?'
+    options:
+      - 'The file is loaded'
+      - text: 'Every page the parent modifies during the save is copied for the child''s unchanged view'
+        correct: true
+      - 'Keys are duplicated'
+      - 'Compression buffers'
+    explain: 'Copy-on-write; rdb_last_cow_size shows it.'
+
+  - id: e-points
+    question: 'What does save 60 10000 mean?'
+    options:
+      - 'Save every 60 seconds'
+      - text: 'Snapshot 60 seconds after the last one if at least 10,000 keys changed'
+        correct: true
+      - 'Save 10,000 keys per minute'
+      - 'Keep 60 snapshots'
+    explain: 'Several points can be listed.'
+
+  - id: e-points-off
+    question: 'How do you turn off automatic snapshots?'
+    options:
+      - 'save 0'
+      - text: 'save ""'
+        correct: true
+      - 'appendonly no'
+      - 'dbfilename none'
+    explain: 'BGSAVE still works on demand.'
+
+  - id: e-lastsave
+    question: 'What does LASTSAVE return?'
+    options:
+      - 'The file name'
+      - text: 'The Unix time of the last successful snapshot'
+        correct: true
+      - 'The number of saves'
+      - 'Seconds since the last save'
+    explain: 'Monitoring alerts when it is too old.'
+
+  - id: e-changes
+    question: 'What does rdb_changes_since_last_save count?'
+    options:
+      - 'Snapshots taken'
+      - text: 'Writes since the last snapshot, the data a crash would lose'
+        correct: true
+      - 'Keys in the file'
+      - 'Forks'
+    explain: 'Save points compare against it.'
+
+  - id: e-crash
+    question: 'The last snapshot was 4 minutes ago and the server is killed. What happens on restart?'
+    options:
+      - 'Nothing is lost'
+      - text: 'It loads the snapshot; the last 4 minutes of writes are lost'
+        correct: true
+      - 'It refuses to start'
+      - 'It replays the writes'
+    explain: 'An AOF narrows the loss.'
+
+  - id: e-shutdown
+    question: 'What does a plain SHUTDOWN do when save points are configured?'
+    options:
+      - 'Exits without saving'
+      - text: 'Runs a final SAVE, then exits'
+        correct: true
+      - 'Runs BGSAVE and waits'
+      - 'Writes only the AOF'
+    explain: 'SHUTDOWN NOSAVE skips it.'
+
+  - id: e-loading
+    question: 'Why can redis-cli PING exit with status 0 while the server is still loading?'
+    options:
+      - 'It cannot'
+      - text: 'redis-cli exits 0 even when the reply is an error such as LOADING'
+        correct: true
+      - 'PING is answered by another thread'
+      - 'Loading is instant'
+    explain: 'Compare the reply with PONG.'
+
+  - id: e-header
+    question: 'What does the header REDIS0015 tell you?'
+    options:
+      - 'The Redis version'
+      - text: 'The RDB format version, 15'
+        correct: true
+      - 'The database count'
+      - 'The key count'
+    explain: 'A server loads its own format or older.'
+
+  - id: e-downgrade
+    question: 'Can a server load an RDB file written by a newer Redis?'
+    options:
+      - 'Always'
+      - text: 'Not if the file uses a newer format version'
+        correct: true
+      - 'Only with rdbchecksum no'
+      - 'Only on replicas'
+    explain: 'Check the header before downgrading.'
+
+  - id: e-aux
+    question: 'What do the AUX fields at the start of an RDB hold?'
+    options:
+      - 'Keys'
+      - text: 'Metadata such as the Redis version, creation time and memory in use'
+        correct: true
+      - 'Passwords'
+      - 'The checksum'
+    explain: 'redis-check-rdb prints them.'
+
+  - id: e-listpack-blob
+    question: 'How are small collections stored in an RDB?'
+    options:
+      - 'Element by element'
+      - text: 'In their listpack encoding as one blob, so loading is a copy'
+        correct: true
+      - 'As JSON'
+      - 'Not at all'
+    explain: 'Fast to load.'
+
+  - id: e-crc
+    question: 'What does the CRC64 at the end of the file do?'
+    options:
+      - 'Compresses it'
+      - text: 'Lets the loader detect corruption'
+        correct: true
+      - 'Encrypts it'
+      - 'Marks the version'
+    explain: 'rdbchecksum turns it on, by default.'
+
+  - id: e-corrupt
+    question: 'What does a server do when its dump.rdb fails the checksum?'
+    options:
+      - 'Loads what it can'
+      - text: 'Refuses to start, logging the wrong checksum'
+        correct: true
+      - 'Deletes the file'
+      - 'Starts empty'
+    explain: 'It will not serve damaged data.'
+
+  - id: e-check-exit
+    question: 'How can a backup script tell that redis-check-rdb found a problem?'
+    options:
+      - 'It cannot'
+      - text: 'redis-check-rdb exits with a non-zero status'
+        correct: true
+      - 'The file is deleted'
+      - 'It prints nothing'
+    explain: 'It also prints RDB ERROR DETECTED.'
+
+  - id: e-rename
+    question: 'Why is dump.rdb always a complete snapshot, even during a save?'
+    options:
+      - 'It is locked'
+      - text: 'The child writes a temporary file and renames it over dump.rdb when done'
+        correct: true
+      - 'Saves are instant'
+      - 'It is written twice'
+    explain: 'A rename is atomic.'
+
+  - id: e-stopwrites
+    question: 'What does stop-writes-on-bgsave-error yes protect against?'
+    options:
+      - 'Slow disks'
+      - text: 'Snapshots silently failing for long periods while writes continue'
+        correct: true
+      - 'Forks'
+      - 'Replication lag'
+    explain: 'Writes are refused until a save succeeds.'
+
+  - id: e-compression
+    question: 'What does rdbcompression yes compress?'
+    options:
+      - 'The whole file with gzip'
+      - text: 'Long strings, with LZF'
+        correct: true
+      - 'Keys only'
+      - 'Nothing'
+    explain: 'It costs some CPU while saving.'
+
+  - id: e-dir
+    question: 'Which settings decide where the snapshot is written?'
+    options:
+      - 'appenddirname'
+      - text: 'dir and dbfilename'
+        correct: true
+      - 'logfile'
+      - 'pidfile'
+    explain: 'The AOF directory lives under dir too.'
+
+  - id: e-reload
+    question: 'What does DEBUG RELOAD do?'
+    options:
+      - 'Restarts the server'
+      - text: 'Saves an RDB and loads it back into the same server'
+        correct: true
+      - 'Reloads the config file'
+      - 'Clears the cache'
+    explain: 'A developer''s test, not for production.'
+
+  - id: e-replica-rdb
+    question: 'Besides persistence, what else uses RDB files?'
+    options:
+      - 'Client caching'
+      - text: 'Full synchronisation of a replica with its primary'
+        correct: true
+      - 'Pub/sub'
+      - 'Lua scripts'
+    explain: 'The replication module covers it.'
+
+  - id: e-cmd-bgsave
+    kind: command
+    question: 'Take a snapshot without blocking clients.'
+    accept:
+      - BGSAVE
+    pattern: '^(?i:bgsave)$'
+    explain: 'It forks a child.'
+
+  - id: e-cmd-points
+    kind: command
+    question: 'Set one save point: after 300 seconds if at least 10 keys changed.'
+    accept:
+      - CONFIG SET save "300 10"
+    pattern: '^(?i:config set) save (["'']300 10["'']|300\s10)$'
+    explain: 'Quote it in redis-cli.'
+
+  - id: e-cmd-check
+    kind: command
+    question: 'Check the file `/backups/dump.rdb` without loading it into a server.'
+    accept:
+      - redis-check-rdb /backups/dump.rdb
+    pattern: '^redis-check-rdb /backups/dump\.rdb$'
+    explain: 'Non-zero exit on a problem.'
+
+  - id: e-cmd-lastsave
+    kind: command
+    question: 'Ask the server when its last successful snapshot was.'
+    accept:
+      - LASTSAVE
+    pattern: '^(?i:lastsave)$'
+    explain: 'A Unix time.'
+
+practical:
+  tasks:
+    - id: p-bgsave
+      title: A background snapshot
+      goal: |
+        A private server on port 6414 holds 200,000 keys and has no save points. Take a snapshot without blocking it, and wait until it has finished successfully. Its file must be `/tmp/rdb-exam/dump.rdb`.
+      hints:
+        - "`redis-cli -p 6414 BGSAVE`, then poll `rdb_bgsave_in_progress` in `INFO persistence` until 0."
+      setup: |
+        redis-cli -p 6414 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        rm -rf /tmp/rdb-exam
+        mkdir -p /tmp/rdb-exam
+        chmod 777 /tmp/rdb-exam
+        redis-server --port 6414 --save '' --dir /tmp/rdb-exam --logfile /tmp/rdb-exam/log --enable-debug-command local --daemonize yes
+        i=0; until [ "$(redis-cli -p 6414 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6414 DEBUG POPULATE 200000 k 20 >/dev/null
+      checks:
+        - name: the save succeeded
+          run: redis-cli -p 6414 INFO persistence | tr -d '\r' | grep -x 'rdb_last_bgsave_status:ok'
+          expect: rdb_last_bgsave_status:ok
+        - name: the file holds every key
+          run: i=0; until [ -s /tmp/rdb-exam/dump.rdb ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done; redis-check-rdb /tmp/rdb-exam/dump.rdb | grep 'keys read'
+          expect: "[info] 200000 keys read"
+        - name: it was a background save
+          run: redis-cli -p 6414 INFO stats | tr -d '\r' | grep -c -x 'total_forks:[1-9][0-9]*'
+          expect: "1"
+      solution: |
+        redis-cli -p 6414 BGSAVE
+        until [ "$(redis-cli -p 6414 INFO persistence | sed -n 's/^rdb_bgsave_in_progress:\([0-9]\).*/\1/p')" = 0 ]; do sleep 0.1; done
+        redis-cli -p 6414 INFO persistence | grep rdb_last_bgsave_status
+
+    - id: p-restore
+      title: Restore from a snapshot
+      goal: |
+        `/home/learner/lab/restore/dump.rdb` is a snapshot with 3 keys. Start a private server on port 6415 that loads it, saving nothing further, as a daemon, and leave it running.
+      hints:
+        - "A server loads `dump.rdb` from its `dir` at startup: `redis-server --port 6415 --save '' --dir ~/lab/restore --logfile ~/lab/restore/log --daemonize yes`."
+      setup: |
+        redis-cli -p 6415 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/restore
+        mkdir -p /home/learner/lab/restore /var/tmp/redis-fixtures
+        if [ ! -s /var/tmp/redis-fixtures/p-restore.rdb ]; then
+          rm -rf /tmp/mkrestore && mkdir -p /tmp/mkrestore
+          redis-server --port 6416 --save '' --dir /tmp/mkrestore --daemonize yes --logfile /tmp/mkrestore/log
+          i=0; until [ "$(redis-cli -p 6416 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+          redis-cli -p 6416 MSET restored:a 1 restored:b 2 restored:c 3 >/dev/null
+          redis-cli -p 6416 SAVE >/dev/null
+          redis-cli -p 6416 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+          cp /tmp/mkrestore/dump.rdb /var/tmp/redis-fixtures/p-restore.rdb
+        fi
+        cp /var/tmp/redis-fixtures/p-restore.rdb /home/learner/lab/restore/dump.rdb
+        chown -R learner:learner /home/learner/lab
+      checks:
+        - name: the server holds the restored keys
+          run: i=0; until [ "$(redis-cli -p 6415 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done; redis-cli -p 6415 MGET restored:a restored:b restored:c
+          expect: |
+            1
+            2
+            3
+      solution: |
+        redis-server --port 6415 --save '' --dir ~/lab/restore --logfile ~/lab/restore/log --daemonize yes
+        until [ "$(redis-cli -p 6415 PING 2> /dev/null)" = PONG ]; do sleep 0.1; done
+        redis-cli -p 6415 DBSIZE
+
+    - id: p-damaged
+      title: Find the damaged backup
+      goal: |
+        Three backups sit in `/home/learner/lab/bk`: `a.rdb`, `b.rdb` and `c.rdb`. Exactly one is damaged. Save its file name to `/home/learner/lab/bk/damaged.txt`.
+      hints:
+        - "`for f in ~/lab/bk/*.rdb; do redis-check-rdb $f > /dev/null || basename $f; done`"
+      setup: |
+        rm -rf /home/learner/lab/bk
+        mkdir -p /home/learner/lab/bk /var/tmp/redis-fixtures
+        if [ ! -s /var/tmp/redis-fixtures/p-damaged.rdb ]; then
+          rm -rf /tmp/mkbk2 && mkdir -p /tmp/mkbk2
+          redis-server --port 6417 --save '' --dir /tmp/mkbk2 --daemonize yes --logfile /tmp/mkbk2/log
+          i=0; until [ "$(redis-cli -p 6417 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+          redis-cli -p 6417 MSET x 1 y 2 >/dev/null
+          redis-cli -p 6417 SAVE >/dev/null
+          redis-cli -p 6417 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+          cp /tmp/mkbk2/dump.rdb /var/tmp/redis-fixtures/p-damaged.rdb
+        fi
+        for f in a b c; do cp /var/tmp/redis-fixtures/p-damaged.rdb /home/learner/lab/bk/$f.rdb; done
+        s=$(stat -c %s /home/learner/lab/bk/b.rdb)
+        printf 'Z' | dd of=/home/learner/lab/bk/b.rdb bs=1 seek=$((s - 1)) conv=notrunc 2>/dev/null
+        chown -R learner:learner /home/learner/lab
+      checks:
+        - name: the damaged file is named
+          run: cat /home/learner/lab/bk/damaged.txt
+          expect: b.rdb
+      solution: |
+        for f in ~/lab/bk/*.rdb; do redis-check-rdb $f > /dev/null || basename $f; done > ~/lab/bk/damaged.txt
+        cat ~/lab/bk/damaged.txt
