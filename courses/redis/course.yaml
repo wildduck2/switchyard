@@ -269,3 +269,17 @@ modules:
       - id: bitfields
         title: "Bitfields"
         objective: "Read, write and increment packed integers with BITFIELD and its overflow modes, and read them on replicas with BITFIELD_RO."
+  - id: hyperloglog
+    part: "Core data types"
+    title: "HyperLogLog"
+    outcome: "Count distinct items in 12 KB with a known error: add and count, merge sketches into longer periods, and know the registers, the sparse and dense forms and how to test an estimate."
+    lessons:
+      - id: counting-uniques
+        title: "Counting unique items"
+        objective: "Add items with PFADD, estimate with PFCOUNT on one key or a union, and compare with an exact set."
+      - id: merging
+        title: "Merging sketches"
+        objective: "Store unions with PFMERGE, roll days up into weeks, and say why intersections are out of reach."
+      - id: accuracy-and-representation
+        title: "Accuracy and how it is stored"
+        objective: "Explain registers and the 0.81% error, watch the sparse-to-dense switch, measure the error, and use PFDEBUG and PFSELFTEST."

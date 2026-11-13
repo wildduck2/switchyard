@@ -1,0 +1,412 @@
+id: hyperloglog-exam
+title: "[[hyperloglog]] exam: HyperLogLog"
+intro: |
+  The practical part asks you to count unique items, roll daily sketches up into a weekly one, and check an estimate against a bound.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What does a HyperLogLog estimate?'
+    options:
+      - 'The total number of items added'
+      - text: 'The number of distinct items added'
+        correct: true
+      - 'The most frequent item'
+      - 'Whether an item was added'
+    explain: 'Cardinality, in constant memory.'
+
+  - id: e-error
+    question: 'What is its standard error?'
+    options:
+      - text: '0.81%'
+        correct: true
+      - '5%'
+      - '0.01%'
+      - '10%'
+    explain: '1.04 divided by the square root of 16,384 registers.'
+
+  - id: e-size
+    question: 'What is the most memory one HyperLogLog sketch uses?'
+    options:
+      - '1 MB'
+      - text: 'About 12 KB'
+        correct: true
+      - 'It grows with the count'
+      - '64 bytes'
+    explain: 'Dense form: 16,384 six-bit registers.'
+
+  - id: e-pfadd-reply
+    question: 'What does PFADD returning 0 mean?'
+    options:
+      - 'The item was definitely seen before'
+      - text: 'The sketch did not change'
+        correct: true
+      - 'The add failed'
+      - 'The key is empty'
+    explain: '1 means a register moved; neither proves anything about one item.'
+
+  - id: e-list
+    question: 'Can you list the items added to a HyperLogLog?'
+    options:
+      - 'Yes, with PFCOUNT'
+      - text: 'No; it keeps only the sketch'
+        correct: true
+      - 'Yes, with GET'
+      - 'Only the last 100'
+    explain: 'Use a set if you need the members.'
+
+  - id: e-membership
+    question: 'Which structure tests whether one item was seen, in little memory?'
+    options:
+      - 'HyperLogLog'
+      - text: 'A Bloom filter'
+        correct: true
+      - 'A sorted set'
+      - 'A list'
+    explain: 'HyperLogLogs count; Bloom filters test membership.'
+
+  - id: e-union-count
+    question: 'a counted x, y and b counted y, z. What does PFCOUNT a b return?'
+    options:
+      - '4'
+      - text: '3'
+        correct: true
+      - '2'
+      - '1'
+    explain: 'The union x, y, z.'
+
+  - id: e-pfcount-changes
+    question: 'Does PFCOUNT a b change a or b?'
+    options:
+      - 'It merges b into a'
+      - text: 'No, it only computes the union'
+        correct: true
+      - 'It deletes them'
+      - 'It converts them to dense'
+    explain: 'PFMERGE stores a union.'
+
+  - id: e-weekly
+    question: 'Why not add daily unique counts to get a weekly unique count?'
+    options:
+      - 'Addition is slow'
+      - text: 'People who visit on several days would be counted several times'
+        correct: true
+      - 'Counts cannot be added'
+      - 'It works fine'
+    explain: 'Count the union of the daily sketches.'
+
+  - id: e-pfmerge
+    question: 'What does PFMERGE store?'
+    options:
+      - 'The sum of the counts'
+      - text: 'A sketch of the union of the sources, the destination''s own items included'
+        correct: true
+      - 'The intersection'
+      - 'A list of the items'
+    explain: 'The merged sketch is as if every item had been added to it.'
+
+  - id: e-merge-or-count
+    question: 'A dashboard reads the weekly unique count every few seconds. What is cheaper?'
+    options:
+      - 'PFCOUNT the seven daily keys each time'
+      - text: 'PFMERGE once into a weekly key and PFCOUNT that'
+        correct: true
+      - 'Keep a set'
+      - 'They cost the same'
+    explain: 'Store the union once.'
+
+  - id: e-intersection
+    question: 'Why is there no PFINTER?'
+    options:
+      - 'It was never requested'
+      - text: 'Intersections derived from estimates combine their errors, which can swamp a small overlap'
+        correct: true
+      - 'Intersections are always 0'
+      - 'It exists as PFMERGE AND'
+    explain: 'Use sets or bitmaps for intersections.'
+
+  - id: e-registers
+    question: 'How many registers does a Redis HyperLogLog have?'
+    options:
+      - '1024'
+      - text: '16384'
+        correct: true
+      - '65536'
+      - '64'
+    explain: '2^14, chosen by 14 bits of the hash.'
+
+  - id: e-register-content
+    question: 'What does each register remember?'
+    options:
+      - 'The items hashed to it'
+      - text: 'The longest run of leading zeros seen among the hashes it received'
+        correct: true
+      - 'A count of items'
+      - 'The last item'
+    explain: 'Long runs are rare, so they reveal how many distinct hashes arrived.'
+
+  - id: e-sparse
+    question: 'Why does a new HyperLogLog start sparse?'
+    options:
+      - 'For accuracy'
+      - text: 'Most registers are empty, so runs of empty registers are stored compactly'
+        correct: true
+      - 'Dense is not allowed for small keys'
+      - 'For replication'
+    explain: 'Three items take 27 bytes.'
+
+  - id: e-switch
+    question: 'What triggers the switch from sparse to dense?'
+    options:
+      - 'Every 1000 items'
+      - text: 'The sparse form growing past hll-sparse-max-bytes'
+        correct: true
+      - 'A PFMERGE'
+      - 'A restart'
+    explain: 'The default is 3000 bytes, and the switch goes one way.'
+
+  - id: e-sparse-tradeoff
+    question: 'What does raising hll-sparse-max-bytes trade?'
+    options:
+      - 'Accuracy for memory'
+      - text: 'Smaller sketches for slower adds'
+        correct: true
+      - 'Nothing'
+      - 'Replication speed'
+    explain: 'The sparse form is rewritten on many changes.'
+
+  - id: e-type
+    question: 'What does TYPE return for a HyperLogLog?'
+    options:
+      - 'hyperloglog'
+      - text: 'string'
+        correct: true
+      - 'set'
+      - 'MBbloom--'
+    explain: 'It is a string with a HYLL header.'
+
+  - id: e-header
+    question: 'What are the first four bytes of a HyperLogLog''s value?'
+    options:
+      - 'RDB0'
+      - text: 'HYLL'
+        correct: true
+      - 'PF00'
+      - 'HLL1'
+    explain: 'The PF commands check it.'
+
+  - id: e-not-hll
+    question: 'PFCOUNT on a key holding "hello" returns what?'
+    options:
+      - '0'
+      - text: 'A WRONGTYPE error: not a valid HyperLogLog string'
+        correct: true
+      - '5'
+      - 'nil'
+    explain: 'The header does not match.'
+
+  - id: e-copy
+    question: 'How can a sketch be copied to another server?'
+    options:
+      - 'It cannot'
+      - text: 'GET it and SET the same bytes there, or DUMP and RESTORE'
+        correct: true
+      - 'PFMERGE across servers'
+      - 'PFCOUNT with a host'
+    explain: 'It is a string.'
+
+  - id: e-test-assert
+    question: 'A test adds 100,000 distinct items. What should it assert?'
+    options:
+      - 'PFCOUNT equals 100000'
+      - text: 'PFCOUNT is within a small percentage of 100000'
+        correct: true
+      - 'PFCOUNT is over 100000'
+      - 'PFADD returned 1 each time'
+    explain: 'The estimate varies by about 1%.'
+
+  - id: e-pfdebug
+    question: 'What is PFDEBUG?'
+    options:
+      - 'A command to fix sketches'
+      - text: 'An internal command to inspect a sketch: its encoding, registers and sparse opcodes'
+        correct: true
+      - 'A replication command'
+      - 'A slow-log command'
+    explain: 'ENCODING, GETREG, DECODE, TODENSE.'
+
+  - id: e-pfselftest
+    question: 'What is PFSELFTEST for?'
+    options:
+      - 'Testing one key'
+      - text: 'Running the server''s HyperLogLog test suite, which blocks it for hundreds of milliseconds'
+        correct: true
+      - 'Resetting all sketches'
+      - 'Checking the client'
+    explain: 'For checking a build, not production.'
+
+  - id: e-memory-vs-set
+    question: '100,000 distinct items: a set takes about 4 MB. About how much does a HyperLogLog take?'
+    options:
+      - '4 MB'
+      - '400 KB'
+      - text: 'About 14 KB with its key and header'
+        correct: true
+      - '100 bytes'
+    explain: 'And still 14 KB at a billion.'
+
+  - id: e-flajolet
+    question: 'Why do the commands start with PF?'
+    options:
+      - 'Probabilistic Filter'
+      - text: 'They honour Philippe Flajolet, who invented the algorithm'
+        correct: true
+      - 'Packed Format'
+      - 'Public Function'
+    explain: 'The HyperLogLog paper is his and his co-authors''.'
+
+  - id: e-cmd-pfadd
+    kind: command
+    question: 'Record visitors `u1` and `u2` in `hll:today`.'
+    accept:
+      - redis-cli PFADD hll:today u1 u2
+    pattern: '^(redis-cli )?(?i:pfadd) hll:today u1 u2$'
+    explain: 'PFADD key element...'
+
+  - id: e-cmd-pfcount
+    kind: command
+    question: 'Estimate the distinct items in `hll:today`.'
+    accept:
+      - redis-cli PFCOUNT hll:today
+    pattern: '^(redis-cli )?(?i:pfcount) hll:today$'
+    explain: 'PFCOUNT returns the estimate.'
+
+  - id: e-cmd-pfcount-union
+    kind: command
+    question: 'Estimate the distinct items across `hll:mon` and `hll:tue` without storing anything.'
+    accept:
+      - redis-cli PFCOUNT hll:mon hll:tue
+    pattern: '^(redis-cli )?(?i:pfcount) hll:mon hll:tue$'
+    explain: 'Several keys give the union.'
+
+  - id: e-cmd-pfmerge
+    kind: command
+    question: 'Store the union of `hll:mon` and `hll:tue` in `hll:week`.'
+    accept:
+      - redis-cli PFMERGE hll:week hll:mon hll:tue
+    pattern: '^(redis-cli )?(?i:pfmerge) hll:week hll:mon hll:tue$'
+    explain: 'Destination first.'
+
+  - id: e-cmd-encoding
+    kind: command
+    question: 'Show whether `hll:today` is sparse or dense.'
+    accept:
+      - redis-cli PFDEBUG ENCODING hll:today
+    pattern: '^(redis-cli )?(?i:pfdebug) (?i:encoding) hll:today$'
+    explain: 'PFDEBUG ENCODING names the form.'
+
+  - id: e-cmd-config
+    kind: command
+    question: 'Read the size at which sparse sketches turn dense.'
+    accept:
+      - redis-cli CONFIG GET hll-sparse-max-bytes
+    pattern: '^(redis-cli )?(?i:config) (?i:get) hll-sparse-max-bytes$'
+    explain: '3000 by default.'
+
+  - id: e-cmd-strlen
+    kind: command
+    question: 'Read how many bytes `hll:today` takes as a string.'
+    accept:
+      - redis-cli STRLEN hll:today
+    pattern: '^(redis-cli )?(?i:strlen) hll:today$'
+    explain: 'About 12,304 when dense.'
+
+  - id: e-cmd-header
+    kind: command
+    question: 'Read the first four bytes of `hll:today`.'
+    accept:
+      - redis-cli GETRANGE hll:today 0 3
+    pattern: '^(redis-cli )?(?i:getrange) hll:today 0 3$'
+    explain: 'HYLL.'
+
+  - id: e-cmd-type
+    kind: command
+    question: 'Show what type `hll:today` is.'
+    accept:
+      - redis-cli TYPE hll:today
+    pattern: '^(redis-cli )?(?i:type) hll:today$'
+    explain: 'string.'
+
+  - id: e-cmd-memory
+    kind: command
+    question: 'Read how much memory `hll:today` uses.'
+    accept:
+      - redis-cli MEMORY USAGE hll:today
+    pattern: '^(redis-cli )?(?i:memory) (?i:usage) hll:today$'
+    explain: 'It includes the key and header.'
+
+  - id: e-cmd-pfadd-one
+    kind: command
+    question: 'Record the single visitor `u9` in `hll:today`.'
+    accept:
+      - redis-cli PFADD hll:today u9
+    pattern: '^(redis-cli )?(?i:pfadd) hll:today u9$'
+    explain: 'One element works too.'
+
+practical:
+  tasks:
+    - id: p-count
+      title: Unique searches
+      goal: |
+        Record the searches `bike`, `tent`, `bike`, `lamp` and `tent` in the HyperLogLog `exam:searches`, and write its estimate to `/home/learner/lab/exam-hll/count.txt`.
+      hints:
+        - '`PFADD`, then `PFCOUNT`.'
+      folder: /home/learner/lab/exam-hll
+      setup: |
+        mkdir -p /home/learner/lab/exam-hll
+        redis-cli DEL exam:searches >/dev/null
+      checks:
+        - name: count.txt says 3
+          run: cat /home/learner/lab/exam-hll/count.txt
+          expect: "3"
+      solution: |
+        redis-cli PFADD exam:searches bike tent bike lamp tent
+        redis-cli --raw PFCOUNT exam:searches > ~/lab/exam-hll/count.txt
+
+    - id: p-rollup
+      title: Roll up the week
+      goal: |
+        `exam:u:1` to `exam:u:3` are daily HyperLogLogs. Store their union in `exam:u:week`.
+      hints:
+        - '`PFMERGE exam:u:week exam:u:1 exam:u:2 exam:u:3`'
+      setup: |
+        redis-cli DEL exam:u:1 exam:u:2 exam:u:3 exam:u:week >/dev/null
+        redis-cli PFADD exam:u:1 a b c >/dev/null
+        redis-cli PFADD exam:u:2 c d >/dev/null
+        redis-cli PFADD exam:u:3 a e f >/dev/null
+      checks:
+        - name: exam:u:week counts 6
+          run: redis-cli --raw PFCOUNT exam:u:week
+          expect: "6"
+      solution: |
+        redis-cli PFMERGE exam:u:week exam:u:1 exam:u:2 exam:u:3
+
+    - id: p-big
+      title: A big count
+      goal: |
+        Add the 30,000 distinct items `x1` to `x30000` to `exam:big` in one `redis-cli --pipe` run, so that the sketch is dense.
+      hints:
+        - "`for i in $(seq 1 30000); do echo \"PFADD exam:big x$i\"; done | redis-cli --pipe`"
+      setup: |
+        redis-cli DEL exam:big >/dev/null
+      checks:
+        - name: the estimate is within 2% of 30000
+          run: c=$(redis-cli --raw PFCOUNT exam:big); [ "$c" -ge 29400 ] && [ "$c" -le 30600 ] && echo close || echo "estimate is $c"
+          expect: close
+        - name: the sketch is dense
+          run: redis-cli --raw PFDEBUG ENCODING exam:big
+          expect: dense
+      solution: |
+        for i in $(seq 1 30000); do echo "PFADD exam:big x$i"; done | redis-cli --pipe
