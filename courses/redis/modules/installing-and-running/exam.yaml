@@ -1,0 +1,458 @@
+id: installing-and-running-exam
+title: "[[installing-and-running]] exam: Installing and running"
+intro: |
+  The practical part asks you to start a server from a file with an override, read settings and a field from a running server, and stop a server so that its data is kept.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-install-ways
+    question: 'Which way of installing Redis on Ubuntu gives you the query engine and JSON at the newest release?'
+    options:
+      - 'Ubuntu''s own redis-server package, always'
+      - text: 'Redis''s own apt repository, packages.redis.io'
+        correct: true
+      - 'pip install redis'
+      - 'npm install redis'
+    explain: 'Redis''s repository follows Redis''s releases and ships the built-in modules. A distribution''s package may be older or be Valkey, and pip and npm install clients.'
+
+  - id: e-hi
+    question: '`dpkg -l` shows `hi` in front of redis-server. What does that mean?'
+    options:
+      - 'Half-installed'
+      - text: 'Held and installed: apt will not upgrade it'
+        correct: true
+      - 'Hidden'
+      - 'Installed from a hash-verified source'
+    explain: 'The first letter is the desired state, h for hold, and the second the current state, i for installed.'
+
+  - id: e-links
+    question: 'What are `redis-check-rdb` and `redis-sentinel` on this machine?'
+    options:
+      - 'Separate programs from the redis-tools package'
+      - text: 'Links to redis-server, which changes what it does by the name it is run as'
+        correct: true
+      - 'Shell scripts'
+      - 'Python tools'
+    explain: 'ls -l shows them pointing at redis-server.'
+
+  - id: e-template-unit
+    question: 'How does the package let one machine run several servers under systemd?'
+    options:
+      - 'It cannot'
+      - text: 'With the template unit redis-server@.service, one instance per /etc/redis/redis-NAME.conf'
+        correct: true
+      - 'With a different user per server'
+      - 'With Docker'
+    explain: 'systemctl start redis-server@cache runs the server with redis-cache.conf.'
+
+  - id: e-allocator
+    question: 'Which memory allocator is this server built with?'
+    options:
+      - 'glibc malloc'
+      - text: 'jemalloc'
+        correct: true
+      - 'tcmalloc'
+      - 'mimalloc'
+    explain: 'redis-server --version prints malloc=jemalloc-5.3.0, the allocator Redis is tuned for.'
+
+  - id: e-bare-modules
+    question: 'You start `redis-server --port 7000` with no file. Which module does it have?'
+    options:
+      - 'All five, because Redis 8 has them built in'
+      - text: 'Only vectorset; the others are loaded by the packaged configuration''s loadmodule lines'
+        correct: true
+      - 'None at all'
+      - 'Only search'
+    explain: 'Vector sets are compiled into the server; search, JSON, time series and bf are .so files the configuration loads.'
+
+  - id: e-override
+    question: '`redis-server r.conf --port 7001`, and r.conf says `port 7000`. Which port does it use?'
+    options:
+      - '7000'
+      - text: '7001'
+        correct: true
+      - 'Both'
+      - 'It refuses to start'
+    explain: 'Command-line options are applied after the file, so they override it.'
+
+  - id: e-file-first
+    question: 'Where must the configuration file go on the redis-server command line?'
+    options:
+      - 'Last'
+      - text: 'First, before any options'
+        correct: true
+      - 'After --config'
+      - 'Anywhere'
+    explain: 'The file path is the first argument; --name value options follow it.'
+
+  - id: e-stdin
+    question: 'What does `redis-server -` do?'
+    options:
+      - 'Starts with every setting off'
+      - text: 'Reads its configuration from standard input'
+        correct: true
+      - 'Prints the defaults'
+      - 'Starts a replica'
+    explain: 'A script can pipe a configuration in without writing a file.'
+
+  - id: e-dir-default
+    question: 'A server is started with no `dir`. Where does it write dump.rdb?'
+    options:
+      - '/var/lib/redis'
+      - text: 'In the directory it was started from, because dir defaults to ./'
+        correct: true
+      - '/tmp'
+      - 'Nowhere'
+    explain: 'Give every server its own dir, or snapshots land wherever you happened to be.'
+
+  - id: e-pidfile-warning
+    question: 'A daemonized server you started logs `Failed to write PID file: Permission denied`. Why?'
+    options:
+      - 'Another server is running'
+      - text: 'With no pidfile set, it writes /var/run/redis_PORT.pid, where your user cannot write'
+        correct: true
+      - 'The disk is full'
+      - 'PID files are not supported'
+    explain: 'Set --pidfile to a path your user owns.'
+
+  - id: e-log-role
+    question: 'In a log line `1234:M 13 Nov 2026 ... * Ready to accept connections tcp`, what is M?'
+    options:
+      - 'Memory'
+      - text: 'The main process (C is the parent before start-up or a child, S a replica)'
+        correct: true
+      - 'Module'
+      - 'Monitor'
+    explain: 'The letter after the PID is the role of the process that wrote the line.'
+
+  - id: e-log-mark
+    question: 'In the same log, what does `#` before a message mean?'
+    options:
+      - 'A comment'
+      - text: 'A warning'
+        correct: true
+      - 'A debug line'
+      - 'A notice'
+    explain: '# is a warning, * a notice, - verbose and . debug.'
+
+  - id: e-proc-title
+    question: '`ps` shows `redis-server 127.0.0.1:6379` rather than the command line that started it. Why?'
+    options:
+      - 'ps truncates long command lines'
+      - text: 'Redis rewrites its process title, shaped by proc-title-template'
+        correct: true
+      - 'It was started by systemd'
+      - 'It is a replica'
+    explain: 'set-proc-title yes and the template {title} {listen-addr} {server-mode}.'
+
+  - id: e-units
+    question: 'In redis.conf, how many bytes is `maxmemory 2g`?'
+    options:
+      - text: '2,000,000,000'
+        correct: true
+      - '2,147,483,648'
+      - '2,048'
+      - 'It is invalid'
+    explain: 'g without b is a power of 1000; 2gb would be 2 times 1024 cubed.'
+
+  - id: e-units-case
+    question: 'Are `1GB` and `1gb` the same in redis.conf?'
+    options:
+      - text: 'Yes, units are case-insensitive'
+        correct: true
+      - 'No, GB is 1000-based'
+      - 'No, GB is invalid'
+      - 'Only in includes'
+    explain: 'The file''s header says units are case insensitive.'
+
+  - id: e-commented
+    question: 'The `save` line is commented out in redis.conf. What are the save points?'
+    options:
+      - 'None: snapshots are off'
+      - text: 'The defaults, 3600 1 300 100 60 10000'
+        correct: true
+      - 'Whatever the last client set'
+      - 'Every second'
+    explain: 'A commented-out setting is at its default. save "" turns snapshots off.'
+
+  - id: e-bind-dash
+    question: 'What does the `-` in `bind 127.0.0.1 -::1` mean?'
+    options:
+      - 'Do not listen on ::1'
+      - text: 'Do not fail to start if ::1 is not available'
+        correct: true
+      - 'Listen on every address except ::1'
+      - 'Bind ::1 read-only'
+    explain: 'A - before an address makes it optional.'
+
+  - id: e-protected
+    question: 'With `protected-mode yes` and no password, what happens to a client from another machine?'
+    options:
+      - 'It is allowed'
+      - text: 'It is refused, even if bind lets it connect'
+        correct: true
+      - 'It gets read-only access'
+      - 'It is asked for a password'
+    explain: 'Protected mode refuses non-loopback clients while no password or ACL is set.'
+
+  - id: e-include-rewrite
+    question: 'Why do CONFIG REWRITE and include files not mix well?'
+    options:
+      - 'CONFIG REWRITE deletes include lines'
+      - text: 'The rewrite writes settings into the main file, so an included file no longer has the last word'
+        correct: true
+      - 'Includes are read only at compile time'
+      - 'They mix fine'
+    explain: 'The file''s own comment warns about this: keep local changes in includes and skip CONFIG REWRITE, or the reverse.'
+
+  - id: e-config-set-lost
+    question: 'You change a setting with `CONFIG SET` and the server restarts. What happens to the change?'
+    options:
+      - 'It is kept'
+      - text: 'It is lost, unless CONFIG REWRITE wrote it to the file or you edited the file'
+        correct: true
+      - 'It is saved in dump.rdb'
+      - 'It is copied to the replicas'
+    explain: 'The file is read at start-up; CONFIG SET changes only the running server.'
+
+  - id: e-info-default
+    question: 'Which section is not printed by `INFO` with no argument?'
+    options:
+      - 'Memory'
+      - 'Keyspace'
+      - text: 'Commandstats'
+        correct: true
+      - 'Server'
+    explain: 'commandstats and latencystats need asking for, or everything.'
+
+  - id: e-info-everything
+    question: 'What does `INFO everything` add to `INFO all`?'
+    options:
+      - 'Nothing'
+      - text: 'The modules'' own sections, such as search_*'
+        correct: true
+      - 'The configuration'
+      - 'The slow log'
+    explain: 'all leaves out the modules'' sections; everything includes them.'
+
+  - id: e-info-cr
+    question: 'A script reads `tcp_port` from INFO and compares it with 6379, and the test fails. Why, most likely?'
+    options:
+      - 'INFO is cached'
+      - text: 'INFO lines end with \r\n, and the \r is still on the value'
+        correct: true
+      - 'The port is a string'
+      - 'INFO is not allowed in scripts'
+    explain: 'tr -d ''\r'' removes the carriage return.'
+
+  - id: e-expires
+    question: '`db0:keys=50,expires=7,avg_ttl=0`. What is expires=7?'
+    options:
+      - 'Seven keys expired since start-up'
+      - text: 'Seven of the fifty keys have a TTL'
+        correct: true
+      - 'A TTL of 7 seconds'
+      - 'Seven expirations per second'
+    explain: 'expired_keys in INFO stats counts keys removed; expires counts keys that have a TTL now.'
+
+  - id: e-hit-rate
+    question: 'Which two INFO stats fields give a cache''s hit rate?'
+    options:
+      - 'expired_keys and evicted_keys'
+      - text: 'keyspace_hits and keyspace_misses'
+        correct: true
+      - 'total_commands_processed and total_connections_received'
+      - 'used_memory and maxmemory'
+    explain: 'hits divided by hits plus misses.'
+
+  - id: e-varies
+    question: 'Which INFO field is safe to compare with a fixed value in a test?'
+    options:
+      - 'uptime_in_seconds'
+      - 'used_memory'
+      - 'run_id'
+      - text: 'redis_mode'
+        correct: true
+    explain: 'The others change every call or every start.'
+
+  - id: e-shutdown-nosave
+    question: 'Which option stops a server without the final snapshot, even with save points set?'
+    options:
+      - 'NOW'
+      - text: 'NOSAVE'
+        correct: true
+      - 'ABORT'
+      - 'FORCE'
+    explain: 'NOSAVE skips the save; NOW skips the wait for replicas.'
+
+  - id: e-shutdown-save
+    question: 'A server runs with `save ""`. How do you stop it and keep its data?'
+    options:
+      - 'SHUTDOWN'
+      - text: 'SHUTDOWN SAVE'
+        correct: true
+      - 'kill -9'
+      - 'SHUTDOWN FORCE'
+    explain: 'With no save points, a plain SHUTDOWN saves nothing; SAVE saves anyway.'
+
+  - id: e-shutdown-fails
+    question: 'The final save fails because the disk is full. What does a plain SHUTDOWN do?'
+    options:
+      - 'Exits anyway'
+      - text: 'Cancels the shutdown and keeps the server running'
+        correct: true
+      - 'Deletes keys to make room'
+      - 'Writes to /tmp'
+    explain: 'FORCE would exit and lose the unsaved data.'
+
+  - id: e-sigkill
+    question: 'What does SIGKILL do to a Redis server?'
+    options:
+      - 'A clean shutdown'
+      - text: 'Kills it at once: nothing is saved since the last snapshot or AOF write'
+        correct: true
+      - 'Reloads the configuration'
+      - 'Starts a snapshot'
+    explain: 'SIGKILL cannot be caught. SIGTERM and SIGINT start the clean path.'
+
+  - id: e-shutdown-timeout
+    question: 'What is `shutdown-timeout` for?'
+    options:
+      - 'How long clients get to disconnect'
+      - text: 'How long a primary waits for its replicas to catch up before it stops'
+        correct: true
+      - 'How long the final save may take'
+      - 'How long to wait before a restart'
+    explain: 'It defaults to 10 seconds, so a failover to a replica loses nothing.'
+
+  - id: e-cmd-port
+    kind: command
+    question: 'PING a server that listens on port 6390.'
+    accept:
+      - redis-cli -p 6390 PING
+    pattern: '^redis-cli -p 6390 (?i:ping)$'
+    explain: '-p picks the port.'
+
+  - id: e-cmd-start
+    kind: command
+    question: 'Start a server in the background on port 6391, from no file.'
+    accept:
+      - redis-server --port 6391 --daemonize yes
+    pattern: '^redis-server (--port 6391 --daemonize yes|--daemonize yes --port 6391)$'
+    explain: 'Every setting can be given as --name value.'
+
+  - id: e-cmd-config-get
+    kind: command
+    question: 'Read the running server''s `maxmemory-policy`.'
+    accept:
+      - redis-cli CONFIG GET maxmemory-policy
+    pattern: '^(redis-cli )?(?i:config) (?i:get) maxmemory-policy$'
+    explain: 'CONFIG GET name returns the name and its value.'
+
+  - id: e-cmd-config-glob
+    kind: command
+    question: 'Read every setting whose name starts with `lazyfree`.'
+    accept:
+      - redis-cli CONFIG GET 'lazyfree*'
+    pattern: '^(redis-cli )?(?i:config) (?i:get) (''lazyfree\*''|"lazyfree\*"|lazyfree\*)$'
+    explain: 'CONFIG GET takes glob patterns; quote it so the shell leaves the * alone.'
+
+  - id: e-cmd-info-two
+    kind: command
+    question: 'Show the memory and persistence sections of INFO in one command.'
+    accept:
+      - redis-cli INFO memory persistence
+    pattern: '^(redis-cli )?(?i:info) ((?i:memory) (?i:persistence)|(?i:persistence) (?i:memory))$'
+    explain: 'INFO takes several sections since 7.0.'
+
+  - id: e-cmd-shutdown-nosave
+    kind: command
+    question: 'Stop the server on port 6392 without saving.'
+    accept:
+      - redis-cli -p 6392 SHUTDOWN NOSAVE
+    pattern: '^redis-cli -p 6392 (?i:shutdown) (?i:nosave)$'
+    explain: 'NOSAVE skips the final snapshot.'
+
+  - id: e-cmd-effective
+    kind: command
+    question: 'Print the lines of /etc/redis/redis.conf that are not comments and not blank.'
+    accept:
+      - grep -vE '^\s*(#|$)' /etc/redis/redis.conf
+    pattern: '^grep -(vE|Ev) ''\^\\s\*\(#\|\$\)'' /etc/redis/redis\.conf$'
+    explain: 'grep -v drops the comment and blank lines.'
+
+practical:
+  tasks:
+    - id: p-start-override
+      title: A file and an override
+      goal: |
+        `/home/learner/lab/exam-start/srv.conf` configures a server on port 6420. Start a server from it in the background, with `maxmemory` set to `32mb` on the command line. Leave the file unchanged.
+      hints:
+        - 'The file comes first: `redis-server /home/learner/lab/exam-start/srv.conf --maxmemory 32mb`.'
+        - 'The file already says daemonize yes.'
+      folder: /home/learner/lab/exam-start
+      setup: |
+        mkdir -p /home/learner/lab/exam-start
+        printf 'port 6420\ndaemonize yes\ndir /home/learner/lab/exam-start\nlogfile /home/learner/lab/exam-start/log\nsave ""\nmaxmemory 16mb\n' > /home/learner/lab/exam-start/srv.conf
+      checks:
+        - name: a server on 6420 has maxmemory 32mb
+          run: |
+            i=0; until redis-cli -p 6420 PING >/dev/null 2>&1 || [ $i -ge 50 ]; do i=$((i+1)); sleep 0.1; done
+            redis-cli -p 6420 --raw CONFIG GET maxmemory | tail -1
+          expect: "33554432"
+        - name: the file still says 16mb
+          run: grep -c '^maxmemory 16mb$' /home/learner/lab/exam-start/srv.conf && redis-cli -p 6420 PING >/dev/null 2>&1 && echo running
+          expect: |
+            1
+            running
+      solution: |
+        redis-server /home/learner/lab/exam-start/srv.conf --maxmemory 32mb
+
+    - id: p-read-settings
+      title: Read a running server
+      goal: |
+        Write two lines to `/home/learner/lab/exam-read/read.txt`, read from the server on port 6379: the value of its `databases` setting, and then the value of its `tcp-keepalive` setting, each as a bare number.
+      hints:
+        - '`redis-cli --raw CONFIG GET databases | tail -1` prints the value alone.'
+      folder: /home/learner/lab/exam-read
+      setup: |
+        mkdir -p /home/learner/lab/exam-read
+      checks:
+        - name: read.txt has databases and tcp-keepalive
+          run: cat /home/learner/lab/exam-read/read.txt
+          expect: |
+            16
+            300
+      solution: |
+        cd ~/lab/exam-read
+        redis-cli --raw CONFIG GET databases | tail -1 > read.txt
+        redis-cli --raw CONFIG GET tcp-keepalive | tail -1 >> read.txt
+        cat read.txt
+
+    - id: p-keep-data
+      title: Stop it, keep it
+      goal: |
+        A server on port 6421 runs with snapshots off and holds the key `exam:keep`. Stop it so that its data is saved to `/home/learner/lab/exam-keep/dump.rdb`.
+      hints:
+        - 'A plain SHUTDOWN saves only with save points.'
+      folder: /home/learner/lab/exam-keep
+      setup: |
+        mkdir -p /home/learner/lab/exam-keep
+        if ! redis-cli -p 6421 PING >/dev/null 2>&1 && [ ! -e /home/learner/lab/exam-keep/dump.rdb ]; then
+          redis-server --port 6421 --daemonize yes --dir /home/learner/lab/exam-keep --save "" --appendonly no --logfile /home/learner/lab/exam-keep/log
+          i=0; until redis-cli -p 6421 PING >/dev/null 2>&1 || [ $i -ge 50 ]; do i=$((i+1)); sleep 0.1; done
+          redis-cli -p 6421 SET exam:keep yes >/dev/null
+        fi
+      checks:
+        - name: the server on 6421 has stopped
+          run: |
+            i=0; while redis-cli -p 6421 PING >/dev/null 2>&1 && [ $i -lt 50 ]; do i=$((i+1)); sleep 0.1; done
+            redis-cli -p 6421 PING >/dev/null 2>&1 && echo running || echo stopped
+          expect: stopped
+        - name: dump.rdb holds exam:keep
+          run: test -s /home/learner/lab/exam-keep/dump.rdb && grep -c 'exam:keep' /home/learner/lab/exam-keep/dump.rdb
+          expect: "1"
+      solution: |
+        redis-cli -p 6421 SHUTDOWN SAVE

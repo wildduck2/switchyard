@@ -58,35 +58,20 @@ PONG
 ```console runnable
 $ redis-cli INFO server | head -16
 # Server
-
 redis_version:8.10.3
-
 redis_git_sha1:00000000
-
 redis_git_dirty:1
-
 redis_build_id:6d77dcbd14a06edb
-
 redis_mode:standalone
-
 os:Linux 6.12.76-linuxkit aarch64
-
 arch_bits:64
-
 monotonic_clock:ARM CNTVCT @ 24 ticks/us
-
 multiplexing_api:epoll
-
 atomicvar_api:c11-builtin
-
 gcc_version:15.2.0
-
-process_id:3658
-
+process_id:10245
 process_supervised:no
-
-run_id:156b13afa75c25ab6f5a3acdf7f3ecd107b53080
-
+run_id:56e5b33f6813bc745c7ca440cebe15706804a706
 tcp_port:6379
 ```
 
@@ -156,11 +141,8 @@ Redis serves everything from RAM. A lookup does not touch a disk, and that is mo
 ```console runnable
 $ redis-cli INFO memory | grep -E '^(used_memory_human|used_memory_peak_human|maxmemory_human|maxmemory_policy):'
 used_memory_human:6.63M
-
 used_memory_peak_human:6.63M
-
 maxmemory_human:0B
-
 maxmemory_policy:noeviction
 ```
 
@@ -183,8 +165,8 @@ That design is the reason two things in this course are true:
 
 ```console runnable
 $ redis-cli TIME
-1) "1794559390"
-2) "419599"
+1) "1794560015"
+2) "702243"
 ```
 
 The first number is seconds since 1970 and the second is microseconds within that second. The FAQ explains the single thread from the other side: Redis is rarely limited by its processor, because it is usually waiting on memory or the network, and recent versions use extra threads for reading and writing sockets while the commands themselves still run one at a time ([FAQ](https://redis.io/docs/latest/develop/get-started/faq/)).

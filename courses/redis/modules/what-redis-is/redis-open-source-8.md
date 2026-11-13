@@ -50,11 +50,11 @@ On this server the old modules are still separate files, loaded by the packaged 
 ```console runnable
 $ redis-cli MODULE LIST
 1) 1) "name"
-   2) "search"
+   2) "ReJSON"
    3) "ver"
-   4) (integer) 81001
+   4) (integer) 81000
    5) "path"
-   6) "/usr/lib/redis/modules/redisearch.so"
+   6) "/usr/lib/redis/modules/rejson.so"
    7) "args"
    8) (empty array)
 2) 1) "name"
@@ -66,11 +66,11 @@ $ redis-cli MODULE LIST
    7) "args"
    8) (empty array)
 3) 1) "name"
-   2) "ReJSON"
+   2) "search"
    3) "ver"
-   4) (integer) 81000
+   4) (integer) 81001
    5) "path"
-   6) "/usr/lib/redis/modules/rejson.so"
+   6) "/usr/lib/redis/modules/redisearch.so"
    7) "args"
    8) (empty array)
 4) 1) "name"

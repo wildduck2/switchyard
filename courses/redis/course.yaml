@@ -68,3 +68,23 @@ modules:
       - id: reading-a-command-page
         title: "Reading a command page"
         objective: "Read a command's syntax, complexity, ACL categories, arity, flags, keys and tips from its page and from COMMAND DOCS and COMMAND INFO, and list a container's subcommands with HELP."
+  - id: installing-and-running
+    part: "Getting started"
+    title: "Installing and running"
+    outcome: "Install Redis, start servers by hand and from files, read redis.conf and the server's own reports, and stop a server without losing data."
+    lessons:
+      - id: the-packages
+        title: "The packages and the files"
+        objective: "Find where the server came from and what each package installed, from the binaries to the module files, the configuration, the data and the log."
+      - id: starting-the-server
+        title: "Starting a server"
+        objective: "Start servers with options, from a file with overrides and from standard input, read the start-up log and the process title, and stop them."
+      - id: redis-conf
+        title: "redis.conf"
+        objective: "Read the configuration file's sections, units and includes, find the settings in effect, and see why the file and a running server can disagree."
+      - id: info-and-config-get
+        title: "INFO and CONFIG GET"
+        objective: "Read INFO's sections and fields, parse one in a script, read the keyspace line, and query settings with CONFIG GET patterns."
+      - id: shutting-down
+        title: "Shutting down"
+        objective: "Stop a server cleanly with SHUTDOWN and its options or a signal, and say what each signal does and why a primary waits for its replicas."

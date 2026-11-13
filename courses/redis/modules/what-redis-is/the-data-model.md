@@ -138,8 +138,8 @@ $ redis-cli ECHO "hello"
 
 ```console runnable
 $ redis-cli TIME
-1) "1794559391"
-2) "356849"
+1) "1794560017"
+2) "52043"
 ```
 
 Use `TIME` when several clients need one clock: a client's own clock can be wrong, and the server's is the one the expirations run on.
