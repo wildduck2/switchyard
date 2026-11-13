@@ -798,3 +798,17 @@ modules:
       - id: blocking-the-server
         title: "What blocks the server"
         objective: "Measure slow commands, busy scripts and pauses delaying other clients, and know the sources of latency."
+  - id: memory
+    part: "Inside the server"
+    title: "Memory"
+    outcome: "Account for a server's memory, key by key and field by field, read MEMORY STATS and DOCTOR, and find and fix fragmentation with active defragmentation."
+    lessons:
+      - id: memory-usage
+        title: "Where the memory goes"
+        objective: "Read INFO memory, measure keys with MEMORY USAGE, and see per-key overhead and encoding thresholds."
+      - id: memory-stats-and-doctor
+        title: "MEMORY STATS, DOCTOR, MALLOC-STATS and PURGE"
+        objective: "Break down memory with MEMORY STATS, diagnose a peak with MEMORY DOCTOR, and purge empty pages."
+      - id: fragmentation-and-defrag
+        title: "Fragmentation and active defragmentation"
+        objective: "Create fragmentation, remove it with active defragmentation, and tune the defrag settings."

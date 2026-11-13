@@ -1,0 +1,406 @@
+id: memory-exam
+title: "[[memory]] exam: Memory"
+intro: |
+  The practical part asks you to measure keys and an encoding change, read MEMORY STATS on a private server, and set up active defragmentation.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-used
+    question: 'What does used_memory count?'
+    options:
+      - 'The process''s resident memory'
+      - text: 'Bytes Redis has allocated through its allocator'
+        correct: true
+      - 'Only key data'
+      - 'Disk usage'
+    explain: 'maxmemory limits it.'
+
+  - id: e-rss
+    question: 'Why is used_memory_rss usually larger than used_memory?'
+    options:
+      - 'It counts swap'
+      - text: 'It includes allocator bookkeeping, fragmentation and freed memory not yet returned'
+        correct: true
+      - 'It counts replicas'
+      - 'It is in bits'
+    explain: 'RSS is what the OS sees.'
+
+  - id: e-dataset
+    question: 'Which field is the memory holding keys and values?'
+    options:
+      - 'used_memory_overhead'
+      - text: 'used_memory_dataset'
+        correct: true
+      - 'used_memory_startup'
+      - 'used_memory_peak'
+    explain: 'Overhead is everything else.'
+
+  - id: e-peak
+    question: 'What is used_memory_peak?'
+    options:
+      - 'The configured limit'
+      - text: 'The highest used_memory has ever been'
+        correct: true
+      - 'Memory at startup'
+      - 'Memory per second'
+    explain: 'Memory freed after a peak often stays with the process.'
+
+  - id: e-usage
+    question: 'What does MEMORY USAGE key report?'
+    options:
+      - 'Only the value''s bytes'
+      - text: 'The bytes the key and its value take, including bookkeeping'
+        correct: true
+      - 'The key''s TTL'
+      - 'The encoding'
+    explain: 'A 5-byte string took 40 bytes.'
+
+  - id: e-samples
+    question: 'What does SAMPLES 0 change in MEMORY USAGE?'
+    options:
+      - 'Nothing'
+      - text: 'Every element is measured instead of estimating from 5'
+        correct: true
+      - 'It skips nested values'
+      - 'It returns 0'
+    explain: 'Exact, but O(N).'
+
+  - id: e-perkey
+    question: 'Why do millions of tiny keys use more memory than the same values in small hashes?'
+    options:
+      - 'Keys are compressed less'
+      - text: 'Each key pays fixed overhead, and small hashes are compact listpacks'
+        correct: true
+      - 'Hashes share values'
+      - 'Strings are padded to 64 bytes'
+    explain: '54 against 8 bytes per value in the lesson.'
+
+  - id: e-listpack
+    question: 'What is a listpack?'
+    options:
+      - 'A list type'
+      - text: 'A compact encoding storing a small collection in one contiguous block'
+        correct: true
+      - 'A compression algorithm'
+      - 'A persistence format'
+    explain: 'Used by small hashes, sets, sorted sets and lists.'
+
+  - id: e-convert
+    question: 'A hash crosses hash-max-listpack-entries. What happens to its memory?'
+    options:
+      - 'It halves'
+      - text: 'It jumps several times as it converts to a hash table'
+        correct: true
+      - 'Nothing'
+      - 'The hash is split'
+    explain: 'About four times in the lesson.'
+
+  - id: e-back
+    question: 'Does a hash table turn back into a listpack when it shrinks?'
+    options:
+      - 'Yes, at once'
+      - text: 'No; conversion goes one way'
+        correct: true
+      - 'Only after a restart'
+      - 'Only with MEMORY PURGE'
+    explain: 'Rewriting the key would.'
+
+  - id: e-value-len
+    question: 'Besides the number of fields, what converts a hash from listpack?'
+    options:
+      - 'A TTL'
+      - text: 'A field value longer than hash-max-listpack-value'
+        correct: true
+      - 'A numeric field'
+      - 'HGETALL'
+    explain: '64 bytes by default.'
+
+  - id: e-intset
+    question: 'When is a set an intset?'
+    options:
+      - 'When it is empty'
+      - text: 'When all members are integers and there are few enough of them'
+        correct: true
+      - 'When it has a TTL'
+      - 'Always'
+    explain: 'set-max-intset-entries.'
+
+  - id: e-raise
+    question: 'What is the cost of raising listpack thresholds a lot?'
+    options:
+      - 'More memory'
+      - text: 'Operations on large listpacks are O(N) scans, so they get slower'
+        correct: true
+      - 'Data loss'
+      - 'No persistence'
+    explain: 'The defaults balance it.'
+
+  - id: e-stats-total
+    question: 'Which MEMORY STATS field equals used_memory?'
+    options:
+      - 'dataset.bytes'
+      - text: 'total.allocated'
+        correct: true
+      - 'allocator.resident'
+      - 'peak.allocated'
+    explain: 'overhead.total plus dataset.bytes.'
+
+  - id: e-stats-buffers
+    question: 'Which MEMORY STATS fields can grow under load and surprise you?'
+    options:
+      - 'keys.count'
+      - text: 'clients.normal, clients.slaves, replication.backlog and aof.buffer'
+        correct: true
+      - 'startup.allocated'
+      - 'dataset.percentage'
+    explain: 'Buffers, not data.'
+
+  - id: e-doctor
+    question: 'After a large deletion, MEMORY DOCTOR mentions a peak. What does it advise?'
+    options:
+      - 'Restart now'
+      - text: 'That high fragmentation after a peak is harmless, the memory will be reused, and MEMORY PURGE may help'
+        correct: true
+      - 'Add more RAM'
+      - 'Disable jemalloc'
+    explain: 'It explains in plain words.'
+
+  - id: e-doctor-empty
+    question: 'What does MEMORY DOCTOR say on a nearly empty server?'
+    options:
+      - 'That all is well'
+      - text: 'That it cannot judge with so little memory in use'
+        correct: true
+      - 'That memory is leaking'
+      - 'Nothing'
+    explain: 'It needs data to work with.'
+
+  - id: e-malloc
+    question: 'In MEMORY MALLOC-STATS, what does resident minus active show?'
+    options:
+      - 'Swap'
+      - text: 'Pages in RAM holding no allocations, not yet returned'
+        correct: true
+      - 'Metadata'
+      - 'Fragmentation inside pages'
+    explain: 'Active minus allocated is the waste inside pages.'
+
+  - id: e-purge
+    question: 'Why did MEMORY PURGE release nothing after deleting three keys in four?'
+    options:
+      - 'It was disabled'
+      - text: 'Almost every page still held some live values; PURGE returns only empty pages'
+        correct: true
+      - 'jemalloc was not in use'
+      - 'The keys had TTLs'
+    explain: 'That waste needs active defragmentation.'
+
+  - id: e-info-lag
+    question: 'Why read VmRSS from /proc right after a purge rather than INFO''s used_memory_rss?'
+    options:
+      - 'INFO is wrong'
+      - text: 'INFO''s RSS is sampled periodically and can lag a second behind'
+        correct: true
+      - 'INFO needs a restart'
+      - 'They measure different processes'
+    explain: '/proc is read live.'
+
+  - id: e-frag
+    question: 'What is external fragmentation?'
+    options:
+      - 'Data on several disks'
+      - text: 'Free space scattered across pages that still hold live values, unusable for other sizes'
+        correct: true
+      - 'Keys spread over databases'
+      - 'Swap usage'
+    explain: 'Mixed sizes and deletions create it.'
+
+  - id: e-frag-figure
+    question: 'Which INFO field measures waste inside pages that hold data?'
+    options:
+      - 'mem_fragmentation_ratio'
+      - text: 'allocator_frag_ratio'
+        correct: true
+      - 'used_memory_peak'
+      - 'maxmemory'
+    explain: 'mem_fragmentation_ratio also counts empty pages and fixed overhead.'
+
+  - id: e-defrag
+    question: 'What does active defragmentation do?'
+    options:
+      - 'Compresses values'
+      - text: 'Moves live values from sparse pages into dense ones, so sparse pages can be released'
+        correct: true
+      - 'Deletes cold keys'
+      - 'Restarts the allocator'
+    explain: 'In slices, while serving clients.'
+
+  - id: e-defrag-start
+    question: 'When does active defragmentation start?'
+    options:
+      - 'Whenever activedefrag is yes'
+      - text: 'When waste exceeds active-defrag-ignore-bytes and fragmentation exceeds active-defrag-threshold-lower'
+        correct: true
+      - 'Only at night'
+      - 'After MEMORY PURGE'
+    explain: '100 MB and 10% by default.'
+
+  - id: e-defrag-cpu
+    question: 'Which settings bound the CPU active defrag uses?'
+    options:
+      - 'hz and io-threads'
+      - text: 'active-defrag-cycle-min and active-defrag-cycle-max'
+        correct: true
+      - 'maxmemory-samples'
+      - 'active-defrag-ignore-bytes'
+    explain: 'Percent of CPU time.'
+
+  - id: e-defrag-running
+    question: 'Where do you see whether a defrag run is in progress?'
+    options:
+      - 'INFO stats active_defrag_hits'
+      - text: 'INFO memory active_defrag_running'
+        correct: true
+      - 'MEMORY DOCTOR'
+      - 'SLOWLOG'
+    explain: '0 when idle.'
+
+  - id: e-headroom
+    question: 'Why set maxmemory below the machine''s RAM?'
+    options:
+      - 'Redis requires it'
+      - text: 'To leave room for fragmentation, buffers and copy-on-write during a fork'
+        correct: true
+      - 'To speed up writes'
+      - 'For replicas'
+    explain: 'RSS can exceed used_memory.'
+
+  - id: e-debug-flag
+    question: 'Why did DEBUG POPULATE fail on a private server started without a config file?'
+    options:
+      - 'The command was renamed'
+      - text: 'enable-debug-command defaults to no; start the server with --enable-debug-command local'
+        correct: true
+      - 'It needs a password'
+      - 'It needs io-threads'
+    explain: 'The lab''s config sets local.'
+
+  - id: e-cmd-usage
+    kind: command
+    question: 'Measure exactly how much memory the key `big:set` uses, examining every element.'
+    accept:
+      - MEMORY USAGE big:set SAMPLES 0
+    pattern: '^(?i:memory usage) big:set (?i:samples) 0$'
+    explain: 'O(N) on a large collection.'
+
+  - id: e-cmd-encoding
+    kind: command
+    question: 'Show the internal encoding of the key `user:7`.'
+    accept:
+      - OBJECT ENCODING user:7
+    pattern: '^(?i:object encoding) user:7$'
+    explain: 'listpack or hashtable for a hash.'
+
+  - id: e-cmd-purge
+    kind: command
+    question: 'Ask the allocator to return empty pages to the operating system now.'
+    accept:
+      - MEMORY PURGE
+    pattern: '^(?i:memory purge)$'
+    explain: 'Only empty pages.'
+
+  - id: e-cmd-defrag
+    kind: command
+    question: 'Turn on active defragmentation at runtime.'
+    accept:
+      - CONFIG SET activedefrag yes
+    pattern: '^(?i:config set) activedefrag yes$'
+    explain: 'It starts once both thresholds are passed.'
+
+practical:
+  tasks:
+    - id: p-encoding
+      title: Find the threshold
+      goal: |
+        In database 5, create the hash `enc:a` with exactly as many fields as `hash-max-listpack-entries` allows while staying a listpack, and the hash `enc:b` with one field more. Then save `MEMORY USAGE` of `enc:a` and of `enc:b`, one per line, to `/home/learner/lab/enc.txt`.
+      hints:
+        - "`t=$(redis-cli CONFIG GET hash-max-listpack-entries | tail -1)`"
+        - "`redis-cli -n 5 EVAL \"for i = 1, tonumber(ARGV[1]) do redis.call('HSET', KEYS[1], 'f' .. i, i) end return 1\" 1 enc:a $t`"
+      setup: |
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+        rm -f /home/learner/lab/enc.txt
+        redis-cli -n 5 DEL enc:a enc:b >/dev/null
+      checks:
+        - name: one listpack, one hash table
+          run: redis-cli -n 5 OBJECT ENCODING enc:a; redis-cli -n 5 OBJECT ENCODING enc:b
+          expect: |
+            listpack
+            hashtable
+        - name: the sizes are saved and the hash table is bigger
+          run: a=$(sed -n 1p /home/learner/lab/enc.txt); b=$(sed -n 2p /home/learner/lab/enc.txt); [ "$a" = "$(redis-cli -n 5 MEMORY USAGE enc:a)" ] && [ "$b" = "$(redis-cli -n 5 MEMORY USAGE enc:b)" ] && [ "$b" -gt "$a" ] && echo ok
+          expect: ok
+      solution: |
+        t=$(redis-cli CONFIG GET hash-max-listpack-entries | tail -1)
+        redis-cli -n 5 EVAL "for i = 1, tonumber(ARGV[1]) do redis.call('HSET', KEYS[1], 'f' .. i, i) end return 1" 1 enc:a $t
+        redis-cli -n 5 EVAL "for i = 1, tonumber(ARGV[1]) do redis.call('HSET', KEYS[1], 'f' .. i, i) end return 1" 1 enc:b $((t + 1))
+        redis-cli -n 5 MEMORY USAGE enc:a > ~/lab/enc.txt
+        redis-cli -n 5 MEMORY USAGE enc:b >> ~/lab/enc.txt
+
+    - id: p-stats
+      title: Read MEMORY STATS
+      goal: |
+        Start a private server on port 6399 that saves nothing and allows `DEBUG` locally, with its files in `/home/learner/lab/m9`, as a daemon. Load 30,000 keys with 50-byte values with `DEBUG POPULATE`. Save its `keys.count` and `dataset.bytes` from `MEMORY STATS`, one per line, to `/home/learner/lab/m9/stats.txt`, and leave it running.
+      hints:
+        - "`redis-server --port 6399 --save '' --enable-debug-command local --dir ~/lab/m9 --logfile ~/lab/m9/log --daemonize yes`"
+        - "`s=$(redis-cli -p 6399 MEMORY STATS); for f in keys.count dataset.bytes; do echo \"$s\" | grep -A1 -x $f | tail -1; done`"
+      setup: |
+        redis-cli -p 6399 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/m9
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+      checks:
+        - name: the keys are loaded
+          run: redis-cli -p 6399 DBSIZE
+          expect: "30000"
+        - name: the saved figures
+          run: c=$(sed -n 1p /home/learner/lab/m9/stats.txt); d=$(sed -n 2p /home/learner/lab/m9/stats.txt); [ "$c" = 30000 ] && [ "$d" -gt 1500000 ] && echo ok
+          expect: ok
+      solution: |
+        mkdir -p ~/lab/m9
+        redis-server --port 6399 --save '' --enable-debug-command local --dir ~/lab/m9 --logfile ~/lab/m9/log --daemonize yes
+        until redis-cli -p 6399 PING > /dev/null 2>&1; do sleep 0.1; done
+        redis-cli -p 6399 DEBUG POPULATE 30000 k 50
+        s=$(redis-cli -p 6399 MEMORY STATS); for f in keys.count dataset.bytes; do echo "$s" | grep -A1 -x $f | tail -1; done > ~/lab/m9/stats.txt
+        cat ~/lab/m9/stats.txt
+
+    - id: p-defrag
+      title: Defrag a fragmented server
+      goal: |
+        A private server on port 6389 holds a fragmented dataset. Turn on active defragmentation on it, starting at 1 MB of waste, and wait until its `allocator_frag_ratio` in `INFO memory` falls below 1.5.
+      hints:
+        - "`redis-cli -p 6389 CONFIG SET activedefrag yes active-defrag-ignore-bytes 1mb`"
+        - "Poll `allocator_frag_ratio` in `redis-cli -p 6389 INFO memory` every half second, with a bound on the number of tries."
+      setup: |
+        redis-cli -p 6389 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        mkdir -p /tmp/frag-exam
+        redis-server --port 6389 --save '' --dir /tmp/frag-exam --logfile /tmp/frag-exam/log --daemonize yes
+        i=0; until redis-cli -p 6389 PING >/dev/null 2>&1 || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6389 EVAL "for i = 1, 300000 do redis.call('SET', 'k:' .. i, string.rep('x', 20 + (i % 7) * 40)) end return 1" 0 >/dev/null
+        redis-cli -p 6389 EVAL "for i = 1, 300000 do if i % 4 ~= 0 then redis.call('DEL', 'k:' .. i) end end return 1" 0 >/dev/null
+      checks:
+        - name: defrag is on
+          run: redis-cli -p 6389 CONFIG GET activedefrag | tail -1
+          expect: "yes"
+        - name: fragmentation fell below 1.5
+          run: 'i=0; until [ "$(redis-cli -p 6389 INFO memory | sed -n ''s/^allocator_frag_ratio:\([0-9.]*\).*/\1/p'' | awk ''{print ($1 < 1.5)}'')" = 1 ] || [ $i -ge 250 ]; do sleep 0.1; i=$((i+1)); done; redis-cli -p 6389 INFO memory | sed -n ''s/^allocator_frag_ratio:\([0-9.]*\).*/\1/p'' | awk ''{print ($1 < 1.5) ? "defragmented" : "still fragmented"}'''
+          expect: defragmented
+        - name: the data survived
+          run: redis-cli -p 6389 DBSIZE
+          expect: "75000"
+      solution: |
+        redis-cli -p 6389 CONFIG SET activedefrag yes active-defrag-ignore-bytes 1mb
+        i=0; until [ "$(redis-cli -p 6389 INFO memory | sed -n 's/^allocator_frag_ratio:\([0-9.]*\).*/\1/p' | awk '{print ($1 < 1.5)}')" = 1 ] || [ $i -ge 120 ]; do sleep 0.5; i=$((i+1)); done
+        redis-cli -p 6389 INFO memory | grep allocator_frag_ratio
