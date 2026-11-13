@@ -1,0 +1,428 @@
+id: sorted-sets-exam
+title: "[[sorted-sets]] exam: Sorted sets"
+intro: |
+  The practical part asks you to keep best scores with conditional updates, query and trim a time index, and build a combined board with weights.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What does a sorted set hold?'
+    options:
+      - 'Members in insertion order'
+      - text: 'Unique members, each with a floating-point score, kept in score order'
+        correct: true
+      - 'Key-value pairs'
+      - 'Duplicate members with counts'
+    explain: 'Order comes from the scores.'
+
+  - id: e-zadd-order
+    question: 'Which is a correct ZADD?'
+    options:
+      - 'ZADD board alice 10'
+      - text: 'ZADD board 10 alice'
+        correct: true
+      - 'ZADD board alice=10'
+      - 'ZADD 10 board alice'
+    explain: 'Score, then member.'
+
+  - id: e-zadd-reply
+    question: 'What does ZADD return without CH?'
+    options:
+      - 'The number of members changed'
+      - text: 'The number of members added'
+        correct: true
+      - 'OK'
+      - 'The new score'
+    explain: 'With CH it counts changed members too.'
+
+  - id: e-xx
+    question: 'What does ZADD XX do?'
+    options:
+      - text: 'Updates existing members only, never adds'
+        correct: true
+      - 'Adds new members only'
+      - 'Deletes members'
+      - 'Doubles the score'
+    explain: 'NX is the opposite.'
+
+  - id: e-gt
+    question: 'alice has 50. What does `ZADD best GT 40 alice` do?'
+    options:
+      - 'Sets 40'
+      - text: 'Nothing, because 40 is not greater'
+        correct: true
+      - 'Sets 90'
+      - 'Fails'
+    explain: 'GT keeps a high score when it is not beaten.'
+
+  - id: e-incr
+    question: 'What does `ZADD z INCR 5 m` return?'
+    options:
+      - '1'
+      - text: 'm''s new score'
+        correct: true
+      - 'OK'
+      - 'The rank'
+    explain: 'INCR makes ZADD behave like ZINCRBY.'
+
+  - id: e-zscore-cost
+    question: 'Why is ZSCORE O(1) on a large sorted set?'
+    options:
+      - 'Scores are cached'
+      - text: 'A hash table maps each member to its score beside the skiplist'
+        correct: true
+      - 'It is not; it is O(log N)'
+      - 'It reads the first element'
+    explain: 'The skiplist orders; the hash table looks up.'
+
+  - id: e-zrank
+    question: 'What does ZRANK return?'
+    options:
+      - 'The rank from the highest score'
+      - text: 'The position from the lowest score, starting at 0'
+        correct: true
+      - 'The score'
+      - 'The number of members with a lower score plus one'
+    explain: 'ZREVRANK counts from the highest.'
+
+  - id: e-withscore
+    question: 'What does `ZREVRANK board m WITHSCORE` return?'
+    options:
+      - 'Only the score'
+      - text: 'm''s rank from the top and its score'
+        correct: true
+      - 'All members with scores'
+      - 'An error'
+    explain: 'WITHSCORE arrived in 7.2.'
+
+  - id: e-ties
+    question: 'How are members with equal scores ordered?'
+    options:
+      - 'Randomly'
+      - 'By insertion time'
+      - text: 'By the member string, byte by byte'
+        correct: true
+      - 'By length'
+    explain: 'Ties are deterministic.'
+
+  - id: e-zcount-excl
+    question: 'What does `ZCOUNT z (10 20` count?'
+    options:
+      - 'Scores from 10 to 20 inclusive'
+      - text: 'Scores above 10 up to and including 20'
+        correct: true
+      - 'Scores from 10 up to but excluding 20'
+      - 'Ranks 10 to 20'
+    explain: '( makes a bound exclusive.'
+
+  - id: e-zrange-rev
+    question: 'Which returns the top three by score?'
+    options:
+      - 'ZRANGE z 0 2'
+      - text: 'ZRANGE z 0 2 REV'
+        correct: true
+      - 'ZRANGE z -3 -1 REV'
+      - 'ZRANK z 3'
+    explain: 'REV reads from the highest score.'
+
+  - id: e-byscore-rev
+    question: 'With BYSCORE and REV, which bound comes first?'
+    options:
+      - 'The low one'
+      - text: 'The high one'
+        correct: true
+      - 'Either'
+      - 'Neither; REV needs ranks'
+    explain: 'ZRANGE z 100 50 BYSCORE REV.'
+
+  - id: e-limit
+    question: 'Which option pages through a score range?'
+    options:
+      - 'COUNT'
+      - text: 'LIMIT offset count'
+        correct: true
+      - 'PAGE'
+      - 'MAXLEN'
+    explain: 'LIMIT works with BYSCORE and BYLEX.'
+
+  - id: e-old-forms
+    question: 'ZRANGEBYSCORE z 0 10 is the deprecated form of what?'
+    options:
+      - text: 'ZRANGE z 0 10 BYSCORE'
+        correct: true
+      - 'ZRANGE z 0 10'
+      - 'ZCOUNT z 0 10'
+      - 'ZRANGESTORE z 0 10'
+    explain: 'ZRANGE covers all the older range commands since 6.2.'
+
+  - id: e-trim-time
+    question: 'A time index uses Unix times as scores. How do you delete entries older than a cutoff C?'
+    options:
+      - 'ZREMRANGEBYRANK idx 0 C'
+      - text: 'ZREMRANGEBYSCORE idx -inf (C'
+        correct: true
+      - 'ZPOPMIN idx C'
+      - 'ZREM idx C'
+    explain: 'Remove by score up to, but excluding, the cutoff.'
+
+  - id: e-topn
+    question: 'How do you keep only the 100 highest-scoring members?'
+    options:
+      - 'ZREMRANGEBYSCORE z 0 100'
+      - text: 'ZREMRANGEBYRANK z 0 -101'
+        correct: true
+      - 'ZPOPMAX z 100'
+      - 'ZRANGE z 0 99 STORE'
+    explain: 'Ranks 0 to -101 are everything below the top 100.'
+
+  - id: e-lex-scores
+    question: 'When are BYLEX ranges meaningful?'
+    options:
+      - 'Always'
+      - text: 'When every member has the same score'
+        correct: true
+      - 'When scores are integers'
+      - 'Only with REV'
+    explain: 'Lex order applies among equal scores.'
+
+  - id: e-lex-prefix
+    question: 'Which range returns members starting with ap?'
+    options:
+      - text: "'[ap' '(aq'"
+        correct: true
+      - "'[ap' '[ap'"
+      - "'(ap' '(aq'"
+      - "ap aq"
+    explain: 'Start at the prefix, end before the next one.'
+
+  - id: e-zpopmin
+    question: 'What does ZPOPMIN return?'
+    options:
+      - 'The member only'
+      - text: 'The member and its score, removed atomically'
+        correct: true
+      - 'The rank'
+      - 'Nothing'
+    explain: 'Two workers never take the same member.'
+
+  - id: e-schedule
+    question: 'Why does a delayed-job worker not use ZPOPMIN?'
+    options:
+      - 'It is slow'
+      - text: 'It would take the earliest job even before it is due'
+        correct: true
+      - 'Scores cannot be times'
+      - 'It blocks'
+    explain: 'Read with BYSCORE up to now.'
+
+  - id: e-bzpop
+    question: 'What does `BZPOPMIN q 1` return when q stays empty?'
+    options:
+      - 'An error'
+      - text: 'nil, after one second'
+        correct: true
+      - 'An empty array at once'
+      - 'It waits for ever'
+    explain: 'The same timeout rules as blocking list pops.'
+
+  - id: e-default-agg
+    question: 'How does ZUNIONSTORE combine the scores of a member found in two inputs, by default?'
+    options:
+      - 'MAX'
+      - text: 'SUM'
+        correct: true
+      - 'MIN'
+      - 'COUNT'
+    explain: 'AGGREGATE changes it.'
+
+  - id: e-count-agg
+    question: 'What does AGGREGATE COUNT give each member?'
+    options:
+      - 'The sum of scores'
+      - text: 'The number of inputs it appears in'
+        correct: true
+      - 'Its rank'
+      - '1'
+    explain: 'Added in 8.8.'
+
+  - id: e-weights
+    question: 'x is 10 in a and 5 in b. ZUNION 2 a b WEIGHTS 2 1 gives x what?'
+    options:
+      - '15'
+      - text: '25'
+        correct: true
+      - '30'
+      - '20'
+    explain: '10 times 2 plus 5.'
+
+  - id: e-set-input
+    question: 'A plain set is an input to ZINTER. What score do its members contribute?'
+    options:
+      - '0'
+      - text: '1'
+        correct: true
+      - 'Their length'
+      - 'It is refused'
+    explain: 'Sets count as score 1.'
+
+  - id: e-zdiff-scores
+    question: 'Which scores does ZDIFF keep?'
+    options:
+      - 'The sum'
+      - text: 'The first set''s'
+        correct: true
+      - 'The last set''s'
+      - 'None'
+    explain: 'It returns members of the first set not in the others.'
+
+  - id: e-encodings
+    question: 'Which encodings does a sorted set use?'
+    options:
+      - 'intset and hashtable'
+      - text: 'listpack when small, skiplist with a hash table when large'
+        correct: true
+      - 'quicklist'
+      - 'raw'
+    explain: 'The conversion is one-way.'
+
+  - id: e-cmd-zadd
+    kind: command
+    question: 'Give `bob` a score of 42 in `board`.'
+    accept:
+      - redis-cli ZADD board 42 bob
+    pattern: '^(redis-cli )?(?i:zadd) board 42 bob$'
+    explain: 'Score, then member.'
+
+  - id: e-cmd-zincrby
+    kind: command
+    question: 'Add 5 to `bob`''s score in `board`.'
+    accept:
+      - redis-cli ZINCRBY board 5 bob
+    pattern: '^(redis-cli )?(?i:zincrby) board 5 bob$'
+    explain: 'ZINCRBY key increment member.'
+
+  - id: e-cmd-top
+    kind: command
+    question: 'Read the top 10 of `board` with their scores.'
+    accept:
+      - redis-cli ZRANGE board 0 9 REV WITHSCORES
+    pattern: '^(redis-cli )?(?i:zrange) board 0 9 ((?i:rev) (?i:withscores)|(?i:withscores) (?i:rev))$'
+    explain: 'REV from the highest score.'
+
+  - id: e-cmd-revrank
+    kind: command
+    question: 'Read `bob`''s rank from the top of `board`.'
+    accept:
+      - redis-cli ZREVRANK board bob
+    pattern: '^(redis-cli )?(?i:zrevrank) board bob( (?i:withscore))?$'
+    explain: '0 is first.'
+
+  - id: e-cmd-byscore
+    kind: command
+    question: 'Read the members of `events` with scores from 100 to 200.'
+    accept:
+      - redis-cli ZRANGE events 100 200 BYSCORE
+    pattern: '^(redis-cli )?(?i:zrange) events 100 200 (?i:byscore)( (?i:withscores))?$'
+    explain: 'BYSCORE switches ZRANGE to scores.'
+
+  - id: e-cmd-zpopmin
+    kind: command
+    question: 'Take the lowest-scoring member off `tasks`.'
+    accept:
+      - redis-cli ZPOPMIN tasks
+    pattern: '^(redis-cli )?(?i:zpopmin) tasks( 1)?$'
+    explain: 'It returns member and score.'
+
+  - id: e-cmd-zunionstore
+    kind: command
+    question: 'Store the sum of `d1` and `d2` in `week`.'
+    accept:
+      - redis-cli ZUNIONSTORE week 2 d1 d2
+    pattern: '^(redis-cli )?(?i:zunionstore) week 2 d1 d2( (?i:aggregate) (?i:sum))?$'
+    explain: 'Destination, numkeys, keys.'
+
+  - id: e-cmd-zcard
+    kind: command
+    question: 'Count the members of `board`.'
+    accept:
+      - redis-cli ZCARD board
+    pattern: '^(redis-cli )?(?i:zcard) board$'
+    explain: 'O(1).'
+
+  - id: e-cmd-zrem
+    kind: command
+    question: 'Remove `bob` from `board`.'
+    accept:
+      - redis-cli ZREM board bob
+    pattern: '^(redis-cli )?(?i:zrem) board bob$'
+    explain: 'ZREM returns how many it removed.'
+
+practical:
+  tasks:
+    - id: p-best
+      title: Personal bests
+      goal: |
+        `exam:best` keeps each player's highest score. Record new scores, `kim` 70 and `lee` 90, so that a score changes only when it is beaten, and add `max` with 50.
+      hints:
+        - '`ZADD exam:best GT 70 kim 90 lee 50 max` adds new members and raises only beaten scores.'
+      setup: |
+        redis-cli DEL exam:best >/dev/null
+        redis-cli ZADD exam:best 80 kim 85 lee >/dev/null
+      checks:
+        - name: kim 80, lee 90, max 50
+          run: redis-cli --raw ZMSCORE exam:best kim lee max
+          expect: |
+            80
+            90
+            50
+      solution: |
+        redis-cli ZADD exam:best GT 70 kim 90 lee 50 max
+
+    - id: p-time-index
+      title: A time index
+      goal: |
+        `exam:log` is a time index with Unix times as scores. Store the entries from 1000 to 2000 inclusive in `exam:log:window`, then delete every entry with a score below 1000 from `exam:log`.
+      hints:
+        - '`ZRANGESTORE exam:log:window exam:log 1000 2000 BYSCORE`'
+        - "`ZREMRANGEBYSCORE exam:log -inf '(1000'`"
+      setup: |
+        redis-cli DEL exam:log exam:log:window >/dev/null
+        redis-cli ZADD exam:log 500 a 1000 b 1500 c 2000 d 2500 e >/dev/null
+      checks:
+        - name: the window holds b, c and d
+          run: redis-cli --raw ZRANGE exam:log:window 0 -1
+          expect: |
+            b
+            c
+            d
+        - name: a is gone and b remains
+          run: redis-cli --raw ZRANGE exam:log 0 -1
+          expect: |
+            b
+            c
+            d
+            e
+      solution: |
+        redis-cli ZRANGESTORE exam:log:window exam:log 1000 2000 BYSCORE
+        redis-cli ZREMRANGEBYSCORE exam:log -inf '(1000'
+
+    - id: p-weighted
+      title: A weighted board
+      goal: |
+        `exam:views` and `exam:likes` score articles. Store in `exam:rank` a combined score where each like is worth five views.
+      hints:
+        - '`ZUNIONSTORE exam:rank 2 exam:views exam:likes WEIGHTS 1 5`'
+      setup: |
+        redis-cli DEL exam:views exam:likes exam:rank >/dev/null
+        redis-cli ZADD exam:views 100 a1 40 a2 >/dev/null
+        redis-cli ZADD exam:likes 2 a1 20 a2 >/dev/null
+      checks:
+        - name: a1 110 and a2 140
+          run: redis-cli --raw ZMSCORE exam:rank a1 a2
+          expect: |
+            110
+            140
+      solution: |
+        redis-cli ZUNIONSTORE exam:rank 2 exam:views exam:likes WEIGHTS 1 5

@@ -229,3 +229,26 @@ modules:
       - id: set-encodings
         title: "How sets are stored"
         objective: "Tell intset, listpack and hashtable apart, watch conversions, and measure what an intset saves."
+  - id: sorted-sets
+    part: "Core data types"
+    title: "Sorted sets"
+    outcome: "Use sorted sets for leaderboards, time indexes, priority queues and string indexes: score and rank members, query by rank, score and member, pop by score, combine sets with weights and aggregators, and know the skiplist underneath."
+    lessons:
+      - id: scores-and-ranks
+        title: "Scores and ranks"
+        objective: "Add and update members with ZADD and its options, read and change scores, rank with ZRANK and ZREVRANK, count with ZCARD and ZCOUNT, and remove with ZREM."
+      - id: range-queries
+        title: "Range queries"
+        objective: "Query by rank and score with ZRANGE, REV, BYSCORE and LIMIT, store ranges with ZRANGESTORE, remove ranges, and know the deprecated range commands."
+      - id: lex-ranges
+        title: "Lexicographic ranges"
+        objective: "Query same-score sets by member with BYLEX, ZLEXCOUNT and ZREMRANGEBYLEX, and build prefix searches and composite indexes."
+      - id: popping
+        title: "Popping by score"
+        objective: "Pop by score with ZPOPMIN, ZPOPMAX and ZMPOP, wait with BZPOPMIN, BZPOPMAX and BZMPOP, and build priority queues and schedules."
+      - id: combining-sorted-sets
+        title: "Combining sorted sets"
+        objective: "Combine sorted sets with ZUNION, ZINTER and ZDIFF, weights and the SUM, MIN, MAX and COUNT aggregators, and count with ZINTERCARD."
+      - id: sorted-set-encodings
+        title: "How sorted sets are stored"
+        objective: "Tell listpack from skiplist, explain the skiplist and hash pairing, and watch the conversion."
