@@ -748,3 +748,15 @@ modules:
       - id: stream-jobs
         title: "Jobs on streams, with retries and dead letters"
         objective: "Consume jobs with a group, take over stuck ones with XAUTOCLAIM, retry, and dead-letter failures."
+  - id: locks-and-leases
+    part: "Use cases"
+    title: "Locks and leases"
+    outcome: "Coordinate processes with Redis locks: take leases with SET NX PX, release and extend them safely, fence the resource against late holders, pool leases, and know when a Redis lock is not enough."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: locks
+        title: "Locks with SET NX PX"
+        objective: "Take a lease with a token, release it with DELEX IFEQ, extend it with SET IFEQ, and do both as functions."
+      - id: fencing-and-limits
+        title: "Fencing tokens, lease pools, and the limits of Redis locks"
+        objective: "Reject late writes with fencing tokens, allow N holders with a lease pool, and judge failover risk."
