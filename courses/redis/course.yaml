@@ -540,3 +540,14 @@ modules:
       - id: t-digest
         title: "t-digest"
         objective: "Estimate quantiles, ranks and trimmed means, and merge digests."
+  - id: pipelining
+    part: "Programming Redis"
+    title: "Pipelining"
+    outcome: "Measure round trips and remove them: pipeline commands, compare pipelines with transactions and scripts, and load data in bulk with the Redis protocol and --pipe."
+    lessons:
+      - id: round-trips
+        title: "Round trips and pipelining"
+        objective: "Measure round-trip latency, measure pipelining's effect, and choose between pipelines, transactions and scripts."
+      - id: mass-insertion
+        title: "Mass insertion with --pipe"
+        objective: "Write the Redis protocol, generate it from data, and load it with redis-cli --pipe."
