@@ -56,7 +56,7 @@ $ for i in 1 2; do kafka-console-consumer.sh --bootstrap-server localhost:9092 -
 The loop gives the prompt back at once. An interactive shell may also print a job number and a process id for each background command, such as `[1] 4242`; the numbers vary. Joining takes a few seconds: the coordinator waits `group.initial.rebalance.delay.ms` (3000) after the first member of a new group arrives, so that members starting together are assigned in one go. Wait until the group is settled with both members. `--describe --state` prints one line about the group, ending with its state and member count:
 
 ```console runnable
-$ until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group workers --state 2>/dev/null | grep -Eq 'Stable +2$'; do sleep 1; done
+$ w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group workers --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
 
 $ kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group workers --state
 
@@ -127,7 +127,7 @@ A partition is never split between members, so a group cannot use more members t
 ```console runnable
 $ for i in 1 2 3 4; do kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic jobs --group crowd --timeout-ms 15000 > /dev/null 2>&1 & done
 
-$ until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group crowd --state 2>/dev/null | grep -Eq 'Stable +4$'; do sleep 1; done
+$ w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group crowd --state 2>/dev/null | grep -Eq 'Stable +4$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
 
 $ kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group crowd --members
 
@@ -188,7 +188,7 @@ The notice every console consumer prints first points at this protocol: it is pr
 ```console runnable
 $ for i in 1 2; do kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic jobs --group workers-848 --command-property group.protocol=consumer --timeout-ms 30000 > /dev/null 2>&1 & done
 
-$ until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group workers-848 --state 2>/dev/null | grep -Eq 'Stable +2$'; do sleep 1; done
+$ w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group workers-848 --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
 
 $ kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group workers-848 --state
 
@@ -323,7 +323,7 @@ checks:
     within: 60
 solution: |
   for i in 1 2; do kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic parcels --group sorters --from-beginning --timeout-ms 20000 > ~/lab/consumer-groups/s$i.txt 2>/dev/null & done
-  until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group sorters --state 2>/dev/null | grep -Eq 'Stable +2$'; do sleep 1; done
+  w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group sorters --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
   kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group sorters --members > ~/lab/consumer-groups/members.txt
   wait
 ```

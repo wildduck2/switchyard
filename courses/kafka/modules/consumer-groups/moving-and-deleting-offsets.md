@@ -120,7 +120,7 @@ The tool's help says "instances should be inactive", and it enforces it: a reset
 ```console runnable
 $ kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic events --group replayer --timeout-ms 15000 > /dev/null 2>&1 &
 
-$ until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group replayer --state 2>/dev/null | grep -Eq 'Stable +1$'; do sleep 1; done
+$ w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group replayer --state 2>/dev/null | grep -Eq 'Stable +1$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
 
 $ kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group replayer --topic events --to-earliest --execute
 

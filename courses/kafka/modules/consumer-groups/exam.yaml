@@ -317,6 +317,6 @@ practical:
           within: 60
       solution: |
         for i in 1 2; do kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-tasks --group p-workers --from-beginning --timeout-ms 20000 > /dev/null 2>&1 & done
-        until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-workers --state 2>/dev/null | grep -Eq 'Stable +2$'; do sleep 1; done
+        w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-workers --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
         kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-workers --members > /home/learner/lab/exam-groups/members.txt
         wait

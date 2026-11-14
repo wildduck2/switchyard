@@ -118,9 +118,9 @@ Now give `ledger` a member, in the background, and look while it runs:
 ```console runnable
 $ kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic payments --group ledger --timeout-ms 30000 > /dev/null 2>&1 &
 
-$ until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group ledger --state 2>/dev/null | grep -Eq 'Stable +1$'; do sleep 1; done
+$ w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group ledger --state 2>/dev/null | grep -Eq 'Stable +1$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
 
-$ until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group ledger 2>/dev/null | awk '$1=="ledger" && $3==1 && $6==0 {ok=1} END {exit !ok}'; do sleep 1; done
+$ w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group ledger 2>/dev/null | awk '$1=="ledger" && $3==1 && $6==0 {ok=1} END {exit !ok}' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
 
 $ kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group ledger
 

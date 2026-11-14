@@ -55,11 +55,11 @@ Created topic shipments.
 
 $ kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic shipments --group shipper --command-property auto.commit.interval.ms=60000 --timeout-ms 60000 > ~/lab/consumer-groups/shipped.txt 2>/dev/null &
 
-$ until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group shipper --state 2>/dev/null | grep -Eq 'Stable +1$'; do sleep 1; done
+$ w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group shipper --state 2>/dev/null | grep -Eq 'Stable +1$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
 
 $ printf 'box-1\nbox-2\nbox-3\n' | kcat -b localhost:9092 -P -t shipments
 
-$ until [ "$(wc -l < ~/lab/consumer-groups/shipped.txt)" -eq 3 ]; do sleep 1; done; cat ~/lab/consumer-groups/shipped.txt
+$ w=0; until [ "$(wc -l < ~/lab/consumer-groups/shipped.txt)" -eq 3 ] || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done; cat ~/lab/consumer-groups/shipped.txt
 box-1
 box-2
 box-3
@@ -73,7 +73,7 @@ The consumer joined, the three records arrived and it printed them (the console 
 It never committed, and it never said goodbye either. A consumer that closes leaves the group at once; one that is killed stays a member, holding partition 0, until its heartbeats have been missing for `session.timeout.ms`, 45 seconds. Watch the coordinator give up on it:
 
 ```console runnable
-$ until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group shipper --state 2>/dev/null | grep -Eq 'Empty +0$'; do sleep 1; done; echo gone
+$ w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group shipper --state 2>/dev/null | grep -Eq 'Empty +0$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done; echo gone
 gone
 /home/learner/.redcap.sh: line 35:   599 Killed                     kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic shipments --group shipper --command-property auto.commit.interval.ms=60000 --timeout-ms 60000 > ~/lab/consumer-groups/shipped.txt 2> /dev/null
 ```
