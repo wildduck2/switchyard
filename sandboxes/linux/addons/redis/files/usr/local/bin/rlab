@@ -5,7 +5,8 @@
 #                                  course's server, it allows DEBUG and MODULE from this machine
 #   rlab replicas <n>              n replicas of the server on 6379, on 6380 and up
 #   rlab sentinel <n>              n Sentinels on 26379 and up, watching 6379 as mymaster
-#   rlab cluster <primaries> [r]   a cluster on 7000 and up, r replicas for each primary
+#   rlab cluster <primaries> [r] [args...]   a cluster on 7000 and up, r replicas for each
+#                                  primary; the redis-server args go to every node
 #   rlab expose                    the server on 6379 answers other machines too
 #   rlab status                    one line per process rlab started: role and port
 #   rlab stop                      every process rlab started stops, and its folder goes
@@ -115,14 +116,17 @@ case "${1:-}" in
     done
     ;;
   cluster)
-    np=${2:?usage: rlab cluster <primaries> [replicas]}
-    nr=${3:-0}
+    shift
+    np=${1:?usage: rlab cluster <primaries> [replicas] [redis-server args...]}
+    shift
+    nr=0
+    case "${1:-}" in '' | *[!0-9]*) ;; *) nr=$1; shift ;; esac
     total=$((np * (1 + nr)))
     hosts=''
     i=0
     while [ $i -lt "$total" ]; do
       p=$((7000 + i))
-      start_server "$p" --cluster-enabled yes --cluster-config-file "$base/$p/nodes.conf" >/dev/null
+      start_server "$p" --cluster-enabled yes --cluster-config-file "$base/$p/nodes.conf" "$@" >/dev/null
       hosts="$hosts 127.0.0.1:$p"
       i=$((i + 1))
     done

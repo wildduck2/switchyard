@@ -946,3 +946,17 @@ modules:
       - id: slots-and-hash-tags
         title: "Hash slots and hash tags"
         objective: "Compute slots with CLUSTER KEYSLOT and by hand, see MOVED and CROSSSLOT, tag keys into one slot, and count a slot's keys with COUNTKEYSINSLOT and GETKEYSINSLOT."
+  - id: creating-a-cluster
+    part: "Cluster"
+    title: "Creating a cluster"
+    outcome: "Start servers in cluster mode and join them into a cluster with redis-cli --cluster create, then with the CLUSTER commands it runs one at a time. Read what each node knows from the cluster bus, see config epochs settle a slot two primaries claim, and watch the nodes mark a node as failed."
+    lessons:
+      - id: cluster-create
+        title: "Creating a cluster"
+        objective: "Create a cluster of three primaries with a replica each with redis-cli --cluster create, check it with --cluster check and info, and read the nodes.conf a node rejoins from."
+      - id: cluster-commands
+        title: "Building a cluster by hand"
+        objective: "Build a cluster with SET-CONFIG-EPOCH, MEET and ADDSLOTSRANGE, see DELSLOTS change one node's view and the higher config epoch win a slot, then take nodes apart with FORGET, FLUSHSLOTS, SAVECONFIG and RESET."
+      - id: the-cluster-bus
+        title: "The cluster bus"
+        objective: "Read CLUSTER NODES, SHARDS, SLOTS, REPLICAS, INFO and LINKS, rank slots with SLOT-STATS, and watch a paused replica go from PFAIL to FAIL and back."

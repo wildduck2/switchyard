@@ -1,0 +1,605 @@
+id: creating-a-cluster-exam
+title: "[[creating-a-cluster]] exam: creating a cluster"
+intro: |
+  The practical part asks you to add a replica to a running cluster, repair a node that dropped slots from its table, and take a node out so it can start again as a new one.
+passPercent: 80
+minutes: 35
+draw: 15
+
+questions:
+  - id: e-enabled
+    question: 'Which setting turns a Redis server into a cluster node, and when can it be set?'
+    options:
+      - text: 'cluster-enabled yes, only when the server starts'
+        correct: true
+      - 'cluster-enabled yes, with CONFIG SET at any time'
+      - 'cluster-mode on, in redis-cli'
+      - 'None: a server with replicas is a cluster node'
+    explain: 'CONFIG SET refuses it with "can''t set immutable config".'
+
+  - id: e-bus-port
+    question: 'A node''s client port is 7000, and cluster-port is left at 0. Which port does its cluster bus use?'
+    options:
+      - '7001'
+      - '26379'
+      - text: '17000'
+        correct: true
+      - 'The same port, 7000'
+    explain: 'The bus port is the client port plus 10000, unless cluster-port sets another.'
+
+  - id: e-fresh
+    question: 'A node was just started in cluster mode, and nothing else was done. What does it answer to SET a 1?'
+    options:
+      - 'OK'
+      - 'MOVED 15495 127.0.0.1:7002'
+      - text: 'CLUSTERDOWN Hash slot not served'
+        correct: true
+      - 'ERR This instance has cluster support disabled'
+    explain: 'It knows only itself and serves no slot.'
+
+  - id: e-node-id
+    question: 'Where does a cluster node''s ID come from?'
+    options:
+      - 'A hash of its IP address and port'
+      - 'redis-cli --cluster create hands it out'
+      - text: 'The node picks one at random the first time it starts, and keeps it in nodes.conf'
+        correct: true
+      - 'The first node it meets assigns it'
+    explain: 'The ID stays the same when the node''s address changes. The other nodes know it by its ID.'
+
+  - id: e-three
+    question: 'Why does redis-cli refuse to create a cluster with only two primaries?'
+    options:
+      - 'Two primaries can''t split 16384 slots'
+      - text: 'A failed primary is only replaced when a majority of primaries agree it failed, and one primary out of two isn''t a majority'
+        correct: true
+      - 'Each primary needs two neighbours to gossip with'
+      - 'Two primaries would run out of memory'
+    explain: 'With three, the two that remain are still a majority.'
+
+  - id: e-six
+    question: 'You run redis-cli --cluster create with six nodes and --cluster-replicas 1. What do you get?'
+    options:
+      - 'Six primaries, each with a replica on another machine'
+      - text: 'Three primaries with one replica each, the slots split evenly between the primaries'
+        correct: true
+      - 'One primary with five replicas'
+      - 'Two primaries with two replicas each'
+    explain: 'Each primary gets 5461 or 5462 slots.'
+
+  - id: e-anti-affinity
+    question: 'What does the anti-affinity step of --cluster create try to avoid?'
+    options:
+      - 'Two primaries serving adjacent slots'
+      - text: 'A replica on the same host as its primary, where one machine failing would take both'
+        correct: true
+      - 'Two replicas of one primary'
+      - 'A node on a port below 1024'
+    explain: 'When every node is on one host, it warns that some replicas share their primary''s host.'
+
+  - id: e-cluster-yes
+    question: 'What does --cluster-yes do?'
+    options:
+      - 'Fixes every problem --cluster check reports'
+      - text: 'Answers yes to the "Can I set the above configuration?" prompt, so the command doesn''t wait for you'
+        correct: true
+      - 'Turns on cluster-enabled on every node'
+      - 'Skips the CLUSTER MEET step'
+    explain: 'It''s how scripts run create, add-node or fix without a person at the keyboard.'
+
+  - id: e-create-steps
+    question: 'What does redis-cli --cluster create send to the nodes, in order?'
+    options:
+      - 'One CLUSTER CREATE command to the first node'
+      - text: 'ADDSLOTS to the primaries, SET-CONFIG-EPOCH to each node, MEET to join them, then REPLICATE to the replicas'
+        correct: true
+      - 'REPLICATE first, then ADDSLOTS'
+      - 'It edits each node''s nodes.conf and restarts it'
+    explain: 'Every step is an ordinary CLUSTER command, which you can also run by hand.'
+
+  - id: e-check
+    question: 'What does redis-cli --cluster check confirm?'
+    options:
+      - 'That every key has a replica copy'
+      - text: 'That all nodes agree on which primary serves each slot, that no slot is halfway through a move, and that all 16384 slots are covered'
+        correct: true
+      - 'That every node runs the same Redis version'
+      - 'That the nodes'' clocks agree'
+    explain: 'redis-cli --cluster fix tries to repair what check reports.'
+
+  - id: e-info
+    question: 'What does redis-cli --cluster info show for each primary?'
+    options:
+      - text: 'Its keys, its slots and its number of replicas'
+        correct: true
+      - 'Its memory and CPU use'
+      - 'Its full CLUSTER NODES table'
+      - 'Its log'
+    explain: 'It ends with the total of keys and the average per slot.'
+
+  - id: e-nodes-conf
+    question: 'Who writes a node''s nodes.conf?'
+    options:
+      - 'The operator, before the first start'
+      - 'redis-cli --cluster create, on every node'
+      - text: 'The node itself, whenever its view of the cluster changes'
+        correct: true
+      - 'CONFIG REWRITE'
+    explain: 'You never edit it. CLUSTER SAVECONFIG makes the node write it at once.'
+
+  - id: e-restart
+    question: 'A replica restarts, and its nodes.conf is still there. What happens?'
+    options:
+      - 'It comes back as an empty primary with a new ID'
+      - text: 'It comes back with the same ID and role, and reconnects to the nodes in the file'
+        correct: true
+      - 'It waits for CLUSTER MEET'
+      - 'It refuses to start until the file is deleted'
+    explain: 'Without the file, it would start as a stranger with a new ID, and have to be added again.'
+
+  - id: e-nat
+    question: 'Nodes run in containers behind Docker''s port mapping, and clients get redirected to addresses they can''t reach. Which fixes do the docs give?'
+    options:
+      - 'Raise cluster-node-timeout'
+      - text: 'Run the containers with host networking, or set each node''s public address with the cluster-announce settings'
+        correct: true
+      - 'Use redis-cli -c'
+      - 'Give every node the same port'
+    explain: 'cluster-announce-ip, -port, -tls-port and -bus-port replace the address a node sees itself.'
+
+  - id: e-epoch
+    question: 'What is a primary''s config epoch for?'
+    options:
+      - 'Counting its failovers'
+      - text: 'It''s the version of its claim on its slots: when two primaries claim one slot, the higher epoch wins'
+        correct: true
+      - 'Timing its heartbeats'
+      - 'Naming its replication stream'
+    explain: 'A failover creates a new, higher epoch, so the new primary''s claim wins over the old one''s.'
+
+  - id: e-set-epoch
+    question: 'You run CLUSTER SET-CONFIG-EPOCH 5 on a node that has already met another node. What happens?'
+    options:
+      - 'Its epoch becomes 5'
+      - 'Every node''s epoch becomes 5'
+      - text: 'It''s refused: an epoch can only be set this way on a node that knows no other node'
+        correct: true
+      - 'The node leaves the cluster'
+    explain: 'The epoch also has to be 0. redis-cli uses it once, on new nodes, before they meet.'
+
+  - id: e-meet
+    question: 'What does CLUSTER MEET take?'
+    options:
+      - 'The other node''s ID'
+      - text: 'The other node''s IP address and client port, and its bus port if that isn''t the client port plus 10000'
+        correct: true
+      - 'A cluster name'
+      - 'The slots to share'
+    explain: 'The node then greets the other one on its bus port.'
+
+  - id: e-gossip
+    question: 'You tell node A to meet B, and A to meet C. What about B and C?'
+    options:
+      - 'They never learn about each other'
+      - text: 'They meet on their own, because A mentions each to the other in its messages'
+        correct: true
+      - 'They need CLUSTER MEET as well'
+      - 'C replaces B'
+    explain: 'Every node needs a chain of known nodes to every other. Gossip completes the mesh.'
+
+  - id: e-handshake
+    question: 'Right after CLUSTER MEET, the new node''s line on the node that got the command shows the flag handshake. Why?'
+    options:
+      - 'The new node failed'
+      - text: 'The two haven''t talked yet, so the line carries an ID made up for the moment'
+        correct: true
+      - 'The new node is a replica'
+      - 'The new node''s bus port is closed for good'
+    explain: 'Once the new node answers, its line shows its real ID.'
+
+  - id: e-addslotsrange
+    question: 'What does CLUSTER ADDSLOTSRANGE 0 5460 do?'
+    options:
+      - 'Moves slots 0 to 5460 to this node, with their keys'
+      - text: 'Makes the node it''s sent to claim slots 0 to 5460, which must have no primary yet'
+        correct: true
+      - 'Counts the keys in slots 0 to 5460'
+      - 'Splits slots 0 to 5460 among the primaries'
+    explain: 'It came with Redis 7.0. CLUSTER ADDSLOTS names each slot instead.'
+
+  - id: e-own-view
+    question: 'Right after ADDSLOTSRANGE on three new primaries, one of them reports cluster_slots_assigned:5460, only its own slots. Why?'
+    options:
+      - 'The other ADDSLOTSRANGE commands failed'
+      - text: 'The others'' claims haven''t reached it yet: each primary''s claim spreads in its messages'
+        correct: true
+      - 'Each node only ever counts its own slots'
+      - 'The count is out of date until a restart'
+    explain: 'A moment later, every node counts every assigned slot.'
+
+  - id: e-replicate
+    question: 'A node has joined the cluster and serves no slot. How does it become a replica of 7000?'
+    options:
+      - 'REPLICAOF 127.0.0.1 7000'
+      - text: 'CLUSTER REPLICATE with 7000''s node ID, sent to the new node'
+        correct: true
+      - 'CLUSTER MEET with 7000''s ID'
+      - 'CLUSTER ADDSLOTS of 7000''s slots'
+    explain: 'In a cluster, REPLICAOF is refused. A replica names its primary by ID.'
+
+  - id: e-delslots
+    question: 'You send CLUSTER DELSLOTS 6000 to 7001, which serves slot 6000. What do the other nodes do?'
+    options:
+      - 'They take slot 6000 over'
+      - 'They mark slot 6000 as having no primary'
+      - text: 'Nothing: they keep believing 7001 serves it, until a node claims it with a higher config epoch'
+        correct: true
+      - 'They send 7001 an error'
+    explain: 'DELSLOTS changes only the table of the node you send it to.'
+
+  - id: e-delslots-down
+    question: 'After DELSLOTSRANGE on 7001, does 7001 still serve the keys in the slots it kept?'
+    options:
+      - 'Yes, only the deleted slots are refused'
+      - text: 'No: it thinks some slots have no primary, so its view is fail and it refuses every key with CLUSTERDOWN'
+        correct: true
+      - 'Yes, but read-only'
+      - 'It redirects them to another node'
+    explain: 'Adding the slots back with ADDSLOTSRANGE repairs it.'
+
+  - id: e-conflict
+    question: 'Primary A, at config epoch 1, claims a slot that primary B serves at config epoch 2. Who serves it a moment later?'
+    options:
+      - 'A, whose claim is newer'
+      - text: 'B: the nodes believe the higher epoch, and A gives the slot up'
+        correct: true
+      - 'Both'
+      - 'Neither, until an operator decides'
+    explain: 'Had A held the higher epoch, A would have won, and B would have deleted its keys in the slot.'
+
+  - id: e-lost-keys
+    question: 'A primary loses a slot it holds keys in, to a primary with a higher config epoch. What becomes of the keys?'
+    options:
+      - 'They move to the winner'
+      - text: 'The loser deletes them, and the winner never had them, so they''re gone'
+        correct: true
+      - 'They stay readable on the loser'
+      - 'They go to the loser''s replica'
+    explain: 'Never claim a slot another primary serves. The resharding tools move slots with their keys.'
+
+  - id: e-bumpepoch
+    question: 'CLUSTER BUMPEPOCH answers STILL 4. What happened?'
+    options:
+      - 'The epoch went up to 4'
+      - text: 'Nothing: the node''s config epoch was already 4, the highest in the cluster'
+        correct: true
+      - 'The vote is still running'
+      - 'The node is a replica'
+    explain: 'BUMPED gives the new epoch when it did go up. The docs warn that it skips the vote a failover holds.'
+
+  - id: e-forget-refused
+    question: 'Which CLUSTER FORGET calls are refused?'
+    options:
+      - 'Any FORGET sent to a replica'
+      - text: 'A node forgetting itself, and a replica forgetting its primary'
+        correct: true
+      - 'Forgetting a replica'
+      - 'None'
+    explain: 'The errors are "I tried hard but I can''t forget myself..." and "Can''t forget my master!".'
+
+  - id: e-forget-ban
+    question: 'Why does a forgotten node go on a 60 second ban list?'
+    options:
+      - 'So it can''t send commands'
+      - text: 'So that gossip from other nodes that still know it doesn''t add it back'
+        correct: true
+      - 'So its keys can be moved'
+      - 'So its replicas can fail over'
+    explain: 'Since Redis 7.2 the nodes pass the list on, so FORGET sent to one node reaches them all.'
+
+  - id: e-reset-soft
+    question: 'You run CLUSTER RESET on a replica. What does it keep?'
+    options:
+      - 'Its primary'
+      - 'The other nodes'
+      - text: 'Its node ID'
+        correct: true
+      - 'Its slots'
+    explain: 'SOFT forgets the other nodes and the slots, and turns a replica into an empty primary.'
+
+  - id: e-reset-hard
+    question: 'What does CLUSTER RESET HARD do that the default SOFT doesn''t?'
+    options:
+      - 'Delete the keys of a primary'
+      - text: 'Give the node a new ID, and set its epochs back to 0'
+        correct: true
+      - 'Forget the other nodes'
+      - 'Turn a replica into a primary'
+    explain: 'A primary that holds keys refuses both. Empty it with FLUSHALL first.'
+
+  - id: e-flushslots
+    question: 'You run CLUSTER FLUSHSLOTS on a primary that holds keys. What happens?'
+    options:
+      - 'Its slots and keys are deleted'
+      - 'Its slots move to its replica'
+      - text: 'It''s refused: the database must be empty'
+        correct: true
+      - 'Only its empty slots are dropped'
+    explain: 'On an empty node, FLUSHSLOTS empties its slot table.'
+
+  - id: e-bus
+    question: 'What travels on the cluster bus?'
+    options:
+      - 'Client commands that reached the wrong node'
+      - text: 'Heartbeats with gossip, failure notices, slot updates, and the messages of PUBLISH'
+        correct: true
+      - 'Every write, to every node'
+      - 'Only MEET messages'
+    explain: 'Clients never speak the bus protocol. A firewall between nodes must still allow both ports, since replicas sync over the client port.'
+
+  - id: e-publish
+    question: 'In a cluster, which nodes get a message sent with PUBLISH?'
+    options:
+      - 'Only the node it''s sent to'
+      - 'Only the primary of the channel''s slot'
+      - text: 'Every node, over the cluster bus'
+        correct: true
+      - 'Only the replicas'
+    explain: 'Sharded pub/sub keeps a channel''s messages inside its shard instead.'
+
+  - id: e-shard-id
+    question: 'What does CLUSTER MYSHARDID return on a replica?'
+    options:
+      - 'Its own node ID'
+      - text: 'The same shard ID as its primary'
+        correct: true
+      - 'Its primary''s node ID'
+      - 'An error: only primaries have shard IDs'
+    explain: 'MYSHARDID came with Redis 7.2. A shard ID survives a failover, since it names the data.'
+
+  - id: e-nodes-fields
+    question: 'On a replica''s CLUSTER NODES line, what do the fourth and seventh fields hold?'
+    options:
+      - 'Its slots, and its bus port'
+      - text: 'Its primary''s ID, and its primary''s config epoch'
+        correct: true
+      - 'Its replication offset, and its role'
+      - 'The time of the last ping, and its own epoch'
+    explain: 'A primary shows - in the fourth field, and its own epoch in the seventh.'
+
+  - id: e-replicas
+    question: 'How do CLUSTER REPLICAS and CLUSTER SLAVES differ?'
+    options:
+      - 'SLAVES also lists failed replicas'
+      - text: 'They don''t: SLAVES is the old name, deprecated since Redis 5.0'
+        correct: true
+      - 'REPLICAS works only on replicas'
+      - 'SLAVES returns IDs only'
+    explain: 'Both refuse a replica''s ID with "The specified node is not a master".'
+
+  - id: e-shards
+    question: 'Which command should a new cluster client read to learn the slot table, and why?'
+    options:
+      - 'CLUSTER SLOTS, the newer one'
+      - text: 'CLUSTER SHARDS, from Redis 7.0, which also gives each node''s role, replication offset and health'
+        correct: true
+      - 'CLUSTER INFO'
+      - 'CLUSTER LINKS'
+    explain: 'CLUSTER SLOTS is deprecated since 7.0.'
+
+  - id: e-loading
+    question: 'CLUSTER SHARDS shows a replica with health loading, and CLUSTER SLOTS doesn''t list it. Why?'
+    options:
+      - 'It has failed'
+      - text: 'The replication offset this node knows for it is still 0, so it isn''t ready to serve'
+        correct: true
+      - 'It serves no slots'
+      - 'It''s being reset'
+    explain: 'A client should send it no traffic until it shows online.'
+
+  - id: e-state
+    question: 'When does CLUSTER INFO report cluster_state:fail?'
+    options:
+      - 'When any replica fails'
+      - text: 'When some slot has no primary or its primary has failed, or when the node can''t reach a majority of the primaries'
+        correct: true
+      - 'When a node is in handshake'
+      - 'When cluster_known_nodes changes'
+    explain: 'A failed replica leaves the state ok.'
+
+  - id: e-size
+    question: 'Three primaries serve slots, each with a replica, and a seventh node is a primary with no slots. What do cluster_known_nodes and cluster_size show?'
+    options:
+      - '7 and 7'
+      - '7 and 4'
+      - text: '7 and 3'
+        correct: true
+      - '4 and 3'
+    explain: 'cluster_size counts the primaries that serve at least one slot.'
+
+  - id: e-links
+    question: 'In a cluster of six nodes, how many links does CLUSTER LINKS list on one node, once all are up?'
+    options:
+      - '5'
+      - '6'
+      - text: '10: a link to and a link from each of the five others'
+        correct: true
+      - '30'
+    explain: 'Each node opens its own link to send to each other node.'
+
+  - id: e-sendbuf
+    question: 'What does cluster-link-sendbuf-limit do, by default?'
+    options:
+      - 'Limits the size of a PUBLISH message to 1 MB'
+      - text: 'Nothing: it''s 0, no limit. Set, it closes a bus link whose send buffer grows past it'
+        correct: true
+      - 'Limits the number of links per node'
+      - 'Caps the client output buffer'
+    explain: 'total_cluster_links_buffer_limit_exceeded in CLUSTER INFO counts the links it closed.'
+
+  - id: e-slot-stats
+    question: 'What does CLUSTER SLOT-STATS report, and since when?'
+    options:
+      - 'Every slot of the cluster, since Redis 3.0'
+      - text: 'Statistics for the slots of the node you ask, since Redis 8.2'
+        correct: true
+      - 'The slot of a key, since Redis 7.0'
+      - 'The slots being moved, since Redis 8.4'
+    explain: 'A node that doesn''t serve the slots you ask for answers an empty array.'
+
+  - id: e-slot-stats-enabled
+    question: 'Which SLOT-STATS metric works without cluster-slot-stats-enabled?'
+    options:
+      - 'cpu-usec'
+      - 'memory-bytes'
+      - text: 'key-count'
+        correct: true
+      - 'network-bytes-in'
+    explain: 'The others need the setting at startup: CONFIG SET can''t turn memory tracking on later.'
+
+  - id: e-pfail
+    question: 'A node''s line shows the flag fail?. What does that tell you?'
+    options:
+      - 'The cluster agrees the node failed'
+      - text: 'The node you asked got no pong from it within the node timeout: a PFAIL, only its own opinion'
+        correct: true
+      - 'The node is refusing to fail over'
+      - 'The node is new'
+    explain: 'It turns into fail when a node holds reports of it from a majority of the primaries.'
+
+  - id: e-fail
+    question: 'Who marks a node as failed, and how does the cluster learn of it?'
+    options:
+      - 'Its replica, which then promotes itself'
+      - text: 'A node that flags it fail? and holds recent reports from a majority of the primaries; it sends a FAIL message to every node'
+        correct: true
+      - 'redis-cli --cluster check'
+      - 'Each node decides alone, and never tells the others'
+    explain: 'The log says "Marking node ... as failing (quorum reached)" on that node, and "FAIL message received" on the others.'
+
+  - id: e-clear
+    question: 'A failed replica answers again. When is its fail flag cleared?'
+    options:
+      - text: 'At once: a reachable replica is simply back'
+        correct: true
+      - 'After twice the node timeout'
+      - 'Only after CLUSTER RESET'
+      - 'Never: it has to be added again'
+    explain: 'A primary that comes back still serving its slots keeps the flag until twice the node timeout has passed since it failed.'
+
+  - id: e-cmd-meet
+    kind: command
+    question: 'Introduce the node listening on 127.0.0.1, port 7003, to this node.'
+    accept:
+      - CLUSTER MEET 127.0.0.1 7003
+    pattern: '^(?i:cluster meet) 127\.0\.0\.1 7003$'
+    explain: 'The bus port defaults to 17003.'
+
+  - id: e-cmd-addslotsrange
+    kind: command
+    question: 'Make this node serve slots 0 to 5460, naming only the two ends of the range.'
+    accept:
+      - CLUSTER ADDSLOTSRANGE 0 5460
+    pattern: '^(?i:cluster addslotsrange) 0 5460$'
+    explain: 'The slots must have no primary yet.'
+
+  - id: e-cmd-shards
+    kind: command
+    question: 'Show every shard of the cluster, with the role, replication offset and health of each node.'
+    accept:
+      - CLUSTER SHARDS
+    pattern: '^(?i:cluster shards)$'
+    explain: 'It replaced CLUSTER SLOTS in Redis 7.0.'
+
+  - id: e-cmd-slot-stats
+    kind: command
+    question: 'List the 5 slots of this node that used the most CPU time.'
+    accept:
+      - CLUSTER SLOT-STATS ORDERBY cpu-usec LIMIT 5
+    pattern: '^(?i:cluster slot-stats orderby) cpu-usec (?i:limit) 5( (?i:desc))?$'
+    explain: 'It needs cluster-slot-stats-enabled yes at startup.'
+
+  - id: e-cmd-reset-hard
+    kind: command
+    question: 'Make this node forget its cluster and take a new node ID.'
+    accept:
+      - CLUSTER RESET HARD
+    pattern: '^(?i:cluster reset hard)$'
+    explain: 'A primary that holds keys refuses it.'
+
+practical:
+  tasks:
+    - id: p-replica
+      title: A new replica
+      goal: |
+        A three-primary cluster runs on 7000 to 7002, and a fresh server in cluster mode on 7003. Make 7003 a replica of 7001, inside the cluster.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        rlab server 7003 --cluster-enabled yes > /dev/null
+      hints:
+        - "7003 has to join the cluster first: `CLUSTER MEET` on 7003, with the address of any node in it."
+        - "Once 7003's `CLUSTER NODES` lists 7001 under its real ID, from `CLUSTER MYID` on 7001, `CLUSTER REPLICATE` on 7003 takes that ID."
+      checks:
+        - name: 7003 replicates 7001
+          run: "redis-cli -p 7003 ROLE | sed -n '1p;3p;4p' | paste -sd ' '"
+          expect: slave 7001 connected
+          within: 20
+        - name: every primary lists 7003 as 7001's replica
+          run: "m=$(redis-cli -p 7001 CLUSTER MYID); for p in 7000 7001 7002; do redis-cli -p $p CLUSTER REPLICAS $m | awk '{ print substr($2, 11, 4) }'; done | paste -sd ' '"
+          expect: 7003 7003 7003
+          within: 15
+      solution: |
+        redis-cli -p 7003 CLUSTER MEET 127.0.0.1 7000
+        m=$(redis-cli -p 7001 CLUSTER MYID)
+        for i in $(seq 75); do redis-cli -p 7003 CLUSTER NODES | grep -q "^$m " && break; sleep 0.2; done
+        redis-cli -p 7003 CLUSTER REPLICATE $m
+
+    - id: p-uncovered
+      title: A node that dropped slots
+      goal: |
+        A three-primary cluster runs on 7000 to 7002, with keys spread over it. 7001 refuses every command with `CLUSTERDOWN`, although 7000 and 7002 work. Find out why, and repair it without restarting a node or deleting a key: every node must report the cluster ok, and 7001 must serve slots 5461 to 10922 again.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        for k in a b c d e; do redis-cli -c -p 7000 SET $k 1 > /dev/null; done
+        redis-cli -p 7001 CLUSTER DELSLOTSRANGE 7000 7099 > /dev/null
+      hints:
+        - "Compare `CLUSTER INFO` on 7001 with the other nodes, then read the slots on the `myself` line of 7001's `CLUSTER NODES`."
+        - "`CLUSTER ADDSLOTSRANGE` on 7001 gives it back the range it dropped."
+      checks:
+        - name: every node says the cluster is ok
+          run: 'n=0; for p in 7000 7001 7002; do redis-cli -p $p CLUSTER INFO | grep -q cluster_state:ok && n=$((n + 1)); done; echo "$n ok"'
+          expect: 3 ok
+          within: 15
+        - name: 7001 serves its whole range
+          run: "redis-cli -p 7001 CLUSTER NODES | grep myself | cut -d ' ' -f 9-"
+          expect: 5461-10922
+        - name: 7001 serves its keys
+          run: redis-cli -p 7001 GET c
+          expect: "1"
+      solution: |
+        redis-cli -p 7001 CLUSTER ADDSLOTSRANGE 7000 7099
+
+    - id: p-reuse
+      title: A node starts over
+      goal: |
+        A cluster of three primaries with a replica each runs on 7000 to 7005. Take the replica on 7005 out, so it can later join another cluster as a new node: no other node may know it any more, and 7005 must end up alone, with a new node ID and its epochs back to 0.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 1 > /dev/null
+        redis-cli -p 7005 CLUSTER MYID > /tmp/p-reuse-id
+      hints:
+        - "`CLUSTER FORGET` with 7005's ID, on one of the other nodes, reaches them all since Redis 7.2."
+        - "Then the hard kind of `CLUSTER RESET` on 7005."
+      checks:
+        - name: no other node knows 7005
+          run: "for p in 7000 7001 7002 7003 7004; do redis-cli -p $p CLUSTER NODES | grep -c ':7005@'; done | paste -sd ' '"
+          expect: 0 0 0 0 0
+          within: 15
+        - name: 7005 is alone, with a new ID and epoch 0
+          run: 'echo "$(redis-cli -p 7005 CLUSTER INFO | tr -d "\r" | grep -E "^cluster_(known_nodes|current_epoch|my_epoch)" | paste -sd " ") $([ "$(redis-cli -p 7005 CLUSTER MYID)" != "$(cat /tmp/p-reuse-id)" ] && echo new-id)"'
+          expect: cluster_known_nodes:1 cluster_current_epoch:0 cluster_my_epoch:0 new-id
+      solution: |
+        redis-cli -p 7000 CLUSTER FORGET $(redis-cli -p 7005 CLUSTER MYID)
+        redis-cli -p 7005 CLUSTER RESET HARD
