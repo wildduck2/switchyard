@@ -584,7 +584,27 @@ modules:
   - id: node-clients
     part: "Applications"
     title: "Node clients"
-    lessons: []
+    outcome: "Choose a Node client and an API style, and know librdkafka underneath; write TypeScript producers with keys, headers, idempotence, compression and a partitioner that agrees with Java; consume in a group with eachMessage and eachBatch, on the classic or the KIP-848 protocol; commit by hand, seek, pause and shut down cleanly; manage topics and groups with the admin client, read errors and debug logs; and build a small order service whose worker charges each order once through crashes and duplicates."
+    sandbox: { addons: [kafka, typescript, typescript-kafka] }
+    lessons:
+      - id: choosing-a-node-client
+        title: "Choosing a Node client"
+        objective: "Compare @confluentinc/kafka-javascript, KafkaJS and node-rdkafka, say what librdkafka does, send a record with the promisified and the callback API, and configure the promisified API with librdkafka names or a kafkaJS block."
+      - id: producing
+        title: "Producing"
+        objective: "Configure acks, idempotence, compression and linger.ms, send records with keys, headers, partitions and timestamps, read delivery reports, batch with concurrent sends and flush(), and make keys land where the Java client puts them."
+      - id: consuming
+        title: "Consuming in a group"
+        objective: "Read with subscribe(), eachMessage and eachBatch, know librdkafka's consumer defaults, watch two members share a topic, and join a group with the KIP-848 consumer protocol."
+      - id: offsets-and-shutdown
+        title: "Commits, seeks, pauses and shutdown"
+        objective: "Commit by hand with commitOffsets, show a crash between work and commit, move a partition with seek(), pause and resume it, and leave the group cleanly on SIGTERM."
+      - id: admin-and-errors
+        title: "The admin client, errors and logs"
+        objective: "Create, describe and delete topics and read groups and their offsets from code, read KafkaJSError fields and librdkafka error codes, know which errors reach the program, and turn on debug contexts through a custom logger."
+      - id: a-small-service
+        title: "A small service end to end"
+        objective: "Build an order producer and a billing worker around a shared TypeScript event type, charge each order once through crashes and duplicates, verify with kafka-consumer-groups.sh, and compare the Node clients of other messaging systems."
   - id: other-clients
     part: "Applications"
     title: "Other clients"
@@ -679,52 +699,264 @@ modules:
   - id: monitoring
     part: "Operations"
     title: "Monitoring"
-    lessons: []
+    outcome: "Open remote JMX on a broker with JMX_PORT and read its MBeans with kafka-jmx.sh, choose the broker metrics worth watching with the USE and RED methods, from the health gauges to request latency, thread saturation and the KRaft quorum, measure consumer lag from commits and from the consumer, turn it into the age of the oldest unread record and alert on its growth, read client metrics and define KIP-714 subscriptions with kafka-client-metrics.sh, configure the Prometheus JMX exporter, scrape config and alert rules with thresholds, and compare how RabbitMQ, NATS, Pulsar, Redpanda, Redis and the cloud services publish their metrics."
+    lessons:
+      - id: metrics-and-jmx
+        title: "Metrics, MBeans and JMX"
+        objective: "Restart the node with remote JMX on port 9999, read MBeans with kafka-jmx.sh once and as a series, take an MBean name apart, query with patterns, and tell gauges, meters and histograms apart by their attributes."
+      - id: what-to-watch
+        title: "What to watch on a broker"
+        objective: "Sort broker metrics with USE and RED, read the health gauges, watch BytesInPerSec under a load, read TotalTimeMs and its parts, the idle percentages, the error meters and the KRaft raft and controller metrics."
+      - id: consumer-lag-in-depth
+        title: "Consumer lag in depth"
+        objective: "Compare lag from commits with the consumer's records-lag-max and records-lead-min, compute the age of the oldest unread record from its timestamp, read Burrow's status rules, and name the lag exporters."
+      - id: client-metrics
+        title: "Client metrics and KIP-714"
+        objective: "Read producer metrics with --print-metrics, explain KIP-714's subscriptions, telemetry names and broker plugin, manage subscriptions with kafka-client-metrics.sh, and check with kafka-cluster.sh api-versions whether the broker accepts pushes."
+      - id: the-monitoring-stack
+        title: "The monitoring stack"
+        objective: "Attach the JMX exporter with KAFKA_OPTS and write its rules, scrape it with Prometheus, write alert rules with thresholds, know kafka-ui and AKHQ, and compare monitoring in RabbitMQ, NATS, Pulsar, Redpanda, Redis and the cloud services."
   - id: performance-testing
     part: "Operations"
     title: "Performance testing"
-    lessons: []
+    outcome: "Set up a Kafka benchmark as an experiment (a question, one variable, a discarded warm-up, enough records, repeated runs and their median, the machine watched with vmstat), recognise coordinated omission and tell open-loop from closed-loop tools, use every 4.4 option of kafka-producer-perf-test.sh and read how it computes its numbers, script a batch.size sweep into a CSV, run transactional benchmarks, measure consumers and share consumers with their perf tests and the join time of both group protocols, measure fetch settings on a live topic, measure end-to-end latency and explain on a three-node cluster why acks=1 speeds producers but not consumers, run Trogdor's agent, coordinator and exec mode with a ProduceBench spec, and compare RabbitMQ PerfTest, nats bench, pulsar-perf, the OpenMessaging Benchmark, vendor benchmarks and the cloud services' published limits, saying what a laptop lab can and cannot show."
+    lessons:
+      - id: benchmarking-method
+        title: "How to benchmark Kafka"
+        objective: "Turn a goal into a benchmark question, change one variable, drop the warm-up with --warmup-records, size runs for their percentiles, repeat and take the median, watch the machine with vmstat, see coordinated omission with a paused broker, and say what a shared lab can show."
+      - id: producer-perf-test
+        title: "kafka-producer-perf-test.sh in depth"
+        objective: "Use every 4.4 option (payload sources, keys and seed, the rate cap, settings and their precedence, metrics, transactions), read how the progress and summary lines are computed, and script a batch.size sweep that writes a CSV."
+      - id: consumer-perf-tests
+        title: "Consumer and share consumer perf tests"
+        objective: "Run kafka-consumer-perf-test.sh and kafka-share-consumer-perf-test.sh with their options, read every column, know what they overwrite, measure join time under both group protocols, measure fetch.min.bytes on a live topic, and avoid the share tool's traps."
+      - id: end-to-end-latency
+        title: "End-to-end latency"
+        objective: "Run kafka-e2e-latency.sh with keys and headers, prove what it overrides, break end-to-end latency into its parts, and measure acks and linger.ms together on a three-node cluster with both latency tools."
+      - id: trogdor
+        title: "Trogdor and how others benchmark"
+        objective: "Run Trogdor's agent and coordinator with a ProduceBench spec, submit and follow a task, use exec mode and stop every process, then compare RabbitMQ PerfTest, nats bench, pulsar-perf, the OpenMessaging Benchmark, vendor benchmarks and cloud limits."
   - id: upgrades-and-features
     part: "Operations"
     title: "Upgrades and features"
-    lessons: []
+    outcome: "Tell Kafka's software version from metadata.version and the feature levels, map releases to levels and look up dependencies, format a node at an older release and use every kafka-features.sh subcommand on it (describe, upgrade, downgrade, disable, version-mapping, feature-dependencies) with dry runs first, know which downgrades the controller refuses and why, follow the 4.4 upgrade guide from 3.x and 4.x including the ZooKeeper path, client minimums and KIP-1170's formatting rule, finalize a simulated upgrade, roll a three-node cluster behind a scripted health gate with the quorum leader last and a preferred election after, plan upgrades from the release cadence, the notes and the deprecations heading for 5.0, and compare how RabbitMQ, NATS, Pulsar, Redpanda and managed services upgrade."
+    lessons:
+      - id: versions-in-kafka
+        title: "Three kinds of version"
+        objective: "Tell the software version from metadata.version and the six feature levels, read supported and finalized levels, see how the controller gates new records, and map releases with version-mapping and feature-dependencies (KIP-584, KIP-778, KIP-1022)."
+      - id: kafka-features-in-depth
+        title: "kafka-features.sh in depth"
+        objective: "Format a scratch node at release 3.9 and use describe, upgrade, downgrade and disable on it with --dry-run, --feature and --release-version, watch group.version gate the KIP-848 consumer, and find which downgrades the controller allows."
+      - id: the-upgrade-procedure
+        title: "The upgrade procedure"
+        objective: "Follow the 4.4 upgrade guide (paths from 3.x and ZooKeeper, checks, client compatibility and KIP-896, the roll, finalizing), apply KIP-1170's formatter rule, and finalize a simulated 4.0-to-4.4 upgrade."
+      - id: rolling-restart-drill
+        title: "A rolling restart drill"
+        objective: "Script a health gate, roll a three-node cluster one node at a time with the quorum leader last under a live idempotent producer, run a preferred leader election, and prove no record was lost."
+      - id: planning-upgrades
+        title: "Planning upgrades, and how others do it"
+        objective: "Plan from the release cadence, release notes and KIPs, take patches like 4.3.2, act on the deprecations heading for 5.0, audit configs, and compare RabbitMQ, NATS, Pulsar, Redpanda and managed services."
   - id: troubleshooting
     part: "Operations"
     title: "Troubleshooting"
-    lessons: []
+    outcome: "Work a Kafka incident from symptoms through evidence, cause and fix to verification: find a crashed broker, its under-replicated and offline partitions and its fencing in the controller log and restore preferred leaders; tell a frozen consumer, one that stopped polling past max.poll.interval.ms and a poison record apart and unstick each; read NOT_ENOUGH_REPLICAS, RecordTooLargeException, a wrong bootstrap address and a wrong advertised.listeners from the producer's errors; find the partitions that fill a disk, make retention delete past the active segment and bring a failed log directory back; make a node formatted with the wrong cluster ID join the quorum; run a read-only triage script from an incident checklist, and compare how RabbitMQ, NATS, Pulsar, Redpanda, Redis and the managed services report the same failures."
+    lessons:
+      - id: under-replicated-and-offline
+        title: "Under-replicated and offline partitions"
+        objective: "Crash a node of the three-node cluster, read the symptoms, the describe filters, kcat -L, the quorum tool, controller.log and state-change.log, bring it back and run a preferred leader election."
+      - id: stuck-consumers
+        title: "Stuck and slow consumers"
+        objective: "Find a frozen member, a member that stopped polling past max.poll.interval.ms and a poison record with --describe, --members --verbose, --state and the client log, and unstick each, the poison record through a dead-letter topic and --reset-offsets."
+      - id: producer-errors
+        title: "Producer errors"
+        objective: "Read NOT_ENOUGH_REPLICAS retries, RecordTooLargeException from the client and the broker, a wrong bootstrap address and a scratch node's wrong advertised.listeners, and fix each."
+      - id: disks-and-log-directories
+        title: "Disks and log directories"
+        objective: "Rank partitions by size with kafka-log-dirs.sh, make retention delete past the active segment with segment.ms, take a second log directory offline and bring it back, and handle a full disk safely."
+      - id: the-metadata-quorum
+        title: "The metadata quorum and the controller"
+        objective: "Find a node formatted with the wrong cluster ID from describe --status and --replication, its server.log and meta.properties, see Invalid cluster.id, reformat it to join, and know the other quorum failures."
+      - id: an-incident-checklist
+        title: "An incident checklist"
+        objective: "Work incidents from a checklist with a read-only triage script, solve a two-cause incident, and compare how RabbitMQ, NATS, Pulsar, Redpanda, Redis and managed services report health."
   - id: rabbitmq-compared
     part: "The landscape"
-    title: "Rabbitmq compared"
-    lessons: []
+    title: "RabbitMQ compared"
+    outcome: "Run RabbitMQ 4.0 beside Kafka and do the same jobs on both: name the parts of each model and say where a message lives and when it is deleted, route with direct, topic, fanout and headers exchanges against keys, partitions and topic patterns, share work with acknowledgements, requeues and prefetch against consumer groups and share groups, protect messages with quorum queues, publisher confirms, delivery limits and dead-letter exchanges against acks=all and dead-letter topics, replay a RabbitMQ stream by offset and time against a Kafka topic, and say when you would pick RabbitMQ over Kafka and the reverse."
+    sandbox: { addons: [kafka, rabbitmq] }
+    lessons:
+      - id: two-models
+        title: "Two models side by side"
+        objective: "Name RabbitMQ's connections, channels, exchanges, bindings, queues and acknowledgements against Kafka's topics, partitions, offsets and groups, use rabbitmqadmin, rabbitmqctl and the HTTP API, build the module's small AMQP client, and see a message deleted on ack in RabbitMQ and kept by retention in Kafka."
+      - id: routing
+        title: "Exchanges and routing"
+        objective: "Route with the default, direct, topic, fanout and headers exchanges and an alternate exchange, see an unroutable message dropped or returned, and do the same jobs in Kafka with topics, keys, partitions, several consumer groups and topic patterns."
+      - id: work-queues
+        title: "Work queues and acknowledgements"
+        objective: "Share a queue between competing consumers, acknowledge, requeue and reject deliveries, read the redelivered flag, see a crashed consumer's messages come back, size prefetch, and run the same work on Kafka with a consumer group and with a share group."
+      - id: quorum-queues-and-dead-letters
+        title: "Quorum queues, confirms and dead letters"
+        objective: "Declare a quorum queue and read its Raft members, publish with confirms and see a nack from a full queue, cap deliveries with the 4.0 delivery limit, dead-letter to an exchange and read x-death, turn on at-least-once dead-lettering, and set it all against acks=all, min.insync.replicas and Kafka's dead-letter topics."
+      - id: streams-and-replay
+        title: "RabbitMQ streams and replay"
+        objective: "Declare a RabbitMQ stream over AMQP 0-9-1, read it from first, last, next, an offset and a time, watch retention drop whole segments, know what super streams and the stream plugin add, do the same replays on a Kafka topic, and say when you would pick RabbitMQ over Kafka and the reverse."
   - id: nats-jetstream-compared
     part: "The landscape"
-    title: "Nats jetstream compared"
-    lessons: []
+    title: "NATS JetStream compared"
+    outcome: "Run nats-server 2.15.3 with JetStream beside Kafka and do the same jobs on both: route on subjects with wildcards, queue groups and request-reply against topics, keys and consumer groups, store subjects in streams with limits, discard policies and retention policies against a topic's retention and partitions, share and replay work with durable pull consumers, acks, naks, terms, redelivery and delivery limits against consumer groups, share groups and offsets, deduplicate retries with Nats-Msg-Id, conditional writes and atomic batches against the idempotent producer and transactions, keep tables in KV buckets and files in object stores against compacted topics, and say when you would pick NATS JetStream over Kafka and the reverse."
+    sandbox: { addons: [kafka, nats] }
+    lessons:
+      - id: core-nats-and-subjects
+        title: "Core NATS and subjects"
+        objective: "Connect the nats CLI by default, by flag and by context, publish and subscribe at most once on subject hierarchies with * and >, split work with queue groups next to a fan-out, make requests to a reply service, and set each against Kafka's topics, pattern subscriptions, consumer groups and the request-reply anti-pattern."
+      - id: jetstream-streams
+        title: "JetStream streams"
+        objective: "Create streams non-interactively, publish with acknowledgements, read state, subjects, single messages and the files on disk, apply max-msgs, max-bytes, max-age and per-subject limits with discard old and new, meet the limits, interest and work-queue policies, and set one stream sequence against Kafka's per-partition offsets and retention, with partitions made from subjects."
+      - id: consumers-and-acknowledgement
+        title: "Consumers and acknowledgement"
+        objective: "Create durable pull consumers with explicit acks, ack wait and max deliver, share one between workers, see redelivery, nak, term and the max-deliveries advisory, run work-queue and interest streams, start consumers by all, last, new, sequence and time, and run the same work queue and replays on Kafka with a share group and offsets."
+      - id: exactly-once-publishing
+        title: "Exactly-once publishing and deduplication"
+        objective: "Deduplicate retries with Nats-Msg-Id inside the duplicate window, show the same retry stored twice in Kafka despite the idempotent producer, reject stale writes with expected-sequence headers, commit atomic batches, and set deduplication plus double acks against Kafka's transactions."
+      - id: kv-and-object-store
+        title: "KV and object store"
+        objective: "Put, get, create, update, delete, purge, watch and read the history of keys in a KV bucket and the stream under it, store a file in an object store, build the same table on a compacted Kafka topic with tombstones, compare the other systems, and say when you would pick NATS JetStream over Kafka and the reverse."
   - id: redpanda-compared
     part: "The landscape"
     title: "Redpanda compared"
-    lessons: []
+    outcome: "Run Redpanda 26.2.7 beside Kafka and know it as a second implementation of the Kafka protocol: describe its design (one C++ binary on Seastar's thread-per-core model, no JVM, no ZooKeeper or KRaft, a Raft group per partition and a controller Raft group) and its licences (the BSL Community Edition, enterprise features under the RCL), measure both brokers with ps, use rpk for topics, produce and consume that always stop, groups, centrally managed cluster properties and profiles, run Kafka's own tools and kcat against both brokers and show that the client picks the partition, find with api-versions, kafka-features.sh and the consumer protocol what Redpanda does not support, contrast Raft majorities with the ISR and min.insync.replicas, explain fsync, write caching, development mode and the production steps, describe Tiered Storage and Cloud Topics, read the vendor benchmark argument with its authors named, run a fair small benchmark on both, and say when you would pick Redpanda over Kafka and the reverse."
+    sandbox: { addons: [kafka, redpanda] }
+    lessons:
+      - id: what-redpanda-is
+        title: "What Redpanda is"
+        objective: "Describe Redpanda's design and licences, find the lab node's ports, config file and start flags, read rpk version, cluster info, health and license info, and measure both brokers' memory and threads with ps."
+      - id: rpk
+        title: "rpk, one tool for everything"
+        objective: "Create, describe and alter topics, produce keyed records and consume them so the command always stops, list, describe and seek groups, read and set cluster properties and compare them with Kafka's per-broker files, and point rpk at another cluster with -X and a profile."
+      - id: the-same-tools-on-both
+        title: "The same tools on both brokers"
+        objective: "Run Kafka's scripts and kcat against both brokers, show that the client's partitioner decides where a key lands, run a group, a kcat transaction and compaction on both, and find what Redpanda lacks with api-versions, kafka-features.sh and the KIP-848 consumer protocol."
+      - id: replication-and-durability
+        title: "Raft, acks and fsync"
+        objective: "Compare Raft per partition with the ISR, read a partition's Raft group, see min.insync.replicas refused by Kafka and ignored by Redpanda, explain fsync, write caching and development mode with the production steps, and describe Tiered Storage and Cloud Topics."
+      - id: the-benchmark-argument
+        title: "The benchmark argument, and when to pick which"
+        objective: "Read Redpanda's benchmark claims and Jack Vanlightly's rebuttal with their affiliations, list what a fair benchmark holds equal, run the same fixed-rate producer benchmark three times on each broker and say what it cannot show, and say when you would pick Redpanda over Kafka and the reverse."
   - id: pulsar-and-the-rest
     part: "The landscape"
     title: "Pulsar and the rest"
-    lessons: []
+    outcome: "Explain Pulsar's split of stateless brokers and BookKeeper bookies, its tenants, namespaces and bundles, and its four subscription types, and rebuild key_shared and shared on Kafka with a keyed topic and a share group; run Redis Streams beside Kafka with consumer groups, the pending entries list, XACK, XAUTOCLAIM and MAXLEN; read Artemis's addresses, anycast and multicast routing, paging and journal; describe ZeroMQ's brokerless sockets and what they give up; and say when you would pick each over Kafka and the reverse."
+    sandbox: { addons: [kafka, redis] }
+    lessons:
+      - id: pulsar-architecture
+        title: "Pulsar: brokers, bookies and namespaces"
+        objective: "Name Pulsar's stateless brokers, bookies, ledgers and metadata store, read tenants, namespaces and bundles, set ensemble and quorums against acks and min.insync.replicas, and describe its retention, tiered storage, geo-replication, Functions and IO against Kafka's."
+      - id: pulsar-subscriptions
+        title: "Pulsar subscriptions, rebuilt on Kafka"
+        objective: "Describe the exclusive, failover, shared and key_shared subscription types and Pulsar's acks, retry and dead-letter topics, and reproduce key_shared with a keyed topic and a consumer group and shared with a share group."
+      - id: redis-streams
+        title: "Redis Streams beside Kafka"
+        objective: "Append with XADD, read as a consumer group with XREADGROUP, read the PEL with XPENDING, acknowledge with XACK, claim a crashed consumer's entries with XAUTOCLAIM, trim with MAXLEN, and set each against Kafka."
+      - id: artemis
+        title: "Artemis: addresses, routing types and the journal"
+        objective: "Map Artemis's addresses, queues and anycast and multicast routing onto consumer groups, explain paging and the address-full policies, the append-only journal and primary-backup HA, and do multicast on Kafka."
+      - id: zeromq
+        title: "ZeroMQ: messaging with no broker"
+        objective: "Describe ZeroMQ's REQ/REP, PUB/SUB and PUSH/PULL sockets, high-water marks and the slow joiner, show on Kafka what a broker adds, and say when you would pick Pulsar, Redis Streams, Artemis or ZeroMQ over Kafka and the reverse."
   - id: cloud-services-compared
     part: "The landscape"
     title: "Cloud services compared"
-    lessons: []
+    outcome: "Place Amazon Kinesis Data Streams, SQS, SNS, EventBridge, Google Cloud Pub/Sub, Azure Event Hubs and Service Bus, Amazon MSK, Confluent Cloud and Aiven on a map of logs, queues, fan-out and routers, answer for each where order holds, who keeps a reader's position, what removes a message, how far back you can replay and whether Kafka clients connect, quote their limits from their own docs, do the job each one does on the Kafka node (a shard's limits with client quotas, a visibility timeout and a redrive policy with a share group, SNS fan-out with several groups, a Pub/Sub seek with --to-datetime, an EventBridge rule with a filtering consumer), and say when you would pick a cloud service over self-run Kafka and the reverse."
+    lessons:
+      - id: the-cloud-landscape
+        title: "Logs, queues, fan-out and routers"
+        objective: "Sort the cloud services into logs, queues, fan-out services and routers, ask each the same six questions (unit of order, unit of parallelism, who keeps the position, what removes a message, replay, Kafka API), and answer them for Kafka on the node with keyed records, two consumer groups and their committed offsets."
+      - id: kinesis-and-event-hubs
+        title: "Kinesis and Event Hubs, the cloud logs"
+        objective: "Map Kinesis shards, partition keys, sequence numbers, shard iterators, enhanced fan-out, retention and KCL leases in DynamoDB onto partitions, keys, offsets, --to-datetime, client-id quotas, retention.ms and consumer groups, emulate one shard's write and read limits with producer_byte_rate and consumer_byte_rate, and map Event Hubs namespaces, event hubs, tiers and consumer groups, its Kafka endpoint and what that endpoint does not support, checked with gzip batches and kafka-dump-log.sh."
+      - id: queues-and-fan-out
+        title: "SQS, SNS and Service Bus, the cloud queues"
+        objective: "Compare SQS standard and FIFO queues, visibility timeouts, message groups, maxReceiveCount and redrive with share-group acquisition locks, delivery counts and dead-letter topics, build an SQS queue with a redrive policy and an SNS-to-SQS fan-out from share groups, and map Service Bus peek-lock, sessions, duplicate detection and dead-letter subqueues onto Kafka."
+      - id: pubsub-and-eventbridge
+        title: "Pub/Sub and EventBridge"
+        objective: "Map Pub/Sub topics, subscriptions, ack deadlines, ordering keys, exactly-once delivery, dead-letter topics, seek and snapshots, and BigQuery subscriptions onto Kafka, seek a consumer group to a time with --to-datetime and back to a snapshot with --export and --from-file, and build an EventBridge rule, archive and replay out of a filtering consumer and retention, with the new Custom Event Bus that keeps events itself."
+      - id: managed-kafka-and-choosing
+        title: "Managed Kafka, and choosing"
+        objective: "Say what Amazon MSK (provisioned with Standard or Express brokers, and Serverless), Confluent Cloud, Aiven and Google's Managed Service for Apache Kafka run and what each holds back, fit a topic to MSK Serverless limits, read the comparison table of every service in this module, and say when you would pick a cloud service over self-run Kafka and the reverse."
   - id: diskless-kafka
     part: "The landscape"
-    title: "Diskless kafka"
-    lessons: []
+    title: "Diskless Kafka"
+    outcome: "Measure on the three-node cluster that replication factor 3 keeps three byte-identical copies, count which bytes cross an availability zone for producers, followers and consumers and what follower fetching saves, at the prices KIP-1150 quotes; explain the diskless design, stateless brokers that buffer many partitions into one object, a coordinator that assigns offsets after upload, and what that does to acks, the ISR, ordering, idempotence, transactions and compaction, and how it differs from tiered storage; measure the producer's half of the latency trade with linger.ms at 0, 200 and 1000 ms and its metrics, and compute object PUTs per day; describe WarpStream, AutoMQ, Bufstream, Redpanda Cloud Topics and Aiven's diskless topics and Inkless from their own docs with vendor claims marked, give the state of KIP-1150, KIP-1163 and KIP-1164, compare how Pulsar, RabbitMQ, NATS and Redis keep their logs, and say when you would pick a diskless design over classic Kafka and the reverse."
+    lessons:
+      - id: what-replication-costs
+        title: "What replication costs in the cloud"
+        objective: "Measure three copies against one with kafka-log-dirs.sh on the three-node cluster, count the gigabytes that cross a zone for producers, followers and consumers, read broker.rack and replica.selector.class, and say what follower fetching saves."
+      - id: writing-to-object-storage
+        title: "Writing straight to object storage"
+        objective: "See the leader assign offsets with kafka-dump-log.sh, follow KIP-1163's write and read paths and KIP-1164's coordinator, read a coordinator's batch table, say what a separate sequencer does to ordering, idempotence, transactions and compaction, and tell diskless topics from tiered storage."
+      - id: the-latency-trade
+        title: "Produce latency against cost"
+        objective: "Sweep linger.ms at 0, 200 and 1000 ms with a large batch.size and acks=all, read record-queue-time-avg, records-per-request-avg and request-rate, compare the buffers and latencies each design states, and compute PUTs per day."
+      - id: products-and-proposals
+        title: "The products and the proposals"
+        objective: "Describe WarpStream, AutoMQ, Bufstream, Redpanda Cloud Topics and Aiven's diskless topics and Inkless, give the state of KIP-1150, KIP-1163 and KIP-1164, compare Pulsar, RabbitMQ, NATS and Redis, and decide when a diskless design or classic Kafka is the right choice."
   - id: choosing-a-platform
     part: "The landscape"
     title: "Choosing a platform"
-    lessons: []
+    outcome: "Choose between Kafka, Redpanda, diskless Kafka, RabbitMQ, NATS JetStream, Pulsar, Redis Streams, the cloud queues and logs and managed Kafka for a given job, with reasons: ask the nine questions that decide (replay, the unit of order, fan-out, per-message routing, throughput and retention, the latency budget, exactly-once, the ops team and the cloud, the licence), follow a decision flow whose every branch points at the module that showed it, reason six worked cases to one answer each, and bridge a RabbitMQ estate into Kafka on the node while keeping per-key order."
+    sandbox: { addons: [kafka, rabbitmq] }
+    lessons:
+      - id: the-questions-that-decide
+        title: "The questions that decide"
+        objective: "Ask the nine questions that split the landscape, answer replay and fan-out on the node with a RabbitMQ queue and a Kafka topic read by two groups, read the licences shipped on the node, and write a requirements sheet for a workload in a fixed vocabulary."
+      - id: a-decision-flow
+        title: "A decision table and flow"
+        objective: "Follow the decision flow from replay to licence, read the decision table with each branch sourced to a course module, check a Kafka cluster's share.version before choosing share groups for a queue, and place six requirement profiles on the flow."
+      - id: cases-queues-history-and-the-edge
+        title: "Cases: a job queue, a seven-year audit log, telemetry at the edge"
+        objective: "Reason three cases to one product each, with the hints that rule out the others, then build the job queue as a RabbitMQ quorum queue with a delivery limit and a dead-letter exchange and the audit log as a Kafka topic with seven years of retention."
+      - id: cases-money-clouds-and-bridges
+        title: "Cases: payments, a startup on one cloud, a mixed estate"
+        objective: "Reason three more cases to one answer each (exactly-once payments, a small team on one cloud, a RabbitMQ estate that needs replay), then bridge a RabbitMQ topic exchange into a keyed Kafka topic with a shell pipeline, keep per-key order, and say where its acknowledgement belongs and what Kafka Connect adds."
   - id: event-driven-patterns
     part: "Patterns and capstone"
-    title: "Event driven patterns"
-    lessons: []
+    title: "Event-driven patterns"
+    outcome: "Tell events from commands and Fowler's four event-driven patterns apart; run event notification against event-carried state when the source is down; keep an event-sourced topic, rebuild state by replaying from offset 0, query the past, correct with reversing events and resume from snapshots; build CQRS with a command handler that decides each command once and a projector that keeps a compacted read model; settle a choreographed saga across three topics with a compensating refund and compare it with orchestration; build request-reply with correlation ids, reply topics and deadlines and say why it fights the log; and choose between these patterns and the ways RabbitMQ, NATS and KurrentDB handle them."
+    sandbox: { addons: [kafka, typescript, typescript-kafka] }
+    lessons:
+      - id: notification-and-state-transfer
+        title: "Notification and carried state"
+        objective: "Name Fowler's four patterns, tell an event from a command, run event notification with a call back that fails when the source is down, keep a local copy from a compacted topic of full states, and count events by type."
+      - id: event-sourcing
+        title: "Event sourcing on a log"
+        objective: "Keep account events on a topic that never expires, rebuild balances by replaying from offset 0, answer a temporal query, correct with a reversing event, resume from a snapshot, and show the lost update Kafka's append cannot prevent."
+      - id: cqrs
+        title: "Commands, events and read models"
+        objective: "Run a command handler that validates commands against folded state with one writer per account and decides each command id once, keep a compacted read model with a projector, see the read side lag, and rebuild or add read models from the events."
+      - id: sagas
+        title: "Sagas: choreography and compensation"
+        objective: "Run a choreographed order, payment and shipping saga across three topics, compensate an out-of-stock order with a refund, check it by counting events by type, and compare choreography with orchestration and the isolation problem."
+      - id: request-reply
+        title: "Request-reply, and why it fights the log"
+        objective: "Build a request-reply round trip with correlation ids, reply topics and timeouts, skip stale requests with a deadline, explain head-of-line blocking and reply-address choices, and choose between the module's patterns and RabbitMQ, NATS and KurrentDB."
   - id: capstone
     part: "Patterns and capstone"
-    title: "Capstone"
-    lessons: []
+    title: "Capstone: an order pipeline"
+    outcome: "Design and build an order pipeline end to end on one Kafka node: capture orders and customers from PostgreSQL with Debezium on a distributed Connect worker, price them in a Kafka Streams program with a global table and exactly_once_v2, fulfil each once with a share-group worker that retries, rejects to a dead-letter queue and writes an idempotent result, write the result out with a sink connector, then kill the worker and stop Connect while orders keep coming, read where each backlog waits, bring both back and prove by invariants that nothing was lost or doubled, and review every choice against the modules that taught it and against RabbitMQ, NATS JetStream, Pulsar and a cloud provider."
+    sandbox: { addons: [kafka, kafka-cdc, kafka-dev] }
+    lessons:
+      - id: design-and-data-model
+        title: "Designing the pipeline"
+        objective: "Draw the pipeline and the guarantee of each hop, make the worker's effect idempotent with a primary key, choose the topics' partitions and settings, fit the processes into the node's memory, and create the tables and topics."
+      - id: cdc-in
+        title: "Orders in: change data capture"
+        objective: "Run Connect in distributed mode, register one Debezium connector for three tables with a filtered publication, and read the snapshot, the order events, the slot and the source offsets the pipeline resumes from."
+      - id: the-streams-stage
+        title: "The Streams stage"
+        objective: "Write and run a Kafka Streams program that keeps only new orders, left-joins them to an in-memory GlobalKTable of customers, prices them and re-keys them by order id under exactly_once_v2, and read its output, transactions and commit markers."
+      - id: the-worker-and-the-sink
+        title: "The worker and the sink"
+        objective: "Configure a share group with read_committed, a delivery limit and a dead-letter queue, run a Java share consumer that answers ACCEPT, RELEASE or REJECT per record with an idempotent insert, add a FileStreamSink, and follow a flaky order and a poison order through."
+      - id: the-failure-drill
+        title: "The failure drill and the review"
+        objective: "Kill the worker and stop Connect while orders arrive, read the backlog in the slot and the share group, recover and prove nothing was lost or doubled, replay the queue, review each design choice, and compare how RabbitMQ, NATS JetStream, Pulsar and AWS would build the same pipeline."
