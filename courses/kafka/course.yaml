@@ -235,39 +235,184 @@ modules:
   - id: rebalancing
     part: "Consumers"
     title: "Rebalancing"
-    lessons: []
+    outcome: "Say what triggers a rebalance and watch each trigger in the broker's and the consumer's logs, follow a classic JoinGroup and SyncGroup round and the stop-the-world cost of eager assignors, turn on cooperative rebalancing and migrate to it safely, run groups on the KIP-848 consumer protocol and read their epochs, upgrade a classic group online, avoid rebalances on restart with static membership, and compare how RabbitMQ, NATS JetStream, Redpanda, Pulsar, Redis Streams, Kinesis, Event Hubs, SQS and Pub/Sub move work between consumers."
+    lessons:
+      - id: why-groups-rebalance
+        title: "What a rebalance is and why it happens"
+        objective: "Name the six triggers of a rebalance and the settings behind them, session.timeout.ms, heartbeat.interval.ms and max.poll.interval.ms, and watch a join, a clean leave, a crash and a partition increase in the broker's log and a consumer's own log."
+      - id: the-classic-protocol
+        title: "The classic protocol and eager rebalances"
+        objective: "Follow FindCoordinator, JoinGroup, SyncGroup, Heartbeat and LeaveGroup and the group leader through a rebalance, read the classic group states, see an eager rebalance stop every member, and compare the range, round-robin and sticky assignors."
+      - id: cooperative-rebalancing
+        title: "Cooperative rebalancing"
+        objective: "Turn on incremental cooperative rebalancing with CooperativeStickyAssignor, read its two rebalances in a member's log, say when the rebalance callbacks run, and move a group from eager to cooperative in two rolling restarts."
+      - id: the-consumer-protocol
+        title: "The consumer protocol (KIP-848)"
+        objective: "Run groups with group.protocol=consumer and group.remote.assignor, read group, assignment and member epochs, set the broker and per-group settings that replace the client's timeouts, upgrade a classic group online, and give the KIP-1274 timeline and the group.version feature."
+      - id: static-membership
+        title: "Static membership and observing rebalances"
+        objective: "Restart a static member with group.instance.id without a rebalance, choose its session timeout under each protocol, say what a duplicate instance id does, list where rebalances show up, and compare how other systems move work between consumers."
   - id: consumer-patterns
     part: "Consumers"
     title: "Consumer patterns"
-    lessons: []
+    outcome: "Place the commit for at-least-once or at-most-once and show what a crash in the gap does, build idempotent consumers by event id, by upsert and by storing the offset with the result, retry in place with bounded exponential backoff and see head-of-line blocking, route failures through retry topics and a dead-letter topic with headers and replay it once, find, save and skip a poison message, and compare how RabbitMQ, NATS JetStream, Redpanda, Pulsar, Redis Streams, SQS, Pub/Sub, Service Bus and Kinesis count deliveries and dead-letter."
+    lessons:
+      - id: processing-guarantees
+        title: "Commit before or after: the consumer's guarantee"
+        objective: "Build a bounded consumer from kcat and kafka-consumer-groups.sh, crash it between processing and committing and between committing and processing, and size the window of duplicates by how often it commits."
+      - id: idempotent-consumers
+        title: "Idempotent consumers"
+        objective: "Make effects idempotent with sets and upserts, deduplicate by an event id in a header with the check and the effect in one write, store the offset with the result for an exactly-once effect, and place the outbox."
+      - id: retrying-in-the-consumer
+        title: "Retrying in the consumer"
+        objective: "Tell transient from permanent failures, retry in place with bounded exponential backoff and jitter, see head-of-line blocking as lag, and keep max.poll.interval.ms with pause(), seek() and resume()."
+      - id: retry-and-dead-letter-topics
+        title: "Retry topics and dead-letter topics"
+        objective: "Run records through orders.retry-1, orders.retry-2 and orders.dlt with headers that carry their origin and error, replay the dead-letter topic once after a fix, and configure Kafka Connect's and Kafka 4.4 share groups' dead-letter queues."
+      - id: poison-messages
+        title: "Poison messages"
+        objective: "Make a deserialization failure and see what the console consumer and a Java consumer do with it, inspect the bad record's bytes with kcat, save it to a dead-letter topic and skip it with --shift-by 1, and compare delivery limits and dead-letter queues across RabbitMQ, NATS JetStream, Redpanda, Pulsar, Redis Streams, SQS, Pub/Sub, Service Bus and Kinesis."
   - id: share-groups
     part: "Consumers"
     title: "Share groups"
-    lessons: []
+    outcome: "Explain what share groups (KIP-932, queues for Kafka) add to consumer groups and what they give up, turn them on with share.version, run several share consumers on one partition, acknowledge records with ACCEPT, RELEASE, REJECT and RENEW and read their delivery counts, tune acquisition locks and delivery limits, operate share groups with kafka-share-groups.sh, send failed records to a share-group dead-letter queue (KIP-1191, Kafka 4.4), choose between a share group and a consumer group, and compare share groups with RabbitMQ, SQS, Pulsar, NATS JetStream, Redis Streams and Azure Service Bus."
+    lessons:
+      - id: why-share-groups
+        title: "Why share groups"
+        objective: "Say why a consumer group cannot use more members than partitions, describe a share group's per-record model (acquisition, acknowledgement, delivery counts, no ordering guarantee), name the share-partition start offset, in-flight records and the share coordinator, and run a first share consumer."
+      - id: running-share-groups
+        title: "Turning on and running share groups"
+        objective: "Read and change share.version with kafka-features.sh, use every option of kafka-console-share-consumer.sh, set where a new group starts with share.auto.offset.reset, run several share consumers on one partition, and know the group configs and their broker limits."
+      - id: acknowledgement-and-delivery
+        title: "Acknowledgement and delivery"
+        objective: "Acknowledge with ACCEPT, RELEASE, REJECT and RENEW, read delivery counts, cap them with share.delivery.count.limit, watch an acquisition lock expire under share.record.lock.duration.ms, and explain in-flight limits, acquire modes and how the start offset moves."
+      - id: operating-share-groups
+        title: "Operating share groups"
+        objective: "List and describe share groups with kafka-share-groups.sh, read START-OFFSET and LAG, reset offsets with every scenario, start a share group from a consumer group's offsets, delete offsets and groups, find share groups with kafka-groups.sh, and name the share-group metrics."
+      - id: share-group-dead-letter-queues
+        title: "Dead-letter queues for share groups"
+        objective: "Send rejected and over-delivered records to a dead-letter topic with share.version=2 and the five errors.deadletterqueue.* settings, read the DLQ headers, see what makes a DLQ write fail, choose between a share group and a consumer group, and compare share groups with RabbitMQ, SQS, Pulsar, NATS JetStream, Redis Streams and Azure Service Bus."
   - id: serialization-and-schemas
     part: "Data"
     title: "Serialization and schemas"
-    lessons: []
+    outcome: "Explain why a topic needs a schema, encode a record by hand in Avro and Protobuf and compare them with JSON and JSON Schema, register and fetch schemas with curl in a Confluent-compatible registry, write a TypeScript producer and consumer that speak the Confluent wire format and read a record's schema id from its bytes, choose and set compatibility modes and test a change before registering it, and compare how other messaging systems handle schemas."
+    sandbox: { addons: [kafka, kafka-registry, typescript, typescript-kafka] }
+    lessons:
+      - id: why-schemas
+        title: "Why schemas"
+        objective: "See a renamed field turn a sum silently wrong, say what a schema checks on write, on change and on read, and why the writer's and reader's schemas both matter for a log that outlives its code."
+      - id: formats-compared
+        title: "Avro, Protobuf, JSON Schema and JSON"
+        objective: "Encode one order by hand in Avro and Protobuf and read it with od, compare sizes and evolution rules with JSON and JSON Schema, and choose a format for a topic."
+      - id: the-schema-registry
+        title: "The schema registry"
+        objective: "Start Apicurio Registry, register Avro, JSON Schema and Protobuf schemas with curl, fetch them by subject, version and id, name subjects with the TopicNameStrategy, and compare Apicurio, Confluent Schema Registry and Karapace."
+      - id: wire-format-and-serializers
+        title: "The wire format and the serializers"
+        objective: "Send and read Avro records from TypeScript with @confluentinc/schemaregistry, take the 5-byte header apart with kcat and od, watch the serializer refuse bad values in Avro and JSON Schema, and decide who registers schemas."
+      - id: compatibility-and-evolution
+        title: "Compatibility modes and evolution"
+        objective: "Set BACKWARD, FORWARD, FULL, the transitive modes and NONE, test candidates with the compatibility endpoint, read old records with a new reader schema, and compare schema support in RabbitMQ, NATS, Redpanda, Pulsar, Redis and the cloud services."
   - id: compaction-and-tables
     part: "Data"
     title: "Compaction and tables"
-    lessons: []
+    outcome: "Turn a topic into a table that keeps the latest value per key with cleanup.policy=compact, watch the log cleaner rewrite closed segments in kafka-dump-log.sh and log-cleaner.log, tune it per topic and per broker, delete keys with tombstones and say when they disappear, rebuild state from a compacted topic as Kafka's own internal topics, Streams and Connect do, design keys and policies for compacted topics, and compare how RabbitMQ, NATS, Redpanda, Pulsar, Redis and the cloud services keep a last value per key."
+    lessons:
+      - id: what-compaction-keeps
+        title: "What compaction keeps"
+        objective: "Set cleanup.policy to compact or compact,delete, explain the head and tail of a compacted log, and see with kcat and kafka-dump-log.sh that compaction keeps the latest value per key at its original offset and in order."
+      - id: the-log-cleaner
+        title: "The log cleaner"
+        objective: "Follow a cleaner thread from choosing the dirtiest log to swapping in cleaned segments, compute the dirty ratio, explain why the active segment and the last stable offset bound cleaning, read log-cleaner.log and cleaner-offset-checkpoint, and tune the log.cleaner.* broker settings and the per-topic lags."
+      - id: tombstones-and-deletes
+        title: "Tombstones and deletes"
+        objective: "Delete a key with a null value from kcat -Z and the console producer, follow a tombstone through its first cleaning, its deleteHorizonMs and its removal after delete.retention.ms, and say why consumers must read tombstones in time."
+      - id: tables-from-streams
+        title: "Tables from streams"
+        objective: "Read a compacted topic as a table and rebuild state from the beginning, and recognise the compacted topics Kafka itself, Kafka Streams and Kafka Connect keep: __consumer_offsets, __transaction_state, changelogs and Connect's internal topics."
+      - id: designing-compacted-topics
+        title: "Designing compacted topics"
+        objective: "Choose keys and policies for compacted topics, combine compaction with retention, see aborted transactions removed and markers kept by the cleaner, state what compaction does not guarantee, and compare last-value storage in other systems."
   - id: retention-and-tiered-storage
     part: "Data"
     title: "Retention and tiered storage"
-    lessons: []
+    outcome: "Set retention where it belongs, as a cluster default with kafka-configs.sh --entity-default or as a topic override, and read which one applies from the synonyms; delete records on purpose with kafka-delete-records.sh and say when the bytes really leave the disk and what consumers see; explain tiered storage from KIP-405, its two plugins, its local and total retention and its limits; configure it on a broker and a topic, switch it off per topic and throttle it; and compare how RabbitMQ, NATS, Redpanda, Pulsar, Redis and the cloud services keep, delete and offload old data."
+    lessons:
+      - id: retention-in-depth
+        title: "Retention in depth"
+        objective: "Tell broker defaults from topic overrides, set log.retention.ms cluster-wide with --entity-default, read the synonyms chain from DYNAMIC_TOPIC_CONFIG down to DEFAULT_CONFIG, keep data for ever with -1, combine retention with compaction, and preview local.retention.*."
+      - id: deleting-records
+        title: "Deleting records on purpose"
+        objective: "Move a partition's log start offset with kafka-delete-records.sh and an offsets JSON, use -1 for the high watermark, read its errors, follow when the bytes leave the disk, see what a consumer group behind the new start does, and choose between deleting records, tombstones and other ways to erase personal data."
+      - id: how-tiered-storage-works
+        title: "How tiered storage works"
+        objective: "Explain KIP-405's two tiers, the RemoteLogManager, the RemoteStorageManager and RemoteLogMetadataManager plugins and __remote_log_metadata, the life of an uploaded segment, local against total retention, reads from the remote tier, the tiered offsets -4, -5 and -6, and the limits, fixes and KIPs since 3.9."
+      - id: configuring-tiered-storage
+        title: "Configuring tiered storage"
+        objective: "Read the broker's tiered-storage settings, see the broker refuse a tiered topic, write the broker and topic configuration of Kafka's LocalTieredStorage quick start line by line, follow what it uploads and deletes, switch tiering off per topic with KIP-950's two modes, and delay uploads with remote.copy.lag.*."
+      - id: tiered-storage-in-production
+        title: "Tiered storage in production"
+        objective: "Install and configure Aiven's open-source RemoteStorageManager for S3, GCS or Azure, size local retention, cap uploads and remote reads with KIP-956's quotas, watch the remote-storage metrics, and compare how other systems keep, delete and offload old data."
   - id: topic-design
     part: "Data"
     title: "Topic design"
-    lessons: []
+    outcome: "Name topics with a hierarchical convention the controller and MirrorMaker 2 will not trip over, size a topic from throughput, consumers, ordering scope, replicas and disk, choose keys and measure and spread skew, decide when several event types share a topic and how its messages carry type and state, pin each topic's configs from a profile and keep topics as code with auto-creation off, and compare how RabbitMQ, NATS, Redpanda, Pulsar, Kinesis, Pub/Sub and Event Hubs name, partition and create their topics."
+    lessons:
+      - id: naming-topics
+        title: "Naming topics"
+        objective: "Choose a convention such as domain.entity.event, see the controller refuse '.'/'_' collisions, bad characters and names over 249 characters, recognise names Kafka and its tools reserve, keep changing things out of names, and choose clusters or prefixes for environments."
+      - id: sizing-a-topic
+        title: "Sizing a topic"
+        objective: "Size one topic end to end from throughput, consumers, ordering scope, key cardinality, replicas per broker and disk, turn a disk budget into per-partition retention.bytes, and grow a keyed topic by cutting over to a new one."
+      - id: keys-and-skew
+        title: "Keys and skew"
+        objective: "Choose a key from the order consumers need, measure skew per partition with kafka-get-offsets.sh and per key with kcat, and spread a hot key with a composite key or a deterministic salt, knowing what each breaks."
+      - id: event-types-per-topic
+        title: "Several event types in one topic"
+        objective: "Apply Kleppmann's ordering rule, put several types in one topic with a type header and filter them, avoid mixing types in compacted topics, design messages as notifications or carried state, and pick a subject strategy or union for the schemas."
+      - id: topic-configs-as-design
+        title: "Topic configs as part of the design"
+        objective: "Pin retention, cleanup policy, min.insync.replicas, max.message.bytes and compression from a profile, apply topics from a spec with an idempotent script, read Terraform and Strimzi definitions, turn off auto.create.topics.enable, and compare topic design in other systems."
   - id: kraft-and-the-controller
     part: "The cluster"
-    title: "Kraft and the controller"
-    lessons: []
+    title: "KRaft and the controller"
+    outcome: "Say what the active controller decides and records, read the metadata log and its snapshots with kafka-dump-log.sh and kafka-metadata-shell.sh, watch a three-voter KRaft quorum elect a new leader when the active controller stops, add and remove a controller in a dynamic quorum, choose between combined and dedicated controllers, explain what ZooKeeper did and how clusters left it, and compare how Redpanda, Pulsar, RabbitMQ, NATS and the cloud services keep their metadata."
+    lessons:
+      - id: what-the-controller-does
+        title: "What the controller does"
+        objective: "Name the controller's jobs (broker registration and fencing, topics and partitions, leader and ISR changes, configs, ACLs, features), see a broker forward a request to it, and find the records it writes for a new topic and a config change."
+      - id: the-metadata-log
+        title: "The metadata log and its snapshots"
+        objective: "Read __cluster_metadata with kafka-dump-log.sh: record types, NoOp records, control records; make the node take snapshots with metadata.log.max.snapshot.interval.ms, and browse a snapshot with kafka-metadata-shell.sh without leaving its shell waiting."
+      - id: the-raft-quorum
+        title: "The Raft quorum"
+        objective: "Explain voters, observers, leader epochs, the high watermark, fetch-based replication and Pre-Vote (KIP-996), read a three-voter quorum with describe --status and --replication, stop the active controller with klab kill and watch a new leader take over."
+      - id: dynamic-quorums
+        title: "Dynamic quorums"
+        objective: "Tell a dynamic quorum from a static one by kraft.version, add a controller-only node to the lab's quorum with --no-initial-controllers and add-controller, remove and unregister it, and say why klab's cluster uses controller.quorum.voters."
+      - id: controllers-and-zookeeper
+        title: "Dedicated controllers and what ZooKeeper did"
+        objective: "Choose combined or dedicated controllers and size them, explain what ZooKeeper stored and how KIP-500 replaced it, follow a 3.9 migration and the configs 4.0 removed, and compare how Redpanda, Pulsar, RabbitMQ, NATS and the cloud services keep their metadata."
   - id: replication-and-isr
     part: "The cluster"
-    title: "Replication and isr"
-    lessons: []
+    title: "Replication and the ISR"
+    outcome: "Read a partition's leader, replicas, ISR and ELR on a three-node cluster, say how a replica leaves and rejoins the ISR, read the high watermark and log end offset and the leader epochs behind KIP-101 truncation, explain what eligible leader replicas protect and where they stand in 4.4, run preferred and unclean leader elections knowing what each risks, and compare Kafka's ISR with the Raft quorums, ack quorums and managed replication of the alternatives."
+    lessons:
+      - id: replicas-leaders-and-followers
+        title: "Replicas, leaders and followers"
+        objective: "Read Leader, Replicas and Isr in kafka-topics.sh --describe, place replicas with --replica-assignment, find the preferred leader, see followers fetch like consumers in the broker log, and read the replica.fetch settings."
+      - id: the-in-sync-replica-set
+        title: "The in-sync replica set"
+        objective: "Time a controlled shutdown and a crash leaving the ISR, explain replica.lag.time.max.ms and broker fencing, watch a replica rejoin, and find partitions with the under-replicated, under-min-ISR, at-min-ISR and unavailable filters."
+      - id: high-watermark-and-leader-epochs
+        title: "The high watermark and leader epochs"
+        objective: "Hold the high watermark still and read it and the log end with kafka-get-offsets.sh, kafka-log-dirs.sh and the checkpoint files, watch the leader epoch change in leader-epoch-checkpoint and the batches, and explain KIP-101 truncation."
+      - id: eligible-leader-replicas
+        title: "Eligible leader replicas"
+        objective: "Read eligible.leader.replicas.version with kafka-features.sh, watch a replica enter the ELR, read the clean-shutdown marker, see a min.insync.replicas change clear the ELR, and turn the feature off and on."
+      - id: unclean-leader-election
+        title: "Unclean and preferred leader elections"
+        objective: "Take a partition offline, set unclean.leader.election.enable per topic, run kafka-leader-election.sh for unclean and preferred elections, and compare Kafka's replication with RabbitMQ, Redpanda, Pulsar, NATS JetStream, Redis and the cloud services."
   - id: a-three-node-cluster
     part: "The cluster"
     title: "A three node cluster"
