@@ -1067,3 +1067,17 @@ modules:
       - id: crash-reports-and-debug
         title: "Crash reports and debugging"
         objective: "Read a crash report and an assertion, check RDB files, snapshot a running server, and describe debugging with gdb."
+  - id: the-wider-redis
+    part: "Operations"
+    title: "The wider Redis"
+    outcome: "Know the world around the server: its licences and the 2024 change, the Valkey fork, Redis Software and Redis Cloud, and the Redis Insight and Redis for VS Code tools."
+    lessons:
+      - id: licences-and-valkey
+        title: "Licences and Valkey"
+        objective: "Read Redis's licence, explain the 2024 change and the AGPLv3 of Redis 8, and describe Valkey."
+      - id: software-and-cloud
+        title: "Redis Software and Redis Cloud"
+        objective: "Describe what Redis Software and Redis Cloud add, and what to check when moving an application to a managed service."
+      - id: redis-insight
+        title: "Redis Insight and Redis for VS Code"
+        objective: "Describe Redis Insight's tools and the commands behind them, connect it safely, and describe Redis for VS Code."

@@ -1,0 +1,187 @@
+id: the-wider-redis-exam
+title: "[[the-wider-redis]] exam: the wider Redis"
+intro: |
+  The practical part asks you to find the licence terms an installed Redis ships with.
+passPercent: 80
+minutes: 20
+draw: 12
+
+questions:
+  - id: e-bsd-until
+    question: 'Which Redis versions are under the BSD licence?'
+    options:
+      - text: 'Up to 7.2'
+        correct: true
+      - 'Up to 8.0'
+      - 'All of them'
+      - 'None'
+    explain: 'The change took effect with 7.4, in March 2024.'
+
+  - id: e-74
+    question: 'Under which licences is Redis 7.4 available?'
+    options:
+      - text: 'RSALv2 or SSPLv1'
+        correct: true
+      - 'AGPLv3 only'
+      - 'BSD'
+      - 'Apache 2.0'
+    explain: 'Neither is approved by the Open Source Initiative.'
+
+  - id: e-8
+    question: 'What did Redis 8 add to the licence choices?'
+    options:
+      - text: 'The AGPLv3, an OSI-approved open source licence'
+        correct: true
+      - 'The BSD licence again'
+      - 'The MIT licence'
+      - 'Nothing'
+    explain: 'Redis 8 is under your choice of RSALv2, SSPLv1 or AGPLv3.'
+
+  - id: e-agpl-use
+    question: 'Under the AGPLv3, what do you owe for running an unmodified Redis behind your application?'
+    options:
+      - text: 'Nothing'
+        correct: true
+      - 'Your application''s source'
+      - 'A fee'
+      - 'Your data'
+    explain: 'Offering a modified Redis over a network would oblige you to offer your changes.'
+
+  - id: e-rsal
+    question: 'What does RSALv2 forbid?'
+    options:
+      - text: 'Offering Redis to others as a managed database service'
+        correct: true
+      - 'Running Redis in production'
+      - 'Modifying Redis'
+      - 'Using Redis commercially'
+    explain: 'Using and modifying it for your own applications is allowed.'
+
+  - id: e-redis8-modules
+    question: 'Besides the licence, what did Redis 8 change in what the server includes?'
+    options:
+      - text: 'The query engine, JSON, time series and probabilistic types became part of it, and vector sets were added'
+        correct: true
+      - 'It removed clustering'
+      - 'It dropped Lua'
+      - 'Nothing'
+    explain: 'They were Redis Stack modules before.'
+
+  - id: e-valkey
+    question: 'Where does Valkey come from?'
+    options:
+      - text: 'A fork of Redis 7.2.4, the last BSD release, under the Linux Foundation'
+        correct: true
+      - 'A rewrite in Rust'
+      - 'Redis Ltd.''s new product'
+      - 'A fork of Redis 8'
+    explain: 'It keeps the BSD licence.'
+
+  - id: e-valkey-compat
+    question: 'Which is true of Redis and Valkey today?'
+    options:
+      - text: 'They share Redis 7.2''s commands and protocol, and each has added its own features since'
+        correct: true
+      - 'They are identical'
+      - 'They share no commands'
+      - 'Valkey has no clustering'
+    explain: 'Check migration notes before moving data files between newer versions.'
+
+  - id: e-software
+    question: 'What is Redis Software?'
+    options:
+      - text: 'Redis Ltd.''s product for running Redis at scale on your own machines or Kubernetes'
+        correct: true
+      - 'The open source server'
+      - 'A client library'
+      - 'A managed service only'
+    explain: 'Redis Cloud is the managed form.'
+
+  - id: e-proxy
+    question: 'With the default proxy of Redis Software or Redis Cloud, what client does a sharded database need?'
+    options:
+      - text: 'A plain client: the proxy routes commands to shards'
+        correct: true
+      - 'A cluster client'
+      - 'A Sentinel client'
+      - 'A special SDK'
+    explain: 'The OSS cluster API exposes the shards to cluster clients instead.'
+
+  - id: e-crdt
+    question: 'How does an Active-Active database handle concurrent writes in two regions?'
+    options:
+      - text: 'It merges them with conflict-free replicated data types, so every region reaches the same value'
+        correct: true
+      - 'The first region wins'
+      - 'It refuses one of them'
+      - 'It locks the key across regions'
+    explain: 'Concurrent increments of a counter both count.'
+
+  - id: e-managed-commands
+    question: 'Why might CONFIG SET fail on a managed Redis service?'
+    options:
+      - text: 'The provider runs the server, and blocks or renames administrative commands'
+        correct: true
+      - 'Managed services have no configuration'
+      - 'CONFIG needs TLS'
+      - 'It never does'
+    explain: 'Settings become options in the provider''s console.'
+
+  - id: e-insight
+    question: 'What is Redis Insight?'
+    options:
+      - text: 'A free graphical application to browse, edit and analyze Redis data'
+        correct: true
+      - 'A module'
+      - 'A monitoring service'
+      - 'A Redis fork'
+    explain: 'Its source is on GitHub under the SSPL.'
+
+  - id: e-insight-profiler
+    question: 'Redis Insight''s Profiler streams every command live. Which command is that?'
+    options:
+      - text: 'MONITOR'
+        correct: true
+      - 'SLOWLOG GET'
+      - 'INFO commandstats'
+      - 'LATENCY DOCTOR'
+    explain: 'It costs throughput, as MONITOR does.'
+
+  - id: e-insight-user
+    question: 'What must the user Redis Insight connects as be able to run?'
+    options:
+      - text: 'INFO'
+        correct: true
+      - 'CONFIG SET'
+      - 'FLUSHALL'
+      - 'DEBUG'
+    explain: 'A read-only user otherwise protects the data from mistaken clicks.'
+
+  - id: e-vscode
+    question: 'What is Redis for VS Code?'
+    options:
+      - text: 'An editor extension to view and edit keys and run commands'
+        correct: true
+      - 'A Redis server in the editor'
+      - 'A Lua debugger'
+      - 'A replacement for redis-cli'
+    explain: 'It''s lighter than Redis Insight.'
+
+practical:
+  tasks:
+    - id: p-terms
+      title: The licence terms
+      goal: |
+        Write into `~/terms.txt` the version of the installed `redis-server` package, as `dpkg` reports it, on the first line, then the number of licences its copyright file lets you choose from, on the second.
+      setup: |
+        rm -f /home/learner/terms.txt
+      hints:
+        - "`dpkg-query -W -f '${Version}' redis-server` prints the version."
+        - "`/usr/share/doc/redis-sentinel/copyright` says `Licensed under your choice of` and lists them."
+      checks:
+        - name: the file holds both answers
+          run: '[ "$(sed -n 1p ~/terms.txt)" = "$(dpkg-query -W -f "\${Version}" redis-server)" ] && sed -n 2p ~/terms.txt'
+          expect: "3"
+      solution: |
+        dpkg-query -W -f '${Version}\n' redis-server > ~/terms.txt
+        echo 3 >> ~/terms.txt
