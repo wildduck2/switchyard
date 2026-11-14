@@ -633,11 +633,49 @@ modules:
   - id: security
     part: "Operations"
     title: "Security"
-    lessons: []
+    outcome: "Read and add listeners and map them to PLAINTEXT, SSL, SASL_PLAINTEXT and SASL_SSL with the advertised addresses clients need, build a private CA and PKCS12 keystores and open a TLS listener checked with openssl s_client, store SCRAM credentials in the metadata log and log in over SASL from Kafka's tools and kcat, seed users at format time, turn on the StandardAuthorizer and grant, deny, list and remove ACLs by name and prefix while reading denials in the authorizer log, require client certificates and map their DNs to principals, issue, use, renew and expire delegation tokens, summarize the security model of the broker, Connect and Streams, and compare how RabbitMQ, NATS, Pulsar, Redpanda, Redis and the cloud services secure the same things."
+    lessons:
+      - id: listeners-and-protocols
+        title: "Listeners and security protocols"
+        objective: "Read listeners, advertised.listeners, listener.security.protocol.map, inter.broker.listener.name and controller.listener.names, name the four protocols, see a wrongly advertised listener send clients away, add a listener, and say why the lab is PLAINTEXT and production is not."
+      - id: tls-encryption
+        title: "TLS encryption"
+        objective: "Make a CA with openssl and a PKCS12 keystore and truststore with keytool, open an SSL listener, check it with openssl s_client, use it with --command-config, and read the errors of an untrusted CA and a mismatched host name."
+      - id: sasl-scram
+        title: "SASL and SCRAM"
+        objective: "Create, describe, change and delete SCRAM credentials with kafka-configs.sh, open a SASL listener with its JAAS line, log in from Kafka's tools and kcat, seed a user with kafka-storage.sh --add-scram, and compare PLAIN, OAUTHBEARER and GSSAPI."
+      - id: acls
+        title: "Authorization with ACLs"
+        objective: "Turn on the StandardAuthorizer with super.users, read a TopicAuthorizationException and its line in the authorizer log, and add, list, deny and remove ACLs with kafka-acls.sh, by literal name and prefix, with --producer and --consumer."
+      - id: mutual-tls
+        title: "Mutual TLS and principals"
+        objective: "Issue a client certificate, require certificates on one listener, see the DN become the principal, and map it to a short name with ssl.principal.mapping.rules."
+      - id: delegation-tokens-and-the-security-model
+        title: "Delegation tokens and the security model"
+        objective: "Create, use, describe, renew and expire delegation tokens, set a per-user quota, summarize the broker, Connect and Streams security models, and compare security in RabbitMQ, NATS, Pulsar, Redpanda, Redis and the cloud services."
   - id: configuration-and-tuning
     part: "Operations"
     title: "Configuration and tuning"
-    lessons: []
+    outcome: "Say where each Kafka setting lives and what applies a change to it, read which source wins from the synonyms chain, tell read-only, per-broker and cluster-wide broker settings apart and change a log level live, keep secrets out of properties files with config providers, resize the broker's thread pools on a running node and set the defaults for topics nobody configured, put producer and consumer settings into measured throughput, latency and durability profiles, cap clients with byte-rate, request, mutation and connection quotas and read their throttle metrics, size the heap, GC, file descriptors, memory maps and swap of a broker's JVM and OS, and compare how RabbitMQ, NATS, Pulsar, Redpanda and managed services keep and change their configuration."
+    lessons:
+      - id: how-configuration-works
+        title: "How Kafka configuration works"
+        objective: "Tell static server.properties from dynamic configs in the metadata log, use kafka-configs.sh on all eight entity types, read the precedence chain from DYNAMIC_TOPIC_CONFIG to DEFAULT_CONFIG on one line, see a read-only setting refused, and change a broker logger at runtime."
+      - id: config-providers-and-secrets
+        title: "Config providers and secrets"
+        objective: "Resolve settings from a file, a directory and the environment with FileConfigProvider, DirectoryConfigProvider and EnvVarConfigProvider, restrict them with allowed.paths and allowlist.pattern, and use providers for broker, client and connector secrets."
+      - id: broker-settings-that-matter
+        title: "The broker settings that matter"
+        objective: "Follow a request through network threads, the request queue and I/O threads, resize num.io.threads and num.network.threads live within the half-to-double rule, size socket buffers, measure flush.messages=1 against the default, and set num.partitions, default.replication.factor and log.dirs."
+      - id: client-tuning-recipes
+        title: "Client tuning recipes"
+        objective: "Build throughput, latency and durability profiles for producers and consumers, keep them in properties files, and compare them with kafka-producer-perf-test.sh and kafka-consumer-perf-test.sh in runs made together."
+      - id: quotas
+        title: "Quotas"
+        objective: "Set produce and fetch byte-rate quotas per client-id, user and default, apply the order of precedence, watch quotas slow perf tests in their throttle-time metrics, and limit requests, partition mutations and connections."
+      - id: the-os-and-the-jvm
+        title: "The OS and the JVM"
+        objective: "Size the heap against the page cache, read the JVM flags, KAFKA_* variables and the GC log, check file descriptors, vm.max_map_count and swappiness, restart the node with another heap, and compare how RabbitMQ, NATS, Pulsar, Redpanda and managed services handle configuration."
   - id: monitoring
     part: "Operations"
     title: "Monitoring"

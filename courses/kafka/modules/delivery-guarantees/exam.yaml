@@ -1,0 +1,304 @@
+id: delivery-guarantees-exam
+title: "[[delivery-guarantees]] exam: Delivery guarantees"
+intro: |
+  The theory part asks about acks, retries and timeouts, the error kinds, min.insync.replicas, the idempotent producer and the three delivery guarantees, in Kafka and beside other systems. The practical part asks you to make room for a record a topic refuses, write a producer config that keeps idempotence, and keep writing on the three-node cluster with a node down.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-acks-default
+    question: 'What is the producer''s default acks in Kafka 4.4?'
+    options:
+      - '0'
+      - '1'
+      - text: 'all'
+        correct: true
+      - 'It depends on the topic'
+    explain: 'It changed from 1 to all in Kafka 3.0.'
+
+  - id: e-acks-zero
+    question: 'What does a producer using acks=0 learn about a record it sent?'
+    options:
+      - 'Its offset'
+      - 'Whether the leader wrote it'
+      - text: 'Nothing: no reply comes back, so the offset is reported as -1 and failures are never retried'
+        correct: true
+      - 'Whether a follower copied it'
+    explain: 'The broker usually still writes it; the producer is not told.'
+
+  - id: e-acks-one
+    question: 'Under acks=1, when can a record the producer was told was written be lost?'
+    options:
+      - 'When a consumer crashes'
+      - text: 'When the leader fails before any follower has copied it'
+        correct: true
+      - 'When the producer restarts'
+      - 'Never'
+    explain: 'A follower without the record becomes leader, and the old leader truncates its copy.'
+
+  - id: e-acks-all
+    question: 'What does acks=all wait for?'
+    options:
+      - 'Every replica of the partition'
+      - text: 'Every replica in the current ISR'
+        correct: true
+      - 'A majority of the replicas'
+      - 'The leader and one follower'
+    explain: 'The ISR can shrink to the leader alone, which is why min.insync.replicas exists.'
+
+  - id: e-commit
+    question: 'When can a consumer read a record?'
+    options:
+      - 'As soon as the leader has it'
+      - text: 'Once it is committed, that is below the high watermark'
+        correct: true
+      - 'Once the producer has its acknowledgement'
+      - 'Once it is flushed to disk'
+    explain: '"Only committed messages are ever given out to the consumer."'
+
+  - id: e-fsync
+    question: 'Does Kafka flush a record to disk before acknowledging it under acks=all?'
+    options:
+      - 'Yes, on every replica'
+      - 'Yes, on the leader only'
+      - text: 'No, by default it acknowledges from the page cache and relies on replicas for durability'
+        correct: true
+      - 'Only with idempotence on'
+    explain: 'The log is written "without necessarily flushing to disk".'
+
+  - id: e-delivery-timeout
+    question: 'With the Java producer''s defaults, what ends the retries of a batch that keeps failing with a retriable error?'
+    options:
+      - 'retries, after 3 attempts'
+      - text: 'delivery.timeout.ms, 2 minutes after send() returned'
+        correct: true
+      - 'request.timeout.ms, after 30 seconds'
+      - 'max.block.ms, after 1 minute'
+    explain: 'retries defaults to 2147483647, so the delivery timeout always ends it first.'
+
+  - id: e-timeout-rule
+    question: 'Which rule must delivery.timeout.ms satisfy?'
+    options:
+      - 'It must be below request.timeout.ms'
+      - text: 'It must be at least linger.ms + request.timeout.ms'
+        correct: true
+      - 'It must equal retries x retry.backoff.ms'
+      - 'It must be at least max.block.ms'
+    explain: 'Set explicitly below that sum, the producer refuses to start.'
+
+  - id: e-backoff
+    question: 'How do the waits between retries grow with the defaults?'
+    options:
+      - 'They stay at 100 ms'
+      - text: 'From 100 ms, doubling, up to 1000 ms, with about 20% jitter'
+        correct: true
+      - 'From 1 s, doubling, without a cap'
+      - 'They are set by request.timeout.ms'
+    explain: 'retry.backoff.ms is the start, retry.backoff.max.ms the cap.'
+
+  - id: e-retriable
+    question: 'Which errors does the producer retry?'
+    options:
+      - text: 'NOT_LEADER_OR_FOLLOWER'
+        correct: true
+      - text: 'NOT_ENOUGH_REPLICAS'
+        correct: true
+      - 'MESSAGE_TOO_LARGE'
+      - 'TOPIC_AUTHORIZATION_FAILED'
+    explain: 'The first two can succeed a moment later; the others fail the same way every time.'
+
+  - id: e-max-block
+    question: 'What does max.block.ms bound?'
+    options:
+      - 'The time a request waits for its reply'
+      - text: 'How long send() itself may block, waiting for metadata or buffer space'
+        correct: true
+      - 'The time a batch lingers'
+      - 'The total time to deliver a record'
+    explain: 'Its default is 60000 ms. When it runs out, send() fails with a TimeoutException.'
+
+  - id: e-min-isr-acks
+    question: 'A topic has min.insync.replicas=3 and an ISR of two. Which writes are refused?'
+    options:
+      - 'All writes'
+      - text: 'Only acks=all writes, with NOT_ENOUGH_REPLICAS'
+        correct: true
+      - 'Only acks=1 writes'
+      - 'None; the minimum only affects consumers'
+    explain: 'acks=1 writes are accepted, though not readable until the ISR recovers.'
+
+  - id: e-min-isr-above-rf
+    question: 'A topic has one replica and min.insync.replicas=2. What happens to an acks=all write on Kafka 4.4?'
+    options:
+      - 'It is refused with NOT_ENOUGH_REPLICAS'
+      - 'kafka-topics.sh refuses to create the topic'
+      - text: 'It is accepted: the broker caps the minimum at the replication factor'
+        correct: true
+      - 'It is written but never readable'
+    explain: 'The broker uses min(min.insync.replicas, replication factor), so one in-sync replica is enough.'
+
+  - id: e-min-isr-pair
+    question: 'Which pair lets acks=all writes continue with one of three brokers down and keeps every acknowledged record on at least two brokers?'
+    options:
+      - 'Replication factor 3, min.insync.replicas=1'
+      - text: 'Replication factor 3, min.insync.replicas=2'
+        correct: true
+      - 'Replication factor 3, min.insync.replicas=3'
+      - 'Replication factor 2, min.insync.replicas=2'
+    explain: 'Writes survive RF - M = 1 down; data survives M - 1 = 1 lost.'
+
+  - id: e-pid
+    question: 'What does the leader use to recognise a retried batch from an idempotent producer?'
+    options:
+      - 'The record key'
+      - 'A hash of the value'
+      - text: 'The producer id and the batch''s sequence numbers'
+        correct: true
+      - 'The record timestamp'
+    explain: 'It keeps the last five batches of each producer per partition.'
+
+  - id: e-five
+    question: 'Why is max.in.flight.requests.per.connection limited to 5 with idempotence?'
+    options:
+      - text: 'The broker keeps only the last 5 batches of each producer, so an older retry could not be checked'
+        correct: true
+      - 'More connections would be opened'
+      - 'Sequence numbers are 5 bits'
+      - 'It is a throughput limit'
+    explain: 'Order is preserved for any value up to 5.'
+
+  - id: e-conflict
+    question: 'A producer sets acks=1 and does not set enable.idempotence. What happens?'
+    options:
+      - 'It fails to start'
+      - text: 'It starts with idempotence turned off'
+        correct: true
+      - 'acks is raised to all'
+      - 'Idempotence stays on'
+    explain: 'With enable.idempotence=true set explicitly, the same conflict throws a ConfigException.'
+
+  - id: e-restart
+    question: 'Why does the idempotent producer not catch a record resent by a restarted application?'
+    options:
+      - 'Idempotence is off after a restart'
+      - text: 'The new producer gets a new producer id and starts its sequences at 0'
+        correct: true
+      - 'The broker forgets everything on a restart'
+      - 'It does catch it'
+    explain: 'To the broker it is a new record. A business key or transactions cover this case.'
+
+  - id: e-semantics
+    question: 'Which guarantee does the default producer since Kafka 3.0 give?'
+    options:
+      - 'At most once'
+      - 'At least once, with duplicates from retries'
+      - text: 'Exactly once per partition within one producer session'
+        correct: true
+      - 'Exactly once across partitions and restarts'
+    explain: 'Across partitions and restarts needs transactions.'
+
+  - id: e-others-dedup
+    question: 'Which of these deduplicate by an id the application chooses, so a restarted publisher that reuses it is caught?'
+    options:
+      - text: 'NATS JetStream with Nats-Msg-Id'
+        correct: true
+      - text: 'SQS FIFO with MessageDeduplicationId'
+        correct: true
+      - 'Kafka''s idempotent producer'
+      - 'Kinesis Data Streams'
+    explain: 'Both within a time window: 2 minutes by default for JetStream, 5 minutes for SQS FIFO. Kafka keys on its own producer id; Kinesis does not deduplicate.'
+
+  - id: e-cmd-min-isr
+    kind: command
+    question: 'Create the topic `invoices` on localhost:9092 with 1 partition, 3 replicas and min.insync.replicas=2.'
+    accept:
+      - kafka-topics.sh --bootstrap-server localhost:9092 --create --topic invoices --partitions 1 --replication-factor 3 --config min.insync.replicas=2
+    pattern: '^kafka-topics\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--create)(?=.*--topic invoices)(?=.*--partitions 1)(?=.*--replication-factor 3)(?=.*--config min\.insync\.replicas=2)(?:--bootstrap-server localhost:9092|--create|--topic invoices|--partitions 1|--replication-factor 3|--config min\.insync\.replicas=2| )+$'
+    explain: 'The default replication factor is 1, so --replication-factor is needed.'
+
+  - id: e-cmd-describe-producers
+    kind: command
+    question: 'List the active producers of partition 0 of the topic `orders` on localhost:9092.'
+    accept:
+      - kafka-transactions.sh --bootstrap-server localhost:9092 describe-producers --topic orders --partition 0
+    pattern: '^kafka-transactions\.sh --bootstrap-server localhost:9092 describe-producers (--topic orders --partition 0|--partition 0 --topic orders)$'
+    explain: 'It shows each producer id, epoch and last sequence.'
+
+practical:
+  intro: |
+    Three tasks. The first two run on the lab's single node; the last one starts the three-node cluster, which replaces the single node, so do it last.
+  setup: |
+    @include shared/topics.sh
+    fresh_topic exam-big --partitions 1 --config max.message.bytes=1000
+    fresh_topic exam-idem --partitions 1
+    printf 'acks=1\nenable.idempotence=true\nmax.in.flight.requests.per.connection=10\n' > /home/learner/lab/delivery/exam.properties
+  tasks:
+    - id: p-unblock
+      title: Make room for a large record
+      goal: |
+        The topic `exam-big` refuses every batch over 1000 bytes, so a 3000-byte record sent to it fails with `RecordTooLargeException`, an error the producer does not retry. Raise the topic's `max.message.bytes` to `4096`, then send one record of 3000 bytes to it with `kafka-producer-perf-test.sh`, so that it is written.
+      hints:
+        - "`kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics --entity-name exam-big --add-config max.message.bytes=4096`"
+        - "`kafka-producer-perf-test.sh ... --num-records 1 --record-size 3000 --throughput -1`"
+      checks:
+        - name: exam-big allows 4096 bytes
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type topics --entity-name exam-big 2>/dev/null | grep -o 'max.message.bytes=[0-9]*' | head -1
+          expect: "max.message.bytes=4096"
+        - name: exam-big holds one record
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-big 2>/dev/null
+          expect: "exam-big:0:1"
+          within: 20
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics --entity-name exam-big --add-config max.message.bytes=4096
+        kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic exam-big --num-records 1 --record-size 3000 --throughput -1
+
+    - id: p-config
+      title: Make a config start
+      goal: |
+        `~/lab/delivery/exam.properties` asks for idempotence but sets two values that conflict with it, so a producer using it refuses to start. Fix both values, keeping `enable.idempotence=true`, then send the lines `i1` and `i2` to the topic `exam-idem` with the console producer and that file.
+      hints:
+        - "Idempotence needs `acks=all` and at most 5 requests in flight."
+      checks:
+        - name: the file keeps idempotence and fixes the conflicts
+          run: |
+            f=/home/learner/lab/delivery/exam.properties; grep -qx 'enable.idempotence=true' $f && grep -Eqx 'acks=(all|-1)' $f && m=$(grep '^max.in.flight.requests.per.connection=' $f | cut -d= -f2) && { [ -z "$m" ] || [ "$m" -le 5 ]; } && echo fixed
+          expect: "fixed"
+        - name: exam-idem holds two records from an idempotent producer
+          run: |
+            kafka-dump-log.sh --files /var/lib/kafka/data/exam-idem-0/00000000000000000000.log 2>/dev/null | grep '^baseOffset' | grep -o 'count: [0-9]* baseSequence: 0' | head -1
+          expect: "count: 2 baseSequence: 0"
+          within: 20
+      solution: |
+        printf 'acks=all\nenable.idempotence=true\nmax.in.flight.requests.per.connection=5\n' > ~/lab/delivery/exam.properties
+        printf 'i1\ni2\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-idem --command-config ~/lab/delivery/exam.properties
+
+    - id: p-cluster
+      title: Two copies, one node down
+      goal: |
+        Start the three-node cluster with `klab cluster`. Create the topic `exam-pay` with one partition, three replicas and `min.insync.replicas=2`. Stop node 3, then write the lines `p1` and `p2` to `exam-pay` with `acks=all` while it is down. Leave node 3 stopped.
+      hints:
+        - "`klab cluster` takes a little while; it prints `cluster up` when all three nodes answer."
+        - "`klab kill 3`"
+      checks:
+        - name: node 3 is stopped and nodes 1 and 2 run
+          run: |
+            klab status | grep '^cluster node' | cut -d: -f1
+          expect: |
+            cluster node 1
+            cluster node 2
+        - name: exam-pay has three replicas and needs two in sync
+          run: |
+            kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192 --describe --topic exam-pay 2>/dev/null | head -1 | grep -o -e 'ReplicationFactor: [0-9]*' -e 'min.insync.replicas=[0-9]*'
+          expect: |
+            ReplicationFactor: 3
+            min.insync.replicas=2
+        - name: exam-pay holds two committed records
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092,localhost:9192 --topic exam-pay 2>/dev/null
+          expect: "exam-pay:0:2"
+          within: 30
+      solution: |
+        klab cluster
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-pay --partitions 1 --replication-factor 3 --config min.insync.replicas=2
+        klab kill 3
+        printf 'p1\np2\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-pay
