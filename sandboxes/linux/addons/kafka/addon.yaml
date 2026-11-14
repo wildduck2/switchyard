@@ -18,6 +18,11 @@ install: |
   rm -rf /opt/kafka_2.13-$v
   tar -xzf "$(get https://downloads.apache.org/kafka/$v/$t 5d46df16e8dbd228fed83c3e6fc4306916cf3d9156184a7fc2462e9ad9711a7d $t)" -C /opt
   ln -sfn /opt/kafka_2.13-$v /opt/kafka
+  # Kafka's own LocalTieredStorage, a RemoteStorageManager that keeps "remote" segments in a local
+  # folder, ships only in a test jar; the tiered storage lessons point remote.log.storage.manager.class.path at it
+  echo "Adding Kafka's LocalTieredStorage test jar"
+  install -d /opt/kafka_2.13-$v/libs-test
+  cp "$(get https://repo1.maven.org/maven2/org/apache/kafka/kafka-storage/$v/kafka-storage-$v-test-fixtures.jar ab62d0acf3ca64ba5cce7941c21c338d0399954b2c66c25efbf24a57241ff991 kafka-storage-$v-test-fixtures.jar)" /opt/kafka_2.13-$v/libs-test/
   # every script in bin/ on the PATH of every shell, a check's sh -c too. A symlink would not do:
   # kafka-run-class.sh finds its jars from the directory it was started from
   for f in /opt/kafka/bin/*.sh; do
