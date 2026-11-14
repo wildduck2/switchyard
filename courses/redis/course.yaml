@@ -1056,3 +1056,14 @@ modules:
       - id: the-cost-of-commands
         title: "The cost of commands"
         objective: "Measure the cost of O(N) commands, big deletes and KEYS, measure latency with redis-cli, and use DEBUG and CPU profiling for tuning."
+  - id: debugging-and-incidents
+    part: "Operations"
+    title: "Debugging and incidents"
+    outcome: "Reproduce and fix the failures that cause incidents, OOM, MISCONF, the client limit, LOADING and replica resync loops, read error prefixes, and read crash reports, check data files, snapshot a live server and debug a running one."
+    lessons:
+      - id: common-failures
+        title: "Common failures"
+        objective: "Recognise and fix OOM, MISCONF, max clients, LOADING and a replica resync loop, and read error prefixes."
+      - id: crash-reports-and-debug
+        title: "Crash reports and debugging"
+        objective: "Read a crash report and an assertion, check RDB files, snapshot a running server, and describe debugging with gdb."
