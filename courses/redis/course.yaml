@@ -983,3 +983,14 @@ modules:
       - id: atomic-slot-migration
         title: "Atomic slot migration"
         objective: "Start, watch and cancel atomic slot migrations with CLUSTER MIGRATION, see the hidden keys and the trim, and clean stray keys with TRIMSLOTS."
+  - id: cluster-failures-and-limits
+    part: "Cluster"
+    title: "Cluster failures and limits"
+    outcome: "Watch a cluster replace a failed primary, fail over by hand with CLUSTER FAILOVER and its options, move replicas and let replica migration guard orphaned primaries, then decide what a cluster serves while a slot is down and learn what changes for databases, keyspace commands, pub/sub and search."
+    lessons:
+      - id: cluster-failover
+        title: "Failover in a cluster"
+        objective: "Follow an automatic failover, fail over by hand with CLUSTER FAILOVER, FORCE and TAKEOVER, and move replicas with CLUSTER REPLICATE and replica migration."
+      - id: cluster-limits
+        title: "What a cluster changes"
+        objective: "Set full coverage and reads while down, and use one database, keyspace commands, sharded pub/sub and search across shards."

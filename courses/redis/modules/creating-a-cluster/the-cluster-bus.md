@@ -48,7 +48,7 @@ Each node listens on two ports. Clients use 7000. The other nodes use 17000, the
 - `MEET`, a `PING` that makes the receiver accept a node it doesn't know.
 - `FAIL`, which tells every node that a node has failed.
 - `UPDATE`, which tells a node that its view of some slots is out of date.
-- `PUBLISH`, which carries every pub/sub message to every node. The last module of this part compares it with sharded pub/sub.
+- `PUBLISH`, which carries every pub/sub message to every node. The [[cluster-failures-and-limits]] module compares it with sharded pub/sub.
 - Messages that modules send to each other.
 
 A node pings a few nodes at random every second, and any node it hasn't heard from in half the node timeout. Although every node is linked to every other, the gossip sections let each node learn about all the others while pinging only a few of them, so the traffic stays manageable as the cluster grows.
@@ -93,7 +93,7 @@ Every line is one node, as the node you asked sees it:
 6. When the last pong arrived, in Unix milliseconds. The line for `myself` shows 0.
 7. The config epoch. A replica shows its primary's.
 8. The link state of the bus connection to that node: `connected` or `disconnected`.
-9. The slots a primary serves, as ranges and single slots. During a move, a slot can also appear as `[slot->-ID]`, migrating to another node, or `[slot-<-ID]`, importing from one. The resharding module, later in this part, makes those.
+9. The slots a primary serves, as ranges and single slots. During a move, a slot can also appear as `[slot->-ID]`, migrating to another node, or `[slot-<-ID]`, importing from one. The [[resharding]] module, later in this part, makes those.
 
 `nodes.conf` holds the same lines, plus the hostname, TLS port and shard ID in the address field.
 
@@ -277,7 +277,7 @@ cluster_slot_migration_stats_active_trim_completed:0
 cluster_slot_migration_stats_active_trim_cancelled:0
 ```
 
-- `cluster_state` is `ok` when this node can serve queries. It's `fail` when some slot has no primary, or its primary has failed, or when this node can't reach a majority of the primaries. The last module of this part relaxes the first rule.
+- `cluster_state` is `ok` when this node can serve queries. It's `fail` when some slot has no primary, or its primary has failed, or when this node can't reach a majority of the primaries. The [[cluster-failures-and-limits]] module relaxes the first rule.
 - `cluster_slots_assigned` counts the slots with a primary. `cluster_slots_ok`, `_pfail` and `_fail` split them by the state of that primary.
 - `cluster_known_nodes` counts every node, `handshake` ones included. `cluster_size` counts the primaries that serve at least one slot.
 - `cluster_current_epoch` is the highest epoch this node has seen, and `cluster_my_epoch` its own config epoch, or its primary's for a replica.
@@ -407,7 +407,7 @@ GETKEYSINSLOT <slot> <count>
 
 ## How the nodes notice a failure
 
-A node that gets no pong from another within the node timeout flags it `fail?` in its own table. That's a **PFAIL**, a possible failure, and it's only this node's opinion. The node mentions it in the gossip section of its messages, and the other nodes collect these failure reports. A node that flags it `fail?` itself and holds recent reports from a majority of the primaries marks it `fail`, and sends a `FAIL` message to every node, which marks it too. For a primary, `FAIL` is what lets one of its replicas take over, which the last module of this part covers. A failed replica just stops being counted on.
+A node that gets no pong from another within the node timeout flags it `fail?` in its own table. That's a **PFAIL**, a possible failure, and it's only this node's opinion. The node mentions it in the gossip section of its messages, and the other nodes collect these failure reports. A node that flags it `fail?` itself and holds recent reports from a majority of the primaries marks it `fail`, and sends a `FAIL` message to every node, which marks it too. For a primary, `FAIL` is what lets one of its replicas take over, which the [[cluster-failures-and-limits]] module covers. A failed replica just stops being counted on.
 
 7003 is a replica, so pausing it is safe. `DEBUG SLEEP` blocks it for 8 seconds, run in the background so your terminal stays free. Watch 7000's view of it:
 

@@ -270,7 +270,7 @@ $ redis-cli --cluster info 127.0.0.1:7000
 0.02 keys per slot on average.
 ```
 
-A weight of 0 gives 7003 no share, so `rebalance` moved all its slots to the others. `info` now shows two replicas under 7002: a primary that gives away its last slot turns itself into a replica of the node that took it, and its own replica follows it. `cluster-allow-replica-migration`, on by default, allows that, and the last module of this part comes back to it. Now remove 7004, then 7003:
+A weight of 0 gives 7003 no share, so `rebalance` moved all its slots to the others. `info` now shows two replicas under 7002: a primary that gives away its last slot turns itself into a replica of the node that took it, and its own replica follows it. `cluster-allow-replica-migration`, on by default, allows that, and the [[cluster-failures-and-limits]] module comes back to it. Now remove 7004, then 7003:
 
 ```console runnable
 $ redis-cli --cluster del-node 127.0.0.1:7000 $(redis-cli -p 7004 CLUSTER MYID)

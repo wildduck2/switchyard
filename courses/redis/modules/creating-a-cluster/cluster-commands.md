@@ -151,7 +151,7 @@ $ redis-cli -p 7000 CLUSTER NODES | awk '{print $2, $3, $4}' | sort
 127.0.0.1:7003@17003 slave ac4573708e9877ac48d42fcc1afede003b39a218
 ```
 
-7003's line shows the flag `slave` and, in the fourth field, 7000's ID. The last module of this part uses `CLUSTER REPLICATE` to move replicas between primaries. That's all `redis-cli --cluster create` does: epochs, meetings, slots and replicas. Write some keys, for later:
+7003's line shows the flag `slave` and, in the fourth field, 7000's ID. The [[cluster-failures-and-limits]] module uses `CLUSTER REPLICATE` to move replicas between primaries. That's all `redis-cli --cluster create` does: epochs, meetings, slots and replicas. Write some keys, for later:
 
 ```console runnable
 $ for k in a b c; do redis-cli -c -p 7000 SET $k 1; done
@@ -250,7 +250,7 @@ $ redis-cli -c -p 7000 GET k2136
 (nil)
 ```
 
-7001 won, because its epoch is higher. 7000 deleted its keys in the slot it lost, and 7001 never had them, so `k2136` is gone. Never claim a slot another primary serves. To move a slot with its keys, use the resharding tools, which the resharding module, later in this part, covers.
+7001 won, because its epoch is higher. 7000 deleted its keys in the slot it lost, and 7001 never had them, so `k2136` is gone. Never claim a slot another primary serves. To move a slot with its keys, use the resharding tools, which the [[resharding]] module, later in this part, covers.
 
 `CLUSTER BUMPEPOCH` raises the node's config epoch, without asking any other node, to one above the highest epoch in the cluster:
 

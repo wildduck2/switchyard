@@ -45,7 +45,7 @@ $ redis-cli -p 7000 CONFIG GET cluster-enabled cluster-config-file cluster-node-
 
 - `cluster-enabled yes` turns on cluster mode. It can only be set when the server starts.
 - `cluster-config-file` names the file where the node keeps its view of the cluster: the other nodes, their roles and their slots. A relative name is inside the server's `dir`.
-- `cluster-node-timeout` is how long, in milliseconds, another node can stay unreachable before this one reports it as failing. The default is 15 seconds. The last module of this part shortens it, to see failovers sooner.
+- `cluster-node-timeout` is how long, in milliseconds, another node can stay unreachable before this one reports it as failing. The default is 15 seconds. The [[cluster-failures-and-limits]] module shortens it, to see failovers sooner.
 - `cluster-port` is the port of the cluster bus, which the nodes use to talk to each other. 0 means the client port plus 10000, so 17000 here. The lesson on the cluster bus, later in this module, looks at what travels on it.
 
 A node in cluster mode starts out alone:
@@ -203,7 +203,7 @@ $ redis-cli --cluster info 127.0.0.1:7000
 `check` starts with the same summary as `info`, then lists every node and runs three checks:
 
 - `All nodes agree about slots configuration`: every node maps every slot to the same primary.
-- `Check for open slots`: no slot is halfway through a move from one primary to another. The resharding module, later in this part, opens some.
+- `Check for open slots`: no slot is halfway through a move from one primary to another. The [[resharding]] module, later in this part, opens some.
 - `All 16384 slots covered`: every slot has a primary. By default, a cluster refuses all commands while any slot has none.
 
 When a check fails, `redis-cli --cluster fix` tries to repair it, for example by closing a slot left open by a move that stopped halfway.

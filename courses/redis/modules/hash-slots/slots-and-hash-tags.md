@@ -21,7 +21,7 @@ sources:
 
 ## 16384 slots
 
-A cluster spreads its keys over several primaries, each called a shard, so the data and the load can be bigger than one server. It doesn't map keys to servers directly. There are exactly 16384 hash slots: every key belongs to one slot, and every slot belongs to one primary. To move data from one server to another, you move slots, and the keys in them go along. The resharding module, later in this part, does that.
+A cluster spreads its keys over several primaries, each called a shard, so the data and the load can be bigger than one server. It doesn't map keys to servers directly. There are exactly 16384 hash slots: every key belongs to one slot, and every slot belongs to one primary. To move data from one server to another, you move slots, and the keys in them go along. The [[resharding]] module, later in this part, does that.
 
 `rlab cluster 3` starts three servers in cluster mode on ports 7000 to 7002, and joins them into a cluster with no replicas. `CLUSTER NODES` describes every node in one line. Its second, third and ninth fields are the address, the flags and the slots:
 
@@ -37,7 +37,7 @@ $ redis-cli -p 7000 CLUSTER NODES | awk '{print $2, $3, $9}' | sort
 127.0.0.1:7002@17002 master 10923-16383
 ```
 
-The three primaries split the slots into three ranges: 0 to 5460, 5461 to 10922, and 10923 to 16383. The number after `@` is each node's cluster bus port, which the nodes use to talk to each other. `myself` marks the node that answered. The next module, on creating a cluster, reads the rest of the line.
+The three primaries split the slots into three ranges: 0 to 5460, 5461 to 10922, and 10923 to 16383. The number after `@` is each node's cluster bus port, which the nodes use to talk to each other. `myself` marks the node that answered. The next module, [[creating-a-cluster]], reads the rest of the line.
 
 ## A key's slot
 
@@ -79,7 +79,7 @@ $ redis-cli -c -p 7000 GET user:1
 "alice"
 ```
 
-Only 7001 takes the write. The others don't forward it. They answer with a `MOVED` error that names the key's slot and the node that serves it, and the client has to go there. `redis-cli -c` turns on cluster mode in the client, which follows those redirects by itself. The module on redirects and clients, later in this part, covers `MOVED` and its partner `ASK` in depth.
+Only 7001 takes the write. The others don't forward it. They answer with a `MOVED` error that names the key's slot and the node that serves it, and the client has to go there. `redis-cli -c` turns on cluster mode in the client, which follows those redirects by itself. The [[redirects-and-clients]] module, later in this part, covers `MOVED` and its partner `ASK` in depth.
 
 ## Commands with several keys need one slot
 
@@ -317,7 +317,7 @@ $ redis-cli -p 7000 TS.MGET FILTER kind=cpu
 
 `JSON.MGET` gives no `CROSSSLOT` error. `COMMAND GETKEYS` shows why: it declares only its first key, so the cluster checks and routes it by `j:1` alone, and 7001 redirected it to 7000, which holds `j:1`. On 7000, it answered for the keys that node holds, and returned nil for the keys held elsewhere, as if they didn't exist. The docs call these partial results. Check the slots before you trust its answer.
 
-`TS.MGET` works the other way. It selects series by their labels rather than by key, and it asks every shard, so it found all three. A command that fans out like that can't run inside a `MULTI` transaction or a script. The last module of this part, on cluster failures and limits, covers the query engine, which also searches every shard.
+`TS.MGET` works the other way. It selects series by their labels rather than by key, and it asks every shard, so it found all three. A command that fans out like that can't run inside a `MULTI` transaction or a script. The [[cluster-failures-and-limits]] module, [[cluster-failures-and-limits]], covers the query engine, which also searches every shard.
 
 ```console runnable
 $ rlab stop
