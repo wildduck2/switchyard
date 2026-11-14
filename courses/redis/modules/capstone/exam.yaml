@@ -1,0 +1,196 @@
+id: capstone-exam
+title: "[[capstone]] exam: a shop that survives its primary"
+intro: |
+  The practical part asks you to repair an application user that would not survive a failover, and to confirm a write on enough replicas.
+passPercent: 80
+minutes: 30
+draw: 14
+
+questions:
+  - id: e-users-per-server
+    question: 'An application user exists only on the primary. What happens at the first failover?'
+    options:
+      - text: 'The promoted replica has no such user, so the application can''t log in'
+        correct: true
+      - 'Sentinel copies the user over'
+      - 'The user is replicated during the failover'
+      - 'Nothing'
+    explain: 'ACL users aren''t replicated: create them on every server.'
+
+  - id: e-same-settings
+    question: 'Why give replicas the same AOF and min-replicas settings as the primary?'
+    options:
+      - text: 'A promoted replica becomes the primary, and must keep the same guarantees'
+        correct: true
+      - 'Replication requires it'
+      - 'Sentinel refuses replicas without them'
+      - 'For faster syncs'
+    explain: 'Sentinel changes roles, not settings.'
+
+  - id: e-noreplicas
+    question: 'A primary with min-replicas-to-write 1 has lost its replicas. What does a write get?'
+    options:
+      - text: 'NOREPLICAS Not enough good replicas to write.'
+        correct: true
+      - 'OK'
+      - 'READONLY'
+      - 'OOM'
+    explain: 'That keeps a cut-off primary from taking writes a failover would lose.'
+
+  - id: e-ckquorum
+    question: 'Which command checks that the Sentinels can authorize a failover?'
+    options:
+      - text: 'SENTINEL CKQUORUM mymaster'
+        correct: true
+      - 'SENTINEL FAILOVER mymaster'
+      - 'ROLE'
+      - 'INFO replication'
+    explain: 'It counts the usable Sentinels against the quorum and the majority.'
+
+  - id: e-connection-cat
+    question: 'Why does the shop user need some @connection commands?'
+    options:
+      - text: 'Client libraries send commands such as HELLO and CLIENT SETINFO as they connect'
+        correct: true
+      - 'To run FLUSHALL'
+      - 'To talk to Sentinels'
+      - 'To replicate'
+    explain: '-@dangerous then removes ones like CLIENT KILL.'
+
+  - id: e-node-client-options
+    question: 'In createSentinel, where do the application''s user name and password go?'
+    options:
+      - text: 'nodeClientOptions, used for every connection to a Redis server'
+        correct: true
+      - 'sentinelRootNodes'
+      - 'name'
+      - 'sentinelClientOptions only'
+    explain: 'sentinelClientOptions are for the Sentinels'' own credentials.'
+
+  - id: e-index-first
+    question: 'Why create a search index before loading the data it covers?'
+    options:
+      - text: 'Writes to covered keys are indexed at once, while an index over existing keys fills in the background'
+        correct: true
+      - 'FT.CREATE can''t see existing keys'
+      - 'For a smaller index'
+      - 'It doesn''t matter'
+    explain: 'A search during a background scan can miss documents.'
+
+  - id: e-features
+    question: 'Which Redis structure did the shop use for its job queue?'
+    options:
+      - text: 'A stream, with a consumer group'
+        correct: true
+      - 'A list'
+      - 'A sorted set'
+      - 'Pub/sub'
+    explain: 'XREADGROUP hands each job to one consumer, and XACK marks it done.'
+
+  - id: e-wait
+    question: 'What does WAIT 2 500 tell the application?'
+    options:
+      - text: 'How many replicas acknowledged the connection''s earlier writes, within 500 ms'
+        correct: true
+      - 'Whether the write reached the disk'
+      - 'Whether 2 keys were written'
+      - 'That the primary is healthy'
+    explain: 'It covers its own connection only.'
+
+  - id: e-lease
+    question: 'Why lease a connection for SET and WAIT in a Sentinel client?'
+    options:
+      - text: 'WAIT only counts the writes of its own connection'
+        correct: true
+      - 'For speed'
+      - 'Leases make writes durable'
+      - 'Sentinel requires it'
+    explain: 'acquire() and release() lease and return it.'
+
+  - id: e-why-all-replicas
+    question: 'Why does waiting for both replicas guarantee a confirmed order survives a failover?'
+    options:
+      - text: 'Sentinel promotes one of the replicas, and both have the order'
+        correct: true
+      - 'Both replicas become primaries'
+      - 'WAIT writes to disk'
+      - 'It doesn''t'
+    explain: 'With one replica confirmed, it depends on which replica Sentinel picks.'
+
+  - id: e-unconfirmed
+    question: 'During and after the failover, many orders were written but not confirmed. Why?'
+    options:
+      - text: 'Until the old primary rejoined as a replica and caught up, only one replica was left, and WAIT 2 timed out'
+        correct: true
+      - 'The writes were rejected'
+      - 'The client lost them'
+      - 'ACL refused WAIT'
+    explain: 'The application tells those customers to check again.'
+
+  - id: e-client-during
+    question: 'What did node-redis do with commands sent while the primary was frozen?'
+    options:
+      - text: 'It held them, and sent them to the new primary once Sentinel announced it'
+        correct: true
+      - 'It failed them all'
+      - 'It sent them to a Sentinel'
+      - 'It dropped them'
+    explain: 'The application saw a pause, not errors.'
+
+  - id: e-old-primary
+    question: 'After the drill, what was the old primary, 6379?'
+    options:
+      - text: 'A replica of the new primary'
+        correct: true
+      - 'Still a primary'
+      - 'Stopped'
+      - 'A Sentinel'
+    explain: 'Sentinel reconfigured it when it woke.'
+
+practical:
+  tasks:
+    - id: p-user-everywhere
+      title: A user that survives a failover
+      goal: |
+        The shop's platform runs: a primary on 6379, replicas on 6380 and 6381, Sentinels on 26379 to 26381. The user `shop` exists only on the primary. Make the application able to log in as `shop`, with the password `shop-Pw-2026` and the same rights, whichever server becomes the primary.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        redis-cli REPLICAOF NO ONE > /dev/null
+        redis-cli CONFIG SET appendonly no min-replicas-to-write 0 > /dev/null
+        redis-cli FLUSHALL > /dev/null
+        redis-cli ACL DELUSER shop > /dev/null
+        rlab replicas 2 > /dev/null
+        rlab sentinel 3 > /dev/null
+        redis-cli ACL SETUSER shop reset on '>shop-Pw-2026' '~shop:*' resetchannels +@read +@write +@search +@connection -@dangerous +role +wait > /dev/null
+      hints:
+        - "`ACL GETUSER shop` on 6379 shows its rules; `ACL LIST` shows them as one line."
+        - "Run the same `ACL SETUSER` on 6380 and 6381."
+      checks:
+        - name: every server knows shop with the same rules
+          run: "for p in 6379 6380 6381; do redis-cli -p $p ACL LIST | grep '^user shop' | sed 's/#[0-9a-f]* //'; done | sort | uniq -c | awk '{ print $1 }'"
+          expect: "3"
+        - name: the password works on every server
+          run: "for p in 6379 6380 6381; do redis-cli -p $p AUTH shop shop-Pw-2026; done | sort -u"
+          expect: OK
+      solution: |
+        for p in 6380 6381; do redis-cli -p $p ACL SETUSER shop reset on '>shop-Pw-2026' '~shop:*' resetchannels +@read +@write +@search +@connection -@dangerous +role +wait; done
+
+    - id: p-confirm
+      title: A confirmed write
+      goal: |
+        A primary on 6379 has two replicas, on 6380 and 6381. Set the key `shop:order:9001` to `paid`, and on the same connection wait until both replicas have it, with a timeout of one second. Save the number `WAIT` returned into `~/acks.txt`.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        redis-cli REPLICAOF NO ONE > /dev/null
+        redis-cli CONFIG SET appendonly no min-replicas-to-write 0 > /dev/null
+        redis-cli FLUSHALL > /dev/null
+        rlab replicas 2 > /dev/null
+        rm -f /home/learner/acks.txt
+      hints:
+        - "Pipe `SET` and `WAIT 2 1000` into one redis-cli, so they share a connection."
+      checks:
+        - name: both replicas have the order, and WAIT said so
+          run: "echo \"$(tr -d ' \\n' < ~/acks.txt) $(redis-cli -p 6380 GET shop:order:9001) $(redis-cli -p 6381 GET shop:order:9001)\""
+          expect: 2 paid paid
+      solution: |
+        printf 'SET shop:order:9001 paid\nWAIT 2 1000\n' | redis-cli | tail -1 > ~/acks.txt

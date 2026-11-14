@@ -1081,3 +1081,18 @@ modules:
       - id: redis-insight
         title: "Redis Insight and Redis for VS Code"
         objective: "Describe Redis Insight's tools and the commands behind them, connect it safely, and describe Redis for VS Code."
+  - id: capstone
+    part: "Capstone"
+    title: "Capstone: a shop that survives its primary"
+    outcome: "Build an online shop's Redis from the whole course, a primary with AOF, replicas, Sentinels and an ACL user on every server, write its backend in TypeScript with search, caching, sessions, rate limiting, a job queue and a leaderboard, and fail its primary under load without losing a confirmed order."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: the-platform
+        title: "The platform"
+        objective: "Assemble and check a primary, replicas and Sentinels with AOF, min-replicas-to-write and the application's user on every server."
+      - id: the-application
+        title: "The application"
+        objective: "Write the shop's backend through a Sentinel client, with search, cache-aside, sessions, rate limiting, a stream job queue and a leaderboard."
+      - id: the-failure-drill
+        title: "The failure drill"
+        objective: "Confirm orders with WAIT, fail the primary under load, and prove no confirmed order was lost."
