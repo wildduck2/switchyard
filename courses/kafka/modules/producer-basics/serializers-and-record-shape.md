@@ -26,6 +26,8 @@ sources:
     url: https://raw.githubusercontent.com/apache/kafka/4.4.0/clients/src/main/java/org/apache/kafka/common/serialization/StringSerializer.java
   - title: "Errors.java (broker error codes, 4.4.0)"
     url: https://raw.githubusercontent.com/apache/kafka/4.4.0/clients/src/main/java/org/apache/kafka/common/protocol/Errors.java
+  - title: "Implementation: messages"
+    url: https://kafka.apache.org/44/implementation/messages/
 ---
 
 ## Bytes, and a contract

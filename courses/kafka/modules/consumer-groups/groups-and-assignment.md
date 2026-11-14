@@ -301,7 +301,7 @@ setup: |
   printf 'd1\nd2\n' | kcat -b localhost:9092 -P -t parcels -p 3
 hints:
   - "`for i in 1 2; do kafka-console-consumer.sh ... --group sorters --from-beginning --timeout-ms 20000 > ~/lab/consumer-groups/s$i.txt 2>/dev/null & done`"
-  - "Wait for `Stable` and 2 members: `until kafka-consumer-groups.sh ... --describe --group sorters --state 2>/dev/null | grep -Eq 'Stable +2$'; do sleep 1; done`"
+  - "Wait for `Stable` and 2 members: `until kafka-consumer-groups.sh ... --describe --group sorters --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done`, after `w=0`"
   - "Then `kafka-consumer-groups.sh ... --describe --group sorters --members > ~/lab/consumer-groups/members.txt`"
 checks:
   - name: members.txt shows two members with 2 partitions each

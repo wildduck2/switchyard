@@ -22,6 +22,8 @@ sources:
     url: https://kafka.apache.org/44/operations/basic-kafka-operations/
   - title: "OffsetsMessageFormatter.java (4.4.0)"
     url: https://raw.githubusercontent.com/apache/kafka/4.4.0/tools/src/main/java/org/apache/kafka/tools/consumer/OffsetsMessageFormatter.java
+  - title: "Implementation: distribution"
+    url: https://kafka.apache.org/44/implementation/distribution/
 ---
 
 ## What a commit is

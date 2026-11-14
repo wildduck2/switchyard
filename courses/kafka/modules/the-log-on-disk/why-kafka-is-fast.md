@@ -16,6 +16,8 @@ sources:
     url: https://kafka.apache.org/44/configuration/topic-configs/
   - title: "Producer configs"
     url: https://kafka.apache.org/44/configuration/producer-configs/
+  - title: "Implementation: network layer"
+    url: https://kafka.apache.org/44/implementation/network-layer/
 resources:
   - title: "fincore(1)"
     url: https://man7.org/linux/man-pages/man1/fincore.1.html

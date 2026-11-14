@@ -318,6 +318,7 @@ modules:
     part: "Data"
     title: "Compaction and tables"
     outcome: "Turn a topic into a table that keeps the latest value per key with cleanup.policy=compact, watch the log cleaner rewrite closed segments in kafka-dump-log.sh and log-cleaner.log, tune it per topic and per broker, delete keys with tombstones and say when they disappear, rebuild state from a compacted topic as Kafka's own internal topics, Streams and Connect do, design keys and policies for compacted topics, and compare how RabbitMQ, NATS, Redpanda, Pulsar, Redis and the cloud services keep a last value per key."
+    sandbox: { addons: [kafka, kafka-dev] }
     lessons:
       - id: what-compaction-keeps
         title: "What compaction keeps"
