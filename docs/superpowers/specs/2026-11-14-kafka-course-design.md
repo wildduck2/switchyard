@@ -208,3 +208,19 @@ and every comparison product to the lessons that compare it. The existing `tools
 5. Apicurio or Karapace as the schema registry; Debezium on the `sql` add-on's PostgreSQL.
 6. About 44 modules in 10 parts.
 7. At most 3 writing agents at once, no Docker in agents, heaps capped, resource checks before captures.
+
+## Findings (spike, 2026-11-14)
+
+- **Java: OpenJDK 25.0.4.1** (`openjdk-25-jre-headless` from Ubuntu 26.04), the version Kafka recommends.
+- **Kafka 4.4.0** tarball: SHA-512 matches the published `.sha512`; 135 MB unpacked under `/opt/kafka_2.13-4.4.0`.
+- **Memory, measured in a 2 GB node on the shared Docker VM** (about 1.2 GB available at the start):
+  - one combined node, 256 MB heap, 20,000 records: 423 MB RSS;
+  - three combined nodes (static voters `controller.quorum.voters`), 192 MB heap each, a 6-partition RF-3 topic:
+    1,125 MB RSS in all, 354 MB left;
+  - 192 MB heap with `-XX:+UseSerialGC` fails at start with `OutOfMemoryError: Java heap space` in LogManager, so
+    the default collector stays and 192 MB is the floor.
+- **Heaps fixed:** single node 256 MB; cluster nodes 192 MB; Connect, MirrorMaker 2 and Streams apps 192 MB or less.
+  A three-node cluster runs alone, with no comparison broker or Connect beside it. MirrorMaker 2 uses two single-node
+  clusters at 192 MB plus a 192 MB MirrorMaker. The capstone uses one Kafka node, not a cluster, and its failure
+  drill stops Connect and the worker, not a broker. Each of these is re-measured when its module is captured.
+- **Capture nodes** run from `sy-kafka-base:758d`, an unlabelled export of the current sandbox image.
