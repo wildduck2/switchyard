@@ -220,7 +220,7 @@ OK
 $ redis-cli -p 7001 MIGRATE 127.0.0.1 7002 user:1 0 5000
 OK
 
-$ for p in 7000 7001 7002; do redis-cli -p $p CLUSTER SETSLOT 10778 NODE $dst; done
+$ for p in 7002 7001 7000; do redis-cli -p $p CLUSTER SETSLOT 10778 NODE $dst; done
 OK
 OK
 OK

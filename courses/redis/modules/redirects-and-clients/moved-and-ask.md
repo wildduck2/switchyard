@@ -239,10 +239,10 @@ $ redis-cli -p 7002 CLUSTER COUNTKEYSINSLOT $s
 (integer) 4
 ```
 
-The plain `RESTORE` was sent back to 7001. The docs list `RESTORE-ASKING` as an internal command, but redis-cli can send it like any other. 7001 has no key left in the slot. The last step gives the slot to 7002, with `CLUSTER SETSLOT ... NODE` on every primary:
+The plain `RESTORE` was sent back to 7001. The docs list `RESTORE-ASKING` as an internal command, but redis-cli can send it like any other. 7001 has no key left in the slot. The last step gives the slot to 7002, with `CLUSTER SETSLOT ... NODE` on every primary, 7002 first: if 7001 let go first, it would send clients to a 7002 that doesn't own the slot yet, and 7002 would send them back:
 
 ```console runnable
-$ for p in 7000 7001 7002; do redis-cli -p $p CLUSTER SETSLOT $s NODE $dst; done
+$ for p in 7002 7001 7000; do redis-cli -p $p CLUSTER SETSLOT $s NODE $dst; done
 OK
 OK
 OK

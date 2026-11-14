@@ -416,7 +416,7 @@ practical:
           within: 10
       solution: |
         redis-cli -p 7001 MIGRATE 127.0.0.1 7002 "" 0 5000 KEYS '{cart:7}:a' '{cart:7}:b'
-        for p in 7000 7001 7002; do redis-cli -p $p CLUSTER SETSLOT 9546 NODE $(redis-cli -p 7002 CLUSTER MYID); done
+        for p in 7002 7001 7000; do redis-cli -p $p CLUSTER SETSLOT 9546 NODE $(redis-cli -p 7002 CLUSTER MYID); done
 
     - id: p-reads
       title: Reads through the cluster client
