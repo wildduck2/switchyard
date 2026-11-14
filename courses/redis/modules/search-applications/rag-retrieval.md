@@ -111,15 +111,15 @@ EOF
 $ node rag.ts
 keyword search: 0 results
 vector search:
-  0.804 doc:221 [computing] How to back up a laptop in ten minutes
-  0.810 doc:781 [computing] How to back up a laptop in ten minutes
-  0.826 doc:741 [computing] How to debug a laptop in ten minutes
+  0.632 doc:1457 [cooking] How to ferment fresh pasta without an oven
+  0.637 doc:665 [cooking] How to ferment fresh pasta without an oven
+  0.639 doc:1113 [cooking] How to ferment fresh pasta without an oven
 
 prompt for the model:
 Answer the question using only the sources below. Cite them by number. If they do not contain the answer, say so.
-[1] How to back up a laptop in ten minutes: How to back up a laptop in ten minutes. This guide covers the tools you need, the common mistakes, and a step by step me...
-[2] How to back up a laptop in ten minutes: How to back up a laptop in ten minutes. This guide covers the tools you need, the common mistakes, and a step by step me...
-[3] How to debug a laptop in ten minutes: How to debug a laptop in ten minutes. This guide covers the tools you need, the common mistakes, and a step by step meth...
+[1] How to ferment fresh pasta without an oven: How to ferment fresh pasta without an oven. This guide covers the tools you need, the common mistakes, and a step by ste...
+[2] How to ferment fresh pasta without an oven: How to ferment fresh pasta without an oven. This guide covers the tools you need, the common mistakes, and a step by ste...
+[3] How to ferment fresh pasta without an oven: How to ferment fresh pasta without an oven. This guide covers the tools you need, the common mistakes, and a step by ste...
 Question: something quick to cook with noodles after work
 ```
 
@@ -142,11 +142,11 @@ EOF
 
 $ node filtered.ts
 gardening:
-  0.815 doc:1283 How to grow seedlings from seed
-  0.820 doc:931 How to plant seedlings without chemicals
+  0.812 doc:1283 How to grow seedlings from seed
+  0.827 doc:931 How to plant seedlings without chemicals
 finance:
-  0.701 doc:1560 How to understand index funds on a low income
-  0.706 doc:1896 How to plan index funds on a low income
+  0.687 doc:1896 How to plan index funds on a low income
+  0.687 doc:512 How to plan index funds on a low income
 ```
 
 The same vague question, "how to get started", retrieved starting-out articles within each topic, growing seedlings and index funds on a low income, from recent years only. The filter runs before the KNN, so the k results all satisfy it ([[vector-search]] covers pre-filtering and its cost).
@@ -181,17 +181,17 @@ EOF
 
 $ node recommend.ts
 more like doc:9:
-  0.006 doc:897 [cooking] How to bake fresh pasta for a weeknight dinner
-  0.096 doc:1729 [cooking] How to ferment fresh pasta for a weeknight dinner
-  0.101 doc:1705 [cooking] How to season fresh pasta for a weeknight dinner
+  0.005 doc:897 [cooking] How to bake fresh pasta for a weeknight dinner
+  0.093 doc:401 [cooking] How to ferment fresh pasta for a weeknight dinner
+  0.094 doc:1729 [cooking] How to ferment fresh pasta for a weeknight dinner
 for a reader of doc:9, doc:1283, doc:1560:
-  0.207 doc:1435 [gardening] How to grow seedlings from seed
-  0.222 doc:243 [gardening] How to plant seedlings from seed
-  0.224 doc:1539 [gardening] How to plant seedlings from seed
-  0.225 doc:859 [gardening] How to plant seedlings from seed
+  0.276 doc:1705 [cooking] How to season fresh pasta for a weeknight dinner
+  0.277 doc:897 [cooking] How to bake fresh pasta for a weeknight dinner
+  0.285 doc:249 [cooking] How to season fresh pasta for a weeknight dinner
+  0.294 doc:1401 [cooking] How to ferment fresh pasta for a weeknight dinner
 ```
 
-"More like this" stays close to the pasta article. The profile of someone who read about pasta, seedlings and index funds came out all gardening: an average of very different vectors lands nearest whichever region of the space is most crowded, here the many near-identical seedling articles. That is why recommenders usually query per interest, the nearest few to each item read, and mix the lists, and blend in popularity, recency and what the user already saw. The nearest-neighbour step is still this query.
+"More like this" stays close to the pasta article. The profile of someone who read about pasta, seedlings and index funds came out all cooking: an average of very different vectors lands nearest whichever region of the space is most crowded, here the many near-identical fresh pasta articles, and the seedlings and the index funds are lost. That is why recommenders usually query per interest, the nearest few to each item read, and mix the lists, and blend in popularity, recency and what the user already saw. The nearest-neighbour step is still this query.
 
 ## Memory for an assistant
 

@@ -23,9 +23,9 @@ A shell loop that calls `redis-cli SET` starts a process, opens a connection, se
 ```console runnable
 $ time (for i in $(seq 1 300); do redis-cli SET loop:$i $i > /dev/null; done)
 
-real	0m0.466s
-user	0m0.119s
-sys	0m0.345s
+real	0m0.794s
+user	0m0.178s
+sys	0m0.594s
 ```
 
 Most of that time is starting processes and waiting for round trips, not Redis working. Sending all the commands down one connection without waiting for each answer is called **pipelining**, and `--pipe` does it for a whole file.
@@ -42,9 +42,9 @@ All data transferred. Waiting for the last reply...
 Last reply received from server.
 errors: 0, replies: 300
 
-real	0m0.003s
-user	0m0.002s
-sys	0m0.001s
+real	0m0.002s
+user	0m0.000s
+sys	0m0.002s
 
 $ redis-cli GET pipe:300
 "300"

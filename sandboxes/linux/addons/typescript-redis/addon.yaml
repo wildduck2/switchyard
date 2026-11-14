@@ -1,4 +1,4 @@
-name: redis-apps
+name: typescript-redis
 title: Redis for applications
 description: >-
   What the Redis course's application lessons add on top of the TypeScript add-on: node-redis 6.3.1,
@@ -7,8 +7,8 @@ description: >-
   the all-MiniLM-L6-v2 model and transformers.js 4.3.2, offline. About 90 MB on disk.
 files: files/
 install: |
-  # node and npm come from the TypeScript add-on, which a module lists before this one
-  command -v node >/dev/null || { echo "redis-apps needs the typescript add-on first: there is no node" >&2; exit 1; }
+  # node and npm come from the TypeScript add-on, which installs first: add-ons go on in name order
+  command -v node >/dev/null || { echo "typescript-redis needs the typescript add-on first: there is no node" >&2; exit 1; }
   d=/usr/local/lib/redis-apps
   echo "Installing node-redis 6.3.1 and transformers.js 4.3.2"
   ( cd $d && { [ -f package.json ] || npm init -y >/dev/null; } && npm install --no-fund --no-audit redis@6.3.1 @huggingface/transformers@4.3.2 )

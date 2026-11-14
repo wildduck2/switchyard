@@ -47,26 +47,26 @@ The score is a **similarity**, from 1 (same direction) to 0 (opposite), not a di
 ```console runnable
 $ redis-cli VSIM arts ELE doc:9 WITHSCORES COUNT 3
 1) "doc:9"
-2) "1"
+2) "0.9997977363236714"
 3) "doc:25"
-4) "0.9224498644471169"
+4) "0.9231070205569267"
 5) "doc:121"
-6) "0.8688908815383911"
+6) "0.8680359572172165"
 
 $ redis-cli HGET doc:25 title
 "How to braise fresh pasta for a weeknight dinner"
 ```
 
-The element itself comes first, at 1. `COUNT n` sets how many come back, 10 by default. `FP32 blob` queries with packed bytes, the form an application uses with a fresh embedding:
+The element itself comes first, at 0.9998 rather than 1: `arts` keeps its vectors as int8, as the last lesson chose, and the rounding moves even an element's score against itself. `COUNT n` sets how many come back, 10 by default. `FP32 blob` queries with packed bytes, the form an application uses with a fresh embedding:
 
 ```console runnable
 $ redis-cli --raw HGET doc:9 embedding | head -c 1536 > q.bin
 
 $ redis-cli -X BLOB VSIM arts FP32 BLOB COUNT 2 WITHSCORES < q.bin
 1) "doc:9"
-2) "1"
+2) "0.999595650122501"
 3) "doc:25"
-4) "0.9226863160729408"
+4) "0.9229359701275826"
 ```
 
 ## Quantization in the scores
@@ -75,9 +75,9 @@ The same query on the three sets of the last lesson:
 
 ```console runnable
 $ for k in arts_f32 arts arts_bin; do echo "$k: $(redis-cli VSIM $k ELE doc:9 WITHSCORES COUNT 3 | tr '\n' ' ')"; done
-arts_f32: doc:9 0.9999998807907104 doc:25 0.9223814606666565 doc:121 0.8690392673015594 
-arts: doc:9 1 doc:25 0.9224498644471169 doc:121 0.8688908815383911 
-arts_bin: doc:9 1 doc:25 0.8229166716337204 doc:121 0.7369791567325592 
+arts_f32: doc:9 1 doc:25 0.9233081042766571 doc:121 0.8686720728874207 
+arts: doc:9 0.9997977363236714 doc:25 0.9231070205569267 doc:121 0.8680359572172165 
+arts_bin: doc:9 1 doc:25 0.8177083283662796 doc:121 0.7291666567325592 
 ```
 
 int8 kept the scores to about three decimal places and the same order. `BIN` kept the order here but squashed the scores, since one bit per number says much less about each vector; on harder data it reorders neighbours too.

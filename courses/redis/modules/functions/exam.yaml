@@ -346,7 +346,7 @@ practical:
           run: redis-cli FCALL_RO add 1 exam:cart:1 pen 1 2>&1 | grep -c 'write flag'
           expect: "1"
       solution: |
-        redis-cli FUNCTION LOAD "$(printf "#!lua name=cart\nredis.register_function('add', function(keys, args) return redis.call('HINCRBY', keys[1], args[1], args[2]) end)\nredis.register_function{function_name='count', callback=function(keys) local t = 0; for _, v in ipairs(redis.call('HVALS', keys[1])) do t = t + tonumber(v) end; return t end, flags={'no-writes'}}\n")"
+        redis-cli FUNCTION LOAD "$(printf '#!lua name=cart\n'"redis.register_function('add', function(keys, args) return redis.call('HINCRBY', keys[1], args[1], args[2]) end)\nredis.register_function{function_name='count', callback=function(keys) local t = 0; for _, v in ipairs(redis.call('HVALS', keys[1])) do t = t + tonumber(v) end; return t end, flags={'no-writes'}}\n")"
         redis-cli FCALL add 1 exam:cart:1 pen 2
         redis-cli FCALL add 1 exam:cart:1 ink 3
         redis-cli FCALL_RO count 1 exam:cart:1 > ~/lab/exam-fn/count.txt
@@ -359,7 +359,7 @@ practical:
         - "`FUNCTION LOAD REPLACE` with `return math.floor(tonumber(args[1]) * 1.2)`."
       setup: |
         redis-cli FUNCTION DELETE exam_pricing >/dev/null 2>&1
-        redis-cli FUNCTION LOAD "$(printf "#!lua name=exam_pricing\nredis.register_function('price', function(keys, args) return args[1] end)\n")" >/dev/null
+        redis-cli FUNCTION LOAD "$(printf '#!lua name=exam_pricing\n'"redis.register_function('price', function(keys, args) return args[1] end)\n")" >/dev/null
       checks:
         - name: price applies the markup
           run: redis-cli FCALL price 0 100
@@ -368,7 +368,7 @@ practical:
           run: redis-cli FUNCTION LIST LIBRARYNAME exam_pricing | sed -n 2p
           expect: exam_pricing
       solution: |
-        redis-cli FUNCTION LOAD REPLACE "$(printf "#!lua name=exam_pricing\nredis.register_function('price', function(keys, args) return math.floor(tonumber(args[1]) * 1.2) end)\n")"
+        redis-cli FUNCTION LOAD REPLACE "$(printf '#!lua name=exam_pricing\n'"redis.register_function('price', function(keys, args) return math.floor(tonumber(args[1]) * 1.2) end)\n")"
 
     - id: p-move
       title: Move the libraries
@@ -380,7 +380,7 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-fn
         redis-cli FUNCTION FLUSH >/dev/null
-        redis-cli FUNCTION LOAD "$(printf "#!lua name=exam_a\nredis.register_function('fa', function() return 'a' end)\n")" >/dev/null
+        redis-cli FUNCTION LOAD "$(printf '#!lua name=exam_a\n'"redis.register_function('fa', function() return 'a' end)\n")" >/dev/null
       checks:
         - name: exam_stray is gone
           run: redis-cli FUNCTION LIST | grep -c -x exam_stray
@@ -393,5 +393,5 @@ practical:
           expect: '"'
       solution: |
         redis-cli --no-raw FUNCTION DUMP > ~/lab/exam-fn/all.dump
-        redis-cli FUNCTION LOAD "$(printf "#!lua name=exam_stray\nredis.register_function('stray', function() return 0 end)\n")"
+        redis-cli FUNCTION LOAD "$(printf '#!lua name=exam_stray\n'"redis.register_function('stray', function() return 0 end)\n")"
         printf 'FUNCTION RESTORE %s FLUSH\n' "$(cat ~/lab/exam-fn/all.dump)" | redis-cli

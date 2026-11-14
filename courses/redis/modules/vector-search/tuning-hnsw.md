@@ -44,8 +44,8 @@ $ redis-cli FT.CREATE flat ON HASH PREFIX 1 doc: SCHEMA embedding VECTOR FLAT 6 
 OK
 
 $ for i in hnsw16 hnsw32 flat; do until [ "$(redis-cli FT.INFO $i | grep -A1 '^percent_indexed$' | tail -1)" = 1 ]; do sleep 0.1; done; echo "$i $(redis-cli FT.INFO $i | grep -A1 '^vector_index_sz_mb$' | tail -1) MB"; done
-hnsw16 3.592926025390625 MB
-hnsw32 3.8356475830078125 MB
+hnsw16 5.142498016357422 MB
+hnsw32 5.428855895996094 MB
 flat 3.0939407348632813 MB
 ```
 
@@ -95,10 +95,10 @@ $ redis-cli --raw HGET doc:9 embedding | head -c 1536 > v9.bin; redis-cli -X BLO
    2) "0"
 4) "doc:897"
 5) 1) "d"
-   2) "0.00611990690231"
-6) "doc:1729"
+   2) "0.00531089305878"
+6) "doc:401"
 7) 1) "d"
-   2) "0.0964230298996"
+   2) "0.0929772853851"
 ```
 
 The compressed index is much smaller, and here its top three match the exact ones. Its own tuning settings are `GRAPH_MAX_DEGREE`, `CONSTRUCTION_WINDOW_SIZE` and `SEARCH_WINDOW_SIZE`, the counterparts of `M`, `EF_CONSTRUCTION` and `EF_RUNTIME`. The compressed formats are fastest on Intel CPUs with the right instructions; the [SVS compression](https://redis.io/docs/latest/develop/ai/search-and-query/vectors/svs-compression/) page lists which to pick for which model and hardware.

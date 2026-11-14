@@ -24,10 +24,10 @@ sources:
 Two libraries:
 
 ```console runnable
-$ redis-cli FUNCTION LOAD "$(printf "#!lua name=counters\nredis.register_function('bump', function(keys) return redis.call('INCR', keys[1]) end)\nredis.register_function{function_name='peek', callback=function(keys) return redis.call('GET', keys[1]) end, flags={'no-writes'}, description='read a counter'}\n")"
+$ redis-cli FUNCTION LOAD "$(printf '#!lua name=counters\n'"redis.register_function('bump', function(keys) return redis.call('INCR', keys[1]) end)\nredis.register_function{function_name='peek', callback=function(keys) return redis.call('GET', keys[1]) end, flags={'no-writes'}, description='read a counter'}\n")"
 "counters"
 
-$ redis-cli FUNCTION LOAD "$(printf "#!lua name=greet\nredis.register_function('hello', function(keys, args) return 'hello, ' .. args[1] end)\n")"
+$ redis-cli FUNCTION LOAD "$(printf '#!lua name=greet\n'"redis.register_function('hello', function(keys, args) return 'hello, ' .. args[1] end)\n")"
 "greet"
 ```
 
@@ -69,7 +69,7 @@ redis.register_function('hello', function(keys, args) return 'hello, ' .. args[1
 $ redis-cli CONFIG SET busy-reply-threshold 500
 OK
 
-$ redis-cli FUNCTION LOAD "$(printf "#!lua name=spin\nredis.register_function('spin', function() local i = 0 while true do i = i + 1 end end)\n")"
+$ redis-cli FUNCTION LOAD "$(printf '#!lua name=spin\n'"redis.register_function('spin', function() local i = 0 while true do i = i + 1 end end)\n")"
 "spin"
 
 $ (redis-cli FCALL spin 0 > spin.out 2>&1 &); sleep 0.8; redis-cli FUNCTION STATS
@@ -179,8 +179,8 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab
   redis-cli FUNCTION FLUSH >/dev/null
-  redis-cli FUNCTION LOAD "$(printf "#!lua name=one\nredis.register_function('f1', function() return 1 end)\n")" >/dev/null
-  redis-cli FUNCTION LOAD "$(printf "#!lua name=two\nredis.register_function('f2', function() return 2 end)\n")" >/dev/null
+  redis-cli FUNCTION LOAD "$(printf '#!lua name=one\n'"redis.register_function('f1', function() return 1 end)\n")" >/dev/null
+  redis-cli FUNCTION LOAD "$(printf '#!lua name=two\n'"redis.register_function('f2', function() return 2 end)\n")" >/dev/null
 hints:
   - "`redis-cli --no-raw FUNCTION DUMP > ~/lab/functions.dump`"
   - "`printf 'FUNCTION RESTORE %s\\n' \"$(cat ~/lab/functions.dump)\" | redis-cli`"

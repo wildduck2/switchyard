@@ -51,7 +51,7 @@ $ redis-cli VINFO arts
  9) size
 10) (integer) 200
 11) max-level
-12) (integer) 3
+12) (integer) 4
 13) attributes-count
 14) (integer) 0
 15) vset-uid
@@ -86,7 +86,9 @@ The raw reply is the quantization, the bytes, the vector's length before normali
 
 ```console runnable
 $ redis-cli VLINKS compass east WITHSCORES
-1) 1) "north"
+1) 1) "west"
+   2) "0"
+2) 1) "north"
    2) "0.5"
    3) "west"
    4) "0"
@@ -106,17 +108,17 @@ $ redis-cli VISMEMBER arts doc:999
 (integer) 0
 
 $ redis-cli VRANDMEMBER arts 3
-1) "doc:83"
-2) "doc:108"
-3) "doc:127"
+1) "doc:99"
+2) "doc:31"
+3) "doc:13"
 
 $ redis-cli VRANDMEMBER compass -6
-1) "northeast"
-2) "west"
-3) "east"
-4) "west"
-5) "northeast"
-6) "north"
+1) "west"
+2) "north"
+3) "northeast"
+4) "northeast"
+5) "north"
+6) "northeast"
 
 $ redis-cli VRANGE compass - + 10
 1) "east"

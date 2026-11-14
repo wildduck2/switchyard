@@ -20,7 +20,7 @@ sources:
 `FCALL function numkeys key... arg...` calls a function, with the same split between keys and arguments as `EVAL`:
 
 ```console runnable
-$ printf "#!lua name=counters\nlocal function incr_capped(keys, args)\n  local n = redis.call('INCR', keys[1])\n  if n > tonumber(args[1]) then redis.call('SET', keys[1], args[1]); return tonumber(args[1]) end\n  return n\nend\nlocal function peek(keys, args) return redis.call('GET', keys[1]) end\nredis.register_function('incr_capped', incr_capped)\nredis.register_function{function_name='peek', callback=peek, flags={'no-writes'}}\n" > counters.lua; redis-cli FUNCTION LOAD "$(cat counters.lua)"
+$ printf '#!lua name=counters\n'"local function incr_capped(keys, args)\n  local n = redis.call('INCR', keys[1])\n  if n > tonumber(args[1]) then redis.call('SET', keys[1], args[1]); return tonumber(args[1]) end\n  return n\nend\nlocal function peek(keys, args) return redis.call('GET', keys[1]) end\nredis.register_function('incr_capped', incr_capped)\nredis.register_function{function_name='peek', callback=peek, flags={'no-writes'}}\n" > counters.lua; redis-cli FUNCTION LOAD "$(cat counters.lua)"
 "counters"
 
 $ for i in 1 2 3 4; do redis-cli FCALL incr_capped 1 tries 3; done
@@ -54,7 +54,7 @@ $ redis-cli FCALL_RO incr_capped 1 tries 3
 Functions in one library share its local helpers, which scripts cannot do. A library for a rate limiter that validates its arguments once:
 
 ```console runnable
-$ printf "#!lua name=limits\nlocal function limit_of(args)\n  local n = tonumber(args[1])\n  if not n or n < 1 then error('LIMIT must be a positive number') end\n  return n\nend\nlocal function hit(keys, args)\n  local limit = limit_of(args)\n  local n = redis.call('INCR', keys[1])\n  if n == 1 then redis.call('EXPIRE', keys[1], 60) end\n  return n <= limit and 1 or 0\nend\nlocal function left(keys, args)\n  local limit = limit_of(args)\n  return math.max(0, limit - tonumber(redis.call('GET', keys[1]) or '0'))\nend\nredis.register_function('hit', hit)\nredis.register_function{function_name='left', callback=left, flags={'no-writes'}}\n" > limits.lua; redis-cli FUNCTION LOAD "$(cat limits.lua)"
+$ printf '#!lua name=limits\n'"local function limit_of(args)\n  local n = tonumber(args[1])\n  if not n or n < 1 then error('LIMIT must be a positive number') end\n  return n\nend\nlocal function hit(keys, args)\n  local limit = limit_of(args)\n  local n = redis.call('INCR', keys[1])\n  if n == 1 then redis.call('EXPIRE', keys[1], 60) end\n  return n <= limit and 1 or 0\nend\nlocal function left(keys, args)\n  local limit = limit_of(args)\n  return math.max(0, limit - tonumber(redis.call('GET', keys[1]) or '0'))\nend\nredis.register_function('hit', hit)\nredis.register_function{function_name='left', callback=left, flags={'no-writes'}}\n" > limits.lua; redis-cli FUNCTION LOAD "$(cat limits.lua)"
 "limits"
 
 $ redis-cli FCALL hit 1 rl:ana 5; redis-cli FCALL hit 1 rl:ana 5; redis-cli FCALL_RO left 1 rl:ana 5
@@ -127,7 +127,7 @@ checks:
     run: redis-cli FCALL_RO take 1 stock:bolt 2>&1 | grep -c 'write flag'
     expect: "1"
 solution: |
-  redis-cli FUNCTION LOAD "$(printf "#!lua name=stock\nredis.register_function('take', function(keys) return redis.call('DECR', keys[1]) end)\nredis.register_function{function_name='level', callback=function(keys) return redis.call('GET', keys[1]) end, flags={'no-writes'}}\n")"
+  redis-cli FUNCTION LOAD "$(printf '#!lua name=stock\n'"redis.register_function('take', function(keys) return redis.call('DECR', keys[1]) end)\nredis.register_function{function_name='level', callback=function(keys) return redis.call('GET', keys[1]) end, flags={'no-writes'}}\n")"
   redis-cli FCALL take 1 stock:bolt
   redis-cli FCALL_RO level 1 stock:bolt > ~/lab/level.txt
 ```

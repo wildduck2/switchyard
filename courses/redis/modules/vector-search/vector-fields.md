@@ -33,7 +33,7 @@ $ redis-cli HSTRLEN doc:9 embedding
 (integer) 1536
 
 $ redis-cli --raw HGET doc:9 embedding | head -c 16 | od -A n -t f4
-     0.020879017     -0.06921812      0.07070851   0.00093037396
+     0.019583665     -0.07542473      0.06823931   -0.0024344486
 ```
 
 384 numbers of 4 bytes each, little-endian 32-bit floats, packed one after another: 1,536 bytes. `od -t f4` decodes the first four. The client parts of this course compute embeddings for new text; here the shipped ones are enough.
@@ -81,7 +81,7 @@ ef_runtime
 10
 --
 vector_index_sz_mb
-3.5946617126464844
+3.5928115844726563
 ```
 
 - **Algorithm.** `FLAT` compares the query with every vector: exact, and slower as the set grows. `HNSW` builds a graph and walks it: approximate, and fast on millions. `SVS-VAMANA` (8.2) is another graph, with optional compression. The tuning lesson covers both graphs.

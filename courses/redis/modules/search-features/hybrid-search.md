@@ -46,14 +46,14 @@ $ redis-cli --raw HGET doc:9 embedding | head -c 1536 > v9.bin; wc -c v9.bin
 ```console runnable
 $ redis-cli -X BLOB FT.HYBRID docs SEARCH 'pasta' VSIM @embedding '$vec' LOAD 2 @title @topic LIMIT 0 3 PARAMS 2 vec BLOB < v9.bin
 1) total_results
-2) (integer) 29
+2) (integer) 30
 3) results
 4) 1) 1) "title"
-      2) "How to ferment fresh pasta for a weeknight dinner"
+      2) "How to ferment fresh pasta on a budget"
       3) "topic"
       4) "cooking"
    2) 1) "title"
-      2) "How to bake fresh pasta for a crowd"
+      2) "How to bake fresh pasta for a weeknight dinner"
       3) "topic"
       4) "cooking"
    3) 1) "title"
@@ -63,7 +63,7 @@ $ redis-cli -X BLOB FT.HYBRID docs SEARCH 'pasta' VSIM @embedding '$vec' LOAD 2 
 5) warnings
 6) (empty array)
 7) execution_time
-8) "1.203917"
+8) "2.253542"
 ```
 
 The reply is a map: `total_results` counts the merged list, `results` holds the rows `LOAD` asked for, `warnings` reports problems such as a timeout, and `execution_time` is in milliseconds. `LIMIT` pages as elsewhere. `FT.HYBRID` takes no `DIALECT`; it always parses with the engine's default dialect setting.
@@ -85,13 +85,13 @@ $ redis-cli -X BLOB FT.HYBRID docs SEARCH 'chicken' YIELD_SCORE_AS text_score VS
 4) 1) 1) "text_score"
       2) "5.54379036926"
       3) "title"
-      4) "How to bake roast chicken on a budget"
+      4) "How to season roast chicken on a budget"
       5) "score"
       6) "3.88065325849"
    2) 1) "text_score"
       2) "5.54379036926"
       3) "title"
-      4) "How to grill roast chicken on a budget"
+      4) "How to grill roast chicken for a crowd"
       5) "score"
       6) "3.88065325849"
    3) 1) "text_score"
@@ -103,7 +103,7 @@ $ redis-cli -X BLOB FT.HYBRID docs SEARCH 'chicken' YIELD_SCORE_AS text_score VS
 5) warnings
 6) (empty array)
 7) execution_time
-8) "0.618959"
+8) "1.182083"
 ```
 
 With 70% weight on the text, articles about chicken lead even though the vector came from a pasta article. These rows have no `vec_score`: the vector side did not return them, so they scored on the text alone. Shift the weights toward `BETA` and the pasta articles climb back.
@@ -115,28 +115,28 @@ With 70% weight on the text, articles about chicken lead even though the vector 
 ```console runnable
 $ redis-cli -X BLOB FT.HYBRID docs SEARCH '@topic:{cooking}' VSIM @embedding '$vec' KNN 2 K 5 FILTER '@year:[2024 +inf]' LOAD 2 @title @year LIMIT 0 4 PARAMS 2 vec BLOB < v9.bin
 1) total_results
-2) (integer) 25
+2) (integer) 24
 3) results
 4) 1) 1) "title"
       2) "How to ferment fresh pasta for a weeknight dinner"
       3) "year"
-      4) "2018"
+      4) "2026"
    2) 1) "title"
+      2) "How to grill fresh pasta without an oven"
+      3) "year"
+      4) "2023"
+   3) 1) "title"
       2) "How to bake fresh pasta for a weeknight dinner"
       3) "year"
       4) "2025"
-   3) 1) "title"
-      2) "How to braise sourdough bread without an oven"
-      3) "year"
-      4) "2021"
    4) 1) "title"
-      2) "How to ferment fresh pasta for a weeknight dinner"
+      2) "How to grill roast chicken for a weeknight dinner"
       3) "year"
-      4) "2026"
+      4) "2024"
 5) warnings
 6) (empty array)
 7) execution_time
-8) "0.639958"
+8) "2.447667"
 ```
 
 The filter applies to the vector side only; the text side has its own query. A document that matches the text query can come back from that side alone. Put a condition in both when it must hold for every result.

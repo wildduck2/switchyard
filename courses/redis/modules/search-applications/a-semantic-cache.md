@@ -127,14 +127,14 @@ await redis.close()
 EOF
 
 $ node try.ts
-  -   miss                                              1550 ms  How do I reset my password?
-0.068 HIT  from "How do I reset my password?"             19 ms  I forgot my password, how can I reset it?
-0.140 HIT  from "How do I reset my password?"             15 ms  how to change my password
-0.906 miss                                              1515 ms  What are your opening hours?
-0.284 miss                                              1513 ms  When are you open?
-0.492 miss                                              1513 ms  How do I reset my router?
-0.800 miss                                              1515 ms  Can I get a refund for a damaged item?
-0.357 miss                                              1523 ms  My parcel arrived broken, do I get my money back?
+  -   miss                                              1623 ms  How do I reset my password?
+0.068 HIT  from "How do I reset my password?"             11 ms  I forgot my password, how can I reset it?
+0.140 HIT  from "How do I reset my password?"              7 ms  how to change my password
+0.906 miss                                              1516 ms  What are your opening hours?
+0.284 miss                                              1523 ms  When are you open?
+0.492 miss                                              1539 ms  How do I reset my router?
+0.800 miss                                              1562 ms  Can I get a refund for a damaged item?
+0.357 miss                                              1676 ms  My parcel arrived broken, do I get my money back?
 ```
 
 Hits cost a few milliseconds instead of 1.5 seconds. The distances are the real lesson:
@@ -160,8 +160,8 @@ await redis.close()
 EOF
 
 $ node scope.ts
-bank tenant: miss 1528 ms
-bank tenant again: HIT 11 ms
+bank tenant: miss 1533 ms
+bank tenant again: HIT 23 ms
 
 $ redis-cli --scan --pattern 'semcache:*' | wc -l
 7

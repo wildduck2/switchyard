@@ -45,12 +45,12 @@ $ redis-cli -X BLOB FT.SEARCH docs '*=>[KNN 3 @embedding $vec AS dist]' PARAMS 2
    4) "How to bake fresh pasta for a weeknight dinner"
 4) "doc:897"
 5) 1) "dist"
-   2) "0.00611990690231"
+   2) "0.00531089305878"
    3) "title"
    4) "How to bake fresh pasta for a weeknight dinner"
-6) "doc:1729"
+6) "doc:401"
 7) 1) "dist"
-   2) "0.0964230298996"
+   2) "0.0929772853851"
    3) "title"
    4) "How to ferment fresh pasta for a weeknight dinner"
 ```
@@ -66,19 +66,19 @@ $ redis-cli -X BLOB FT.SEARCH docs '@topic:{cycling}=>[KNN 3 @embedding $vec AS 
 1) (integer) 3
 2) "doc:1474"
 3) 1) "dist"
-   2) "0.550780713558"
+   2) "0.556540489197"
    3) "title"
    4) "How to clean a flat tyre in the rain"
-4) "doc:1530"
+4) "doc:1346"
 5) 1) "dist"
-   2) "0.564429998398"
-   3) "title"
-   4) "How to clean a flat tyre in the rain"
-6) "doc:74"
-7) 1) "dist"
-   2) "0.577369332314"
+   2) "0.56401693821"
    3) "title"
    4) "How to clean a flat tyre at home"
+6) "doc:1530"
+7) 1) "dist"
+   2) "0.565726459026"
+   3) "title"
+   4) "How to clean a flat tyre in the rain"
 ```
 
 The distances are much larger: nothing about cycling is close to pasta, but these are the closest. A filter combines words, tags, ranges and geo as in any query, which is the strength of vectors in a search engine.
@@ -93,10 +93,10 @@ $ redis-cli -X BLOB FT.SEARCH docs '(@topic:{cooking})=>[KNN 3 @embedding $vec H
    2) "0"
 4) "doc:897"
 5) 1) "dist"
-   2) "0.00611990690231"
-6) "doc:1729"
+   2) "0.00531089305878"
+6) "doc:401"
 7) 1) "dist"
-   2) "0.0964230298996"
+   2) "0.0929772853851"
 ```
 
 Parameters of a KNN go inside the brackets: `EF_RUNTIME` for HNSW, `HYBRID_POLICY` and `BATCH_SIZE` for filters.
@@ -107,7 +107,7 @@ Parameters of a KNN go inside the brackets: `EF_RUNTIME` for HNSW, `HYBRID_POLIC
 
 ```console runnable
 $ redis-cli -X BLOB FT.SEARCH docs '@embedding:[VECTOR_RANGE 0.15 $vec]=>{$YIELD_DISTANCE_AS: dist}' PARAMS 2 vec BLOB SORTBY dist LIMIT 0 3 RETURN 2 title dist DIALECT 2 < v9.bin
-1) (integer) 11
+1) (integer) 10
 2) "doc:9"
 3) 1) "dist"
    2) "0"
@@ -115,20 +115,20 @@ $ redis-cli -X BLOB FT.SEARCH docs '@embedding:[VECTOR_RANGE 0.15 $vec]=>{$YIELD
    4) "How to bake fresh pasta for a weeknight dinner"
 4) "doc:897"
 5) 1) "dist"
-   2) "0.00611990690231"
+   2) "0.00531089305878"
    3) "title"
    4) "How to bake fresh pasta for a weeknight dinner"
-6) "doc:1729"
+6) "doc:401"
 7) 1) "dist"
-   2) "0.0964230298996"
+   2) "0.0929772853851"
    3) "title"
    4) "How to ferment fresh pasta for a weeknight dinner"
 
 $ redis-cli -X BLOB FT.SEARCH docs '@topic:{cooking} @embedding:[VECTOR_RANGE 0.3 $vec]' PARAMS 2 vec BLOB LIMIT 0 0 DIALECT 2 < v9.bin
-1) (integer) 44
+1) (integer) 47
 ```
 
-Eleven articles lie within 0.15 of the query. A range is a plain query term, so it combines with others with a space, as the second query does. Use KNN for "the best few", and a range for "everything similar enough", such as finding near-duplicates. `$EPSILON` in the attributes widens the search boundary of an HNSW range query for better recall.
+Ten articles lie within 0.15 of the query. A range is a plain query term, so it combines with others with a space, as the second query does. Use KNN for "the best few", and a range for "everything similar enough", such as finding near-duplicates. `$EPSILON` in the attributes widens the search boundary of an HNSW range query for better recall.
 
 ## Approximate and exact
 
@@ -207,9 +207,10 @@ checks:
   - name: five music articles
     run: tail -n +2 /home/learner/lab/music.txt | while read k; do redis-cli HGET "$k" topic; done | sort | uniq -c | tr -s ' '
     expect: " 5 music"
-  - name: doc:6 itself comes first
-    run: sed -n 2p /home/learner/lab/music.txt
-    expect: doc:6
+  - name: the nearest has doc:6's own vector
+    # doc:910 is a copy of doc:6, the same text and so the same vector: the two tie at distance 0
+    run: '[ "$(redis-cli --raw HGET "$(sed -n 2p /home/learner/lab/music.txt)" embedding | md5sum)" = "$(redis-cli --raw HGET doc:6 embedding | md5sum)" ] && sed -n 2,3p /home/learner/lab/music.txt | sort | paste -sd " " -'
+    expect: "doc:6 doc:910"
 solution: |
   redis-cli FT.CREATE docs ON HASH PREFIX 1 doc: SCHEMA title TEXT topic TAG year NUMERIC SORTABLE embedding VECTOR HNSW 6 TYPE FLOAT32 DIM 384 DISTANCE_METRIC COSINE
   until [ "$(redis-cli FT.INFO docs | grep -A1 '^percent_indexed$' | tail -1)" = 1 ]; do sleep 0.1; done

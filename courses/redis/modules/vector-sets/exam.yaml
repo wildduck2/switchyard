@@ -397,9 +397,10 @@ practical:
     - id: p-filtered
       title: A filtered search
       goal: |
-        The vector set `exam:arts2` holds `doc:1` to `doc:80` with `topic` and `year` attributes. Write the 3 `travel` articles from 2021 or later most similar to `doc:4`, most similar first, without scores, as `VSIM` prints them with `--raw`, to `/home/learner/lab/exam-vset/travel.txt`.
+        The vector set `exam:arts2` holds `doc:1` to `doc:80` with `topic` and `year` attributes. Write the 3 `travel` articles from 2021 or later most similar to `doc:4`, exactly rather than approximately, most similar first, without scores, as `VSIM` prints them with `--raw`, to `/home/learner/lab/exam-vset/travel.txt`.
       hints:
-        - "`redis-cli --raw VSIM exam:arts2 ELE doc:4 COUNT 3 FILTER '.topic == \"travel\" and .year >= 2021'`"
+        - "`TRUTH` makes VSIM scan every element instead of walking the graph."
+        - "`redis-cli --raw VSIM exam:arts2 ELE doc:4 COUNT 3 FILTER '.topic == \"travel\" and .year >= 2021' TRUTH`"
       folder: /home/learner/lab/exam-vset
       setup: |
         mkdir -p /home/learner/lab/exam-vset
@@ -413,7 +414,7 @@ practical:
           run: test "$(cat /home/learner/lab/exam-vset/travel.txt)" = "$(redis-cli --raw VSIM exam:arts2 ELE doc:4 COUNT 3 FILTER '.year >= 2021 and .topic == "travel"' TRUTH)" && echo match
           expect: match
       solution: |
-        redis-cli --raw VSIM exam:arts2 ELE doc:4 COUNT 3 FILTER '.topic == "travel" and .year >= 2021' > ~/lab/exam-vset/travel.txt
+        redis-cli --raw VSIM exam:arts2 ELE doc:4 COUNT 3 FILTER '.topic == "travel" and .year >= 2021' TRUTH > ~/lab/exam-vset/travel.txt
 
     - id: p-maintain
       title: Maintain a set

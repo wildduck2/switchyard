@@ -26,7 +26,7 @@ SYNC sent to master, writing bytes of bulk transfer until EOF marker to '/home/l
 Transfer finished with success after 3981153 bytes
 
 $ ls -l ~/lab/backup.rdb
--rw-r--r-- 1 learner learner 3981153 Nov 13 09:18 /home/learner/lab/backup.rdb
+-rw-r--r-- 1 learner learner 3981153 Nov 14 11:10 /home/learner/lab/backup.rdb
 
 $ redis-check-rdb ~/lab/backup.rdb | tail -6
 [offset 3981153] Checksum OK

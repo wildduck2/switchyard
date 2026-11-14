@@ -130,8 +130,8 @@ EOF
 
 $ node knn.ts
 doc:9 0.0000 How to bake fresh pasta for a weeknight dinner
-doc:897 0.0061 How to bake fresh pasta for a weeknight dinner
-doc:1729 0.0964 How to ferment fresh pasta for a weeknight dinner
+doc:897 0.0053 How to bake fresh pasta for a weeknight dinner
+doc:401 0.0930 How to ferment fresh pasta for a weeknight dinner
 ```
 
 ## Time series

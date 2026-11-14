@@ -25,7 +25,7 @@ Scripts ([[lua-scripting]]) are code the client owns: it sends the text, the ser
 A library is Lua whose first line names it, `#!lua name=...`. Its body defines functions and registers them with `redis.register_function(name, callback)`. A function receives the key names and the arguments as two tables:
 
 ```console runnable
-$ printf "#!lua name=counters\n\nlocal function incr_capped(keys, args)\n  local n = redis.call('INCR', keys[1])\n  if n > tonumber(args[1]) then\n    redis.call('SET', keys[1], args[1])\n    return tonumber(args[1])\n  end\n  return n\nend\n\nlocal function peek(keys, args)\n  return redis.call('GET', keys[1])\nend\n\nredis.register_function('incr_capped', incr_capped)\nredis.register_function{function_name='peek', callback=peek, flags={'no-writes'}, description='read a counter'}\n" > counters.lua; cat counters.lua
+$ printf '#!lua name=counters\n'"\nlocal function incr_capped(keys, args)\n  local n = redis.call('INCR', keys[1])\n  if n > tonumber(args[1]) then\n    redis.call('SET', keys[1], args[1])\n    return tonumber(args[1])\n  end\n  return n\nend\n\nlocal function peek(keys, args)\n  return redis.call('GET', keys[1])\nend\n\nredis.register_function('incr_capped', incr_capped)\nredis.register_function{function_name='peek', callback=peek, flags={'no-writes'}, description='read a counter'}\n" > counters.lua; cat counters.lua
 #!lua name=counters
 
 local function incr_capped(keys, args)
@@ -83,10 +83,10 @@ The library came back from the file. A replica receives `FUNCTION LOAD` like any
 The top level of a library runs only to register functions, in a restricted environment: it cannot call Redis commands, and it must register at least one function:
 
 ```console runnable
-$ redis-cli FUNCTION LOAD "$(printf "#!lua name=bad\nredis.call('SET', 'x', 1)")"
+$ redis-cli FUNCTION LOAD "$(printf '#!lua name=bad\n'"redis.call('SET', 'x', 1)")"
 (error) ERR Error registering functions: ERR user_function:2: Script attempted to access nonexistent global variable 'call'
 
-$ redis-cli FUNCTION LOAD "$(printf "#!lua name=empty\nlocal x = 1")"
+$ redis-cli FUNCTION LOAD "$(printf '#!lua name=empty\n'"local x = 1")"
 (error) ERR No functions registered
 ```
 
@@ -132,7 +132,7 @@ goal: |
   Load a library named `greet` with one function, `hello`, that returns the string `hello, ` followed by its first argument. Calling `FCALL hello 0 Ada` must return `hello, Ada`.
 setup: redis-cli FUNCTION DELETE greet >/dev/null 2>&1
 hints:
-  - "`redis-cli FUNCTION LOAD \"$(printf \"#!lua name=greet\\nredis.register_function('hello', function(keys, args) return 'hello, ' .. args[1] end)\")\"`"
+  - "`redis-cli FUNCTION LOAD \"$(printf '#!lua name=greet\\n'\"redis.register_function('hello', function(keys, args) return 'hello, ' .. args[1] end)\")\"`"
 checks:
   - name: hello greets
     run: redis-cli FCALL hello 0 Ada
@@ -141,5 +141,5 @@ checks:
     run: redis-cli FUNCTION LIST LIBRARYNAME greet | sed -n 2p
     expect: greet
 solution: |
-  redis-cli FUNCTION LOAD "$(printf "#!lua name=greet\nredis.register_function('hello', function(keys, args) return 'hello, ' .. args[1] end)")"
+  redis-cli FUNCTION LOAD "$(printf '#!lua name=greet\n'"redis.register_function('hello', function(keys, args) return 'hello, ' .. args[1] end)")"
 ```

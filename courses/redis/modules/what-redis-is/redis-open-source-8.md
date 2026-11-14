@@ -58,19 +58,19 @@ $ redis-cli MODULE LIST
    7) "args"
    8) (empty array)
 2) 1) "name"
-   2) "bf"
-   3) "ver"
-   4) (integer) 81001
-   5) "path"
-   6) "/usr/lib/redis/modules/redisbloom.so"
-   7) "args"
-   8) (empty array)
-3) 1) "name"
    2) "search"
    3) "ver"
    4) (integer) 81001
    5) "path"
    6) "/usr/lib/redis/modules/redisearch.so"
+   7) "args"
+   8) (empty array)
+3) 1) "name"
+   2) "bf"
+   3) "ver"
+   4) (integer) 81001
+   5) "path"
+   6) "/usr/lib/redis/modules/redisbloom.so"
    7) "args"
    8) (empty array)
 4) 1) "name"

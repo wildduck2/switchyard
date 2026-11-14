@@ -1,10 +1,10 @@
 // The course's lab data, built once from fixed seeds and shipped in the redis add-on as a file
-// `redis-cli --pipe` loads. Run it in a capture node with the redis-apps add-on, from that
+// `redis-cli --pipe` loads. Run it in a capture node with the typescript-redis add-on, from that
 // add-on's folder so the import resolves:
 //   cp build.mts /usr/local/lib/redis-apps/ && cd /usr/local/lib/redis-apps && node build.mts <out-dir>
 // It writes lab.resp (the commands) and dbsize (how many keys they make). Every value comes from
 // the seeds below, so two runs write the same bytes, and the vectors come from the same model and
-// runtime the redis-apps add-on carries as `embed`.
+// runtime the typescript-redis add-on carries as `embed`.
 import { writeFileSync } from "node:fs"
 import { pipeline, env } from "@huggingface/transformers"
 
@@ -208,7 +208,7 @@ for (let i = 1; i <= 2000; i++) {
   docs.push({ title, body, topic, year: int(2018, 2026) })
   texts.push(`${title}. ${body}`)
 }
-// the model folder the redis-apps add-on installs, so `embed` gives back exactly these vectors. One
+// the model folder the typescript-redis add-on installs, so `embed` gives back exactly these vectors. One
 // text at a time, as `embed` does: a batch pads its shorter texts, and the quantized model's mean
 // moves in the third decimal with the padding
 env.allowRemoteModels = false

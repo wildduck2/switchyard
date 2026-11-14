@@ -25,7 +25,7 @@ description: >-
   on a real server with its real output, then checks that you can do it yourself. Each module ends
   with an exam: a timed theory part and a practical part graded in the sandbox.
 # one node with Redis on it, started with the machine and loaded with the lab data. The application
-# modules add the typescript and redis-apps add-ons, and the replication and Sentinel drills a
+# modules add the typescript and typescript-redis add-ons, and the replication and Sentinel drills a
 # second and third node
 sandbox: { profile: linux, nodes: 1, shell: bash, addons: [redis] }
 resources:
@@ -642,7 +642,7 @@ modules:
     part: "Clients and the protocol"
     title: "node-redis"
     outcome: "Build TypeScript applications on node-redis: connect, call typed commands, pipeline and transact, run scripts and functions, use JSON, search, vectors and time series, and survive errors and reconnects."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: connecting
         title: "Connecting from TypeScript"
@@ -666,7 +666,7 @@ modules:
     part: "Clients and the protocol"
     title: "Client-side caching"
     outcome: "Cache hot values in the application's memory and keep them correct with server-assisted invalidation: tracking, redirects, broadcasting, and node-redis's built-in cache."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: tracking
         title: "Tracking and invalidation"
@@ -698,7 +698,7 @@ modules:
     part: "Use cases"
     title: "Caching and sessions"
     outcome: "Put Redis in front of a database with cache-aside, prefetching, write-through and write-behind, stop stampedes, and store web sessions with sliding and per-field expiry."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: cache-aside
         title: "Cache-aside"
@@ -713,7 +713,7 @@ modules:
     part: "Use cases"
     title: "Rate limiters"
     outcome: "Build fixed-window, sliding-log, sliding-counter and token-bucket limiters on Redis, put one in front of an HTTP server, and choose between them."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: fixed-window
         title: "A fixed-window limiter"
@@ -728,7 +728,7 @@ modules:
     part: "Use cases"
     title: "Leaderboards"
     outcome: "Build a leaderboard service on sorted sets: scores, ranks, pages and the players around you, fair tie-breaking and shared ranks, daily and weekly boards, and friends boards."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: ranking
         title: "Ranking players"
@@ -740,7 +740,7 @@ modules:
     part: "Use cases"
     title: "Queues and jobs"
     outcome: "Run background jobs on Redis: a reliable list queue with crash recovery, delayed and priority jobs, and a stream-based system with visibility timeouts, retries and dead letters."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: list-queues
         title: "A reliable job queue on lists"
@@ -752,7 +752,7 @@ modules:
     part: "Use cases"
     title: "Locks and leases"
     outcome: "Coordinate processes with Redis locks: take leases with SET NX PX, release and extend them safely, fence the resource against late holders, pool leases, and know when a Redis lock is not enough."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: locks
         title: "Locks with SET NX PX"
@@ -764,7 +764,7 @@ modules:
     part: "Use cases"
     title: "Real-time analytics"
     outcome: "Ingest event streams into counters, HyperLogLogs, Top-K, feature hashes, time series and t-digests, and serve a live dashboard from them."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: counters-and-uniques
         title: "Counters, uniques, top pages and features"
@@ -776,7 +776,7 @@ modules:
     part: "Use cases"
     title: "Search applications"
     outcome: "Build search into applications: a product search API with safe queries and facets, a semantic cache for language-model answers, and retrieval for RAG, recommendations and assistant memory."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: a-catalog
         title: "A product search API"
@@ -905,7 +905,7 @@ modules:
     part: "Replication and high availability"
     title: "Sentinel"
     outcome: "Run three Sentinels over a primary and its replicas, read and change their state with the SENTINEL commands, watch an automatic and a forced failover, and connect clients that follow the primary through Sentinel."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: setting-up-sentinel
         title: "Setting up Sentinel"
@@ -964,7 +964,7 @@ modules:
     part: "Cluster"
     title: "Redirects and cluster clients"
     outcome: "Follow MOVED and ASK by hand and with redis-cli -c, through a slot moved halfway with ASKING, TRYAGAIN and RESTORE-ASKING, then read from replicas with READONLY and let node-redis's cluster client keep the slot table for you."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: moved-and-ask
         title: "MOVED and ASK"
@@ -1085,7 +1085,7 @@ modules:
     part: "Capstone"
     title: "Capstone: a shop that survives its primary"
     outcome: "Build an online shop's Redis from the whole course, a primary with AOF, replicas, Sentinels and an ACL user on every server, write its backend in TypeScript with search, caching, sessions, rate limiting, a job queue and a leaderboard, and fail its primary under load without losing a confirmed order."
-    sandbox: { addons: [typescript, redis-apps] }
+    sandbox: { addons: [typescript, typescript-redis] }
     lessons:
       - id: the-platform
         title: "The platform"

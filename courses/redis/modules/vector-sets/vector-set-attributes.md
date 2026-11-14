@@ -85,22 +85,22 @@ $ for i in $(seq 1 200); do redis-cli --raw HGET doc:$i embedding | head -c 1536
 
 $ redis-cli VSIM arts ELE doc:9 COUNT 3 FILTER '.topic == "cooking" and .year >= 2024' WITHSCORES WITHATTRIBS
 1) "doc:9"
-2) "1"
+2) "0.9997977363236714"
 3) "{\"topic\":\"cooking\",\"year\":2025}"
 4) "doc:121"
-5) "0.8688908815383911"
+5) "0.8680359572172165"
 6) "{\"topic\":\"cooking\",\"year\":2025}"
 7) "doc:49"
-8) "0.8557659089565277"
+8) "0.8523942679166794"
 9) "{\"topic\":\"cooking\",\"year\":2024}"
 
 $ redis-cli VSIM arts ELE doc:9 COUNT 3 FILTER '.topic == "cycling"' WITHSCORES
-1) "doc:74"
-2) "0.7108525633811951"
+1) "doc:194"
+2) "0.7138032019138336"
 3) "doc:162"
-4) "0.7071660459041595"
-5) "doc:194"
-6) "0.7068158090114594"
+4) "0.7108925580978394"
+5) "doc:74"
+6) "0.7073111534118652"
 ```
 
 The second query asks for the cycling articles most like a pasta article: the scores are lower, but they are the best cycling has.
