@@ -1,0 +1,456 @@
+id: security-and-acls-exam
+title: "[[security-and-acls]] exam: security and ACLs"
+intro: |
+  The practical part asks you to lock down a server's default user behind an admin, give an application exactly the rights it needs, and save users to an ACL file.
+passPercent: 80
+minutes: 35
+draw: 15
+
+questions:
+  - id: e-trust
+    question: 'What can a client do on a fresh Redis server it can reach?'
+    options:
+      - 'Only read'
+      - text: 'Everything: the default user has no password and every right'
+        correct: true
+      - 'Nothing until it authenticates'
+      - 'Only PING'
+    explain: 'The network settings and a password are the first defences.'
+
+  - id: e-bind
+    question: 'What does bind 127.0.0.1 -::1 mean?'
+    options:
+      - text: 'Listen on this machine''s loopback addresses only; the IPv6 one is optional'
+        correct: true
+      - 'Listen everywhere except loopback'
+      - 'Only accept 127.0.0.1 as a password'
+      - 'Require TLS'
+    explain: 'Bind to the private address your clients use, never a public one.'
+
+  - id: e-protected
+    question: 'Protected mode refuses which clients?'
+    options:
+      - 'Every client without TLS'
+      - text: 'Clients from other machines, while the server has no password and no bind setting of its own'
+        correct: true
+      - 'Clients running DEBUG'
+      - 'Replicas'
+    explain: 'It''s a safety net for servers exposed by accident.'
+
+  - id: e-noauth
+    question: 'A server has requirepass set. What does a new client get for GET k before AUTH?'
+    options:
+      - 'The value'
+      - text: 'NOAUTH Authentication required.'
+        correct: true
+      - 'WRONGPASS'
+      - 'NOPERM'
+    explain: 'Only AUTH, and HELLO with AUTH, work before authenticating.'
+
+  - id: e-hello
+    question: 'What does HELLO 3 answer before authentication, on a server with a password?'
+    options:
+      - 'The server''s details'
+      - text: 'NOAUTH: use HELLO 3 AUTH <user> <password> to authenticate and switch protocol at once'
+        correct: true
+      - 'OK'
+      - 'WRONGPASS'
+    explain: 'HELLO is refused before authentication, unless it carries AUTH.'
+
+  - id: e-cli-pass
+    question: 'Why avoid redis-cli -a in scripts?'
+    options:
+      - 'It''s slower'
+      - text: 'The password shows in ps to every user of the machine, and in shell history'
+        correct: true
+      - 'It can''t log in as a named user'
+      - 'It disables TLS'
+    explain: 'Use REDISCLI_AUTH, read from a file, or --askpass.'
+
+  - id: e-cli-fallback
+    question: 'redis-cli --user app --pass wrong PING prints AUTH failed, then PONG. Why PONG?'
+    options:
+      - 'The password was right after all'
+      - text: 'redis-cli carried on, on a connection logged in as default, which needs no password on that server'
+        correct: true
+      - 'PING needs no permission'
+      - 'app has nopass'
+    explain: 'Scripts must check for AUTH failed, or default must be switched off.'
+
+  - id: e-requirepass-is
+    question: 'What does requirepass set?'
+    options:
+      - text: 'The password of the default user'
+        correct: true
+      - 'A password for every user'
+      - 'The TLS passphrase'
+      - 'The replication password'
+    explain: 'ACL LIST shows it as a hash after #.'
+
+  - id: e-local-commands
+    question: 'What does enable-debug-command local do?'
+    options:
+      - 'Disables DEBUG'
+      - text: 'Allows DEBUG only from connections on the same machine'
+        correct: true
+      - 'Logs DEBUG locally'
+      - 'Allows DEBUG for the default user only'
+    explain: 'Its default is no. enable-module-command does the same for MODULE.'
+
+  - id: e-rename
+    question: 'What does redis.conf say about rename-command?'
+    options:
+      - 'It''s the recommended way to hide commands'
+      - text: 'It''s deprecated: use ACLs instead, since renaming breaks AOF files and replicas that use the old name'
+        correct: true
+      - 'It needs TLS'
+      - 'It can be changed with CONFIG SET'
+    explain: 'An empty name disables the command.'
+
+  - id: e-new-user
+    question: 'ACL SETUSER bob with no rules creates what?'
+    options:
+      - 'A copy of default'
+      - text: 'A user that''s off, with no password, keys, channels or commands'
+        correct: true
+      - 'A read-only user'
+      - 'Nothing: rules are required'
+    explain: 'Each rule after the name adds to it.'
+
+  - id: e-password-rules
+    question: 'Which rules add and remove a password?'
+    options:
+      - text: '>password adds one, <password removes one'
+        correct: true
+      - '+password and -password'
+      - 'on and off'
+      - '~password and &password'
+    explain: '#hash and !hash do the same with SHA-256 hashes.'
+
+  - id: e-several-passwords
+    question: 'A user has two passwords. Which logs it in?'
+    options:
+      - 'Only the newest'
+      - text: 'Either'
+        correct: true
+      - 'Both, together'
+      - 'Neither until one is removed'
+    explain: 'That''s how passwords rotate without downtime.'
+
+  - id: e-nopass-resetpass
+    question: 'What''s the difference between nopass and resetpass?'
+    options:
+      - text: 'nopass lets any password log the user in; resetpass removes every password, so it can''t log in'
+        correct: true
+      - 'They''re the same'
+      - 'nopass is for default only'
+      - 'resetpass generates a new password'
+    explain: 'resetpass also clears nopass.'
+
+  - id: e-reset
+    question: 'Two SETUSER commands give a user +get, then +set. What can it run?'
+    options:
+      - 'Only SET'
+      - text: 'GET and SET: rules add up until reset'
+        correct: true
+      - 'Only GET'
+      - 'Nothing: the second replaces the first'
+    explain: 'reset clears every rule.'
+
+  - id: e-off
+    question: 'What does off change for a user?'
+    options:
+      - 'Disconnects it at once'
+      - text: 'It can''t log in any more; current connections stay'
+        correct: true
+      - 'Deletes it'
+      - 'Removes its passwords'
+    explain: 'ACL DELUSER deletes a user and disconnects its clients.'
+
+  - id: e-default-delete
+    question: 'How do you stop clients that don''t name a user from doing anything?'
+    options:
+      - 'ACL DELUSER default'
+      - text: 'Create an admin user, then switch default off or give it a password'
+        correct: true
+      - 'CONFIG SET protected-mode yes'
+      - 'Rename AUTH'
+    explain: 'default can''t be deleted.'
+
+  - id: e-category
+    question: 'What does +@read -@dangerous give a user?'
+    options:
+      - 'Every read command'
+      - text: 'Every read command that isn''t also dangerous; KEYS, for one, stays refused'
+        correct: true
+      - 'Nothing: they cancel out'
+      - 'Every command except reads'
+    explain: 'Rules apply left to right.'
+
+  - id: e-cat
+    question: 'Which command lists the commands in the category dangerous?'
+    options:
+      - text: 'ACL CAT dangerous'
+        correct: true
+      - 'COMMAND LIST dangerous'
+      - 'ACL LIST dangerous'
+      - 'ACL GETUSER dangerous'
+    explain: 'ACL CAT alone lists the categories, modules'' included.'
+
+  - id: e-subcommand
+    question: 'How do you allow only CLIENT LIST, of all CLIENT subcommands?'
+    options:
+      - '+client'
+      - text: '+client|list'
+        correct: true
+      - '+@client'
+      - '+list'
+    explain: 'A subcommand rule names the command and the subcommand.'
+
+  - id: e-keys
+    question: 'What does %W~dst:* allow?'
+    options:
+      - 'Reading dst: keys'
+      - text: 'Writing keys that start with dst:, not reading them'
+        correct: true
+      - 'Watching dst: keys'
+      - 'Deleting every key but dst:'
+    explain: '%R~ allows reading only, ~ both.'
+
+  - id: e-key-command
+    question: 'A user has +@all and ~app:*. Can it run FLUSHALL?'
+    options:
+      - text: 'Yes: FLUSHALL names no key, and key patterns only limit keys'
+        correct: true
+      - 'No: it touches other keys'
+      - 'Only with %W~*'
+      - 'Only on database 0'
+    explain: 'Take away -@dangerous, or -flushall, as well.'
+
+  - id: e-channels
+    question: 'A Redis 7 user has +publish and no & rule. Can it publish?'
+    options:
+      - 'Yes, on any channel'
+      - text: 'No: new users have no channels, since acl-pubsub-default is resetchannels'
+        correct: true
+      - 'Only on channels named after its keys'
+      - 'Only sharded'
+    explain: 'Before 7.0, new users had every channel.'
+
+  - id: e-selector
+    question: 'Why use a selector instead of adding keys and commands to the root rules?'
+    options:
+      - 'Selectors are faster'
+      - text: 'A selector''s commands only apply to its keys, so two sets of rights don''t mix'
+        correct: true
+      - 'Root rules can''t list keys'
+      - 'Selectors survive restarts'
+    explain: 'A command is allowed if the root rules or any selector allow it.'
+
+  - id: e-dryrun
+    question: 'How do you check whether user etl may run COPY src:1 dst:1, without running it?'
+    options:
+      - text: 'ACL DRYRUN etl COPY src:1 dst:1'
+        correct: true
+      - 'ACL GETUSER etl COPY'
+      - 'COMMAND GETKEYS COPY src:1 dst:1'
+      - 'ACL CAT etl'
+    explain: 'It answers OK, or why it would be refused.'
+
+  - id: e-genpass
+    question: 'What does ACL GENPASS 128 return?'
+    options:
+      - 'A 128-character password'
+      - text: '128 random bits, as 32 hex characters'
+        correct: true
+      - '128 passwords'
+      - 'A SHA-256 hash'
+    explain: 'With no argument, 256 bits.'
+
+  - id: e-log-reasons
+    question: 'What does an ACL LOG entry with reason key tell you?'
+    options:
+      - text: 'A command was refused because of a key the user may not access; object names the key'
+        correct: true
+      - 'A key expired'
+      - 'A password was wrong'
+      - 'A key was evicted'
+    explain: 'The other reasons are auth, command and channel.'
+
+  - id: e-log-count
+    question: 'Why does one ACL LOG entry have a count of 40?'
+    options:
+      - text: 'The same refusal repeated 40 times, each within 60 seconds of the last'
+        correct: true
+      - '40 users were refused'
+      - 'The log is 40 entries long'
+      - 'It took 40 ms'
+    explain: 'Repeats update the entry instead of adding new ones.'
+
+  - id: e-log-limit
+    question: 'What limits the size of the ACL log?'
+    options:
+      - 'Nothing'
+      - text: 'acllog-max-len, 128 entries by default; ACL LOG RESET empties it'
+        correct: true
+      - 'maxmemory'
+      - 'The ACL file'
+    explain: 'The log is in memory only.'
+
+  - id: e-save
+    question: 'With aclfile set, how do users made with ACL SETUSER survive a restart?'
+    options:
+      - 'CONFIG REWRITE'
+      - text: 'ACL SAVE writes them to the ACL file'
+        correct: true
+      - 'BGSAVE'
+      - 'They always do'
+    explain: 'Without an ACL file, CONFIG REWRITE writes them to redis.conf.'
+
+  - id: e-load
+    question: 'You add a user to the ACL file with a typo in one rule, and run ACL LOAD. What happens?'
+    options:
+      - 'The other users load'
+      - text: 'Nothing changes: the error names the file and line'
+        correct: true
+      - 'Every user is deleted'
+      - 'The server stops'
+    explain: 'At startup, the same file would keep the server from starting.'
+
+  - id: e-tls-why
+    question: 'What does TLS give a Redis connection?'
+    options:
+      - text: 'Encryption, and proof to the client that it reached the right server'
+        correct: true
+      - 'Faster commands'
+      - 'User accounts'
+      - 'Compression'
+    explain: 'With client certificates, the server also learns who the client is.'
+
+  - id: e-tls-auth-clients
+    question: 'A TLS client trusts the CA but has no certificate. With tls-auth-clients yes, what happens?'
+    options:
+      - 'It connects'
+      - text: 'The server refuses it: "peer did not return a certificate"'
+        correct: true
+      - 'It falls back to plain text'
+      - 'It''s asked for a password'
+    explain: 'optional makes client certificates optional.'
+
+  - id: e-tls-insecure
+    question: 'Why is --insecure never for production?'
+    options:
+      - 'It turns encryption off'
+      - text: 'It skips checking the server''s certificate, so the client can''t tell an impostor from the server'
+        correct: true
+      - 'It sends the password in plain text'
+      - 'It''s slow'
+    explain: 'The connection is still encrypted, but to whoever answered.'
+
+  - id: e-tls-replication
+    question: 'A primary has port 0 and a TLS port. What must its replicas have?'
+    options:
+      - text: 'tls-replication yes, with their own certificates'
+        correct: true
+      - 'tls-cluster yes'
+      - 'Nothing'
+      - 'A plain port of their own'
+    explain: 'tls-cluster encrypts the cluster bus the same way.'
+
+  - id: e-cmd-whoami
+    kind: command
+    question: 'Show which user this connection is logged in as.'
+    accept:
+      - ACL WHOAMI
+    pattern: '^(?i:acl whoami)$'
+    explain: 'A user without the right to run it gets NOPERM.'
+
+  - id: e-cmd-setuser
+    kind: command
+    question: 'Create the user api, on, with the password api-pw, keys starting with api:, and only GET.'
+    accept:
+      - ACL SETUSER api on >api-pw ~api:* +get
+    pattern: '^(?i:acl setuser) api (?i:on) >api-pw ~api:\*\s\+get$'
+    explain: 'Quote > and * in a shell.'
+
+  - id: e-cmd-log
+    kind: command
+    question: 'Show the 5 newest entries of the ACL log.'
+    accept:
+      - ACL LOG 5
+    pattern: '^(?i:acl log) 5$'
+    explain: 'ACL LOG RESET empties it.'
+
+  - id: e-cmd-deluser
+    kind: command
+    question: 'Delete the user worker, disconnecting its clients.'
+    accept:
+      - ACL DELUSER worker
+    pattern: '^(?i:acl deluser) worker$'
+    explain: 'It answers the number of users deleted.'
+
+practical:
+  tasks:
+    - id: p-lockdown
+      title: Lock down the default user
+      goal: |
+        A server runs on 6400 with nothing set. Create a user `admin` with the password `adm-Pw9` and every right (every key, every channel, every command), then make sure a client that doesn't log in as a named user can't run anything.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+      hints:
+        - "`ACL SETUSER admin on '>adm-Pw9' '~*' '&*' +@all`."
+        - "Then switch `default` off."
+      checks:
+        - name: an anonymous client is refused
+          run: "redis-cli -p 6400 PING 2>&1 | grep -c NOAUTH"
+          expect: "1"
+        - name: admin can do everything
+          run: "redis-cli -p 6400 --user admin --pass adm-Pw9 --no-auth-warning ACL DRYRUN admin FLUSHALL"
+          expect: OK
+      solution: |
+        redis-cli -p 6400 ACL SETUSER admin on '>adm-Pw9' '~*' '&*' +@all
+        redis-cli -p 6400 ACL SETUSER default off
+
+    - id: p-app-user
+      title: An application user
+      goal: |
+        A server runs on 6400. Create a user `orders`, logging in with `ord-Pw3`, that may read and write keys starting with `order:`, using any read or write command except dangerous ones, and publish on channels starting with `order:`.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+      hints:
+        - "`+@read +@write -@dangerous`, then `+publish`."
+        - "`~order:*` for keys and `&order:*` for channels."
+      checks:
+        - name: the rights match
+          run: "set -f; for c in 'SET order:1 x' 'HGETALL order:1' 'GET user:1' 'PUBLISH order:new 1' 'PUBLISH chat 1' 'KEYS *' 'FLUSHALL'; do redis-cli -p 6400 ACL DRYRUN orders $c | cut -c 1-2; done | paste -sd ' '"
+          expect: OK OK Us OK Us Us Us
+        - name: the password works
+          run: "redis-cli -p 6400 AUTH orders ord-Pw3"
+          expect: OK
+      solution: |
+        redis-cli -p 6400 ACL SETUSER orders on '>ord-Pw3' '~order:*' '&order:*' +@read +@write -@dangerous +publish
+
+    - id: p-aclfile
+      title: Load users from a file
+      goal: |
+        A server runs on 6400 with the ACL file `~/lab/acl/users.acl`. Add a user `metrics` to the file, on, needing no password, allowed every read command on keys starting with `stats:`, and make the server load it, keeping the users already there.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        mkdir -p /home/learner/lab/acl
+        printf 'user default on nopass ~* &* +@all\nuser app on nopass ~app:* +get\n' > /home/learner/lab/acl/users.acl
+        rlab server 6400 --aclfile /home/learner/lab/acl/users.acl > /dev/null
+      hints:
+        - "Append a line `user metrics on nopass ~stats:* +@read` to the file."
+        - "`ACL LOAD` reads it back."
+      checks:
+        - name: the server has all three users
+          run: redis-cli -p 6400 ACL USERS | paste -sd ' '
+          expect: app default metrics
+        - name: metrics can read its keys only
+          run: "for c in 'GET stats:1' 'SET stats:1 x' 'GET app:1'; do redis-cli -p 6400 ACL DRYRUN metrics $c | cut -c 1-2; done | paste -sd ' '"
+          expect: OK Us Us
+      solution: |
+        echo 'user metrics on nopass ~stats:* +@read' >> ~/lab/acl/users.acl
+        redis-cli -p 6400 ACL LOAD

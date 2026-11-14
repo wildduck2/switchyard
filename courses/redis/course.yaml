@@ -994,3 +994,23 @@ modules:
       - id: cluster-limits
         title: "What a cluster changes"
         objective: "Set full coverage and reads while down, and use one database, keyspace commands, sharded pub/sub and search across shards."
+  - id: security-and-acls
+    part: "Operations"
+    title: "Security and ACLs"
+    outcome: "Keep Redis from the wrong people: network settings and passwords, ACL users with exactly the commands, keys and channels they need, the ACL log and ACL files, and TLS with a certificate authority made in the lab."
+    lessons:
+      - id: passwords
+        title: "Who can connect"
+        objective: "Set bind, protected mode and requirepass, authenticate with AUTH, HELLO and redis-cli, and explain the default user, local-only commands and renamed commands."
+      - id: acl-users
+        title: "ACL users"
+        objective: "Create, inspect, change and delete users, log in as them, and rotate their passwords."
+      - id: acl-rules-and-selectors
+        title: "ACL rules and selectors"
+        objective: "Allow commands by name, subcommand and category, limit keys and channels, combine rights with selectors, and test them with ACL DRYRUN."
+      - id: acl-log-and-files
+        title: "The ACL log and ACL files"
+        objective: "Read refusals in ACL LOG, and keep users with ACL SAVE and ACL LOAD."
+      - id: tls
+        title: "TLS"
+        objective: "Make a CA and certificates, run a server that only speaks TLS, and connect with and without client certificates."

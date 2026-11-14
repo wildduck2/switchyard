@@ -33,6 +33,11 @@ wait_for() {
 }
 
 pong() { [ "$(redis-cli -p "$1" ping 2>/dev/null)" = PONG ]; }
+# a server is up once this start logged that it accepts connections: a PING can't tell, since a
+# server with requirepass answers NOAUTH and one with only a TLS port doesn't answer plain text.
+# $2 is the log's line count before the start, so a restart in an old folder can't match the
+# last run's line
+ready() { [ -f "$1/log" ] && tail -n +"$(($2 + 1))" "$1/log" | grep -q 'Ready to accept connections'; }
 
 modargs() {
   for m in redisbloom redisearch rejson redistimeseries; do
@@ -53,12 +58,14 @@ start_server() {
   d=$base/$port
   if pong "$port"; then echo "rlab: something already answers on $port" >&2; exit 1; fi
   mkdir -p "$d"
+  n0=0
+  [ -f "$d/log" ] && n0=$(wc -l < "$d/log")
   # the module arguments split on spaces on purpose; the learner's own arguments are kept whole
   # shellcheck disable=SC2046
   (cd "$d" && "$bin" --port "$port" --dir "$d" --daemonize yes --pidfile "$d/pid" \
     --logfile "$d/log" --save "" --appendonly no --enable-debug-command local --enable-module-command local \
     $(modargs "$md") "$@")
-  wait_for "the server on $port" pong "$port"
+  wait_for "the server on $port" ready "$d" "$n0"
   echo "server $port"
 }
 
@@ -152,7 +159,12 @@ case "${1:-}" in
       kill -0 "$(cat "$f")" 2>/dev/null || continue
       if [ -f "$base/$p/sentinel.conf" ]; then r=sentinel
       elif [ -f "$base/$p/nodes.conf" ]; then r="cluster-$(redis-cli -p "$p" role | head -1)"
-      else r=$(redis-cli -p "$p" role | head -1); fi
+      else r=$(redis-cli -p "$p" role 2>/dev/null | head -1); fi
+      # a server with a password answers NOAUTH, and one with only a TLS port doesn't answer
+      case "$r" in
+        NOAUTH*) r="server (password set)" ;;
+        "") r="server (no plain-text port)" ;;
+      esac
       echo "$r $p"
     done
     ;;
