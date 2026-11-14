@@ -157,7 +157,8 @@ plugin.path=$plugins"
     pkill -f "Connect.*$L/connect" 2>/dev/null || true
     [ -x /usr/local/lib/klab/registry ] && /usr/local/lib/klab/registry stop
     pkill -f "kafka\.Kafka $L/" 2>/dev/null || true
-    wait_for "klab's processes stopping" gone "$L/"
+    # only what klab itself starts: a lesson's own node may log under /var/lib/klab and is not klab's to stop
+    wait_for "klab's processes stopping" gone "kafka\.Kafka $L/|Connect.*$L/connect"
     rm -rf "$L/n1" "$L/n2" "$L/n3" "$L/second" "$L/connect"
     # --all: the reset, which starts the default node itself afterwards
     [ "${1:-}" = --all ] || start_default
