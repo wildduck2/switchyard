@@ -1,9 +1,8 @@
 id: redis
 title: Redis
 icon: redis
-# a draft until every module and exam is written and the whole course passes on the sandbox
-# runner. The design it answers to is docs/superpowers/specs/2026-11-13-redis-course-design.md
-status: draft
+# the design it answers to is docs/superpowers/specs/2026-11-13-redis-course-design.md
+status: published
 # catalog position, after system-design
 order: 10
 tagline: Every data type, every feature, and the server underneath.
