@@ -506,6 +506,8 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "docker-tools",
     "git",
     "kafka",
+    "kafka-cdc",
+    "kafka-dev",
     "kafka-registry",
     "linux-kernel-src",
     "linux-lab",

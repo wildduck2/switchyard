@@ -1,0 +1,38 @@
+name: kafka-cdc
+title: Change data capture for Kafka
+description: >-
+  What the Kafka course's change-data-capture lessons add: PostgreSQL 18 on localhost:5432 with
+  logical decoding turned on, a database shop owned by the learner (who may also replicate), and
+  the Debezium 3.7.1 PostgreSQL connector (Apache 2.0) under /opt/kafka-plugins, where klab's
+  Connect worker finds it. Every lesson starts with an empty shop database and no replication
+  slots. About 60 MB on disk.
+files: files/
+install: |
+  echo "Installing PostgreSQL 18"
+  packages install postgresql-18
+  pg_ctlcluster 18 main stop --force 2>/dev/null || true
+  # logical decoding, which Debezium reads the changes from, and room for a few slots
+  c=/etc/postgresql/18/main/conf.d/kafka-cdc.conf
+  printf '%s\n' '# the Kafka course: logical decoding for Debezium' 'wal_level = logical' \
+    'max_replication_slots = 4' 'max_wal_senders = 4' >$c
+  /usr/local/lib/sandbox/start.d/kafka-cdc
+  runuser -u postgres -- psql -q -c "create role learner login replication password 'learner'" 2>/dev/null ||
+    runuser -u postgres -- psql -q -c "alter role learner login replication password 'learner'"
+  runuser -u postgres -- psql -q -c "create database shop owner learner" 2>/dev/null || true
+  echo "Unpacking the Debezium 3.7.1 PostgreSQL connector into /opt/kafka-plugins"
+  rm -rf /opt/kafka-plugins/debezium-connector-postgres
+  mkdir -p /opt/kafka-plugins
+  tar -xzf "$(get https://repo1.maven.org/maven2/io/debezium/debezium-connector-postgres/3.7.1.Final/debezium-connector-postgres-3.7.1.Final-plugin.tar.gz 0b2ec2bb5b84dacf4501773aca754bba05c299ca2ae278985f1af260460af955 debezium-connector-postgres-3.7.1.tgz)" -C /opt/kafka-plugins
+remove: |
+  pg_ctlcluster 18 main stop --force 2>/dev/null || true
+  rm -rf /opt/kafka-plugins/debezium-connector-postgres
+  rmdir /opt/kafka-plugins 2>/dev/null || true
+  rm -f /etc/postgresql/18/main/conf.d/kafka-cdc.conf
+  packages remove postgresql-18
+ready: { run: "runuser -u learner -- psql -d shop -Atc 'show wal_level' | grep -qx logical && ls /opt/kafka-plugins/debezium-connector-postgres/debezium-connector-postgres-3.7.1.Final.jar >/dev/null && echo 3.7.1", timeout: 120 }
+reset: |
+  # a lesson's tables, slots and publications live in the database, outside ~/lab. klab's Connect
+  # worker has stopped by now (the kafka add-on's reset runs first), so no slot is in use
+  /usr/local/lib/sandbox/start.d/kafka-cdc
+  runuser -u postgres -- psql -Atq -c "select pg_drop_replication_slot(slot_name) from pg_replication_slots where not active" >/dev/null 2>&1 || true
+  runuser -u postgres -- psql -q -c "drop database if exists shop with (force)" -c "create database shop owner learner" >/dev/null
