@@ -1014,3 +1014,17 @@ modules:
       - id: tls
         title: "TLS"
         objective: "Make a CA and certificates, run a server that only speaks TLS, and connect with and without client certificates."
+  - id: configuration
+    part: "Operations"
+    title: "Configuration"
+    outcome: "Run a server from a config file, change it live with CONFIG and save it with CONFIG REWRITE, set the dozen settings that decide production behaviour and the kernel settings Redis needs, and load modules."
+    lessons:
+      - id: config-commands
+        title: "The configuration commands"
+        objective: "Read and change settings with CONFIG GET and CONFIG SET, save them with CONFIG REWRITE, and reset statistics with CONFIG RESETSTAT."
+      - id: settings-that-matter
+        title: "The settings that matter"
+        objective: "Set memory, persistence, client, thread and background settings, and check the operating system settings Redis needs."
+      - id: modules
+        title: "Modules"
+        objective: "List, load and configure modules with MODULE and MODULE LOADEX, and describe the modules API."

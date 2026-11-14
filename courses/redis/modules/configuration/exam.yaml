@@ -1,0 +1,391 @@
+id: configuration-exam
+title: "[[configuration]] exam: configuration"
+intro: |
+  The practical part asks you to fix a running server's settings and save them, set up a server for a cache, and load a module with a config.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-sources
+    question: 'In which order does a server read its settings?'
+    options:
+      - text: 'Defaults, then the config file with its includes in place, then command-line arguments; the last value wins'
+        correct: true
+      - 'Command line first, then the file'
+      - 'Only the config file'
+      - 'Includes last, whatever their place'
+    explain: 'Put include lines first to let the file override them, last to let them win.'
+
+  - id: e-config-file
+    question: 'Where does a running server tell you which config file it started from?'
+    options:
+      - text: 'config_file in INFO server'
+        correct: true
+      - 'CONFIG GET file'
+      - 'MODULE LIST'
+      - 'It doesn''t'
+    explain: 'Empty when it started without one.'
+
+  - id: e-get-pattern
+    question: 'How do you list every setting whose name starts with maxmemory?'
+    options:
+      - text: 'CONFIG GET maxmemory*'
+        correct: true
+      - 'CONFIG LIST maxmemory'
+      - 'INFO maxmemory'
+      - 'CONFIG GET maxmemory ALL'
+    explain: 'CONFIG GET takes several names or patterns.'
+
+  - id: e-units
+    question: 'redis.conf says maxmemory 100mb. What does CONFIG GET maxmemory answer?'
+    options:
+      - '100mb'
+      - text: '104857600, in bytes'
+        correct: true
+      - '100'
+      - '0.1gb'
+    explain: 'Sizes come back in bytes, whatever unit was used.'
+
+  - id: e-aliases
+    question: 'Why do CONFIG GET slaveof and CONFIG GET replicaof answer the same?'
+    options:
+      - text: 'They''re the old and new names of one setting'
+        correct: true
+      - 'They''re two settings kept in sync'
+      - 'slaveof is for Sentinel'
+      - 'They don''t'
+    explain: 'Several settings kept their old names as aliases.'
+
+  - id: e-set-atomic
+    question: 'Since Redis 7.0, what does CONFIG SET a 1 b 2 do if b''s value is invalid?'
+    options:
+      - 'Sets a, refuses b'
+      - text: 'Sets neither'
+        correct: true
+      - 'Sets both'
+      - 'Restarts the server'
+    explain: 'Settings that only make sense together change together.'
+
+  - id: e-clamp
+    question: 'CONFIG SET hz 900 answers OK. What is hz then?'
+    options:
+      - '900'
+      - text: '500, its maximum'
+        correct: true
+      - '10'
+      - 'Unchanged'
+    explain: 'Some settings clamp out-of-range values instead of refusing them.'
+
+  - id: e-immutable
+    question: 'Which of these can''t change at runtime?'
+    options:
+      - 'maxmemory'
+      - 'port'
+      - text: 'databases'
+        correct: true
+      - 'timeout'
+    explain: 'CONFIG SET answers can''t set immutable config.'
+
+  - id: e-port
+    question: 'What happens after CONFIG SET port 6500?'
+    options:
+      - 'Nothing until a restart'
+      - text: 'The server listens on 6500 instead, at once'
+        correct: true
+      - 'It''s refused'
+      - 'It listens on both'
+    explain: 'Clients must then connect to the new port.'
+
+  - id: e-runtime-lost
+    question: 'You change maxmemory with CONFIG SET and restart the server. What is maxmemory?'
+    options:
+      - 'The new value'
+      - text: 'The value in the config file, unless CONFIG REWRITE saved the new one'
+        correct: true
+      - '0'
+      - 'The default'
+    explain: 'CONFIG SET only changes the running server.'
+
+  - id: e-rewrite
+    question: 'How does CONFIG REWRITE treat the config file?'
+    options:
+      - text: 'It keeps comments and order, changes lines in place, and adds other settings at the end'
+        correct: true
+      - 'It replaces the file with every setting'
+      - 'It writes only changed settings to a new file'
+      - 'It rewrites included files too'
+    explain: 'Included files are left alone.'
+
+  - id: e-rewrite-include
+    question: 'redis.conf sets maxmemory-policy noeviction, then includes a file that sets allkeys-lru. You run CONFIG SET maxmemory-policy volatile-lru and CONFIG REWRITE. What does the next start use?'
+    options:
+      - 'volatile-lru'
+      - text: 'allkeys-lru: the rewrite changed the line before the include, and never touches included files'
+        correct: true
+      - 'noeviction'
+      - 'The default'
+    explain: 'Keep each setting in one file, or check included files after a rewrite.'
+
+  - id: e-rewrite-nofile
+    question: 'A server started without a config file runs CONFIG REWRITE. What happens?'
+    options:
+      - 'It creates redis.conf'
+      - text: 'It''s refused: there''s no file to rewrite'
+        correct: true
+      - 'It writes to /etc/redis'
+      - 'It succeeds silently'
+    explain: 'The lab''s servers have no config file.'
+
+  - id: e-resetstat
+    question: 'What does CONFIG RESETSTAT not touch?'
+    options:
+      - 'keyspace_hits'
+      - 'The command statistics'
+      - text: 'The data and the settings'
+        correct: true
+      - 'total_commands_processed'
+    explain: 'It zeroes the INFO counters.'
+
+  - id: e-maxmemory-zero
+    question: 'Why set maxmemory on every server?'
+    options:
+      - 'For speed'
+      - text: 'Without it, the server grows until the kernel kills it'
+        correct: true
+      - 'It''s required for persistence'
+      - 'For replication'
+    explain: 'Leave room for forks, buffers and fragmentation.'
+
+  - id: e-policy-cache
+    question: 'Which eviction policy fits a pure cache?'
+    options:
+      - text: 'allkeys-lru or allkeys-lfu'
+        correct: true
+      - 'noeviction'
+      - 'volatile-ttl'
+      - 'None'
+    explain: 'noeviction fits data that must stay: writes fail instead.'
+
+  - id: e-maxclients
+    question: 'What lowers maxclients at startup?'
+    options:
+      - 'Low memory'
+      - text: 'A process open-file limit too low for that many clients'
+        correct: true
+      - 'Persistence'
+      - 'TLS'
+    explain: 'The server logs a warning when it does.'
+
+  - id: e-keepalive
+    question: 'What is tcp-keepalive for?'
+    options:
+      - 'Closing idle clients'
+      - text: 'Having the kernel probe idle connections, so ones whose client vanished are closed'
+        correct: true
+      - 'Keeping replicas connected'
+      - 'Raising the backlog'
+    explain: 'timeout closes idle clients that are still there.'
+
+  - id: e-hz
+    question: 'What does hz set?'
+    options:
+      - text: 'How often per second the server runs its background tasks: expiry, client timeouts, rehashing'
+        correct: true
+      - 'The CPU frequency'
+      - 'The number of IO threads'
+      - 'The snapshot interval'
+    explain: 'dynamic-hz raises it with the number of clients.'
+
+  - id: e-busy
+    question: 'What does busy-reply-threshold control?'
+    options:
+      - text: 'How long a script may run before other clients get BUSY and SCRIPT KILL can reach it'
+        correct: true
+      - 'The slow log threshold'
+      - 'Client output buffers'
+      - 'Eviction speed'
+    explain: '5000 ms by default.'
+
+  - id: e-supervised
+    question: 'What does supervised systemd do?'
+    options:
+      - text: 'Tells the server it runs under systemd, which it then notifies when it''s ready'
+        correct: true
+      - 'Restarts the server on crash'
+      - 'Runs it as a daemon'
+      - 'Logs to journald only'
+    explain: 'systemd restarts it; the server only reports readiness.'
+
+  - id: e-overcommit
+    question: 'Which kernel setting keeps BGSAVE from failing to fork on a big server?'
+    options:
+      - text: 'vm.overcommit_memory = 1'
+        correct: true
+      - 'vm.swappiness = 0'
+      - 'net.core.somaxconn = 4096'
+      - 'kernel.shmmax'
+    explain: 'With 0, the fork can fail with Cannot allocate memory.'
+
+  - id: e-swap
+    question: 'Why size a Redis server so it never swaps?'
+    options:
+      - 'Swap corrupts data'
+      - text: 'Swapped-out memory turns microsecond answers into millisecond ones'
+        correct: true
+      - 'Redis refuses to start'
+      - 'Swap disables persistence'
+    explain: 'Keep a little swap only as a cushion.'
+
+  - id: e-modules-list
+    question: 'Which command shows the modules a server has loaded, with their paths?'
+    options:
+      - text: 'MODULE LIST'
+        correct: true
+      - 'INFO modules'
+      - 'CONFIG GET loadmodule'
+      - 'COMMAND LIST'
+    explain: 'vectorset has no path: it''s built in.'
+
+  - id: e-module-load-refused
+    question: 'MODULE LOAD answers MODULE command not allowed. Why?'
+    options:
+      - 'The file is missing'
+      - text: 'enable-module-command is no, the default'
+        correct: true
+      - 'The module is loaded already'
+      - 'The user lacks a password'
+    explain: 'local allows it from this machine; it can only be set at startup.'
+
+  - id: e-module-args
+    question: 'How are a module''s settings given?'
+    options:
+      - text: 'As arguments after its path, or as configs with CONFIG SET and MODULE LOADEX'
+        correct: true
+      - 'Only in its own file'
+      - 'With MODULE CONFIG'
+      - 'They can''t be'
+    explain: 'The Bloom module''s ERROR_RATE argument and bf-error-rate config are one setting.'
+
+  - id: e-unload
+    question: 'Why can''t the time series module be unloaded?'
+    options:
+      - text: 'It defines a data type, and keys or RDB files of that type would refer to missing code'
+        correct: true
+      - 'It''s built in'
+      - 'It''s busy'
+      - 'UNLOAD takes a path'
+    explain: 'Restart the server to remove it.'
+
+  - id: e-module-trust
+    question: 'Why load only modules you trust?'
+    options:
+      - text: 'A module runs inside the server, so a bug can crash it or corrupt data, and its code has the server''s rights'
+        correct: true
+      - 'Modules slow every command'
+      - 'Modules need internet'
+      - 'They can''t be unloaded'
+    explain: 'That''s also why MODULE LOAD is local only at most.'
+
+  - id: e-native
+    question: 'What does a module''s native data type define?'
+    options:
+      - text: 'A nine-character name, and how to save, load, rewrite, measure and free its values'
+        correct: true
+      - 'A JSON schema'
+      - 'A Lua script'
+      - 'A new port'
+    explain: 'TSDB-TYPE and MBbloom-- are two.'
+
+  - id: e-cmd-get
+    kind: command
+    question: 'Read the current eviction policy.'
+    accept:
+      - CONFIG GET maxmemory-policy
+    pattern: '^(?i:config get) maxmemory-policy$'
+    explain: 'CONFIG GET takes names or patterns.'
+
+  - id: e-cmd-rewrite
+    kind: command
+    question: 'Save the running settings into the config file the server started from.'
+    accept:
+      - CONFIG REWRITE
+    pattern: '^(?i:config rewrite)$'
+    explain: 'Comments and order are kept.'
+
+  - id: e-cmd-resetstat
+    kind: command
+    question: 'Zero the INFO counters before a measurement.'
+    accept:
+      - CONFIG RESETSTAT
+    pattern: '^(?i:config resetstat)$'
+    explain: 'The data stays.'
+
+  - id: e-cmd-loadex
+    kind: command
+    question: 'Load /usr/lib/redis/modules/redistimeseries.so with its config ts-retention-policy set to 60000.'
+    accept:
+      - MODULE LOADEX /usr/lib/redis/modules/redistimeseries.so CONFIG ts-retention-policy 60000
+    pattern: '^(?i:module loadex) /usr/lib/redis/modules/redistimeseries\.so (?i:config) ts-retention-policy 60000$'
+    explain: 'CONFIG pairs come before ARGS.'
+
+practical:
+  tasks:
+    - id: p-fix-and-save
+      title: Fix and save
+      goal: |
+        A server on 6400 runs from `~/lab/srv/redis.conf` with no memory limit. Without restarting it, limit it to 256 MB with the `allkeys-lfu` policy, in one command, and save the change to its config file.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        mkdir -p /home/learner/lab/srv /var/lib/rlab/6400
+        printf 'port 6400\nsave ""\nappendonly no\n' > /home/learner/lab/srv/redis.conf
+        redis-server /home/learner/lab/srv/redis.conf --daemonize yes --pidfile /var/lib/rlab/6400/pid --logfile /var/lib/rlab/6400/log --dir /var/lib/rlab/6400
+        i=0; until [ "$(redis-cli -p 6400 PING 2>/dev/null)" = PONG ] || [ $i -ge 50 ]; do sleep 0.1; i=$((i+1)); done
+      hints:
+        - "`CONFIG SET maxmemory 256mb maxmemory-policy allkeys-lfu`."
+        - "Then `CONFIG REWRITE`."
+      checks:
+        - name: the server runs with the limit
+          run: "for n in maxmemory maxmemory-policy; do redis-cli -p 6400 CONFIG GET $n | tail -1; done | paste -sd ' '"
+          expect: 268435456 allkeys-lfu
+        - name: the file has both settings
+          run: grep -c -E '^(maxmemory 256mb|maxmemory-policy allkeys-lfu)$' ~/lab/srv/redis.conf
+          expect: "2"
+      solution: |
+        redis-cli -p 6400 CONFIG SET maxmemory 256mb maxmemory-policy allkeys-lfu
+        redis-cli -p 6400 CONFIG REWRITE
+
+    - id: p-session-store
+      title: A server for sessions
+      goal: |
+        A server runs on 6400, to store user sessions that must never be evicted. Cap it at 128 MB so that writes fail instead of evicting, close the connections of clients idle for 10 minutes, and have DEL free large values in the background.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+      hints:
+        - "`maxmemory-policy noeviction`, `timeout 600`, `lazyfree-lazy-user-del yes`."
+      checks:
+        - name: the settings match
+          run: "for n in maxmemory maxmemory-policy timeout lazyfree-lazy-user-del; do redis-cli -p 6400 CONFIG GET $n | tail -1; done | paste -sd ' '"
+          expect: 134217728 noeviction 600 yes
+      solution: |
+        redis-cli -p 6400 CONFIG SET maxmemory 128mb maxmemory-policy noeviction timeout 600 lazyfree-lazy-user-del yes
+
+    - id: p-module
+      title: A module with a config
+      goal: |
+        A server runs on 6401 with no modules, and allows `MODULE` from this machine. Load the time series module, `/usr/lib/redis/modules/redistimeseries.so`, so that new series keep one hour of data by default, then create the series `cpu`.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        mkdir -p /var/lib/rlab/6401
+        redis-server --port 6401 --daemonize yes --dir /var/lib/rlab/6401 --pidfile /var/lib/rlab/6401/pid --logfile /var/lib/rlab/6401/log --save '' --enable-module-command local
+        i=0; until [ "$(redis-cli -p 6401 PING 2>/dev/null)" = PONG ] || [ $i -ge 50 ]; do sleep 0.1; i=$((i+1)); done
+      hints:
+        - "`MODULE LOADEX <path> CONFIG ts-retention-policy <ms>`; an hour is 3600000 ms."
+      checks:
+        - name: the series keeps an hour
+          run: redis-cli -p 6401 TS.INFO cpu | grep -A1 -x retentionTime | tail -1
+          expect: "3600000"
+      solution: |
+        redis-cli -p 6401 MODULE LOADEX /usr/lib/redis/modules/redistimeseries.so CONFIG ts-retention-policy 3600000
+        redis-cli -p 6401 TS.CREATE cpu
