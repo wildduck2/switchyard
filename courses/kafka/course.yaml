@@ -1,0 +1,374 @@
+id: kafka
+title: Kafka
+icon: kafka
+# a draft until every module and exam is written and the whole course passes on the sandbox
+# runner. The design it answers to is docs/superpowers/specs/2026-11-14-kafka-course-design.md
+status: draft
+# catalog position, after Redis
+order: 11
+tagline: Apache Kafka end to end, and when to pick something else.
+level: Beginner to expert
+# the topics the catalog card shows under the course's name
+tags: ["Event streaming", "Operations", "Comparisons"]
+description: >-
+  Apache Kafka 4.4 as a master class, built on the Kafka documentation end to end: KRaft and the log
+  on disk, producers that do not lose or duplicate data by accident, consumer groups, the new
+  rebalance protocol and share groups, schemas, compaction and tiered storage, the cluster, its
+  replication and elections, Connect, change data capture with Debezium, Kafka Streams, the clients,
+  security, tuning, monitoring and incidents. All along, each module shows how RabbitMQ, NATS
+  JetStream, Redpanda, Pulsar, Redis Streams and the cloud services solve the same problem, and a
+  part of its own runs them side by side with Kafka, so you know what Kafka is good at, where
+  something else fits better, and why. Every lesson explains one idea, shows it on a real node with
+  its real output, then checks that you can do it yourself. Each module ends with an exam: a timed
+  theory part and a practical part graded in the sandbox.
+# one node with a Kafka broker and controller on it, started with the machine. The comparison
+# modules add the rabbitmq, nats or redpanda add-on, the schema lessons kafka-registry, the CDC
+# lessons sql, and the application modules typescript and typescript-kafka
+sandbox: { profile: linux, nodes: 1, shell: bash, addons: [kafka] }
+resources:
+  - title: "Apache Kafka documentation (4.4)"
+    url: https://kafka.apache.org/44/
+    kind: reference
+    note: "The official docs: design, implementation, configuration, operations, security, Connect and Streams."
+  - title: "Kafka Improvement Proposals"
+    url: https://cwiki.apache.org/confluence/display/KAFKA/Kafka+Improvement+Proposals
+    kind: spec
+    note: "The KIPs behind every feature, with their motivation and design."
+  - title: "Apache Kafka on GitHub"
+    url: https://github.com/apache/kafka
+    kind: docs
+    note: "The source, the bin/ tools, and the configuration files that ship with Kafka."
+  - title: "Kafka: The Definitive Guide, 2nd edition"
+    url: https://www.confluent.io/resources/kafka-the-definitive-guide-v2/
+    kind: docs
+    note: "The book on Kafka's internals and operations, by Confluent authors; free from Confluent."
+modules:
+  - id: what-event-streaming-is
+    part: "Foundations"
+    title: "What event streaming is"
+    outcome: "Explain events, logs and the difference between a queue and a log, tell where Kafka came from and what it is in 4.4, place it among RabbitMQ, NATS JetStream, Redpanda, Pulsar, Redis Streams, the cloud services and diskless Kafka, and say when to use it and when not."
+    lessons:
+      - id: events-and-logs
+        title: "Events, streams and the log"
+        objective: "Describe events and the log as a data structure, with Kreps' tables-and-events duality, and write and read keyed events with their offsets."
+      - id: queues-and-logs
+        title: "Queues and logs"
+        objective: "Contrast delete-on-ack queues with retained logs on progress tracking, push and pull, replay, fan-out and ordering, and read one topic in full from two consumer groups."
+      - id: where-kafka-came-from
+        title: "Where Kafka came from"
+        objective: "Trace Kafka from LinkedIn and the 2011 NetDB paper to Apache Kafka 4.4 with KRaft and share groups, name its five APIs, and read the node's version and quorum."
+      - id: the-landscape
+        title: "The landscape at a glance"
+        objective: "Place Kafka, RabbitMQ, NATS JetStream, Redpanda, Pulsar, Redis Streams, the cloud services and diskless Kafka on one map, and set a topic's retention."
+      - id: when-to-use-kafka
+        title: "When to use Kafka, and when not"
+        objective: "Match jobs to Kafka's documented uses, recognise the jobs a queue, a call or a database does better, and send a claim check instead of a too-large event."
+  - id: installing-kafka
+    part: "Foundations"
+    title: "Installing Kafka"
+    outcome: "Find every part of a Kafka install, write a KRaft node's config, format its storage, start and stop it with a small heap, read the files it leaves on disk, and question a running node with the admin tools."
+    lessons:
+      - id: what-is-installed
+        title: "What is installed and where"
+        objective: "Read the tarball layout (bin, config, libs, licenses), check the Java version Kafka needs, and find the lab node's program, config, data and logs."
+      - id: kraft-and-formatting
+        title: "KRaft and formatting a node"
+        objective: "Write a combined node's config with process.roles, node.id, listeners and controller.quorum.bootstrap.servers, make a cluster ID with random-uuid, and format storage with --standalone."
+      - id: starting-and-stopping
+        title: "Starting and stopping a node"
+        objective: "Start a node with kafka-server-start.sh -daemon and a small KAFKA_HEAP_OPTS, wait for the Kafka Server started line, read its log files, and stop only that node with kafka-server-stop.sh --node-id."
+      - id: files-on-disk
+        title: "The files on disk"
+        objective: "Read meta.properties, the __cluster_metadata-0 directory, the bootstrap checkpoint and the offset checkpoint files, and decode the bootstrap records with kafka-dump-log.sh."
+      - id: admin-tools-first-look
+        title: "A first look with the admin tools"
+        objective: "Ask a running node for its cluster ID, endpoints, quorum, features and API versions with kafka-cluster.sh, kafka-metadata-quorum.sh and kafka-features.sh, over the broker and the controller ports."
+  - id: first-steps
+    part: "Foundations"
+    title: "First steps"
+    outcome: "Create, inspect, grow and delete topics, write records with keys and headers from the console and from files, read them back from the start, from a partition and an offset, bounded every time, find a partition's offsets, and use kcat to see what the console tools hide."
+    lessons:
+      - id: creating-topics
+        title: "Creating and inspecting topics"
+        objective: "Create, list, describe, grow and delete topics with kafka-topics.sh, choose partitions and a replication factor on one node, and read every field of the describe output."
+      - id: producing-from-the-console
+        title: "Producing from the console"
+        objective: "Write records with kafka-console-producer.sh from the keyboard, a pipe and a file, with keys, headers and null values set through reader properties."
+      - id: consuming-from-the-console
+        title: "Consuming from the console"
+        objective: "Read with kafka-console-consumer.sh from the end or the beginning, bound it with --max-messages and --timeout-ms, print keys, partitions, offsets, timestamps and headers, and read one partition from one offset."
+      - id: offsets
+        title: "Offsets"
+        objective: "Say what an offset is, read a partition's earliest and latest offsets and the offset for a time with kafka-get-offsets.sh, and count the records a topic holds."
+      - id: kcat
+        title: "kcat, a second tool"
+        objective: "Read cluster metadata, produce to a chosen partition with keys and headers, and consume to the end of a topic with kcat, and say what it shows that the console tools hide."
+  - id: topics-partitions-and-offsets
+    part: "Foundations"
+    title: "Topics, partitions and offsets"
+    outcome: "Explain partitions as the unit of order and parallelism, predict where the Java producer puts a key and make other clients agree, say what breaks per-key order, choose a partition count from throughput and consumers, and read a topic's offsets, high watermarks and lag partition by partition."
+    lessons:
+      - id: partitions-order-and-parallelism
+        title: "Partitions, the unit of order and parallelism"
+        objective: "Show that a partition keeps write order and a topic does not, name a record by topic, partition and offset, and say how partitions bound brokers and consumer groups."
+      - id: keys-and-the-partitioner
+        title: "Keys and the default partitioner"
+        objective: "Explain murmur2 modulo the partition count for keyed records and sticky partitioning for the rest, use partitioner.ignore.keys and RoundRobinPartitioner, and make kcat place keys like Java with partitioner=murmur2_random."
+      - id: what-breaks-ordering
+        title: "Ordering guarantees and what breaks them"
+        objective: "Show keys moving when partitions are added, explain reordering by retries without idempotence, and name the order breakers on both sides."
+      - id: choosing-a-partition-count
+        title: "Choosing a partition count"
+        objective: "Estimate a count from throughput and group size, name what each partition costs under KRaft, and decide when kafka-topics.sh --alter --partitions is safe."
+      - id: offsets-across-partitions
+        title: "Offsets across partitions, the log end and the high watermark"
+        objective: "Spot a hot partition from per-partition offsets and sizes, define the log end offset and the high watermark, and read per-partition lag."
+  - id: the-log-on-disk
+    part: "Foundations"
+    title: "The log on disk"
+    outcome: "Read a partition's directory file by file, make segments roll by size and time, decode segments, indexes and producer snapshots with kafka-dump-log.sh, follow how the broker finds an offset or a time, watch retention delete whole segments by time and by size, and explain from the design docs why a log on disk is fast."
+    lessons:
+      - id: partition-directory
+        title: "A partition's directory"
+        objective: "Find a partition's directory under log.dirs, name every file in it from the .log segment to partition.metadata, explain the sparse 10 MB indexes, and read sizes with kafka-log-dirs.sh."
+      - id: segments-and-rolling
+        title: "Segments and rolling"
+        objective: "Explain the active segment and the four roll triggers, roll segments with a 1 MiB segment.bytes and a short segment.ms, and change topic configs on a live topic with kafka-configs.sh."
+      - id: reading-segments
+        title: "Reading segments with kafka-dump-log.sh"
+        objective: "Dump segments shallow and with --print-data-log, read every field of a batch and a record, tell CreateTime from LogAppendTime, and decode a producer snapshot."
+      - id: the-indexes
+        title: "The offset and time indexes"
+        objective: "Read the sparse offset index and the time index, follow a fetch and a time lookup through them, tune index.interval.bytes, and check an index with --index-sanity-check."
+      - id: retention-by-time-and-size
+        title: "Retention by time and size"
+        objective: "Set retention.ms and retention.bytes, follow the broker's check, the .deleted rename and file.delete.delay.ms, and watch whole segments go, the active one included, by time and by size."
+      - id: why-kafka-is-fast
+        title: "Why Kafka is fast"
+        objective: "Explain sequential I/O, the page cache, the absence of fsync, batching, sendfile and batch compression from the design docs, and see each on the lab's node."
+  - id: producer-basics
+    part: "Producers"
+    title: "Producer basics"
+    outcome: "Explain how a record travels from send() through serializers, the partitioner and the record accumulator to the broker, tune batch.size, linger.ms and compression and measure the result with the perf test and producer metrics, choose where keyed and unkeyed records land, raise size limits on both sides, and compare how other messaging systems batch and compress."
+    lessons:
+      - id: how-a-producer-sends
+        title: "How a producer sends"
+        objective: "Trace send() through serializers, the partitioner and the record accumulator to the sender thread, see batches with kafka-dump-log.sh, and measure with kafka-producer-perf-test.sh."
+      - id: batching-and-linger
+        title: "Batching and linger.ms"
+        objective: "Say what closes a batch, measure batch.size and linger.ms (5 ms since 4.0), and explain buffer.memory, max.block.ms and delivery.timeout.ms."
+      - id: compression
+        title: "Compression"
+        objective: "Compress batches with gzip, snappy, lz4 or zstd, compare them on real-looking data, read compresscodec in the log, and set a topic's compression.type."
+      - id: the-partitioner
+        title: "The partitioner"
+        objective: "Give the order in which a partition is chosen, explain the murmur2 key hash, sticky and adaptive partitioning for null keys, and match librdkafka's hash to Java's."
+      - id: serializers-and-record-shape
+        title: "Serializers and the shape of a record"
+        objective: "Use serializers and matching deserializers, name a record's parts and timestamp types, and raise max.request.size and max.message.bytes to send a large record."
+      - id: the-producer-in-code
+        title: "The producer in code"
+        objective: "Read a Java producer line by line, tell thrown errors from callback errors, run its configuration with --command-config, and compare batching across RabbitMQ, NATS, Redpanda, Pulsar, Kinesis and SQS."
+  - id: delivery-guarantees
+    part: "Producers"
+    title: "Delivery guarantees"
+    outcome: "Choose acks, timeouts and min.insync.replicas for what a topic must survive, read a producer's retries and errors, prove on a three-node cluster when acks=all is refused, see the idempotent producer's ids and sequence numbers in the log and on disk, and say where records can still be lost or duplicated, in Kafka and in the systems it is compared with."
+    lessons:
+      - id: acks
+        title: "acks: what a send waits for"
+        objective: "Say what acks=0, 1 and all wait for and what each can lose, read offsets from kafka-verifiable-producer.sh, measure the cost with the perf test, and see acks=1 turn idempotence off in the log."
+      - id: retries-and-timeouts
+        title: "Retries, timeouts and which errors are retried"
+        objective: "Bound a send with delivery.timeout.ms, request.timeout.ms, the retry backoff and max.block.ms, force a retriable NOT_ENOUGH_REPLICAS and a non-retriable MESSAGE_TOO_LARGE, and sort the produce errors."
+      - id: min-insync-replicas
+        title: "min.insync.replicas on a three-node cluster"
+        objective: "Stop a node with klab and watch acks=all succeed or fail with NOT_ENOUGH_REPLICAS by the topic's minimum, see acks=1 writes held below the high watermark, and choose a replication factor and minimum."
+      - id: the-idempotent-producer
+        title: "The idempotent producer"
+        objective: "Explain producer ids, epochs and sequence numbers, the limit of five in-flight requests and the conflicts that turn idempotence off, and read producer state with kafka-dump-log.sh, kafka-transactions.sh and a .snapshot file."
+      - id: delivery-semantics
+        title: "At most once, at least once, exactly once"
+        objective: "Map the three guarantees to producer settings, list where records are still lost and duplicated, find an application-level duplicate, and compare publisher acknowledgements and deduplication across RabbitMQ, NATS JetStream, Redpanda, Pulsar and the cloud services."
+  - id: transactions-and-exactly-once
+    part: "Producers"
+    title: "Transactions and exactly-once"
+    outcome: "Explain what idempotence leaves open and what a Kafka transaction makes atomic, run transactions with kcat and Kafka's transactional copier and read their markers in the log and the coordinator's states in __transaction_state, fence a zombie and see the 4.0 epoch-per-transaction protocol, read topics at both isolation levels around the last stable offset, find and abort stuck transactions with kafka-transactions.sh, and state the scope of exactly-once, Jepsen's findings and how other systems handle the same problem."
+    lessons:
+      - id: why-transactions
+        title: "Why transactions"
+        objective: "Produce a duplicate from a read-process-write loop that crashes before its commit, and name what a transaction makes atomic: several partitions and the consumer's offsets."
+      - id: the-transactional-producer
+        title: "The transactional producer"
+        objective: "Read the transactional loop in Java, follow a transaction through the coordinator and __transaction_state, read COMMIT and ABORT markers with kafka-dump-log.sh, and copy a topic exactly once with TransactionalMessageCopier."
+      - id: fencing-and-epochs
+        title: "Fencing, epochs and the 4.0 protocol"
+        objective: "Fence a zombie producer with its transactional.id, choose IDs with KIP-447's group fencing, read transaction.version and see KIP-890 bump the epoch on every transaction, and sort the transactional errors."
+      - id: consumers-and-isolation
+        title: "Consumers and isolation.level"
+        objective: "Read a partition with read_uncommitted and read_committed, know librdkafka's different default, watch an open transaction hold back the last stable offset until it times out, and see why exactly-once output needs read_committed readers."
+      - id: operating-transactions
+        title: "Operating transactions"
+        objective: "Use kafka-transactions.sh list, describe, describe-producers, find-hanging, abort and forceTerminateTransaction on a crashed producer, and set the timeouts and expirations of transactions, transactional IDs and producer IDs."
+      - id: what-exactly-once-covers
+        title: "What exactly-once covers"
+        objective: "State the scope of exactly-once, use an outbox, offsets with the output or an idempotent consumer outside it, weigh Jepsen's findings, and compare RabbitMQ, NATS JetStream, Redpanda, Pulsar, Redis and the cloud services."
+  - id: consumer-groups
+    part: "Consumers"
+    title: "Consumer groups"
+    outcome: "Explain the poll loop and the fetch settings behind it, share a topic's partitions among the members of a group and read it from several groups at once, commit offsets automatically and by hand and say what a restart reads, measure lag partition by partition with kafka-consumer-groups.sh and kafka-groups.sh, move and delete a group's offsets safely, and compare consumer groups with RabbitMQ, NATS JetStream, Redpanda, Pulsar, Redis Streams, Kinesis, SQS and Pub/Sub."
+    lessons:
+      - id: how-a-consumer-reads
+        title: "How a consumer reads"
+        objective: "Trace the poll loop through fetch requests, explain fetch.min.bytes, fetch.max.wait.ms, the fetch size limits, max.poll.records and max.poll.interval.ms, and tell a consumer's position from its committed offset."
+      - id: groups-and-assignment
+        title: "Groups and partition assignment"
+        objective: "Run several consumers in one group and see each partition go to one member, leave members idle with more consumers than partitions, read one topic from several groups, and name the assignors of the classic and consumer protocols."
+      - id: committing-offsets
+        title: "Committing offsets"
+        objective: "Commit with enable.auto.commit and auto.commit.interval.ms or with commitSync and commitAsync, read commits in __consumer_offsets, and predict what a restart reads under auto.offset.reset earliest, latest, by_duration and none."
+      - id: reading-lag
+        title: "Reading lag with kafka-consumer-groups.sh"
+        objective: "List groups with their state and type, read every column of --describe, --members, --verbose and --state, see lag appear and drain, and list every kind of group with kafka-groups.sh."
+      - id: moving-and-deleting-offsets
+        title: "Moving and deleting offsets"
+        objective: "Plan and apply offset resets with --dry-run and --execute, --to-earliest, --to-latest, --to-offset, --shift-by, --to-datetime, --by-duration and --from-file, delete offsets and groups, and compare consumer groups with how RabbitMQ, NATS JetStream, Redpanda, Pulsar, Redis Streams, Kinesis, SQS and Pub/Sub share work."
+  - id: rebalancing
+    part: "Consumers"
+    title: "Rebalancing"
+    lessons: []
+  - id: consumer-patterns
+    part: "Consumers"
+    title: "Consumer patterns"
+    lessons: []
+  - id: share-groups
+    part: "Consumers"
+    title: "Share groups"
+    lessons: []
+  - id: serialization-and-schemas
+    part: "Data"
+    title: "Serialization and schemas"
+    lessons: []
+  - id: compaction-and-tables
+    part: "Data"
+    title: "Compaction and tables"
+    lessons: []
+  - id: retention-and-tiered-storage
+    part: "Data"
+    title: "Retention and tiered storage"
+    lessons: []
+  - id: topic-design
+    part: "Data"
+    title: "Topic design"
+    lessons: []
+  - id: kraft-and-the-controller
+    part: "The cluster"
+    title: "Kraft and the controller"
+    lessons: []
+  - id: replication-and-isr
+    part: "The cluster"
+    title: "Replication and isr"
+    lessons: []
+  - id: a-three-node-cluster
+    part: "The cluster"
+    title: "A three node cluster"
+    lessons: []
+  - id: reassignment-and-scaling
+    part: "The cluster"
+    title: "Reassignment and scaling"
+    lessons: []
+  - id: geo-replication
+    part: "The cluster"
+    title: "Geo replication"
+    lessons: []
+  - id: kafka-connect
+    part: "Integration"
+    title: "Kafka connect"
+    lessons: []
+  - id: change-data-capture
+    part: "Integration"
+    title: "Change data capture"
+    lessons: []
+  - id: kafka-streams-basics
+    part: "Integration"
+    title: "Kafka streams basics"
+    lessons: []
+  - id: streams-state-and-windows
+    part: "Integration"
+    title: "Streams state and windows"
+    lessons: []
+  - id: stream-processing-landscape
+    part: "Integration"
+    title: "Stream processing landscape"
+    lessons: []
+  - id: node-clients
+    part: "Applications"
+    title: "Node clients"
+    lessons: []
+  - id: other-clients
+    part: "Applications"
+    title: "Other clients"
+    lessons: []
+  - id: testing-kafka-apps
+    part: "Applications"
+    title: "Testing kafka apps"
+    lessons: []
+  - id: security
+    part: "Operations"
+    title: "Security"
+    lessons: []
+  - id: configuration-and-tuning
+    part: "Operations"
+    title: "Configuration and tuning"
+    lessons: []
+  - id: monitoring
+    part: "Operations"
+    title: "Monitoring"
+    lessons: []
+  - id: performance-testing
+    part: "Operations"
+    title: "Performance testing"
+    lessons: []
+  - id: upgrades-and-features
+    part: "Operations"
+    title: "Upgrades and features"
+    lessons: []
+  - id: troubleshooting
+    part: "Operations"
+    title: "Troubleshooting"
+    lessons: []
+  - id: rabbitmq-compared
+    part: "The landscape"
+    title: "Rabbitmq compared"
+    lessons: []
+  - id: nats-jetstream-compared
+    part: "The landscape"
+    title: "Nats jetstream compared"
+    lessons: []
+  - id: redpanda-compared
+    part: "The landscape"
+    title: "Redpanda compared"
+    lessons: []
+  - id: pulsar-and-the-rest
+    part: "The landscape"
+    title: "Pulsar and the rest"
+    lessons: []
+  - id: cloud-services-compared
+    part: "The landscape"
+    title: "Cloud services compared"
+    lessons: []
+  - id: diskless-kafka
+    part: "The landscape"
+    title: "Diskless kafka"
+    lessons: []
+  - id: choosing-a-platform
+    part: "The landscape"
+    title: "Choosing a platform"
+    lessons: []
+  - id: event-driven-patterns
+    part: "Patterns and capstone"
+    title: "Event driven patterns"
+    lessons: []
+  - id: capstone
+    part: "Patterns and capstone"
+    title: "Capstone"
+    lessons: []

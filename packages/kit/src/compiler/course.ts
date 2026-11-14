@@ -13,6 +13,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/
 const ICONS = {
   docker: true,
   git: true,
+  kafka: true,
   kubernetes: true,
   linux: true,
   postgresql: true,
