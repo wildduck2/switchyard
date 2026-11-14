@@ -178,7 +178,7 @@ $ redis-cli -p 6400 DBSIZE
 $ cd ~ && rlab stop
 ```
 
-Reset the statistics before a measurement, so the numbers count only what you're measuring: the observability module, next in this part, relies on it. `CONFIG HELP` lists the subcommands.
+Reset the statistics before a measurement, so the numbers count only what you're measuring: the [[observability]] module relies on it. `CONFIG HELP` lists the subcommands.
 
 ```quiz
 id: cc-order

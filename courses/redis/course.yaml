@@ -1028,3 +1028,20 @@ modules:
       - id: modules
         title: "Modules"
         objective: "List, load and configure modules with MODULE and MODULE LOADEX, and describe the modules API."
+  - id: observability
+    part: "Operations"
+    title: "Observability"
+    outcome: "See what a server is doing: INFO section by section, the slow log, the latency monitor and histograms, MONITOR, HOTKEYS and redis-cli's key scanners, and the server's own description of its commands."
+    lessons:
+      - id: info
+        title: "INFO, section by section"
+        objective: "Read every INFO section and the fields to watch, and turn counters into rates."
+      - id: slowlog-and-latency
+        title: "The slow log and latency"
+        objective: "Read the slow log, the latency monitor's events, history, graph and doctor, and latency histograms."
+      - id: monitor-and-stats
+        title: "MONITOR, HOTKEYS and the key scanners"
+        objective: "Watch commands with MONITOR, rank hot keys with HOTKEYS, and find big and hot keys with redis-cli."
+      - id: command-introspection
+        title: "Asking the server about its commands"
+        objective: "Count, list and describe commands, find their keys and key flags, and read their docs with COMMAND."
