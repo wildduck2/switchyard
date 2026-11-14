@@ -960,3 +960,15 @@ modules:
       - id: the-cluster-bus
         title: "The cluster bus"
         objective: "Read CLUSTER NODES, SHARDS, SLOTS, REPLICAS, INFO and LINKS, rank slots with SLOT-STATS, and watch a paused replica go from PFAIL to FAIL and back."
+  - id: redirects-and-clients
+    part: "Cluster"
+    title: "Redirects and cluster clients"
+    outcome: "Follow MOVED and ASK by hand and with redis-cli -c, through a slot moved halfway with ASKING, TRYAGAIN and RESTORE-ASKING, then read from replicas with READONLY and let node-redis's cluster client keep the slot table for you."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: moved-and-ask
+        title: "MOVED and ASK"
+        objective: "Read and follow MOVED and ASK, move a slot halfway with SETSLOT, MIGRATE and RESTORE-ASKING, and explain ASKING and TRYAGAIN."
+      - id: cluster-clients
+        title: "Cluster clients"
+        objective: "Read from replicas with READONLY and READWRITE, and use node-redis's createCluster for single-key, multi-key and all-node commands, replica reads, and a slot that moves."
