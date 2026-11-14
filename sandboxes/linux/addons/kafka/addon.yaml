@@ -29,6 +29,9 @@ install: |
   # data, configuration and logs where the lessons point. It runs as the learner, so the lessons
   # that stop and start it need no sudo; the reset puts it back however a lesson left it
   install -d -o learner -g learner -m 755 /etc/kafka /var/lib/kafka /var/log/kafka /var/lib/klab
+  # kafka-run-class.sh makes $base_dir/logs whenever KAFKA_LOG4J_OPTS is set, so a lesson that
+  # sets it would print "mkdir: cannot create directory" without this
+  install -d -o learner -g learner -m 755 /opt/kafka_2.13-$v/logs
   install -o learner -g learner -m 644 /usr/local/share/kafka-lab/server.properties /etc/kafka/server.properties
   rm -rf /var/lib/kafka/data
   # a fixed cluster id, so every lesson and every capture shows the same one

@@ -75,11 +75,11 @@ It never committed, and it never said goodbye either. A consumer that closes lea
 ```console runnable
 $ w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group shipper --state 2>/dev/null | grep -Eq 'Empty +0$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done; echo gone
 gone
-/home/learner/.redcap.sh: line 35:   599 Killed                     kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic shipments --group shipper --command-property auto.commit.interval.ms=60000 --timeout-ms 60000 > ~/lab/consumer-groups/shipped.txt 2> /dev/null
+[1]+  Killed                  kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic shipments --group shipper --command-property auto.commit.interval.ms=60000 --timeout-ms 60000 > ~/lab/consumer-groups/shipped.txt 2> /dev/null
 ```
 
 
-The loop ends when the group is `Empty` with 0 members, about 45 seconds after the kill. The line after `gone` is the shell reporting, at its next chance, that the background job was killed: process 599, with the command it ran. In your terminal it reads like `[1]+  Killed  kafka-console-consumer.sh ...`, and it may show up at a later prompt instead. Now start a new member of the same group, with `--from-beginning` so that a group without a commit starts at the first record:
+The loop ends when the group is `Empty` with 0 members, about 45 seconds after the kill. The line after `gone` is the shell reporting, at its next chance, that background job 1 was killed, with the command it ran; it may show up at a later prompt instead. Now start a new member of the same group, with `--from-beginning` so that a group without a commit starts at the first record:
 
 ```console runnable
 $ kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic shipments --group shipper --from-beginning --timeout-ms 10000 2>/dev/null
