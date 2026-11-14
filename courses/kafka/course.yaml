@@ -179,7 +179,7 @@ modules:
         objective: "Say what acks=0, 1 and all wait for and what each can lose, read offsets from kafka-verifiable-producer.sh, measure the cost with the perf test, and see acks=1 turn idempotence off in the log."
       - id: retries-and-timeouts
         title: "Retries, timeouts and which errors are retried"
-        objective: "Bound a send with delivery.timeout.ms, request.timeout.ms, the retry backoff and max.block.ms, force a retriable NOT_ENOUGH_REPLICAS and a non-retriable MESSAGE_TOO_LARGE, and sort the produce errors."
+        objective: "Bound a send with delivery.timeout.ms, request.timeout.ms, the retry backoff and max.block.ms, read the producer's retry lines, see why a one-replica topic never returns NOT_ENOUGH_REPLICAS, hit a non-retriable MESSAGE_TOO_LARGE, and sort the produce errors."
       - id: min-insync-replicas
         title: "min.insync.replicas on a three-node cluster"
         objective: "Stop a node with klab and watch acks=all succeed or fail with NOT_ENOUGH_REPLICAS by the topic's minimum, see acks=1 writes held below the high watermark, and choose a replication factor and minimum."
@@ -192,14 +192,15 @@ modules:
   - id: transactions-and-exactly-once
     part: "Producers"
     title: "Transactions and exactly-once"
-    outcome: "Explain what idempotence leaves open and what a Kafka transaction makes atomic, run transactions with kcat and Kafka's transactional copier and read their markers in the log and the coordinator's states in __transaction_state, fence a zombie and see the 4.0 epoch-per-transaction protocol, read topics at both isolation levels around the last stable offset, find and abort stuck transactions with kafka-transactions.sh, and state the scope of exactly-once, Jepsen's findings and how other systems handle the same problem."
+    outcome: "Explain what idempotence leaves open and what a Kafka transaction makes atomic, run transactions with kcat, a small Java producer and Kafka's transactional copier and read their markers in the log and the coordinator's states in __transaction_state, fence a zombie and see the 4.0 epoch-per-transaction protocol, read topics at both isolation levels around the last stable offset, find and abort stuck transactions with kafka-transactions.sh, and state the scope of exactly-once, Jepsen's findings and how other systems handle the same problem."
+    sandbox: { addons: [kafka, kafka-dev] }
     lessons:
       - id: why-transactions
         title: "Why transactions"
         objective: "Produce a duplicate from a read-process-write loop that crashes before its commit, and name what a transaction makes atomic: several partitions and the consumer's offsets."
       - id: the-transactional-producer
         title: "The transactional producer"
-        objective: "Read the transactional loop in Java, follow a transaction through the coordinator and __transaction_state, read COMMIT and ABORT markers with kafka-dump-log.sh, and copy a topic exactly once with TransactionalMessageCopier."
+        objective: "Read the transactional loop in Java, follow a transaction through the coordinator and __transaction_state, commit with kcat and abort with a small Java producer, read COMMIT and ABORT markers with kafka-dump-log.sh, and copy a topic exactly once with TransactionalMessageCopier."
       - id: fencing-and-epochs
         title: "Fencing, epochs and the 4.0 protocol"
         objective: "Fence a zombie producer with its transactional.id, choose IDs with KIP-447's group fencing, read transaction.version and see KIP-890 bump the epoch on every transaction, and sort the transactional errors."
@@ -415,36 +416,171 @@ modules:
         objective: "Take a partition offline, set unclean.leader.election.enable per topic, run kafka-leader-election.sh for unclean and preferred elections, and compare Kafka's replication with RabbitMQ, Redpanda, Pulsar, NATS JetStream, Redis and the cloud services."
   - id: a-three-node-cluster
     part: "The cluster"
-    title: "A three node cluster"
-    lessons: []
+    title: "A three-node cluster"
+    outcome: "Build a three-node KRaft cluster by hand from three config files, read it the way a client does, keep producers and consumer groups running while brokers stop and return, restore leadership with preferred elections, and decide, per topic, whether a partition with no in-sync replica waits or elects an unclean leader, knowing what each costs and how Redpanda, RabbitMQ, NATS, Pulsar, Redis and the cloud services make the same choice."
+    lessons:
+      - id: building-a-cluster-by-hand
+        title: "Building a cluster by hand"
+        objective: "Write three combined-node configs with a static controller.quorum.voters, format them with one cluster ID, start them with KAFKA_HEAP_OPTS and LOG_DIR, check the quorum, the brokers and a topic's replicas, and stop them with kafka-server-stop.sh --node-id."
+      - id: what-a-client-sees
+        title: "What a client sees"
+        objective: "Explain bootstrapping and metadata, read leaders with kcat -L from any broker, produce through one broker into partitions others lead, start a client with a broker down, and say what a wrong advertised.listeners breaks."
+      - id: killing-a-broker
+        title: "Killing a broker"
+        objective: "Stop a broker under a running producer and read its retries, prove nothing acknowledged was lost or duplicated, move a consumer group's coordinator, watch a broker catch up, and do a rolling restart."
+      - id: leader-elections
+        title: "Leader elections"
+        objective: "Name the four kinds of election, find the preferred replica, read auto.leader.rebalance.enable and leader.imbalance.check.interval.seconds, and run preferred elections with kafka-leader-election.sh for a partition, a JSON list and everything."
+      - id: unclean-leader-election
+        title: "Unclean leader election"
+        objective: "Leave a partition with only a behind replica alive, see Kafka refuse to elect it, force it with --election-type unclean, count what the returning leader truncates, set unclean.leader.election.enable per topic, relate it to ELR, and compare other systems."
   - id: reassignment-and-scaling
     part: "The cluster"
     title: "Reassignment and scaling"
-    lessons: []
+    outcome: "Say why a new broker gets no data and when partitions must move, write and run reassignment plans with kafka-reassign-partitions.sh from --generate to --verify, throttle, follow, speed up and cancel a move, raise a replication factor, move replicas between log directories and cordon directories and brokers, restore leadership after a move, spread replicas over racks and read from the nearest one, drain a broker for decommissioning, explain what Cruise Control automates, and compare how Redpanda, Pulsar, RabbitMQ, NATS JetStream, Kinesis, Event Hubs and managed Kafka add and remove capacity."
+    lessons:
+      - id: why-partitions-move
+        title: "Why partitions move"
+        objective: "Name the reasons to move partitions, see a broker with no replicas while new topics use it, count replicas and leaders per broker and read sizes with kafka-log-dirs.sh, and write the configuration a broker-only node needs to join a KRaft cluster."
+      - id: reassigning-partitions
+        title: "Reassigning partitions end to end"
+        objective: "Run kafka-reassign-partitions.sh --generate, --execute, --verify and --list, read the candidate and rollback JSON, write a minimal plan by hand, raise a replication factor, and say what the controller does during a move."
+      - id: throttles-and-cancelling
+        title: "Throttles, progress and cancelling"
+        objective: "Throttle a move with --throttle, read the four throttle configs, watch Adding and Removing Replicas and the copy's size, change the rate with --additional, cancel with --cancel, and clear the throttle with --verify."
+      - id: log-directories
+        title: "Moving between log directories"
+        objective: "Add and format a second log directory, move a replica between directories with log_dirs and --replica-alter-log-dirs-throttle, read the future replica, and cordon a directory or a broker with cordoned.log.dirs."
+      - id: leaders-and-racks
+        title: "Leaders and racks after a move"
+        objective: "Restore leadership after a move with kafka-leader-election.sh and auto.leader.rebalance.enable, set broker.rack with a rolling restart, predict rack-aware placement with uneven racks, and configure follower fetching with replica.selector.class and client.rack."
+      - id: draining-and-auto-balancing
+        title: "Draining a broker, and tools that balance for you"
+        objective: "Cordon and drain a broker with a minimal plan, explain kafka-cluster.sh unregister, describe Cruise Control's goals, self-healing and REST actions, and compare how Redpanda, Pulsar, RabbitMQ, NATS JetStream, Kinesis, Event Hubs and managed Kafka scale."
   - id: geo-replication
     part: "The cluster"
-    title: "Geo replication"
-    lessons: []
+    title: "Geo-replication"
+    outcome: "Say what replication between clusters gives that replication inside one cannot, run MirrorMaker 2 between two clusters and read every topic it makes, filter topics and sync their configs, partitions and ACLs, translate a consumer group's offsets with checkpoints and fail it over to the other cluster without reprocessing everything, build active-passive and active-active topologies that the naming policy keeps free of loops, and compare MirrorMaker 2 with Cluster Linking, Replicator, MSK Replicator, Redpanda Shadowing and how RabbitMQ, NATS JetStream, Pulsar and the cloud services replicate across regions."
+    lessons:
+      - id: why-replicate-between-clusters
+        title: "Why replicate between clusters"
+        objective: "Name the reasons to copy data between clusters, say what one cluster's own replication cannot survive, define RPO and RTO, and copy a topic by hand to see what a naive copier loses."
+      - id: mirrormaker-2-architecture
+        title: "MirrorMaker 2's architecture"
+        objective: "Explain the source, checkpoint and heartbeat connectors and the herders of dedicated mode, write a connect-mirror-maker.sh properties file, run a flow, read every topic it creates, and name remote topics with DefaultReplicationPolicy or IdentityReplicationPolicy."
+      - id: running-a-flow
+        title: "Running a replication flow"
+        objective: "Choose topics with topics and topics.exclude, watch configs, partitions and new topics follow on their intervals, know the ACL rules, and measure a flow's lag with offsets and the kafka.connect.mirror metrics."
+      - id: offset-translation-and-failover
+        title: "Offset translation and failover"
+        objective: "Read offset syncs and checkpoints, explain why translation is conservative and what offset.lag.max changes, sync group offsets with sync.group.offsets.enabled, fail a group over by hand or with RemoteClusterUtils, and plan the failback."
+      - id: topologies-and-alternatives
+        title: "Active-passive, active-active and the alternatives"
+        objective: "Run active-active replication and see the naming policy stop the loop, aggregate local and remote topics, reason about conflicts and ordering across regions, and compare MirrorMaker 2 with Cluster Linking, Replicator, MSK Replicator, Redpanda Shadowing, RabbitMQ, NATS JetStream, Pulsar and the cloud services."
   - id: kafka-connect
     part: "Integration"
-    title: "Kafka connect"
-    lessons: []
+    title: "Kafka Connect"
+    outcome: "Explain what Kafka Connect is made of (workers, connectors, tasks, converters, transforms and predicates) and how plugins are found and isolated, run a standalone worker from properties files and watch it resume from its offsets file, drive any worker through the REST API (create, inspect, reconfigure, pause, stop, restart, delete, and read, alter and reset offsets with KIP-875), pick converters per connector and reshape records with single message transforms and predicates, run a distributed worker on its three internal topics and create them with connect-internal-topics.sh, handle bad records with errors.tolerance, a dead-letter queue and error logging, explain exactly-once sources (KIP-618), and compare Connect with Redpanda Connect, RabbitMQ shovels, NATS bridges, Pulsar IO, Firehose, EventBridge Pipes, Event Hubs Capture, Confluent Cloud's managed connectors and Debezium Server."
+    lessons:
+      - id: what-connect-is
+        title: "What Kafka Connect is"
+        objective: "Name the parts of Connect (worker, connector, task, converter, transform, predicate) and the path a record takes through a source and a sink, say why the FileStream connectors are not on the classpath, list plugins with connect-plugin-path.sh and the REST API, and read klab's worker configuration."
+      - id: standalone-mode
+        title: "Standalone mode"
+        objective: "Write a worker properties file and connector files by hand, run a FileStreamSource and a FileStreamSink in one standalone worker, read the offsets file and the sink's consumer group, stop and restart the worker and see it resume, and know what standalone mode keeps and what it forgets."
+      - id: the-rest-api
+        title: "The REST API"
+        objective: "Create, list, inspect, validate, reconfigure with PUT and PATCH, pause, resume, restart, stop and delete connectors with curl, read their status, tasks and topics, and read, alter and reset source and sink offsets with the KIP-875 offsets endpoints."
+      - id: converters-and-transforms
+        title: "Converters and single message transforms"
+        objective: "Choose JsonConverter with and without schemas, StringConverter or ByteArrayConverter per connector and see the bytes each writes, chain HoistField, InsertField, TimestampConverter, ReplaceField and MaskField, and drop records with Filter and the TopicNameMatches, HasHeaderKey and RecordIsTombstone predicates."
+      - id: distributed-mode-and-errors
+        title: "Distributed mode and error handling"
+        objective: "Run a distributed worker, read its config, offset and status topics, create them ahead with connect-internal-topics.sh, explain group membership and incremental cooperative rebalancing, survive bad records with errors.tolerance, a dead-letter queue and errors.log.enable, explain exactly-once sources (KIP-618), and compare Connect with the integration tools of other platforms."
   - id: change-data-capture
     part: "Integration"
     title: "Change data capture"
-    lessons: []
+    outcome: "Explain why polling and dual writes lose or invent events and how reading the database's own change log avoids it, read PostgreSQL's logical decoding through a replication slot and a publication, run Debezium's PostgreSQL connector on Kafka Connect and read its snapshot and change events (before, after, source, op, tombstones, REPLICA IDENTITY FULL), operate it (slots holding WAL while it is down, offsets, resuming, heartbeats, schema changes, cleaning up a retired connector), publish events atomically with the transactional outbox and Debezium's outbox event router, design a CDC pipeline (snapshot modes, ordering per key, compaction and tombstones, exactly-once sources, privacy), and compare Debezium Server, PostgreSQL logical replication, AWS DMS, Google Datastream and Confluent's managed CDC connectors."
+    sandbox: { addons: [kafka, kafka-cdc] }
+    lessons:
+      - id: what-cdc-is
+        title: "What change data capture is"
+        objective: "Say why polling and dual writes lose or invent events, read changes from PostgreSQL's write-ahead log through a test_decoding replication slot, see REPLICA IDENTITY change what an update carries, and create a publication for pgoutput."
+      - id: the-debezium-connector
+        title: "Debezium's PostgreSQL connector"
+        objective: "Register Debezium's PostgreSQL connector with curl, explain each setting it needs, read the initial snapshot and the create, update and delete events with their before, after, source and op fields, the tombstones after deletes, and the full before images of REPLICA IDENTITY FULL."
+      - id: operating-cdc
+        title: "Operating a CDC connector"
+        objective: "Read a Debezium connector's offsets, watch its slot hold WAL while Connect is down and resume without a new snapshot, turn on heartbeats, follow a column added to a captured table, and clean up the slot and publication a deleted connector leaves."
+      - id: the-outbox-pattern
+        title: "The transactional outbox"
+        objective: "Write a business row and an outbox row in one database transaction, route the outbox's inserts to a topic per aggregate type with Debezium's outbox event router, keyed by aggregate id with the event id in a header, and make the consumer idempotent."
+      - id: cdc-design
+        title: "Designing a CDC pipeline"
+        objective: "Pick a snapshot mode, keep per-key order, pair tombstones with compacted topics, weigh exactly-once source support, keep private columns out of the topics, and compare Debezium Server, PostgreSQL logical replication, AWS DMS, Google Datastream and managed CDC connectors."
   - id: kafka-streams-basics
     part: "Integration"
-    title: "Kafka streams basics"
-    lessons: []
+    title: "Kafka Streams basics"
+    outcome: "Explain what Kafka Streams is (a client library whose offsets, intermediate data and state backups live in Kafka) and how it differs from a consumer loop, write, compile and run single-file Streams programs with javac against the jars Kafka ships, build WordCount with flatMapValues, groupBy and count and read its Long output, find the repartition and changelog topics and the RocksDB state it creates, use the DSL's stateless operations (filter, map, mapValues, selectKey, split, merge, peek, print, to, repartition) with serdes per operation, read compacted topics as KTables and GlobalKTables and see updates and tombstones flow through them, read Topology.describe(), run two instances, reset an application with kafka-streams-application-reset.sh, run it as a KIP-1071 streams group managed with kafka-streams-groups.sh, and compare stream processing in RabbitMQ, NATS, Redpanda, Pulsar, Redis Streams and the cloud services."
+    sandbox: { addons: [kafka, kafka-dev] }
+    lessons:
+      - id: what-kafka-streams-is
+        title: "What Kafka Streams is"
+        objective: "Say what Kafka Streams is and where its offsets, intermediate data and state live, name the parts of a processor topology, explain the stream-table duality, KStream and KTable, tasks and state stores, compare it with a consumer loop, and write, compile, run and stop a first Streams program."
+      - id: the-first-application
+        title: "The first application"
+        objective: "Build WordCount with stream, flatMapValues, groupBy, count, toStream and to, read its Long values with the LongDeserializer, explain the record cache, and find the repartition topic, the changelog topic and the RocksDB store it creates."
+      - id: stateless-operations
+        title: "The DSL's stateless operations"
+        objective: "Use filter, mapValues, map, flatMap, selectKey, split with branch and defaultBranch, merge, peek, print, to and repartition, give sources and sinks their own serdes with Consumed and Produced, and replace the through, branch and transformer APIs Kafka 4.0 removed."
+      - id: tables-and-global-tables
+        title: "KTable and GlobalKTable"
+        objective: "Read a compacted topic as a KTable, watch a table filter emit tombstones for rows that stop matching, convert with toStream and toTable, reuse the source topic as the changelog with topology.optimization, and look stream records up in a GlobalKTable."
+      - id: topology-and-operations
+        title: "Topology and operations"
+        objective: "Read Topology.describe(), find an application by its application.id in groups, topics and state, run two instances, reset with kafka-streams-application-reset.sh, run as a streams group with group.protocol=streams and kafka-streams-groups.sh, preview processing.guarantee, and compare stream processing on other platforms."
   - id: streams-state-and-windows
     part: "Integration"
-    title: "Streams state and windows"
-    lessons: []
+    title: "Streams: state, windows and joins"
+    outcome: "Keep state in named RocksDB and in-memory stores and restore it from changelog topics, explain standby replicas and 4.4's transactional state stores, window by event time in tumbling, hopping, sliding and session windows with grace periods and final results, join streams and tables by key and by foreign key with co-partitioning in mind, make a topology exactly-once with exactly_once_v2 and read it at both isolation levels, serve its stores with interactive queries routed by application.server, and compare it with Flink, Spark, ksqlDB and the other processors."
+    sandbox: { addons: [kafka, kafka-dev] }
+    lessons:
+      - id: state-stores
+        title: "State stores and changelogs"
+        objective: "Name a store with Materialized.as, choose RocksDB or an in-memory store, restore it from its changelog with a StateRestoreListener after deleting the local state, and explain standby replicas, warmup replicas and KIP-892's transactional state stores."
+      - id: windows-and-time
+        title: "Windows and time"
+        objective: "Take event time from the value with a TimestampExtractor, count in tumbling, hopping, sliding and session windows, see a grace period accept a late record and a window without one drop it, and emit final results with suppress."
+      - id: joins
+        title: "Joins"
+        objective: "Enrich a stream from a table, join two streams within JoinWindows, join two tables by a foreign key and watch an update propagate, break co-partitioning and fix it with repartition, and choose between a KTable and a GlobalKTable."
+      - id: exactly-once-in-streams
+        title: "Exactly-once in Streams"
+        objective: "Turn on exactly_once_v2, follow the Streams producer's transaction with kafka-transactions.sh, crash inside a transaction and restart, and read the output with read_uncommitted and read_committed."
+      - id: interactive-queries
+        title: "Interactive queries"
+        objective: "Query a store from the same program on a timer and over HTTP, route lookups between two instances with application.server and queryMetadataForKey, and compare Kafka Streams with Flink, Spark, ksqlDB, Redpanda Data Transforms, Pulsar Functions and the cloud services."
   - id: stream-processing-landscape
     part: "Integration"
-    title: "Stream processing landscape"
-    lessons: []
+    title: "The stream processing landscape"
+    outcome: "Name the parts every stream processor has (sources, operators, state, time, sinks) and tell a library from a cluster, explain how Kafka Streams' committed offsets and changelogs differ from Flink's checkpoints and Spark's offset and commit logs, describe Apache Flink 2.x (job manager and task managers, DataStream and Table/SQL APIs, state backends, checkpoints and savepoints, watermarks, the Kafka source and its exactly-once sink), Spark Structured Streaming 4.x (micro-batch, continuous and real-time modes, the Kafka source options, watermarks, its at-least-once Kafka sink), ksqlDB (streams and tables, persistent, push and pull queries, its licence and status) and the streaming databases, show in the sandbox the mechanisms they share (a position kept outside Kafka, a transactional sink and read_committed readers, start positions resolved by timestamp, a table kept by a persistent query, exactly_once_v2), choose an engine for a job with a decision table, and compare Kafka Streams, Flink, Spark, ksqlDB, Redpanda data transforms, Pulsar Functions and the managed services."
+    sandbox: { addons: [kafka, kafka-dev] }
+    lessons:
+      - id: shape-of-a-stream-processor
+        title: "The shape of a stream processor"
+        objective: "Name the parts every stream processor has, tell a library from a cluster, place event time, ingestion time, processing time, watermarks and grace periods, explain where Kafka Streams, Flink and Spark keep their progress and state, and run a reader that keeps its position in a checkpoint of its own."
+      - id: apache-flink
+        title: "Apache Flink"
+        objective: "Describe Flink 2.x's job manager, task managers and slots, its DataStream and Table/SQL APIs, state backends, checkpoints and savepoints and watermarks, read the Kafka source and sink and Flink SQL's Kafka table, and see with a transactional producer why its exactly-once sink needs read_committed readers."
+      - id: spark-structured-streaming
+        title: "Spark Structured Streaming"
+        objective: "Explain micro-batch, continuous and real-time modes, read the Kafka source's options and schema, explain the checkpoint's offset and commit logs, watermarks and output modes and the at-least-once Kafka sink, resolve a start position by timestamp as startingTimestamp does, and say when a Spark team picks it."
+      - id: ksqldb-and-streaming-sql
+        title: "ksqlDB and SQL on streams"
+        objective: "Explain ksqlDB's streams and tables, persistent, push and pull queries and how they compile to Kafka Streams, state its licence and what its sources say about its status, place Flink SQL, RisingWave and Materialize, and build the table a CREATE TABLE AS SELECT keeps as a Kafka Streams program."
+      - id: choosing-an-engine
+        title: "Choosing an engine"
+        objective: "Weigh latency, state size, deployment, team skills, exactly-once scope, SQL against code and operating cost in a decision table, work through cases, run a Streams program under exactly_once_v2 and find its transactions, and compare Kafka Streams, Flink, Spark, ksqlDB, Redpanda data transforms, Pulsar Functions and the managed services."
   - id: node-clients
     part: "Applications"
     title: "Node clients"
@@ -452,11 +588,48 @@ modules:
   - id: other-clients
     part: "Applications"
     title: "Other clients"
-    lessons: []
+    outcome: "Write, compile and run Java producers, consumers and admin programs against the jars Kafka ships (send with callbacks, flush and close; poll with a deadline, commitSync and shut down with wakeup; create and describe topics, list groups and read committed offsets), configure their logging and find a misspelt setting, run a consumer on the KIP-848 protocol, map librdkafka's configuration and defaults to Java's with kcat -X list and -X dump, match the Java partitioner, read the Python and Go clients and how each places keys, check client and broker compatibility after KIP-896, weigh KafkaJS's status and its migration path, choose a client per language, and compare how RabbitMQ, NATS, Pulsar, Redpanda and the cloud services provide their clients."
+    sandbox: { addons: [kafka, kafka-dev] }
+    lessons:
+      - id: java-producer-and-consumer
+        title: "The Java client: producer and consumer"
+        objective: "Write, compile and run a KafkaProducer that sends with a callback, flushes and closes, and a KafkaConsumer that subscribes, polls with a deadline, commits with commitSync and closes, then stop a long-running consumer with wakeup() and a shutdown hook."
+      - id: java-admin-and-config
+        title: "The Java client: admin, configs and the new protocol"
+        objective: "Create and describe topics, list groups and read committed offsets with Admin and its futures, find a misspelt setting through Log4j 2, and run a consumer with group.protocol=consumer and see which settings it refuses."
+      - id: librdkafka-and-kcat
+        title: "librdkafka and kcat"
+        objective: "Read librdkafka's settings and defaults with kcat -X list and -X dump, map them to Java's, match the Java partitioner with murmur2_random, see delivery reports, explain statistics.interval.ms, and use kcat with -F and -G."
+      - id: python-and-go
+        title: "Python and Go"
+        objective: "Read confluent-kafka-python's producer, consumer, admin, asyncio and serializer code, compare the Go clients confluent-kafka-go, franz-go, segmentio/kafka-go and Sarama, and run a Python configuration through kcat."
+      - id: choosing-a-client
+        title: "Choosing a client"
+        objective: "Read a broker's API version ranges with kafka-cluster.sh api-versions, explain KIP-896 and KafkaJS's status, compare features across clients, choose one per language, and compare client ecosystems across RabbitMQ, NATS, Pulsar, Redpanda and the cloud services."
   - id: testing-kafka-apps
     part: "Applications"
-    title: "Testing kafka apps"
-    lessons: []
+    title: "Testing Kafka applications"
+    outcome: "Sort a Kafka application's tests into unit, serialization, integration, contract and system tests and keep broker tests deterministic with unique names, deadlines and cleanup, unit-test handlers with node --test and Java classes with MockProducer and MockConsumer, test Streams topologies with TopologyTestDriver, write integration tests that create and delete their own topics and run them against the lab's node and a throwaway klab second cluster, explain Testcontainers, the apache/kafka images and embedded brokers, count lost and duplicated records with the verifiable producer and consumer, measure kafka-e2e-latency.sh, describe Trogdor, prove no loss through a consumer crash and a broker stop, test idempotent processing, and compare how RabbitMQ, NATS, Redpanda, Pulsar and the cloud emulators are tested."
+    sandbox: { addons: [kafka, kafka-dev, typescript, typescript-kafka] }
+    lessons:
+      - id: what-to-test
+        title: "What to test in a Kafka application"
+        objective: "Sort tests into unit, serialization, integration, contract and system layers, see three causes of flaky broker tests (start position, fixed sleeps, shared names) and their fixes, and write a broker test as a script with a unique topic, a deadline and a trap that cleans up."
+      - id: unit-tests-without-a-broker
+        title: "Unit tests without a broker"
+        objective: "Test a pure handler and an injected send function with node --test on .mts files, prove a test can fail against a mutant, and test Java classes with MockProducer (history, autoComplete, errorNext) and MockConsumer (assign, updateBeginningOffsets, addRecord, committed, setPollException)."
+      - id: testing-streams-topologies
+        title: "Testing Streams topologies"
+        objective: "Drive a topology built in a static method with TopologyTestDriver from kafka-streams-test-utils, read every update with TestOutputTopic, open its state store, control stream and wall-clock time, and name what the driver does not simulate."
+      - id: integration-tests-against-a-broker
+        title: "Integration tests against a real broker"
+        objective: "Write a node --test integration test that creates and deletes its own topic and group with the admin client, consumes with a deadline and asserts per-key order, run it on the lab's node and on a klab second cluster from a script with a JUnit report, and compare Testcontainers, the apache/kafka and kafka-native images and embedded brokers."
+      - id: system-checks-with-kafka-tools
+        title: "System and soak checks with Kafka's own tools"
+        objective: "Run the verifiable producer and consumer, read their JSON events, count lost, duplicated and unacknowledged records with jq, sort, comm and uniq, keep values unique per run, measure kafka-e2e-latency.sh, and describe Trogdor's agents, coordinator, workloads and faults."
+      - id: testing-failure-modes
+        title: "Testing failure modes"
+        objective: "Kill a consumer mid-stream and prove its group lost nothing while counting the duplicates after its last commit, script a broker stop on a klab cluster that always ends with klab stop, test idempotent processing against a naive handler, and compare how other platforms are tested, emulators and LocalStack's 2026 change included."
   - id: security
     part: "Operations"
     title: "Security"
