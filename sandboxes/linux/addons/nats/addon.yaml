@@ -1,0 +1,35 @@
+name: nats
+title: NATS with JetStream
+description: >-
+  NATS for the Kafka course's comparisons: nats-server 2.15.3 with JetStream turned on, listening
+  on localhost:4222, and the nats CLI 0.5.1, both single binaries from their official releases,
+  checked by hash. It starts with the machine and every lesson starts it empty. About 40 MB.
+files: files/
+install: |
+  case $(uname -m) in
+    aarch64) a=arm64 ss=4a2088b3ec7103bf79d6484f55e80ab5d10204811d9ae6f7a33e8544d98dd45d cs=91c661f1173ee9bfe07514eef55a29d25ac7757a0868c179e825eba976073adc ;;
+    x86_64) a=amd64 ss=32e18c1e78d7ef4f86e483070eef3abb2647c3d4d67e29668077c7ad81da0797 cs=f8a3e106deebed7afe736b7090359bda3aa62a04b310440bedc1d11a93c0ab4f ;;
+    *) echo "No pinned NATS for $(uname -m)" >&2; exit 1 ;;
+  esac
+  echo "Installing nats-server 2.15.3 and the nats CLI 0.5.1"
+  t=$(mktemp -d)
+  tar -xzf "$(get https://github.com/nats-io/nats-server/releases/download/v2.15.3/nats-server-v2.15.3-linux-$a.tar.gz $ss nats-server-$a.tgz)" -C "$t"
+  install -m 755 "$t"/nats-server-v2.15.3-linux-$a/nats-server /usr/local/bin/nats-server
+  python3 -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$(get https://github.com/nats-io/natscli/releases/download/v0.5.1/nats-0.5.1-linux-$a.zip $cs nats-cli-$a.zip)" "$t"
+  install -m 755 "$t"/nats-0.5.1-linux-$a/nats /usr/local/bin/nats
+  rm -rf "$t"
+  install -d -o learner -g learner -m 755 /var/lib/nats /var/log/nats
+  /usr/local/lib/sandbox/start.d/nats
+remove: |
+  pkill -x nats-server 2>/dev/null || true
+  rm -f /usr/local/bin/nats-server /usr/local/bin/nats
+  rm -rf /var/lib/nats /var/log/nats /home/learner/.config/nats /home/learner/.local/share/nats
+ready: { run: "nats-server --version && nats --server localhost:4222 server check jetstream >/dev/null", timeout: 60 }
+reset: |
+  # a lesson's streams, consumers and KV buckets live in JetStream's store, outside ~/lab
+  pkill -x nats-server 2>/dev/null || true
+  i=0
+  while pgrep -x nats-server >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  find /var/lib/nats -mindepth 1 -delete 2>/dev/null || true
+  : >/var/log/nats/nats-server.log 2>/dev/null || true
+  rm -rf /home/learner/.config/nats /home/learner/.local/share/nats

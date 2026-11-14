@@ -1,0 +1,24 @@
+name: kafka-registry
+title: Schema registry for Kafka
+description: >-
+  A schema registry for the Kafka course's schema lessons: Apicurio Registry 3.3.4 (Apache 2.0),
+  whose Confluent-compatible API on localhost:8081/apis/ccompat/v7 is what Kafka's serializers
+  speak, storing schemas in memory. `klab registry` starts it with a 192 MB heap; every lesson
+  starts without it. Runs on the kafka add-on's Java. About 150 MB.
+files: files/
+install: |
+  command -v java >/dev/null || { echo "kafka-registry needs the kafka add-on first: there is no java" >&2; exit 1; }
+  echo "Unpacking Apicurio Registry 3.3.4 into /opt/apicurio-registry"
+  rm -rf /opt/apicurio-registry
+  mkdir -p /opt/apicurio-registry
+  tar -xzf "$(get https://github.com/Apicurio/apicurio-registry/releases/download/3.3.4/apicurio-registry-app-3.3.4-all.tar.gz ba9f13d1b8f3a2a091effec29e03ed18cb54d9aeacd2d25f4318a61781156a36 apicurio-registry-3.3.4.tgz)" -C /opt/apicurio-registry
+remove: |
+  pkill -f /opt/apicurio-registry 2>/dev/null || true
+  rm -rf /opt/apicurio-registry
+ready: { run: "test -f /opt/apicurio-registry/quarkus-run.jar && echo 3.3.4", timeout: 30 }
+reset: |
+  # Quarkus takes a few seconds to exit after the signal; the next lesson must not find it
+  pkill -f /opt/apicurio-registry/quarkus-run.jar 2>/dev/null || true
+  i=0
+  while pgrep -f /opt/apicurio-registry/quarkus-run.jar >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.2; done
+  pkill -9 -f /opt/apicurio-registry/quarkus-run.jar 2>/dev/null || true
