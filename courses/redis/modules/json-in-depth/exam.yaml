@@ -1,0 +1,454 @@
+id: json-in-depth-exam
+title: "[[json-in-depth]] exam: JSON in depth"
+intro: |
+  The practical part asks you to work an order's lines in place, reserve stock with a condition, and rename a member.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'Why use JSON.ARRAPPEND rather than reading the array and writing it back with JSON.SET?'
+    options:
+      - 'It is the only way to add strings'
+      - text: 'It changes the array inside Redis in one command, so concurrent appends are not lost'
+        correct: true
+      - 'JSON.SET cannot write arrays'
+      - 'It compresses the array'
+    explain: 'Only the new element crosses the network, too.'
+
+  - id: e-append-reply
+    question: 'What does JSON.ARRAPPEND return?'
+    options:
+      - 'OK'
+      - text: 'The new length of each matched array'
+        correct: true
+      - 'The appended value'
+      - 'The whole array'
+    explain: 'One entry per match.'
+
+  - id: e-nonarray
+    question: 'A path matches one array and one string. What does JSON.ARRAPPEND do?'
+    options:
+      - 'Fails the whole command'
+      - text: 'Appends to the array and returns nil for the string'
+        correct: true
+      - 'Converts the string into an array'
+      - 'Does nothing'
+    explain: 'Each match is handled on its own.'
+
+  - id: e-insert-neg
+    question: 'JSON.ARRINSERT k ''$.a'' -1 ''"x"'' inserts where?'
+    options:
+      - 'At the end'
+      - text: 'Before the last element'
+        correct: true
+      - 'At the front'
+      - 'It is an error'
+    explain: 'A negative index counts from the end.'
+
+  - id: e-insert-oob
+    question: '$.a has 3 elements. What does JSON.ARRINSERT k ''$.a'' 99 1 do?'
+    options:
+      - 'Appends 1'
+      - 'Pads with nulls up to 99'
+      - text: 'Fails with index out of bounds'
+        correct: true
+      - 'Inserts at the front'
+    explain: 'Use ARRAPPEND to add at the end.'
+
+  - id: e-index-missing
+    question: 'What does JSON.ARRINDEX return when the value is not in the array?'
+    options:
+      - 'nil'
+      - text: '-1'
+        correct: true
+      - '0'
+      - 'An error'
+    explain: 'Like a find in most languages.'
+
+  - id: e-index-stop
+    question: 'In JSON.ARRINDEX k ''$.a'' ''"x"'' 0 2, which positions are searched?'
+    options:
+      - '0, 1 and 2'
+      - text: '0 and 1'
+        correct: true
+      - 'Only 2'
+      - 'All of them'
+    explain: 'The search stops before stop.'
+
+  - id: e-index-json
+    question: 'Why does JSON.ARRINDEX k ''$.tags'' red fail?'
+    options:
+      - 'red is a reserved word'
+      - text: 'The value must be JSON, so the string needs quotes: ''"red"'''
+        correct: true
+      - 'ARRINDEX needs a start index'
+      - 'Tags cannot be searched'
+    explain: 'All array values are JSON.'
+
+  - id: e-pop-default
+    question: 'Which element does JSON.ARRPOP k ''$.q'' remove?'
+    options:
+      - 'The first'
+      - text: 'The last'
+        correct: true
+      - 'A random one'
+      - 'All of them'
+    explain: 'Index 0 takes the first.'
+
+  - id: e-pop-reply
+    question: 'ARRPOP removes the string "a". What comes back?'
+    options:
+      - 'a'
+      - text: 'The JSON text "a", with its quotes'
+        correct: true
+      - 'The new length'
+      - 'OK'
+    explain: 'Popped values are returned as JSON.'
+
+  - id: e-trim
+    question: '$.a is [1,2,3,4,5]. What is it after JSON.ARRTRIM k ''$.a'' 1 3?'
+    options:
+      - '[2,3]'
+      - text: '[2,3,4]'
+        correct: true
+      - '[1,2,3]'
+      - '[4,5]'
+    explain: 'ARRTRIM keeps both ends.'
+
+  - id: e-cap
+    question: 'How do you keep only the newest 100 entries of $.log after each append?'
+    options:
+      - 'JSON.ARRTRIM k ''$.log'' 0 99'
+      - text: 'JSON.ARRTRIM k ''$.log'' -100 -1'
+        correct: true
+      - 'JSON.ARRPOP k ''$.log'' 100'
+      - 'JSON.DEL k ''$.log[100]'''
+    explain: 'Appends go to the end, so the newest are the last.'
+
+  - id: e-incr-reply
+    question: 'What does JSON.NUMINCRBY k ''$.n'' 1 return?'
+    options:
+      - 'OK'
+      - text: 'The new value of each match, as a JSON array'
+        correct: true
+      - 'The old value'
+      - 'The number of changes'
+    explain: 'A legacy path returns the bare value.'
+
+  - id: e-decr
+    question: 'How do you subtract 3 from $.stock?'
+    options:
+      - 'JSON.NUMDECRBY k ''$.stock'' 3'
+      - text: 'JSON.NUMINCRBY k ''$.stock'' -3'
+        correct: true
+      - 'JSON.NUMMULTBY k ''$.stock'' -3'
+      - 'DECRBY k 3'
+    explain: 'There is no decrement command.'
+
+  - id: e-incr-empty
+    question: 'JSON.NUMINCRBY returns []. What does it mean?'
+    options:
+      - text: 'The path matched nothing'
+        correct: true
+      - 'The value was not a number'
+      - 'The value became 0'
+      - 'An overflow'
+    explain: 'A non-number gives [null].'
+
+  - id: e-incr-null
+    question: 'JSON.NUMINCRBY returns [null]. What does it mean?'
+    options:
+      - 'The path matched nothing'
+      - text: 'The path matched a value that is not a number, which stayed unchanged'
+        correct: true
+      - 'The value became null'
+      - 'The key is missing'
+    explain: 'An empty array is the no-match case.'
+
+  - id: e-overflow
+    question: 'What happens when NUMINCRBY would push an integer past the 64-bit limit?'
+    options:
+      - 'It wraps around'
+      - 'It becomes a float'
+      - text: 'It fails with numeric overflow and the value stays'
+        correct: true
+      - 'It saturates at the maximum'
+    explain: 'Nothing changes.'
+
+  - id: e-money
+    question: 'Why store money as integer cents rather than using NUMMULTBY on prices?'
+    options:
+      - 'NUMMULTBY only works on integers'
+      - text: 'NUMMULTBY returns binary floats, which round'
+        correct: true
+      - 'Integers use less memory'
+      - 'JSON has no decimals'
+    explain: '19.75 * 1.1 is not exactly representable.'
+
+  - id: e-powby
+    question: 'What does JSON.NUMPOWBY k ''$.n'' 3 do?'
+    options:
+      - 'Multiplies n by 3'
+      - text: 'Raises n to the power 3'
+        correct: true
+      - 'Adds 3 to n'
+      - 'Takes the cube root'
+    explain: 'It returns the new value.'
+
+  - id: e-strappend
+    question: 'What does JSON.STRAPPEND return?'
+    options:
+      - 'OK'
+      - text: 'The new length of the string'
+        correct: true
+      - 'The new string'
+      - 'The appended text'
+    explain: 'JSON.STRLEN reads the same length.'
+
+  - id: e-strappend-raw
+    question: 'Why does JSON.STRAPPEND k ''$.s'' abc fail?'
+    options:
+      - 'Strings cannot be appended'
+      - text: 'abc is not valid JSON; it needs to be ''"abc"'''
+        correct: true
+      - 'It needs a length'
+      - 'The path is wrong'
+    explain: 'The value is a JSON string.'
+
+  - id: e-objkeys-order
+    question: 'An object has members a, b, c, d, added in that order. After JSON.DEL of b, what does JSON.OBJKEYS list?'
+    options:
+      - 'a, c, d'
+      - text: 'a, d, c'
+        correct: true
+      - 'a, b, c, d'
+      - 'c, d, a'
+    explain: 'A delete moves the last member into the gap.'
+
+  - id: e-objlen-nonobj
+    question: 'What does JSON.OBJLEN k ''$.price'' return when price is a number?'
+    options:
+      - '1'
+      - '0'
+      - text: 'nil'
+        correct: true
+      - 'An error'
+    explain: 'Only objects have members.'
+
+  - id: e-objlen-wild
+    question: 'What does JSON.OBJLEN k ''$.*'' return?'
+    options:
+      - 'The member count of the root'
+      - text: 'One count per member of the root, in document order, nil for non-objects'
+        correct: true
+      - 'Member names and counts'
+      - 'The total of all counts'
+    explain: 'Use OBJKEYS on $ for the names.'
+
+  - id: e-rename
+    question: 'How do you rename a member in one command?'
+    options:
+      - 'JSON.RENAME'
+      - 'RENAME'
+      - text: 'JSON.MERGE with the new name set and the old name null'
+        correct: true
+      - 'It cannot be done'
+    explain: 'The merge sets one and deletes the other.'
+
+  - id: e-lost
+    question: 'Two clients read n=10, add 1 in the client, and write the result back. What is n?'
+    options:
+      - '12'
+      - text: '11'
+        correct: true
+      - '10'
+      - 'An error'
+    explain: 'One update is lost.'
+
+  - id: e-conditional
+    question: 'Why does a filter in the path make a stock decrement safe?'
+    options:
+      - 'Filters lock the key'
+      - text: 'The condition is checked and the change made in one command'
+        correct: true
+      - 'Filters retry until they succeed'
+      - 'It is not safe'
+    explain: 'Nothing can run between them.'
+
+  - id: e-filter-arrays
+    question: 'Why keep stock in an array of lines for a conditional decrement?'
+    options:
+      - 'Arrays are faster'
+      - text: 'Filters select array elements, not object members'
+        correct: true
+      - 'Objects cannot hold numbers'
+      - 'NUMINCRBY works only on arrays'
+    explain: 'A filter on an object matches nothing.'
+
+  - id: e-mset-atomic
+    question: 'What does JSON.MSET give over several JSON.SET calls?'
+    options:
+      - 'Speed only'
+      - text: 'All the writes happen as one step; no client sees some and not others'
+        correct: true
+      - 'Validation'
+      - 'Expiry'
+    explain: 'In a cluster the keys must share a slot.'
+
+  - id: e-hash-ttl
+    question: 'Which feature does a hash have that a JSON document lacks?'
+    options:
+      - 'Nested objects'
+      - 'Typed numbers'
+      - text: 'An expiry per field, with HEXPIRE'
+        correct: true
+      - 'Atomic increments'
+    explain: 'A JSON key expires only as a whole.'
+
+  - id: e-hash-size
+    question: 'For a flat object of four short string fields, which is usually smaller?'
+    options:
+      - 'The JSON document'
+      - text: 'The hash'
+        correct: true
+      - 'They are the same'
+      - 'It depends on the client'
+    explain: 'A small hash is a listpack; a document is a tree of nodes.'
+
+  - id: e-cmd-append
+    kind: command
+    question: 'Append the string `"new"` to the array `tags` in `post:5`.'
+    accept:
+      - redis-cli JSON.ARRAPPEND post:5 '$.tags' '"new"'
+    pattern: '^(redis-cli )?(?i:json\.arrappend) post:5 (''\$\.tags''|"\$\.tags"|\.tags) ''"new"''$'
+    explain: 'The value is JSON.'
+
+  - id: e-cmd-insert
+    kind: command
+    question: 'Insert the number 0 at the front of the array `q` in `job:1`.'
+    accept:
+      - redis-cli JSON.ARRINSERT job:1 '$.q' 0 0
+    pattern: '^(redis-cli )?(?i:json\.arrinsert) job:1 (''\$\.q''|"\$\.q"|\.q) 0 0$'
+    explain: 'Index, then value.'
+
+  - id: e-cmd-pop
+    kind: command
+    question: 'Remove and return the first element of the array `q` in `job:1`.'
+    accept:
+      - redis-cli JSON.ARRPOP job:1 '$.q' 0
+    pattern: '^(redis-cli )?(?i:json\.arrpop) job:1 (''\$\.q''|"\$\.q"|\.q) 0$'
+    explain: 'Without the index it takes the last.'
+
+  - id: e-cmd-trim
+    kind: command
+    question: 'Keep only the last 10 elements of the array `log` in `svc:1`.'
+    accept:
+      - redis-cli JSON.ARRTRIM svc:1 '$.log' -10 -1
+    pattern: '^(redis-cli )?(?i:json\.arrtrim) svc:1 (''\$\.log''|"\$\.log"|\.log) -10 -1$'
+    explain: 'Both ends are kept.'
+
+  - id: e-cmd-incr
+    kind: command
+    question: 'Subtract 2 from `stock` in `item:4`.'
+    accept:
+      - redis-cli JSON.NUMINCRBY item:4 '$.stock' -2
+    pattern: '^(redis-cli )?(?i:json\.numincrby) item:4 (''\$\.stock''|"\$\.stock"|\.stock) -2$'
+    explain: 'A negative amount subtracts.'
+
+  - id: e-cmd-mult
+    kind: command
+    question: 'Multiply `score` in `game:1` by 3.'
+    accept:
+      - redis-cli JSON.NUMMULTBY game:1 '$.score' 3
+    pattern: '^(redis-cli )?(?i:json\.nummultby) game:1 (''\$\.score''|"\$\.score"|\.score) 3$'
+    explain: 'It returns the new value.'
+
+  - id: e-cmd-strlen
+    kind: command
+    question: 'Show the length of the string `bio` in `user:8`.'
+    accept:
+      - redis-cli JSON.STRLEN user:8 '$.bio'
+    pattern: '^(redis-cli )?(?i:json\.strlen) user:8 (''\$\.bio''|"\$\.bio"|\.bio)$'
+    explain: 'nil for a non-string match.'
+
+  - id: e-cmd-objkeys
+    kind: command
+    question: 'List the member names of the `specs` object in `catalog:7`.'
+    accept:
+      - redis-cli JSON.OBJKEYS catalog:7 '$.specs'
+    pattern: '^(redis-cli )?(?i:json\.objkeys) catalog:7 (''\$\.specs''|"\$\.specs"|\.specs)$'
+    explain: 'In insertion order.'
+
+  - id: e-cmd-arrindex
+    kind: command
+    question: 'Find the position of the string `"red"` in the array `tags` of `catalog:7`.'
+    accept:
+      - redis-cli JSON.ARRINDEX catalog:7 '$.tags' '"red"'
+    pattern: '^(redis-cli )?(?i:json\.arrindex) catalog:7 (''\$\.tags''|"\$\.tags"|\.tags) ''"red"''$'
+    explain: '-1 when it is missing.'
+
+practical:
+  tasks:
+    - id: p-lines
+      title: Work an order's lines
+      goal: |
+        `exam:ord` has an array `lines`. Without rewriting the document, add the line `{"sku":"pen","qty":1}` at the end, add 4 to the `qty` of the line whose `sku` is `"ink"`, and remove the first line.
+      hints:
+        - "`JSON.ARRAPPEND exam:ord '$.lines' '{\"sku\":\"pen\",\"qty\":1}'`"
+        - "`JSON.NUMINCRBY exam:ord '$.lines[?(@.sku==\"ink\")].qty' 4`"
+        - "`JSON.ARRPOP exam:ord '$.lines' 0`"
+      setup: |
+        redis-cli JSON.SET exam:ord '$' '{"id":9,"lines":[{"sku":"pad","qty":2},{"sku":"ink","qty":1}]}' >/dev/null
+      checks:
+        - name: the lines are ink and pen
+          run: redis-cli --raw JSON.GET exam:ord '$.lines'
+          expect: '[[{"sku":"ink","qty":5},{"sku":"pen","qty":1}]]'
+        - name: the id is untouched
+          run: redis-cli --raw JSON.GET exam:ord '$.id'
+          expect: '[9]'
+      solution: |
+        redis-cli JSON.ARRAPPEND exam:ord '$.lines' '{"sku":"pen","qty":1}'
+        redis-cli JSON.NUMINCRBY exam:ord '$.lines[?(@.sku=="ink")].qty' 4
+        redis-cli JSON.ARRPOP exam:ord '$.lines' 0
+
+    - id: p-reserve
+      title: Reserve with a condition
+      goal: |
+        `exam:inv` has an array `lines` of objects with `sku` and `stock`. Write the reply of a single command that takes 1 from the `stock` of the `"cup"` line only while it is above 0 to `/home/learner/lab/exam-jid/first.txt`. Run the same command again, now that it is at 0, and write its reply to `/home/learner/lab/exam-jid/second.txt`.
+      hints:
+        - "`redis-cli JSON.NUMINCRBY exam:inv '$.lines[?(@.sku==\"cup\" && @.stock>0)].stock' -1 > ~/lab/exam-jid/first.txt`"
+      folder: /home/learner/lab/exam-jid
+      setup: |
+        mkdir -p /home/learner/lab/exam-jid
+        redis-cli JSON.SET exam:inv '$' '{"lines":[{"sku":"cup","stock":1},{"sku":"mug","stock":3}]}' >/dev/null
+      checks:
+        - name: first.txt shows the new stock
+          run: cat /home/learner/lab/exam-jid/first.txt
+          expect: '[0]'
+        - name: second.txt shows no match
+          run: cat /home/learner/lab/exam-jid/second.txt
+          expect: '[]'
+        - name: the cup stock is 0
+          run: redis-cli --raw JSON.GET exam:inv '$.lines[0].stock'
+          expect: '[0]'
+      solution: |
+        redis-cli JSON.NUMINCRBY exam:inv '$.lines[?(@.sku=="cup" && @.stock>0)].stock' -1 > ~/lab/exam-jid/first.txt
+        redis-cli JSON.NUMINCRBY exam:inv '$.lines[?(@.sku=="cup" && @.stock>0)].stock' -1 > ~/lab/exam-jid/second.txt
+
+    - id: p-rename
+      title: Rename and count
+      goal: |
+        In `exam:cfg`, rename the member `timeoutMs` to `timeout_ms`, keeping its value 500, in one command. Then append `"v2"` to the array `flags`.
+      hints:
+        - "`JSON.MERGE exam:cfg '$' '{\"timeout_ms\":500,\"timeoutMs\":null}'`"
+      setup: |
+        redis-cli JSON.SET exam:cfg '$' '{"name":"api","timeoutMs":500,"flags":["v1"]}' >/dev/null
+      checks:
+        - name: the document is renamed and appended
+          run: redis-cli --raw JSON.GET exam:cfg
+          expect: '{"name":"api","timeout_ms":500,"flags":["v1","v2"]}'
+      solution: |
+        redis-cli JSON.MERGE exam:cfg '$' '{"timeout_ms":500,"timeoutMs":null}'
+        redis-cli JSON.ARRAPPEND exam:cfg '$.flags' '"v2"'

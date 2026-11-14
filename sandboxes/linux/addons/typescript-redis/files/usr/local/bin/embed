@@ -1,0 +1,7 @@
+#!/bin/sh
+# embed TEXT: the sentence's vector from the same model the lab's articles were embedded with,
+# all-MiniLM-L6-v2, 384 numbers, normalized. With the network off, as every check runs.
+#   embed "text"          the numbers, as a JSON array
+#   embed --raw "text"    1,536 bytes of little-endian float32, the form a VECTOR field stores,
+#                         for redis-cli -x
+exec node /usr/local/lib/redis-apps/embed.mjs "$@"

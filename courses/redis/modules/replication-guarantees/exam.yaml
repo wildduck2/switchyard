@@ -1,0 +1,542 @@
+id: replication-guarantees-exam
+title: "[[replication-guarantees]] exam: What replication loses, WAIT and WAITAOF, replicas and expiry"
+intro: |
+  The practical part asks you to make the lab server refuse writes without two good replicas and keep the setting across restarts, to heal a split brain, and to repair a replica that evicted keys on its own.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-window
+    question: 'A primary answers `OK` to a write and dies 2 ms later. Its replica is promoted. When is the write lost?'
+    options:
+      - 'Never: the primary only answers once a replica has it'
+      - text: 'When the replica had not received it before the primary died'
+        correct: true
+      - 'Always: a promotion drops the last second of writes'
+      - 'Only when the primary had persistence off'
+    explain: 'Replication is asynchronous, so the write may have existed on the primary only.'
+
+  - id: e-wins
+    question: 'After a failover, whose data does the set of servers keep?'
+    options:
+      - 'The old primary''s, once it comes back'
+      - text: 'The promoted replica''s'
+        correct: true
+      - 'A merge of every server''s data'
+      - 'Whichever server has the most keys'
+    explain: 'Every other server becomes its replica and copies it. Writes it never received are gone.'
+
+  - id: e-split
+    question: 'What is a split brain in a replicated Redis set?'
+    options:
+      - 'A replica that follows two primaries'
+      - text: 'Two primaries at once: a replica was promoted while the old primary, cut off but alive, kept taking writes'
+        correct: true
+      - 'A primary whose memory is split between two databases'
+      - 'A replica whose link is half up'
+    explain: 'Clients that still reach the old primary keep writing to it.'
+
+  - id: e-rejoin
+    question: 'An old primary that took writes while cut off rejoins as a replica of the new primary. What happens to those writes?'
+    options:
+      - 'They are sent to the new primary'
+      - 'They are kept on the old primary only'
+      - text: 'They are discarded: the old primary takes a full sync, which replaces its data'
+        correct: true
+      - 'The rejoin fails until they are deleted by hand'
+    explain: 'Its history went past the point where the new primary split off, so a partial resync is refused.'
+
+  - id: e-offset-msg
+    question: 'The new primary logs `Partial resynchronization not accepted: Requested offset for second ID was 98, but I can reply up to 61`. What does it mean?'
+    options:
+      - 'The replica is 37 seconds behind'
+      - text: 'The replica wants the old history from offset 98, but the new primary shares that history only up to 61, where it was promoted'
+        correct: true
+      - 'The backlog is 61 bytes long'
+      - 'The replica asked for 98 keys'
+    explain: 'The bytes between 61 and 98 were written on the old primary after the split. A full sync follows.'
+
+  - id: e-minrep
+    question: 'What does `min-replicas-to-write 2` do on a primary?'
+    options:
+      - 'It sends each write to at least two replicas before answering'
+      - text: 'It refuses writes unless at least two replicas are connected and good'
+        correct: true
+      - 'It limits the primary to two replicas'
+      - 'It makes two replicas write to disk'
+    explain: 'A replica is good while its last acknowledgement is no older than min-replicas-max-lag.'
+
+  - id: e-maxlag
+    question: 'What does `min-replicas-max-lag 10` define?'
+    options:
+      - 'How many writes a replica may be behind'
+      - text: 'How many seconds old a replica''s last acknowledgement may be for it to count as good'
+        correct: true
+      - 'How long the primary waits for each write'
+      - 'How often replicas reconnect'
+    explain: 'Its default is 10. min-replicas-to-write, whose default is 0, turns the check on.'
+
+  - id: e-ack-rate
+    question: 'How often does a healthy replica acknowledge its offset to its primary?'
+    options:
+      - 'After every write'
+      - text: 'Once a second, and when the primary asks'
+        correct: true
+      - 'Every 10 seconds'
+      - 'Only during a resync'
+    explain: '`REPLCONF ACK` once a second. The primary asks with `REPLCONF GETACK` for WAIT.'
+
+  - id: e-good-field
+    question: 'Which `INFO replication` field counts the replicas that are good right now, and when does it appear?'
+    options:
+      - '`connected_slaves`, always'
+      - text: '`min_slaves_good_slaves`, while `min-replicas-to-write` is set'
+        correct: true
+      - '`repl_backlog_active`, always'
+      - '`slave_priority`, on replicas'
+    explain: 'connected_slaves counts connections, good or not.'
+
+  - id: e-bound
+    question: 'With `min-replicas-to-write 1` and `min-replicas-max-lag 10`, how much can a split brain lose?'
+    options:
+      - 'Nothing'
+      - text: 'About 10 seconds of writes: the cut-off primary accepts them until its replicas'' silence passes the lag'
+        correct: true
+      - 'Exactly one write'
+      - 'Everything since the last RDB'
+    explain: 'The settings bound the loss, they don''t remove it.'
+
+  - id: e-availability
+    question: 'A primary has one replica and `min-replicas-to-write 1`. The replica restarts for an upgrade. What happens?'
+    options:
+      - 'Nothing, the setting only counts replicas that exist'
+      - text: 'The primary refuses writes until the replica is back and acknowledging'
+        correct: true
+      - 'The primary promotes itself to a standalone server'
+      - 'Writes queue up and run when the replica returns'
+    explain: 'Set the number below the number of replicas you run, so losing one doesn''t stop writes.'
+
+  - id: e-noreplicas
+    question: 'A primary answers `NOREPLICAS`. Which of these still succeeds?'
+    options:
+      - '`SET` on a new key'
+      - 'An `EVAL` script that calls `SET`'
+      - text: '`GET`'
+        correct: true
+      - '`DEL`'
+    explain: 'Every write is refused, from a command or a script. Reads are answered.'
+
+  - id: e-stop
+    question: 'Why does freezing a replica with `kill -STOP` make it stop counting as good, though its `state` stays `online`?'
+    options:
+      - 'The primary closes its connection'
+      - text: 'It stops sending acknowledgements, so its lag grows past min-replicas-max-lag'
+        correct: true
+      - 'Its offset goes back to 0'
+      - 'It is removed from INFO replication'
+    explain: 'The connection stays open. Only the lag shows that it has stopped answering.'
+
+  - id: e-empty
+    question: 'A primary with persistence off crashes and its supervisor restarts it at once. What happens to its replicas?'
+    options:
+      - 'They are promoted'
+      - 'They push their data back to the primary'
+      - text: 'They reconnect, take a full sync of the empty primary, and lose their data'
+        correct: true
+      - 'They refuse to follow a server with a new replication ID'
+    explain: 'The restarted primary has a new ID, so the replicas get a full sync of nothing.'
+
+  - id: e-empty-fix
+    question: 'What do the Redis docs advise for a primary that runs with persistence off?'
+    options:
+      - 'Give it more replicas'
+      - text: 'Turn off automatic restarts, so a crash leads to a failover rather than an empty primary'
+        correct: true
+      - 'Set repl-diskless-sync no'
+      - 'Raise repl-backlog-size'
+    explain: 'Or turn persistence on.'
+
+  - id: e-wait
+    question: 'What does `WAIT 2 1000` wait for?'
+    options:
+      - 'Two seconds, then a sync'
+      - text: 'Until two replicas have acknowledged every write this connection made before it, or 1000 ms'
+        correct: true
+      - 'Until two replicas have written the data to disk'
+      - 'Until the next two writes'
+    explain: 'It answers the number of replicas that acknowledged.'
+
+  - id: e-wait-new
+    question: 'Why does `redis-cli WAIT 1 0`, run on its own after `redis-cli SET k v`, prove nothing about the SET?'
+    options:
+      - 'WAIT needs a positive timeout'
+      - text: 'It runs on a new connection, which has written nothing, so it answers at once'
+        correct: true
+      - 'WAIT only works inside MULTI'
+      - 'The SET was already replicated'
+    explain: 'Send the write and the WAIT on the same connection.'
+
+  - id: e-wait-timeout
+    question: '`WAIT 3 500` answers 1. What became of the write?'
+    options:
+      - 'It was rolled back'
+      - 'It was retried on the other replicas'
+      - text: 'It stays on the primary and on the replica that acknowledged; the others may get it later'
+        correct: true
+      - 'It was moved to the backlog'
+    explain: 'WAIT reports, it never undoes a write.'
+
+  - id: e-wait-zero
+    question: 'What does `WAIT 1 0` do when no replica is connected?'
+    options:
+      - 'Answers 0 at once'
+      - text: 'Blocks for ever, since a timeout of 0 means no limit'
+        correct: true
+      - 'Returns an error'
+      - 'Waits one second'
+    explain: 'Use a real timeout unless you know the replicas are there.'
+
+  - id: e-wait-strong
+    question: '`WAIT 1 1000` answered 1. Is the write safe from every failover?'
+    options:
+      - 'Yes, WAIT makes Redis strongly consistent'
+      - text: 'No. A replica that hadn''t acknowledged can still be promoted, and the acknowledging one had it only in memory'
+        correct: true
+      - 'Yes, as long as Sentinel is running'
+      - 'No, WAIT only counts replicas that are lagging'
+    explain: 'It narrows the window. The WAIT page says it doesn''t make Redis strongly consistent.'
+
+  - id: e-wait-replica
+    question: 'What does `WAIT` answer when run on a replica?'
+    options:
+      - 'The number of other replicas'
+      - text: 'An error: it works only on a primary'
+        correct: true
+      - '0'
+      - 'It waits for the replica''s primary'
+    explain: 'Writes made on a replica are local, so there is nothing to wait for.'
+
+  - id: e-waitaof
+    question: '`WAITAOF 1 2 5000` answers `1` and `2`. What does that mean?'
+    options:
+      - 'One replica and two seconds'
+      - text: 'This connection''s writes are fsynced to the local AOF and to the AOFs of two replicas'
+        correct: true
+      - 'The writes are in the memory of three servers'
+      - 'One AOF rewrite and two RDB saves happened'
+    explain: 'The first number is the local server (0 or 1), the second the count of replicas.'
+
+  - id: e-waitaof-off
+    question: '`WAITAOF 1 0 0` answers `ERR WAITAOF cannot be used when numlocal is set but appendonly is disabled`. Why?'
+    options:
+      - 'WAITAOF needs replicas'
+      - text: 'numlocal 1 asks for a local AOF fsync, and this server has no AOF'
+        correct: true
+      - 'The timeout 0 is not allowed'
+      - 'It runs on a replica'
+    explain: 'Turn the AOF on, or ask with numlocal 0.'
+
+  - id: e-waitaof-noaof
+    question: 'The replicas run without an AOF. What does `WAITAOF 0 2 1000` answer after a write?'
+    options:
+      - text: '0 and 0, after 1000 ms: a replica without an AOF never fsyncs the write'
+        correct: true
+      - '0 and 2 at once, since the replicas have it in memory'
+      - 'An error, since numlocal is 0'
+      - '1 and 2'
+    explain: 'Only an AOF fsync counts for WAITAOF.'
+
+  - id: e-waitaof-time
+    question: 'With `appendfsync everysec` everywhere, why can `WAITAOF 1 2 1000` answer fewer replicas than it got?'
+    options:
+      - 'WAITAOF ignores everysec'
+      - text: 'Replicas fsync once a second and report it in their next acknowledgement, which can take more than 1000 ms'
+        correct: true
+      - 'The primary fsyncs only every 10 seconds'
+      - 'Replicas never fsync while replicating'
+    explain: 'Give WAITAOF a few seconds. With appendfsync always, the local fsync is immediate.'
+
+  - id: e-expire-who
+    question: 'Which server deletes a replicated key when its TTL runs out?'
+    options:
+      - 'Each server, on its own clock'
+      - text: 'The primary, which sends a delete that its replicas apply'
+        correct: true
+      - 'The first replica that reads it'
+      - 'Nobody, until a client asks'
+    explain: 'So the replicas stay identical to the primary.'
+
+  - id: e-expire-read
+    question: 'A replica holds a key whose TTL has passed, waiting for the primary''s delete. What do `GET`, `EXISTS` and `TTL` answer on the replica?'
+    options:
+      - 'The value, 1 and 0'
+      - text: 'Nil, 0 and -2: the replica hides keys expired by its clock'
+        correct: true
+      - 'An error for each'
+      - 'The value, 1 and -1'
+    explain: 'Logical expiry on reads, since Redis 3.2.'
+
+  - id: e-expire-count
+    question: 'In the same situation, what do `DBSIZE` and `INFO keyspace` on the replica do?'
+    options:
+      - text: 'They still count the key'
+        correct: true
+      - 'They skip it'
+      - 'They answer an error'
+      - 'They count it twice'
+    explain: 'The key exists until the delete arrives. Reads hide it, counts don''t.'
+
+  - id: e-pause
+    question: 'Why does `CLIENT PAUSE 3000 WRITE` on a primary leave expired keys on its replicas for 3 seconds?'
+    options:
+      - 'The pause is sent to the replicas'
+      - text: 'A write pause also stops the primary expiring and evicting keys, so it sends no deletes'
+        correct: true
+      - 'Replicas stop reading during a pause'
+      - 'It doesn''t: replicas expire keys themselves'
+    explain: 'Reads still work during a write pause.'
+
+  - id: e-writable
+    question: 'A writable replica stores `tmp` with a TTL, with a SET of its own. Who expires `tmp`?'
+    options:
+      - 'The primary'
+      - text: 'The replica itself, since Redis 4.0'
+        correct: true
+      - 'Nobody, the key leaks'
+      - 'The next full sync'
+    explain: 'The primary never heard of the key, so it can''t send a delete.'
+
+  - id: e-evict
+    question: 'A primary evicts 2,000 keys. Its replicas run with the defaults. What happens on them?'
+    options:
+      - 'They evict 2,000 keys of their own choosing'
+      - text: 'They apply the primary''s deletes for the same 2,000 keys'
+        correct: true
+      - 'Nothing, they keep all keys'
+      - 'They take a full sync'
+    explain: 'Evictions replicate as deletes. The replicas'' own evicted_keys stays 0.'
+
+  - id: e-ignore
+    question: 'What does `replica-ignore-maxmemory yes`, the default since Redis 5, do?'
+    options:
+      - 'The replica has no memory limit at all, and maxmemory can''t be set'
+      - text: 'While it is a replica, the server doesn''t evict for its own maxmemory, and leaves eviction to its primary'
+        correct: true
+      - 'The primary ignores its replicas'' memory use'
+      - 'The replica refuses writes above maxmemory'
+    explain: 'A replica can therefore use more than its maxmemory. Give it enough memory.'
+
+  - id: e-ignore-no
+    question: 'A replica runs with `replica-ignore-maxmemory no` and is over its maxmemory. What happens?'
+    options:
+      - 'Its primary evicts for it'
+      - text: 'It evicts keys on its own, and no longer holds the same data as its primary'
+        correct: true
+      - 'It refuses the primary''s writes'
+      - 'It disconnects'
+    explain: 'The docs suggest no only for writable replicas or a different memory setting, with idempotent writes.'
+
+  - id: e-repair
+    question: 'A replica dropped keys to its own eviction. Why doesn''t `CLIENT KILL TYPE master` on it bring them back?'
+    options:
+      - text: 'It reconnects with a partial resync, which sends only writes after its offset'
+        correct: true
+      - 'The primary refuses to reconnect it'
+      - 'It needs FLUSHALL first'
+      - 'It does bring them back'
+    explain: 'Only a full sync sends every key, for example after REPLICAOF NO ONE and REPLICAOF back.'
+
+  - id: e-promoted
+    question: 'A replica with `maxmemory 1gb` and the default `replica-ignore-maxmemory yes` is promoted. What changes?'
+    options:
+      - 'Nothing, it keeps ignoring maxmemory'
+      - text: 'It is a primary now, so it enforces its maxmemory and evicts'
+        correct: true
+      - 'Its maxmemory is reset to 0'
+      - 'It copies its old primary''s maxmemory'
+    explain: 'The setting applies only while the server is a replica.'
+
+  - id: e-cmd-wait
+    kind: command
+    question: 'Wait up to 500 ms for two replicas to acknowledge this connection''s writes.'
+    accept:
+      - WAIT 2 500
+    pattern: '^(?i:wait) 2 500$'
+    explain: 'It answers how many replicas acknowledged.'
+
+  - id: e-cmd-waitaof
+    kind: command
+    question: 'Wait up to 3000 ms until this connection''s writes are fsynced to the local AOF and to one replica''s AOF.'
+    accept:
+      - WAITAOF 1 1 3000
+    pattern: '^(?i:waitaof) 1 1 3000$'
+    explain: 'It answers two numbers: local, and replicas.'
+
+  - id: e-cmd-minrep
+    kind: command
+    question: 'Make this primary refuse writes unless at least one replica is good.'
+    accept:
+      - CONFIG SET min-replicas-to-write 1
+    pattern: '^(?i:config set) (?i:min-replicas-to-write|min-slaves-to-write) 1$'
+    explain: 'min-replicas-max-lag says what good means.'
+
+  - id: e-cmd-maxlag
+    kind: command
+    question: 'Count a replica as good only if it acknowledged within the last 5 seconds.'
+    accept:
+      - CONFIG SET min-replicas-max-lag 5
+    pattern: '^(?i:config set) (?i:min-replicas-max-lag|min-slaves-max-lag) 5$'
+    explain: 'The default is 10.'
+
+  - id: e-cmd-ignore
+    kind: command
+    question: 'On a replica, set the option that leaves eviction to its primary.'
+    accept:
+      - CONFIG SET replica-ignore-maxmemory yes
+    pattern: '^(?i:config set) (?i:replica-ignore-maxmemory|slave-ignore-maxmemory) (?i:yes)$'
+    explain: 'It is the default.'
+
+  - id: e-cmd-pause
+    kind: command
+    question: 'Hold every write on this server for 3000 ms, while still answering reads.'
+    accept:
+      - CLIENT PAUSE 3000 WRITE
+    pattern: '^(?i:client pause) 3000 (?i:write)$'
+    explain: 'It holds expiry and eviction too.'
+
+practical:
+  tasks:
+    - id: p-minrep
+      title: Two good replicas, for good
+      goal: |
+        The lab server on 6379 has two replicas, on 6380 and 6381. Make 6379 refuse writes unless both replicas have acknowledged it within the last 4 seconds, and make the setting survive a restart of 6379 by writing it to its configuration file.
+      setup: |
+        kill -CONT $(cat /var/lib/rlab/*/pid 2>/dev/null) 2>/dev/null
+        rlab stop > /dev/null 2>&1
+        redis-cli CONFIG SET min-replicas-to-write 0 > /dev/null
+        redis-cli CONFIG SET min-replicas-max-lag 10 > /dev/null
+        rlab replicas 2 > /dev/null
+      hints:
+        - "Two settings: the number of good replicas, and the lag that makes one good."
+        - "`CONFIG REWRITE` writes the running settings into /etc/redis/redis.conf."
+      checks:
+        - name: 6379 needs two good replicas
+          run: redis-cli CONFIG GET min-replicas-to-write
+          expect: |
+            min-replicas-to-write
+            2
+        - name: a replica is good for 4 seconds
+          run: redis-cli CONFIG GET min-replicas-max-lag
+          expect: |
+            min-replicas-max-lag
+            4
+        - name: the configuration file has both
+          run: grep -E '^min-replicas-(to-write|max-lag) ' /etc/redis/redis.conf | sort
+          expect: |
+            min-replicas-max-lag 4
+            min-replicas-to-write 2
+        - name: both replicas count as good
+          run: redis-cli INFO replication | tr -d '\r' | grep '^min_slaves_good_slaves:'
+          expect: "min_slaves_good_slaves:2"
+          within: 10
+      solution: |
+        redis-cli CONFIG SET min-replicas-to-write 2
+        redis-cli CONFIG SET min-replicas-max-lag 4
+        redis-cli CONFIG REWRITE
+
+    - id: p-split
+      title: Heal a split brain
+      goal: |
+        Two private servers had a split brain. 6391, once a replica, was promoted and is the primary now. 6390, the old primary, is still running, but it listens only on 127.0.0.2 (reach it with `redis-cli -h 127.0.0.2 -p 6390`) and has no replica. Make 6390 listen on 127.0.0.1 again, and make it a replica of 6391 at 127.0.0.1.
+      setup: |
+        kill -CONT $(cat /var/lib/rlab/*/pid 2>/dev/null) 2>/dev/null
+        rlab stop > /dev/null 2>&1
+        redis-cli CONFIG SET min-replicas-to-write 0 > /dev/null
+        redis-cli CONFIG SET min-replicas-max-lag 10 > /dev/null
+        redis-cli CONFIG REWRITE > /dev/null
+        rlab server 6390 > /dev/null
+        rlab server 6391 --replicaof 127.0.0.1 6390 > /dev/null
+        i=0; until redis-cli -p 6391 INFO replication | grep -q master_link_status:up || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6390 SET order:41 paid > /dev/null
+        i=0; until [ "$(redis-cli -p 6391 GET order:41)" = paid ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6390 CONFIG SET bind 127.0.0.2 > /dev/null
+        redis-cli -h 127.0.0.2 -p 6390 CLIENT KILL TYPE replica > /dev/null
+        redis-cli -h 127.0.0.2 -p 6390 SET order:42 paid > /dev/null
+        redis-cli -p 6391 REPLICAOF NO ONE > /dev/null
+        redis-cli -p 6391 SET order:43 paid > /dev/null
+      hints:
+        - "`CONFIG SET bind` changes the addresses a running server listens on. Send it through 127.0.0.2."
+        - "Then `redis-cli -p 6390 REPLICAOF 127.0.0.1 6391`."
+      checks:
+        - name: 6390 answers on 127.0.0.1
+          run: redis-cli -p 6390 PING
+          expect: PONG
+        - name: 6390 follows 6391
+          run: redis-cli -p 6390 INFO replication | tr -d '\r' | grep -E '^(role|master_port|master_link_status):'
+          expect: |
+            role:slave
+            master_port:6391
+            master_link_status:up
+          within: 20
+        - name: 6390 holds 6391's orders, 41 and 43, and not the lost 42
+          run: redis-cli -p 6390 EXISTS order:41 order:43; redis-cli -p 6390 EXISTS order:42
+          expect: |
+            2
+            0
+          within: 10
+      solution: |
+        redis-cli -h 127.0.0.2 -p 6390 CONFIG SET bind '* -::*'
+        redis-cli -p 6390 REPLICAOF 127.0.0.1 6391
+        i=0; until redis-cli -p 6390 INFO replication | grep -q master_link_status:up || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6390 GET order:42
+
+    - id: p-diverged
+      title: A replica that evicted on its own
+      goal: |
+        The private server on 6393 replicates 6392, with a maxmemory of 2mb, and has evicted keys on its own: it holds far fewer than 6392. Make 6393 an exact copy of 6392 again, and make sure it never evicts on its own again. Keep its maxmemory, and don't change 6392's data.
+      setup: |
+        kill -CONT $(cat /var/lib/rlab/*/pid 2>/dev/null) 2>/dev/null
+        rlab stop > /dev/null 2>&1
+        redis-cli CONFIG SET min-replicas-to-write 0 > /dev/null
+        redis-cli CONFIG SET min-replicas-max-lag 10 > /dev/null
+        redis-cli CONFIG REWRITE > /dev/null
+        rlab server 6392 > /dev/null
+        rlab server 6393 --replicaof 127.0.0.1 6392 --maxmemory 2mb --maxmemory-policy allkeys-random --replica-ignore-maxmemory no > /dev/null
+        i=0; until redis-cli -p 6393 INFO replication | grep -q master_link_status:up || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        seq 1 3000 | awk '{ printf "SET item:%d %0200d\n", $1, $1 }' | redis-cli -p 6392 > /dev/null
+        i=0; until [ "$(redis-cli -p 6392 INFO replication | awk -F: '/^master_repl_offset:/ { print $2 + 0 }')" = "$(redis-cli -p 6393 INFO replication | awk -F: '/^slave_repl_offset:/ { print $2 + 0 }')" ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+      hints:
+        - "One setting makes a replica evict on its own. `CONFIG GET replica-*` on 6393 shows it."
+        - "A partial resync sends only new writes. `REPLICAOF NO ONE` and then `REPLICAOF 127.0.0.1 6392` force a full one."
+      checks:
+        - name: 6393 leaves eviction to its primary
+          run: redis-cli -p 6393 CONFIG GET replica-ignore-maxmemory
+          expect: |
+            replica-ignore-maxmemory
+            yes
+        - name: 6393 keeps its maxmemory
+          run: redis-cli -p 6393 CONFIG GET maxmemory
+          expect: |
+            maxmemory
+            2097152
+        - name: 6392 still holds its 3,000 keys
+          run: redis-cli -p 6392 DBSIZE
+          expect: "3000"
+        - name: 6393 follows 6392
+          run: redis-cli -p 6393 INFO replication | tr -d '\r' | grep -E '^(role|master_port|master_link_status):'
+          expect: |
+            role:slave
+            master_port:6392
+            master_link_status:up
+          within: 20
+        - name: 6393 holds as many keys as 6392
+          run: '[ "$(redis-cli -p 6393 DBSIZE)" = "$(redis-cli -p 6392 DBSIZE)" ] && echo same'
+          expect: same
+          within: 20
+      solution: |
+        redis-cli -p 6393 CONFIG SET replica-ignore-maxmemory yes
+        redis-cli -p 6393 REPLICAOF NO ONE
+        redis-cli -p 6393 REPLICAOF 127.0.0.1 6392
+        i=0; until [ "$(redis-cli -p 6393 DBSIZE)" = "$(redis-cli -p 6392 DBSIZE)" ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6393 DBSIZE

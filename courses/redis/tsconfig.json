@@ -1,0 +1,10 @@
+{
+  "extends": "@switchyard/tsconfig/react.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["diagrams", "tools"],
+  // the lab data's builder runs in a capture node against transformers.js, which this workspace
+  // does not install
+  "exclude": ["tools/data"]
+}

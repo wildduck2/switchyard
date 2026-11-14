@@ -1,0 +1,439 @@
+id: lists-exam
+title: "[[lists]] exam: Lists"
+intro: |
+  The practical part asks you to run a reliable queue step with an atomic move, keep a capped list of recent items, and pop a batch by priority from several queues.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ends-cost
+    question: 'What does pushing or popping at either end of a list cost?'
+    options:
+      - text: 'O(1), however long the list is'
+        correct: true
+      - 'O(N)'
+      - 'O(log N)'
+      - 'It depends on the encoding only'
+    explain: 'The ends are a pointer away in both encodings.'
+
+  - id: e-head
+    question: 'Which end of a list is index 0?'
+    options:
+      - text: 'The head, the left end'
+        correct: true
+      - 'The tail'
+      - 'Whichever was written last'
+      - 'It depends on LPUSH or RPUSH'
+    explain: '-1 is the tail.'
+
+  - id: e-lpush-order
+    question: 'An empty list gets `LPUSH l 1 2 3`. How does it read?'
+    options:
+      - '1 2 3'
+      - text: '3 2 1'
+        correct: true
+      - '2 1 3'
+      - '1 3 2'
+    explain: 'Each element goes to the head in turn.'
+
+  - id: e-pushx
+    question: 'What does `RPUSHX nosuch x` do?'
+    options:
+      - 'Creates the list'
+      - text: 'Nothing; it returns 0 because the list does not exist'
+        correct: true
+      - 'Fails'
+      - 'Pushes to a new key nosuchx'
+    explain: 'The X forms push only to existing lists.'
+
+  - id: e-pop-count
+    question: 'tasks has two elements. What does `LPOP tasks 10` return?'
+    options:
+      - 'nil'
+      - 'An error'
+      - text: 'The two elements'
+        correct: true
+      - 'Ten nils'
+    explain: 'A count pops up to that many.'
+
+  - id: e-empty-deleted
+    question: 'What happens to a list when its last element is popped?'
+    options:
+      - 'It remains, empty'
+      - text: 'The key is deleted'
+        correct: true
+      - 'It becomes a string'
+      - 'It is evicted'
+    explain: 'Redis never keeps empty collections.'
+
+  - id: e-queue
+    question: 'Which pair makes a FIFO queue?'
+    options:
+      - 'LPUSH and LPOP'
+      - text: 'LPUSH and RPOP'
+        correct: true
+      - 'RPUSH and RPOP'
+      - 'LPUSH and LTRIM'
+    explain: 'Push at one end, pop at the other.'
+
+  - id: e-capped
+    question: 'How do you keep only the 100 newest items, pushed at the head?'
+    options:
+      - 'LPUSH with MAXLEN'
+      - text: 'LPUSH, then LTRIM key 0 99'
+        correct: true
+      - 'LREM key 100'
+      - 'LSET key 100'
+    explain: 'LTRIM keeps a range and drops the rest.'
+
+  - id: e-lrange-inclusive
+    question: 'l is a b c d. What does `LRANGE l 1 2` return?'
+    options:
+      - 'b'
+      - text: 'b c'
+        correct: true
+      - 'a b'
+      - 'b c d'
+    explain: 'Both ends are inclusive.'
+
+  - id: e-lindex-middle
+    question: 'Why is `LINDEX` in the middle of a million-element list slow?'
+    options:
+      - 'It decompresses the whole list'
+      - text: 'It walks from the nearer end, O(N)'
+        correct: true
+      - 'It locks the list'
+      - 'It is not slow'
+    explain: 'Lists are fast at the ends only.'
+
+  - id: e-lpos-rank
+    question: 'p is a b a c a. What does `LPOS p a RANK 2` return?'
+    options:
+      - '0'
+      - text: '2'
+        correct: true
+      - '4'
+      - '1'
+    explain: 'RANK 2 is the second match.'
+
+  - id: e-lpos-maxlen
+    question: 'What is MAXLEN for in LPOS?'
+    options:
+      - 'The longest element to match'
+      - text: 'It caps how many elements are examined, bounding the cost'
+        correct: true
+      - 'It trims the list'
+      - 'The number of matches'
+    explain: 'COUNT limits matches; MAXLEN limits the scan.'
+
+  - id: e-linsert-first
+    question: 'l is x a x. Where does `LINSERT l AFTER x y` insert?'
+    options:
+      - 'After every x'
+      - text: 'After the first x'
+        correct: true
+      - 'After the last x'
+      - 'At the tail'
+    explain: 'LINSERT uses the first pivot it finds.'
+
+  - id: e-linsert-missing
+    question: 'What does LINSERT return when the pivot is not in the list?'
+    options:
+      - '0'
+      - text: '-1'
+        correct: true
+      - 'nil'
+      - 'An error'
+    explain: 'It returns the new length on success.'
+
+  - id: e-lrem-sign
+    question: 'What does `LREM l -2 x` do?'
+    options:
+      - 'Removes two x from the head'
+      - text: 'Removes up to two x, starting from the tail'
+        correct: true
+      - 'Removes all x'
+      - 'Removes the element at index -2'
+    explain: 'Positive counts from the head, negative from the tail, 0 removes all.'
+
+  - id: e-ltrim-empty
+    question: 'What does an LTRIM whose range keeps nothing do?'
+    options:
+      - 'Fails'
+      - text: 'Deletes the key'
+        correct: true
+      - 'Leaves the list as it is'
+      - 'Keeps one element'
+    explain: 'An empty list is deleted.'
+
+  - id: e-lmove-why
+    question: 'Why do reliable queues use LMOVE instead of RPOP?'
+    options:
+      - 'It is faster'
+      - text: 'The job moves atomically to a processing list, so a worker crash cannot lose it'
+        correct: true
+      - 'RPOP is deprecated'
+      - 'LMOVE blocks'
+    explain: 'The job is always in one list or the other.'
+
+  - id: e-rpoplpush
+    question: '`RPOPLPUSH a b` is the old form of which command?'
+    options:
+      - 'LMOVE a b LEFT RIGHT'
+      - text: 'LMOVE a b RIGHT LEFT'
+        correct: true
+      - 'LMOVE a b RIGHT RIGHT'
+      - 'LMPOP 2 a b RIGHT'
+    explain: 'Pop from the right of a, push to the left of b.'
+
+  - id: e-rotation
+    question: 'What does `LMOVE l l LEFT RIGHT` do?'
+    options:
+      - 'Nothing'
+      - text: 'Rotates the list: the head moves to the tail and is returned'
+        correct: true
+      - 'Reverses the list'
+      - 'Fails, because source and destination are the same'
+    explain: 'A round-robin over a fixed set.'
+
+  - id: e-lmovem-exactly
+    question: 'src has 2 elements. What does `LMOVEM src dst LEFT RIGHT EXACTLY 3 BULK` return?'
+    options:
+      - 'The two elements'
+      - text: 'nil, and nothing moves'
+        correct: true
+      - 'An error'
+      - 'Three elements'
+    explain: 'EXACTLY moves n or nothing.'
+
+  - id: e-lmovem-obo
+    question: 'Moving 1 2 3 from a list''s head to another''s head with LMOVEM ... LEFT LEFT COUNT 3 OBO, how does the destination read?'
+    options:
+      - '1 2 3'
+      - text: '3 2 1'
+        correct: true
+      - '2 1 3'
+      - 'It depends on the destination''s length'
+    explain: 'One by one, each lands in front of the last; BULK keeps 1 2 3.'
+
+  - id: e-lmpop-reply
+    question: 'What does LMPOP return besides the elements?'
+    options:
+      - 'Their indexes'
+      - text: 'The name of the list they came from'
+        correct: true
+      - 'The remaining length'
+      - 'Nothing'
+    explain: 'It pops from the first non-empty of several lists.'
+
+  - id: e-blpop-timeout
+    question: 'What does `BLPOP q 0.5` return when q stays empty?'
+    options:
+      - 'An error'
+      - text: 'nil, after half a second'
+        correct: true
+      - 'An empty string at once'
+      - 'It waits for ever'
+    explain: 'Timeouts are seconds and take decimals since 6.0.'
+
+  - id: e-timeout-zero
+    question: 'Why should a worker not use timeout 0 in BLPOP?'
+    options:
+      - '0 is invalid'
+      - text: 'It may never return, so the worker cannot notice a shutdown or a lost connection'
+        correct: true
+      - '0 returns at once'
+      - 'It blocks the server'
+    explain: 'Use a few seconds and loop.'
+
+  - id: e-blocked-server
+    question: 'Does a client waiting in BLPOP block other clients?'
+    options:
+      - 'Yes, the server waits with it'
+      - text: 'No; only its own connection waits'
+        correct: true
+      - 'Only clients on the same list'
+      - 'Only writes'
+    explain: 'The server parks the connection and serves everyone else.'
+
+  - id: e-fairness
+    question: 'Two clients wait on one list and one element is pushed. Who gets it?'
+    options:
+      - 'Both'
+      - text: 'The one that waited longest'
+        correct: true
+      - 'The newest one'
+      - 'Neither'
+    explain: 'First come first served.'
+
+  - id: e-blmpop-order
+    question: 'Where does BLMPOP take its timeout?'
+    options:
+      - 'Last'
+      - text: 'First, before numkeys'
+        correct: true
+      - 'After the keys'
+      - 'It has none'
+    explain: 'BLMPOP timeout numkeys key ... LEFT|RIGHT [COUNT n].'
+
+  - id: e-blocking-multi
+    question: 'What does BLPOP do inside MULTI on an empty list?'
+    options:
+      - 'Blocks the transaction'
+      - text: 'Returns nil at once, like a timeout that has passed'
+        correct: true
+      - 'Fails the transaction'
+      - 'Waits after EXEC'
+    explain: 'Transactions and scripts never wait.'
+
+  - id: e-encodings
+    question: 'Which encodings does a list use?'
+    options:
+      - 'ziplist and linkedlist only'
+      - text: 'listpack when small, quicklist when large'
+        correct: true
+      - 'hashtable'
+      - 'skiplist'
+    explain: 'A quicklist is a linked list of listpacks.'
+
+  - id: e-maxsize-negative
+    question: 'What does `list-max-listpack-size -2` mean?'
+    options:
+      - 'Two elements per node'
+      - text: 'Up to 8 KB per listpack'
+        correct: true
+      - 'No limit'
+      - 'Compression level 2'
+    explain: '-1 is 4 KB up to -5 at 64 KB; positive values count elements.'
+
+  - id: e-cmd-rpush
+    kind: command
+    question: 'Append `a`, `b` and `c` to the tail of `q`, in that order.'
+    accept:
+      - redis-cli RPUSH q a b c
+    pattern: '^(redis-cli )?(?i:rpush) q a b c$'
+    explain: 'RPUSH adds at the tail.'
+
+  - id: e-cmd-lrange
+    kind: command
+    question: 'Read every element of `q`.'
+    accept:
+      - redis-cli LRANGE q 0 -1
+    pattern: '^(redis-cli )?(?i:lrange) q 0 -1$'
+    explain: '0 to -1 is the whole list.'
+
+  - id: e-cmd-ltrim
+    kind: command
+    question: 'Keep only the first 50 elements of `log`.'
+    accept:
+      - redis-cli LTRIM log 0 49
+    pattern: '^(redis-cli )?(?i:ltrim) log 0 49$'
+    explain: 'Indexes 0 to 49 are fifty elements.'
+
+  - id: e-cmd-lmove
+    kind: command
+    question: 'Move the head of `jobs` to the tail of `working`, atomically.'
+    accept:
+      - redis-cli LMOVE jobs working LEFT RIGHT
+    pattern: '^(redis-cli )?(?i:lmove) jobs working (?i:left) (?i:right)$'
+    explain: 'LMOVE source destination from to.'
+
+  - id: e-cmd-blpop
+    kind: command
+    question: 'Wait up to 5 seconds for an element at the head of `inbox`.'
+    accept:
+      - redis-cli BLPOP inbox 5
+    pattern: '^(redis-cli )?(?i:blpop) inbox 5$'
+    explain: 'BLPOP key timeout.'
+
+  - id: e-cmd-lpos
+    kind: command
+    question: 'Find every index of `error` in `events`.'
+    accept:
+      - redis-cli LPOS events error COUNT 0
+    pattern: '^(redis-cli )?(?i:lpos) events error (?i:count) 0$'
+    explain: 'COUNT 0 returns all matches.'
+
+  - id: e-cmd-lmpop
+    kind: command
+    question: 'Pop up to 3 elements from the head of whichever of `hi` and `lo` is the first non-empty.'
+    accept:
+      - redis-cli LMPOP 2 hi lo LEFT COUNT 3
+    pattern: '^(redis-cli )?(?i:lmpop) 2 hi lo (?i:left) (?i:count) 3$'
+    explain: 'numkeys, the keys, the end, then COUNT.'
+
+  - id: e-cmd-llen
+    kind: command
+    question: 'Read the length of `q`.'
+    accept:
+      - redis-cli LLEN q
+    pattern: '^(redis-cli )?(?i:llen) q$'
+    explain: 'LLEN is O(1).'
+
+practical:
+  tasks:
+    - id: p-reliable-step
+      title: A reliable queue step
+      goal: |
+        Take the oldest job from the head of `exam:q:jobs` by moving it atomically to the tail of `exam:q:work`, then mark it done by removing it from `exam:q:work`. Afterwards `exam:q:jobs` holds the two newer jobs and `exam:q:work` is gone.
+      hints:
+        - '`LMOVE exam:q:jobs exam:q:work LEFT RIGHT`, then `LREM exam:q:work 1 <job>`.'
+      setup: |
+        redis-cli DEL exam:q:jobs exam:q:work >/dev/null
+        redis-cli RPUSH exam:q:jobs j1 j2 j3 >/dev/null
+      checks:
+        - name: the queue holds j2 and j3
+          run: redis-cli --raw LRANGE exam:q:jobs 0 -1
+          expect: |
+            j2
+            j3
+        - name: the work list is gone
+          run: redis-cli --raw EXISTS exam:q:work
+          expect: "0"
+      solution: |
+        redis-cli LMOVE exam:q:jobs exam:q:work LEFT RIGHT
+        redis-cli LREM exam:q:work 1 j1
+
+    - id: p-capped
+      title: The latest three
+      goal: |
+        Push `v1` to `v6` onto the head of `exam:recent`, in that order, keeping only the three newest after each push.
+      hints:
+        - '`LPUSH`, then `LTRIM exam:recent 0 2`, six times.'
+      setup: |
+        redis-cli DEL exam:recent >/dev/null
+      checks:
+        - name: exam:recent is v6 v5 v4
+          run: redis-cli --raw LRANGE exam:recent 0 -1
+          expect: |
+            v6
+            v5
+            v4
+      solution: |
+        for i in 1 2 3 4 5 6; do redis-cli LPUSH exam:recent v$i; redis-cli LTRIM exam:recent 0 2; done
+
+    - id: p-priority-batch
+      title: A batch by priority
+      goal: |
+        Three queues hold work: `exam:p:1` (highest priority), `exam:p:2` and `exam:p:3`. Pop up to 5 jobs from the tail of the highest-priority queue that has any, in one command, and save the reply to `/home/learner/lab/exam-batch/batch.txt`.
+      hints:
+        - '`LMPOP 3 exam:p:1 exam:p:2 exam:p:3 RIGHT COUNT 5`'
+      folder: /home/learner/lab/exam-batch
+      setup: |
+        mkdir -p /home/learner/lab/exam-batch
+        redis-cli DEL exam:p:1 exam:p:2 exam:p:3 >/dev/null
+        redis-cli RPUSH exam:p:2 a b >/dev/null
+        redis-cli RPUSH exam:p:3 x y z >/dev/null
+      checks:
+        - name: the batch came from exam:p:2, tail first
+          run: cat /home/learner/lab/exam-batch/batch.txt
+          expect: |
+            exam:p:2
+            b
+            a
+        - name: exam:p:3 is untouched
+          run: redis-cli --raw LLEN exam:p:3
+          expect: "3"
+      solution: |
+        redis-cli --raw LMPOP 3 exam:p:1 exam:p:2 exam:p:3 RIGHT COUNT 5 > ~/lab/exam-batch/batch.txt

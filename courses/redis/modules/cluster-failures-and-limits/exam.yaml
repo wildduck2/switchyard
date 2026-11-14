@@ -1,0 +1,422 @@
+id: cluster-failures-and-limits-exam
+title: "[[cluster-failures-and-limits]] exam: cluster failures and limits"
+intro: |
+  The practical part asks you to fail over by hand, give an orphaned primary a replica, and keep reads working while a cluster is down.
+passPercent: 80
+minutes: 35
+draw: 15
+
+questions:
+  - id: e-who-replaces
+    question: 'A primary fails. Who replaces it?'
+    options:
+      - 'An operator, always'
+      - text: 'One of its replicas, after winning an election among the primaries'
+        correct: true
+      - 'The primary with the fewest slots'
+      - 'Sentinel'
+    explain: 'A cluster needs no Sentinel. Its primaries vote.'
+
+  - id: e-fail-first
+    question: 'What must happen before a replica starts an election?'
+    options:
+      - 'Its primary must send FAILOVER'
+      - text: 'Its primary must be marked fail, which needs reports from a majority of primaries'
+        correct: true
+      - 'Every replica must agree'
+      - 'The node timeout must pass twice'
+    explain: 'A fail? flag is one node''s opinion, and starts nothing.'
+
+  - id: e-delay
+    question: 'How long does a replica wait before asking for votes?'
+    options:
+      - text: '500 ms, plus a random 0 to 500 ms, plus 1000 ms for each replica of the same primary with more of the replication stream'
+        correct: true
+      - 'Exactly the node timeout'
+      - 'Not at all'
+      - 'cluster-replica-validity-factor seconds'
+    explain: 'The log gives the delay and the rank.'
+
+  - id: e-rank
+    question: 'Why does a replica''s rank depend on its replication offset?'
+    options:
+      - 'To spread load'
+      - text: 'So the replica with the most data asks first, and is most likely to win'
+        correct: true
+      - 'Rank is random'
+      - 'To pick the fastest machine'
+    explain: 'The random part keeps two replicas from asking at the same moment.'
+
+  - id: e-vote-rule
+    question: 'How often may a primary vote?'
+    options:
+      - 'Once per second'
+      - text: 'Once per epoch, and only for a replica of a primary it also sees as failed'
+        correct: true
+      - 'Once per failed primary, ever'
+      - 'Without limit'
+    explain: 'Its log shows "Failover auth granted".'
+
+  - id: e-win
+    question: 'What does the winning replica do?'
+    options:
+      - 'Asks the old primary for its slots'
+      - text: 'Takes the old primary''s slots under the new config epoch, and tells every node'
+        correct: true
+      - 'Copies the old primary''s RDB'
+      - 'Waits for an operator'
+    explain: 'The new epoch is higher, so every node believes the new claim.'
+
+  - id: e-majority
+    question: 'In a cluster of three primaries, how many votes does a replica need?'
+    options:
+      - '1'
+      - text: '2'
+        correct: true
+      - '3'
+      - '6'
+    explain: 'A majority of the primaries, whatever the number of replicas.'
+
+  - id: e-gap
+    question: 'By default, what do clients get for any key while a failed primary is not yet replaced?'
+    options:
+      - 'Normal replies, except for the failed slots'
+      - text: 'CLUSTERDOWN, on every node'
+        correct: true
+      - 'ASK'
+      - 'TRYAGAIN'
+    explain: 'cluster-require-full-coverage yes refuses everything while a slot has no working primary.'
+
+  - id: e-timeout-tradeoff
+    question: 'What does lowering cluster-node-timeout trade?'
+    options:
+      - text: 'Faster failovers, against taking a slow network or a long command for a failure'
+        correct: true
+      - 'Memory against CPU'
+      - 'Nothing'
+      - 'Replication speed against durability'
+    explain: 'The default is 15 seconds.'
+
+  - id: e-cfr
+    question: 'What does CLUSTER COUNT-FAILURE-REPORTS <ID> return?'
+    options:
+      - 'The number of failovers of that node'
+      - text: 'The number of failure reports this node holds about that node'
+        correct: true
+      - 'The number of FAIL messages sent'
+      - 'The votes the node received'
+    explain: 'Reports older than twice the node timeout are dropped.'
+
+  - id: e-comeback
+    question: 'The old primary returns after its replica was promoted. What happens?'
+    options:
+      - 'It takes its slots back'
+      - text: 'It sees a higher epoch on its slots, and becomes a replica of the new primary'
+        correct: true
+      - 'It''s removed from the cluster'
+      - 'Both serve the slots'
+    explain: 'Writes it never sent to its replica are lost.'
+
+  - id: e-manual
+    question: 'Where do you send CLUSTER FAILOVER, and what does it do by default?'
+    options:
+      - 'To the primary; it hands its slots to a replica'
+      - text: 'To a replica; its primary stops writes, the replica catches up, then takes over'
+        correct: true
+      - 'To any node; it fails over every shard'
+      - 'To the primary; it restarts'
+    explain: 'Sent to a primary, it''s refused.'
+
+  - id: e-manual-loss
+    question: 'Does a default CLUSTER FAILOVER lose writes?'
+    options:
+      - text: 'No: the replica takes over only after it processed everything the primary had'
+        correct: true
+      - 'Yes, the last second'
+      - 'Only with AOF off'
+      - 'Only without replicas'
+    explain: 'That''s why it''s the choice for maintenance.'
+
+  - id: e-force
+    question: 'When do you use CLUSTER FAILOVER FORCE?'
+    options:
+      - text: 'When the primary is down and can''t take part; the election still needs a majority'
+        correct: true
+      - 'When no majority of primaries is reachable'
+      - 'Always'
+      - 'To fail over a primary'
+    explain: 'Recent writes may be lost.'
+
+  - id: e-takeover
+    question: 'What does CLUSTER FAILOVER TAKEOVER skip?'
+    options:
+      - 'Only the catch-up'
+      - text: 'The election: the replica raises its own epoch and takes the slots'
+        correct: true
+      - 'Nothing'
+      - 'The config epoch'
+    explain: 'For when no majority can be reached, such as a lost data center. Two takeovers can conflict.'
+
+  - id: e-accepted
+    question: 'CLUSTER FAILOVER answered OK. Is the replica a primary now?'
+    options:
+      - 'Yes'
+      - text: 'Not necessarily: OK means the request was accepted, and the switch follows'
+        correct: true
+      - 'No, never'
+      - 'Only with FORCE'
+    explain: 'Wait for ROLE to say master.'
+
+  - id: e-replicate
+    question: 'CLUSTER REPLICATE <ID> is sent to a primary that serves slots. What happens?'
+    options:
+      - 'It becomes a replica, and its slots move'
+      - text: 'It''s refused: only an empty node, or a replica, can be told to replicate'
+        correct: true
+      - 'Its slots go to the other primary'
+      - 'It becomes a replica, and its slots are lost'
+    explain: 'Sent to a replica, it switches it to another primary.'
+
+  - id: e-orphan
+    question: 'What is an orphaned primary?'
+    options:
+      - 'A primary with no slots'
+      - text: 'A primary that serves slots and lost its last working replica to a failure'
+        correct: true
+      - 'A primary nobody knows'
+      - 'A failed primary'
+    explain: 'A primary whose replicas were moved away on purpose doesn''t count. If an orphan fails, its slots stay down until it returns.'
+
+  - id: e-migration
+    question: 'Which replica migrates to an orphaned primary?'
+    options:
+      - 'Any replica, at random'
+      - text: 'A replica of a primary that has more working replicas than cluster-migration-barrier'
+        correct: true
+      - 'The replica with the lowest offset'
+      - 'None: it''s manual'
+    explain: 'The barrier is 1 by default. The log says "Migrating to orphaned master".'
+
+  - id: e-allow-migration
+    question: 'What else does cluster-allow-replica-migration control?'
+    options:
+      - 'Failover elections'
+      - text: 'Whether a primary that gave away its last slot becomes a replica of the node that took it'
+        correct: true
+      - 'Slot migration'
+      - 'Sharded pub/sub'
+    explain: 'It''s on by default.'
+
+  - id: e-nofailover
+    question: 'Why set cluster-replica-no-failover yes on a replica?'
+    options:
+      - text: 'So that a replica, such as one kept far away for backups, never takes over automatically'
+        correct: true
+      - 'To make it read-only'
+      - 'To stop replication'
+      - 'To speed up elections'
+    explain: 'A manual CLUSTER FAILOVER still works on it.'
+
+  - id: e-validity
+    question: 'What does cluster-replica-validity-factor do?'
+    options:
+      - text: 'Stops a replica that was cut off from its primary for too long from trying to take over'
+        correct: true
+      - 'Sets the failover delay'
+      - 'Sets the vote majority'
+      - 'Limits replica lag in bytes'
+    explain: 'Too long is the node timeout times the factor, plus the replication ping period. 0 lets any replica try.'
+
+  - id: e-full-no
+    question: 'With cluster-require-full-coverage no, a primary without replicas fails. What do the others do?'
+    options:
+      - 'Refuse every command'
+      - text: 'Serve the keys of their own slots; the failed slots get MOVED to the dead node'
+        correct: true
+      - 'Take the failed slots'
+      - 'Serve stale copies of the failed slots'
+    explain: 'Choose it when part of the data is better than none, as for a cache.'
+
+  - id: e-reads-down
+    question: 'With cluster-allow-reads-when-down yes, the cluster is down. What happens to GET and SET on a healthy node?'
+    options:
+      - 'Both work'
+      - text: 'GET is served; SET is refused, since the cluster only accepts reads'
+        correct: true
+      - 'Both are refused'
+      - 'SET is queued'
+    explain: 'A node cut off in a minority also serves reads, which may be stale.'
+
+  - id: e-select
+    question: 'An application uses SELECT 3 for its sessions. What must change for a cluster?'
+    options:
+      - 'Nothing'
+      - text: 'Only database 0 exists, so the sessions need a key prefix instead'
+        correct: true
+      - 'Set databases 16 on every node'
+      - 'Use a replica for database 3'
+    explain: 'SELECT with any other number is refused in cluster mode.'
+
+  - id: e-keyspace
+    question: 'Which commands see only the node they''re sent to?'
+    options:
+      - 'GET and SET'
+      - text: 'DBSIZE, KEYS, SCAN, RANDOMKEY, FLUSHALL, INFO keyspace'
+        correct: true
+      - 'MULTI and EXEC'
+      - 'None'
+    explain: 'Run them on every primary, with redis-cli --cluster call or a cluster client.'
+
+  - id: e-publish-bus
+    question: 'Why can heavy classic pub/sub slow a large cluster?'
+    options:
+      - 'Messages are stored'
+      - text: 'Every published message is sent to every node over the cluster bus'
+        correct: true
+      - 'Subscribers block the node'
+      - 'Channels need hash tags'
+    explain: 'Sharded pub/sub keeps messages within one shard.'
+
+  - id: e-publish-count
+    question: 'PUBLISH on 7001 answers 0, but a subscriber on 7000 received the message. Why?'
+    options:
+      - 'The message was lost'
+      - text: 'PUBLISH counts only the subscribers on its own node'
+        correct: true
+      - 'It counts sharded subscribers only'
+      - 'The subscriber connected late'
+    explain: 'The message still went to every node.'
+
+  - id: e-spublish-wrong
+    question: 'SPUBLISH is sent to a node that doesn''t serve the channel''s slot. What happens?'
+    options:
+      - 'It''s forwarded'
+      - text: 'MOVED, to the node that serves it'
+        correct: true
+      - 'It''s broadcast'
+      - 'It''s dropped silently'
+    explain: 'Channel names follow the slot rules of keys, hash tags included.'
+
+  - id: e-pubsubshard-down
+    question: 'What does cluster-allow-pubsubshard-when-down yes, the default, allow?'
+    options:
+      - text: 'Sharded pub/sub on a healthy shard keeps working while the cluster is down'
+        correct: true
+      - 'Classic pub/sub while down'
+      - 'Writes while down'
+      - 'Subscribing on replicas'
+    explain: 'Sharded channels only involve their own shard.'
+
+  - id: e-search-create
+    question: 'You send FT.CREATE to one node of a cluster. Where does the index exist?'
+    options:
+      - 'On that node only'
+      - text: 'On every shard'
+        correct: true
+      - 'On the node that serves slot 0'
+      - 'Nowhere until FT.SYNC'
+    explain: 'Each shard indexes its own keys.'
+
+  - id: e-search-query
+    question: 'What is the cost of a search in a cluster?'
+    options:
+      - 'None: it reads one shard'
+      - text: 'Every query goes to every shard, and the node that got it merges the results'
+        correct: true
+      - 'It reads only replicas'
+      - 'It needs a hash tag'
+    explain: 'The data and the indexing spread over shards; each query still involves every primary.'
+
+  - id: e-cmd-failover
+    kind: command
+    question: 'On a replica, take over from its primary without losing any write.'
+    accept:
+      - CLUSTER FAILOVER
+    pattern: '^(?i:cluster failover)$'
+    explain: 'FORCE and TAKEOVER skip steps.'
+
+  - id: e-cmd-reports
+    kind: command
+    question: 'Count the failure reports this node holds about node abc123.'
+    accept:
+      - CLUSTER COUNT-FAILURE-REPORTS abc123
+    pattern: '^(?i:cluster count-failure-reports) abc123$'
+    explain: 'Reports expire after twice the node timeout.'
+
+  - id: e-cmd-spublish
+    kind: command
+    question: 'Publish the message paid on the sharded channel orders:eu.'
+    accept:
+      - SPUBLISH orders:eu paid
+    pattern: '^(?i:spublish) orders:eu paid$'
+    explain: 'Send it to a node of the channel''s shard.'
+
+  - id: e-cmd-replicate
+    kind: command
+    question: 'Make this replica follow the primary with ID abc123.'
+    accept:
+      - CLUSTER REPLICATE abc123
+    pattern: '^(?i:cluster replicate) abc123$'
+    explain: 'A primary that serves slots refuses it.'
+
+practical:
+  tasks:
+    - id: p-planned
+      title: A planned failover
+      goal: |
+        A cluster of three primaries with a replica each runs on 7000 to 7005. 7002's machine needs maintenance: make its replica the primary of its slots, losing no write, and leave 7002 a replica.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 1 > /dev/null
+        redis-cli -p 7002 CLUSTER REPLICAS $(redis-cli -p 7002 CLUSTER MYID) | cut -d ' ' -f 2 | cut -c 11-14 > /tmp/p-planned-r
+      hints:
+        - "`CLUSTER REPLICAS <7002's ID>` names the replica."
+        - "Send it `CLUSTER FAILOVER`, with no option."
+      checks:
+        - name: the replica serves 7002's old slots
+          run: "r=$(cat /tmp/p-planned-r); echo \"$(redis-cli -p $r ROLE | head -1) $(redis-cli -p $r CLUSTER NODES | grep myself | cut -d ' ' -f 9)\""
+          expect: master 10923-16383
+          within: 10
+        - name: 7002 is a replica
+          run: redis-cli -p 7002 ROLE | head -1
+          expect: slave
+          within: 10
+      solution: |
+        r=$(redis-cli -p 7002 CLUSTER REPLICAS $(redis-cli -p 7002 CLUSTER MYID) | cut -d ' ' -f 2 | cut -c 11-14)
+        redis-cli -p $r CLUSTER FAILOVER
+
+    - id: p-orphan
+      title: Protect an orphan
+      goal: |
+        A three-primary cluster runs on 7000 to 7002. 7003 and 7004 both replicate 7000, and 7001 has no replica. Replica migration is turned off. Without adding a node, give 7001 a replica, keeping one on 7000.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        for p in 7000 7001 7002; do redis-cli -p $p CONFIG SET cluster-allow-replica-migration no > /dev/null; done
+        for p in 7003 7004; do rlab server $p --cluster-enabled yes --cluster-allow-replica-migration no > /dev/null; redis-cli --cluster add-node 127.0.0.1:$p 127.0.0.1:7000 --cluster-slave --cluster-master-id $(redis-cli -p 7000 CLUSTER MYID) > /dev/null; done
+        i=0; until [ "$(redis-cli -p 7002 CLUSTER REPLICAS $(redis-cli -p 7000 CLUSTER MYID) | grep -c slave)" = 2 ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done
+      hints:
+        - "`CLUSTER REPLICATE <7001's ID>`, sent to 7003 or 7004."
+      checks:
+        - name: 7000 and 7001 have one replica each
+          run: "for m in 7000 7001; do redis-cli -p 7002 CLUSTER REPLICAS $(redis-cli -p $m CLUSTER MYID) | grep -c slave; done | paste -sd ' '"
+          expect: 1 1
+          within: 15
+      solution: |
+        redis-cli -p 7004 CLUSTER REPLICATE $(redis-cli -p 7001 CLUSTER MYID)
+
+    - id: p-reads
+      title: Reads during an outage
+      goal: |
+        Three primaries without replicas run on 7000 to 7002. Configure every node so that when a primary fails, the others keep serving reads of their own keys, but refuse writes.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+      hints:
+        - "Keep `cluster-require-full-coverage` at `yes`, and look for a setting about reads when the cluster is down."
+      checks:
+        - name: every node allows reads when down, and still requires full coverage
+          run: "for p in 7000 7001 7002; do echo \"$(redis-cli -p $p CONFIG GET cluster-allow-reads-when-down | tail -1) $(redis-cli -p $p CONFIG GET cluster-require-full-coverage | tail -1)\"; done | sort -u"
+          expect: yes yes
+      solution: |
+        for p in 7000 7001 7002; do redis-cli -p $p CONFIG SET cluster-allow-reads-when-down yes; done

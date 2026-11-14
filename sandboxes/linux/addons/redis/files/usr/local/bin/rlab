@@ -1,0 +1,189 @@
+#!/bin/sh
+# rlab: the Redis course's lab topologies, every one a set of plain redis-server and
+# redis-sentinel processes on this machine, each with a folder of its own under /var/lib/rlab.
+#   rlab server [--old] <port> [redis-server args...]   one more server; --old runs 8.8. Like the
+#                                  course's server, it allows DEBUG and MODULE from this machine
+#   rlab replicas <n>              n replicas of the server on 6379, on 6380 and up
+#   rlab sentinel <n>              n Sentinels on 26379 and up, watching 6379 as mymaster
+#   rlab cluster <primaries> [r] [args...]   a cluster on 7000 and up, r replicas for each
+#                                  primary; the redis-server args go to every node
+#   rlab expose                    the server on 6379 answers other machines too
+#   rlab status                    one line per process rlab started: role and port
+#   rlab stop                      every process rlab started stops, and its folder goes
+# Every wait gives up after 30 seconds and prints what it saw.
+set -eu
+base=/var/lib/rlab
+mods="/usr/lib/redis/modules"
+old=/opt/redis-8.8/usr
+
+# waits up to 30 s for a command to succeed; on give-up prints the last thing it said
+wait_for() {
+  what=$1
+  shift
+  # its own counter: sh has no local variables, and the callers loop on i
+  w=0
+  while [ $w -lt 150 ]; do
+    if "$@" >/dev/null 2>&1; then return 0; fi
+    w=$((w + 1))
+    sleep 0.2
+  done
+  echo "rlab: gave up waiting for $what after 30 s; last answer:" >&2
+  "$@" >&2 || true
+  exit 1
+}
+
+pong() { [ "$(redis-cli -p "$1" ping 2>/dev/null)" = PONG ]; }
+# a server is up once this start logged that it accepts connections: a PING can't tell, since a
+# server with requirepass answers NOAUTH and one with only a TLS port doesn't answer plain text.
+# $2 is the log's line count before the start, so a restart in an old folder can't match the
+# last run's line
+ready() { [ -f "$1/log" ] && tail -n +"$(($2 + 1))" "$1/log" | grep -q 'Ready to accept connections'; }
+
+modargs() {
+  for m in redisbloom redisearch rejson redistimeseries; do
+    [ -f "$1/$m.so" ] && printf ' --loadmodule %s/%s.so' "$1" "$m"
+  done
+}
+
+start_server() {
+  bin=/usr/bin/redis-server
+  md=$mods
+  if [ "$1" = --old ]; then
+    bin=$old/bin/redis-server
+    md=$old/lib/redis/modules
+    shift
+  fi
+  port=$1
+  shift
+  d=$base/$port
+  if pong "$port"; then echo "rlab: something already answers on $port" >&2; exit 1; fi
+  mkdir -p "$d"
+  n0=0
+  [ -f "$d/log" ] && n0=$(wc -l < "$d/log")
+  # the module arguments split on spaces on purpose; the learner's own arguments are kept whole
+  # shellcheck disable=SC2046
+  (cd "$d" && "$bin" --port "$port" --dir "$d" --daemonize yes --pidfile "$d/pid" \
+    --logfile "$d/log" --save "" --appendonly no --enable-debug-command local --enable-module-command local \
+    $(modargs "$md") "$@")
+  wait_for "the server on $port" ready "$d" "$n0"
+  echo "server $port"
+}
+
+linkup() { redis-cli -p "$1" info replication | grep -q 'master_link_status:up'; }
+sentinels_see() { [ "$(redis-cli -p "$1" sentinel master mymaster | awk 'p {print; exit} $0 == "num-other-sentinels" {p = 1}')" = "$2" ]; }
+# every node, not just 7000: the others learn the cluster is ok a moment later, by gossip, and
+# answer CLUSTERDOWN until then; a replica also needs its link up before it can serve reads
+cluster_ok() {
+  cp=7000
+  while [ "$cp" -lt "$1" ]; do
+    redis-cli -p "$cp" cluster info | grep -q 'cluster_state:ok' || return 1
+    if redis-cli -p "$cp" role | head -1 | grep -q slave; then linkup "$cp" || return 1; fi
+    cp=$((cp + 1))
+  done
+}
+
+case "${1:-}" in
+  server)
+    shift
+    [ $# -ge 1 ] || { echo "usage: rlab server [--old] <port> [args...]" >&2; exit 2; }
+    start_server "$@"
+    ;;
+  replicas)
+    n=${2:?usage: rlab replicas <n>}
+    i=1
+    while [ $i -le "$n" ]; do
+      p=$((6379 + i))
+      start_server "$p" --replicaof 127.0.0.1 6379 >/dev/null
+      wait_for "replica $p to reach its primary" linkup "$p"
+      echo "replica $p"
+      i=$((i + 1))
+    done
+    ;;
+  sentinel)
+    n=${2:?usage: rlab sentinel <n>}
+    q=$((n / 2 + 1))
+    i=0
+    while [ $i -lt "$n" ]; do
+      p=$((26379 + i))
+      d=$base/$p
+      mkdir -p "$d"
+      printf '%s\n' "port $p" "dir $d" "daemonize yes" "pidfile $d/pid" "logfile $d/log" \
+        "sentinel monitor mymaster 127.0.0.1 6379 $q" "sentinel down-after-milliseconds mymaster 5000" \
+        "sentinel failover-timeout mymaster 10000" >"$d/sentinel.conf"
+      redis-sentinel "$d/sentinel.conf"
+      wait_for "the Sentinel on $p" pong "$p"
+      i=$((i + 1))
+    done
+    i=0
+    while [ $i -lt "$n" ]; do
+      p=$((26379 + i))
+      wait_for "the Sentinel on $p to see the other $((n - 1))" sentinels_see "$p" "$((n - 1))"
+      echo "sentinel $p"
+      i=$((i + 1))
+    done
+    ;;
+  cluster)
+    shift
+    np=${1:?usage: rlab cluster <primaries> [replicas] [redis-server args...]}
+    shift
+    nr=0
+    case "${1:-}" in '' | *[!0-9]*) ;; *) nr=$1; shift ;; esac
+    total=$((np * (1 + nr)))
+    hosts=''
+    i=0
+    while [ $i -lt "$total" ]; do
+      p=$((7000 + i))
+      start_server "$p" --cluster-enabled yes --cluster-config-file "$base/$p/nodes.conf" "$@" >/dev/null
+      hosts="$hosts 127.0.0.1:$p"
+      i=$((i + 1))
+    done
+    # shellcheck disable=SC2086
+    redis-cli --cluster create $hosts --cluster-replicas "$nr" --cluster-yes >/dev/null
+    wait_for "the cluster to be ok" cluster_ok $((7000 + total))
+    echo "cluster 7000-$((7000 + total - 1)): $np primaries, replicas for each: $nr"
+    ;;
+  expose)
+    # this machine's address on the sandbox network, the one its name resolves to elsewhere
+    me=$(hostname)
+    ip=$(getent ahostsv4 "$me" | awk 'NR == 1 {print $1}')
+    redis-cli config set bind "127.0.0.1 -::1 $ip" >/dev/null
+    # no password on the lab server, so protected mode would refuse every other machine
+    redis-cli config set protected-mode no >/dev/null
+    echo "6379 answers as $me"
+    ;;
+  status)
+    for f in "$base"/*/pid; do
+      [ -f "$f" ] || continue
+      p=${f%/pid}
+      p=${p##*/}
+      kill -0 "$(cat "$f")" 2>/dev/null || continue
+      if [ -f "$base/$p/sentinel.conf" ]; then r=sentinel
+      elif [ -f "$base/$p/nodes.conf" ]; then r="cluster-$(redis-cli -p "$p" role | head -1)"
+      else r=$(redis-cli -p "$p" role 2>/dev/null | head -1); fi
+      # a server with a password answers NOAUTH, and one with only a TLS port doesn't answer
+      case "$r" in
+        NOAUTH*) r="server (password set)" ;;
+        "") r="server (no plain-text port)" ;;
+      esac
+      echo "$r $p"
+    done
+    ;;
+  stop)
+    for f in "$base"/*/pid; do
+      [ -f "$f" ] || continue
+      kill "$(cat "$f")" 2>/dev/null || true
+    done
+    for f in "$base"/*/pid; do
+      [ -f "$f" ] || continue
+      pid=$(cat "$f")
+      i=0
+      while kill -0 "$pid" 2>/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+      kill -9 "$pid" 2>/dev/null || true
+    done
+    find "$base" -mindepth 1 -delete 2>/dev/null || true
+    ;;
+  *)
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+    ;;
+esac

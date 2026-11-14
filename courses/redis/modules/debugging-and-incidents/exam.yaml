@@ -1,0 +1,284 @@
+id: debugging-and-incidents-exam
+title: "[[debugging-and-incidents]] exam: debugging and incidents"
+intro: |
+  The practical part asks you to bring a full server back to accepting writes, find where a server failed an assertion, and save a snapshot of a running server.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-prefix
+    question: 'An error reads WRONGTYPE Operation against a key holding the wrong kind of value. Which part should code check?'
+    options:
+      - text: 'The prefix, WRONGTYPE'
+        correct: true
+      - 'The whole message'
+      - 'The last word'
+      - 'Nothing: all errors are the same'
+    explain: 'ERR is the general prefix; others name the kind of error.'
+
+  - id: e-module-errors
+    question: 'How do some module errors differ from the server''s?'
+    options:
+      - text: 'Query engine errors use codes such as SEARCH_INDEX_NOT_FOUND, and some module errors have no prefix'
+        correct: true
+      - 'They have no message'
+      - 'They''re always ERR'
+      - 'They''re warnings, not errors'
+    explain: 'Clients then treat the first word as the prefix.'
+
+  - id: e-oom-reads
+    question: 'A server under noeviction answers OOM. Which commands still work?'
+    options:
+      - text: 'Reads and deletes'
+        correct: true
+      - 'Only PING'
+      - 'Only writes'
+      - 'None'
+    explain: 'Commands that may add memory are refused.'
+
+  - id: e-oom-fix
+    question: 'Which is not a fix for OOM on a cache?'
+    options:
+      - 'Raise maxmemory'
+      - 'Switch to allkeys-lru'
+      - 'Delete data'
+      - text: 'Turn on AOF'
+        correct: true
+    explain: 'Persistence doesn''t free memory.'
+
+  - id: e-misconf-cause
+    question: 'What triggers MISCONF?'
+    options:
+      - text: 'A failed snapshot while save points are set and stop-writes-on-bgsave-error is yes'
+        correct: true
+      - 'A bad config file'
+      - 'A wrong password'
+      - 'A full client list'
+    explain: 'A failed AOF write stops writes too.'
+
+  - id: e-misconf-log
+    question: 'Where do you find why the snapshot failed?'
+    options:
+      - text: 'The server''s log, such as Failed opening the temp RDB file ... Permission denied'
+        correct: true
+      - 'INFO keyspace'
+      - 'The slow log'
+      - 'ACL LOG'
+    explain: 'INFO persistence shows rdb_last_bgsave_status:err.'
+
+  - id: e-misconf-lift
+    question: 'The disk is fixed. What lifts MISCONF?'
+    options:
+      - text: 'A successful save'
+        correct: true
+      - 'A restart only'
+      - 'FLUSHALL'
+      - 'CONFIG RESETSTAT'
+    explain: 'Run BGSAVE once the cause is gone.'
+
+  - id: e-fork
+    question: 'BGSAVE fails with fork: Cannot allocate memory. What''s the usual fix?'
+    options:
+      - text: 'vm.overcommit_memory = 1'
+        correct: true
+      - 'More disk'
+      - 'Lower maxclients'
+      - 'Turn off AOF'
+    explain: 'The fork needs no full copy of memory up front.'
+
+  - id: e-maxclients
+    question: 'Where do you see refused connections counted?'
+    options:
+      - text: 'rejected_connections in INFO stats'
+        correct: true
+      - 'INFO clients'
+      - 'The slow log'
+      - 'ACL LOG'
+    explain: 'CLIENT LIST shows who holds the connections.'
+
+  - id: e-loading
+    question: 'A client gets LOADING Redis is loading the dataset in memory. What should it do?'
+    options:
+      - text: 'Retry after a delay'
+        correct: true
+      - 'Give up for good'
+      - 'Send AUTH'
+      - 'Switch databases'
+    explain: 'INFO persistence shows loading_loaded_perc and loading_eta_seconds.'
+
+  - id: e-loop-cause
+    question: 'What causes a replica''s endless full-sync loop?'
+    options:
+      - text: 'The writes buffered during each sync pass client-output-buffer-limit replica, so the primary cuts it'
+        correct: true
+      - 'A wrong replica password'
+      - 'Too many keys'
+      - 'A slow disk on the replica only'
+    explain: 'sync_full and client_output_buffer_limit_disconnections both climb.'
+
+  - id: e-loop-fix
+    question: 'What stops the loop?'
+    options:
+      - text: 'A replica buffer limit big enough for the writes made during a sync, or 0 0 0'
+        correct: true
+      - 'Restarting the replica'
+      - 'Diskless sync alone'
+      - 'Lowering maxmemory'
+    explain: 'The default, 256mb 64mb 60, suits most servers.'
+
+  - id: e-silent
+    question: 'Which incident shows no error at all?'
+    options:
+      - text: 'A server swapping, which only gets slow'
+        correct: true
+      - 'OOM'
+      - 'MISCONF'
+      - 'Max clients'
+    explain: 'mem_fragmentation_ratio below 1 is a hint.'
+
+  - id: e-crash-where
+    question: 'Where does Redis write a crash report?'
+    options:
+      - text: 'To its log'
+        correct: true
+      - 'To stdout only'
+      - 'To the RDB file'
+      - 'To a core file'
+    explain: 'From START to END, to be sent whole.'
+
+  - id: e-crash-signal
+    question: 'What does crashed by signal: 11 mean?'
+    options:
+      - text: 'A segmentation fault: the process touched invalid memory'
+        correct: true
+      - 'It ran out of memory'
+      - 'It was killed by an operator'
+      - 'A failed assertion'
+    explain: 'DEBUG SEGFAULT causes one on purpose.'
+
+  - id: e-assert
+    question: 'What does a failed assertion''s report say most usefully?'
+    options:
+      - text: 'Which invariant failed, in which file and line'
+        correct: true
+      - 'The memory used'
+      - 'The slow log'
+      - 'Nothing'
+    explain: 'DEBUG ASSERT makes one fail on purpose.'
+
+  - id: e-memtest
+    question: 'Why does the crash report test memory?'
+    options:
+      - text: 'Bad RAM causes crashes that look like bugs'
+        correct: true
+      - 'To free memory'
+      - 'To check maxmemory'
+      - 'It doesn''t'
+    explain: 'The section is FAST MEMORY TEST.'
+
+  - id: e-check-rdb
+    question: 'What does redis-check-rdb say about a good file?'
+    options:
+      - text: 'RDB looks OK, with the number of keys read'
+        correct: true
+      - 'Nothing'
+      - 'It repairs it'
+      - 'It loads it into a server'
+    explain: 'A bad file gets the offset and key where reading failed.'
+
+  - id: e-cli-rdb
+    question: 'How can you back up a server you can only reach over the network?'
+    options:
+      - text: 'redis-cli --rdb <file>, which syncs a snapshot like a replica would'
+        correct: true
+      - 'redis-cli --pipe'
+      - 'SAVE'
+      - 'redis-check-rdb'
+    explain: '--functions-rdb saves only the functions.'
+
+  - id: e-gdb
+    question: 'What happens to clients while gdb has a server stopped?'
+    options:
+      - text: 'They wait: nothing runs until continue'
+        correct: true
+      - 'They''re served normally'
+      - 'They''re disconnected'
+      - 'A replica takes over at once'
+    explain: 'gcore writes a core file to study later; it holds all the data.'
+
+  - id: e-cmd-segfault
+    kind: command
+    question: 'Crash the server on purpose, to see its crash report.'
+    accept:
+      - DEBUG SEGFAULT
+    pattern: '^(?i:debug segfault)$'
+    explain: 'Never on a server that matters.'
+
+  - id: e-cmd-check
+    kind: command
+    question: 'Check the RDB file dump.rdb.'
+    accept:
+      - redis-check-rdb dump.rdb
+    pattern: '^redis-check-rdb dump\.rdb$'
+    explain: 'redis-check-aof does the same for an AOF.'
+
+practical:
+  tasks:
+    - id: p-full
+      title: A full server
+      goal: |
+        A server on 6400 refuses new writes with `OOM`. It's a cache: make it accept writes again by evicting the least recently used keys of any kind when it's full, keeping its memory limit.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+        redis-cli -p 6400 DEBUG POPULATE 50000 item 100 > /dev/null
+        redis-cli -p 6400 CONFIG SET maxmemory 4mb > /dev/null
+      hints:
+        - "`maxmemory-policy allkeys-lru`."
+      checks:
+        - name: writes work, and the limit stays
+          run: "echo \"$(redis-cli -p 6400 SET fresh 1) $(redis-cli -p 6400 CONFIG GET maxmemory | tail -1)\""
+          expect: OK 4194304
+          within: 10
+      solution: |
+        redis-cli -p 6400 CONFIG SET maxmemory-policy allkeys-lru
+
+    - id: p-assert
+      title: Where it failed
+      goal: |
+        The server that ran on 6400 stopped on a failed assertion. Find, in its log, the source file and line of the assertion, and write them as `file:line`, such as `t_list.c:120`, into `~/where.txt`.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rm -f /var/lib/rlab/6400/pid
+        rlab server 6400 > /dev/null
+        redis-cli -p 6400 DEBUG ASSERT > /dev/null 2>&1
+        i=0; until ! redis-cli -p 6400 PING > /dev/null 2>&1 || [ $i -ge 50 ]; do sleep 0.1; i=$((i+1)); done
+        rm -f /var/lib/rlab/6400/pid /home/learner/where.txt
+      hints:
+        - "The log is `/var/lib/rlab/6400/log`; the line starting with `==>` names the assertion."
+      checks:
+        - name: the file names the place
+          run: '[ "$(tr -d " \n" < ~/where.txt)" = "$(grep -o "==> [a-z_.]*:[0-9]*" /var/lib/rlab/6400/log | head -1 | cut -c 5-)" ] && echo right'
+          expect: right
+      solution: |
+        grep -o '==> [a-z_.]*:[0-9]*' /var/lib/rlab/6400/log | head -1 | cut -c 5- > ~/where.txt
+
+    - id: p-snapshot
+      title: Back up over the network
+      goal: |
+        A server runs on 6400. Save a snapshot of it, over the network, into `~/backup.rdb`, and make sure the file is sound.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+        redis-cli -p 6400 DEBUG POPULATE 2000 k 10 > /dev/null
+        rm -f /home/learner/backup.rdb
+      hints:
+        - "`redis-cli -p 6400 --rdb ~/backup.rdb`, then `redis-check-rdb ~/backup.rdb`."
+      checks:
+        - name: the file is a sound snapshot with every key
+          run: redis-check-rdb ~/backup.rdb | grep -c -e 'looks OK' -e '2000 keys read'
+          expect: "2"
+      solution: |
+        redis-cli -p 6400 --rdb ~/backup.rdb
+        redis-check-rdb ~/backup.rdb

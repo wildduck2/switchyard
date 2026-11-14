@@ -1,0 +1,383 @@
+id: pipelining-exam
+title: "[[pipelining]] exam: Pipelining"
+intro: |
+  The practical part asks you to measure a round trip, bulk-load a dataset through the protocol, and find the errors in a load.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-rtt
+    question: 'What is a round trip?'
+    options:
+      - 'A command that runs twice'
+      - text: 'The time from sending a command to receiving its reply'
+        correct: true
+      - 'A replication cycle'
+      - 'A key that expires and returns'
+    explain: 'Network there and back, plus the command.'
+
+  - id: e-bound
+    question: 'A client sends one command at a time over a 1 ms network. Roughly how many commands a second can it do?'
+    options:
+      - text: 'About 1,000'
+        correct: true
+      - 'About 100,000'
+      - 'Unlimited'
+      - 'About 10'
+    explain: 'One per round trip.'
+
+  - id: e-pipeline
+    question: 'What does pipelining change?'
+    options:
+      - 'The order commands run in'
+      - text: 'The client sends many commands before reading replies, paying one round trip for the batch'
+        correct: true
+      - 'Commands run in parallel'
+      - 'Commands become atomic'
+    explain: 'They still run one by one, in order.'
+
+  - id: e-atomic
+    question: 'Is a pipeline atomic?'
+    options:
+      - 'Yes'
+      - text: 'No; other clients'' commands can run between its commands'
+        correct: true
+      - 'Only on a primary'
+      - 'Only with --pipe'
+    explain: 'MULTI/EXEC is atomic.'
+
+  - id: e-failure
+    question: 'One command in a pipeline fails. What happens to the rest?'
+    options:
+      - 'They are rolled back'
+      - 'They are skipped'
+      - text: 'They run; each succeeds or fails on its own'
+        correct: true
+      - 'The connection closes'
+    explain: 'Check each reply.'
+
+  - id: e-depend
+    question: 'Can a pipelined command use the reply of an earlier one in the same pipeline?'
+    options:
+      - 'Yes'
+      - text: 'No; the client reads replies only after sending'
+        correct: true
+      - 'Only with WATCH'
+      - 'Only in RESP3'
+    explain: 'Use a script for that.'
+
+  - id: e-batches
+    question: 'Why send a million commands in batches rather than one pipeline?'
+    options:
+      - 'Redis limits pipelines to 1000'
+      - text: 'The server buffers every reply until the client reads them'
+        correct: true
+      - 'Batches are atomic'
+      - 'It is not needed'
+    explain: 'Keep the reply buffer small.'
+
+  - id: e-latency
+    question: 'What does redis-cli --latency measure?'
+    options:
+      - 'Command run time inside Redis'
+      - text: 'The round trip of PING, in milliseconds'
+        correct: true
+      - 'Disk latency'
+      - 'Replication lag'
+    explain: 'min, max, avg and samples.'
+
+  - id: e-latency-bound
+    question: 'Why give redis-cli --latency a timeout in a script?'
+    options:
+      - 'It needs root'
+      - text: 'In a terminal it runs until interrupted'
+        correct: true
+      - 'It is slow'
+      - 'It changes the server'
+    explain: 'With --raw it prints once and stops.'
+
+  - id: e-history
+    question: 'What does --latency-history -i 5 add?'
+    options:
+      - 'Five samples'
+      - text: 'A fresh measurement every five seconds, showing change over time'
+        correct: true
+      - 'A log file'
+      - 'A 5 ms threshold'
+    explain: 'Each interval starts over.'
+
+  - id: e-benchmark-P
+    question: 'What does redis-benchmark -P 16 do?'
+    options:
+      - 'Uses 16 clients'
+      - text: 'Pipelines 16 requests per round trip on each connection'
+        correct: true
+      - 'Runs for 16 seconds'
+      - 'Uses 16 threads'
+    explain: 'Throughput rises; per-request latency too.'
+
+  - id: e-benchmark-latency
+    question: 'Why does per-request latency rise when pipelining in redis-benchmark?'
+    options:
+      - 'Redis slows down'
+      - text: 'Each request waits for the others in its batch'
+        correct: true
+      - 'The network saturates'
+      - 'It does not'
+    explain: 'Pipelining trades latency for throughput.'
+
+  - id: e-txn
+    question: 'Which gives atomicity without server-side logic?'
+    options:
+      - 'A pipeline'
+      - text: 'MULTI/EXEC'
+        correct: true
+      - '--pipe'
+      - 'redis-benchmark'
+    explain: 'A transaction runs as a block.'
+
+  - id: e-script
+    question: 'Which lets logic read a value and decide what to write, on the server?'
+    options:
+      - 'A pipeline'
+      - 'MULTI/EXEC'
+      - text: 'A Lua script or function'
+        correct: true
+      - 'WATCH'
+    explain: 'It runs atomically inside Redis.'
+
+  - id: e-combine
+    question: 'Can a transaction be pipelined?'
+    options:
+      - text: 'Yes, and clients usually do'
+        correct: true
+      - 'No'
+      - 'Only with WATCH'
+      - 'Only in RESP3'
+    explain: 'MULTI, the commands and EXEC travel together.'
+
+  - id: e-resp-array
+    question: 'What does *3 mean at the start of a command in the protocol?'
+    options:
+      - 'Three bytes'
+      - text: 'An array of three elements follows'
+        correct: true
+      - 'Priority 3'
+      - 'Database 3'
+    explain: 'The command name and two arguments.'
+
+  - id: e-resp-bulk
+    question: 'What does $6 mean before a string?'
+    options:
+      - 'A cost of 6'
+      - text: 'The string is 6 bytes long'
+        correct: true
+      - 'Six strings follow'
+      - 'A dollar sign is part of it'
+    explain: 'Length-prefixed, so any byte is allowed.'
+
+  - id: e-crlf
+    question: 'What ends each line of the protocol?'
+    options:
+      - '\n'
+      - text: '\r\n'
+        correct: true
+      - ';'
+      - 'A space'
+    explain: 'Carriage return, line feed.'
+
+  - id: e-bytes
+    question: 'Why use LC_ALL=C awk to generate protocol for non-ASCII text?'
+    options:
+      - 'For speed'
+      - text: 'So length counts bytes, not characters'
+        correct: true
+      - 'To escape quotes'
+      - 'To add \r'
+    explain: 'A wrong length corrupts every later command.'
+
+  - id: e-pipe-mode
+    question: 'How does redis-cli --pipe differ from redis-cli reading commands from a file?'
+    options:
+      - 'It runs commands atomically'
+      - text: 'It streams everything and reads replies as they come, instead of waiting per command'
+        correct: true
+      - 'It skips replies'
+      - 'It uses a different port'
+    explain: 'That is why it is so much faster.'
+
+  - id: e-pipe-summary
+    question: 'A --pipe load ends with "errors: 2, replies: 500". What do you know?'
+    options:
+      - 'Nothing was written'
+      - text: '498 commands succeeded and 2 failed'
+        correct: true
+      - '2 replies were lost'
+      - 'It stopped at the first error'
+    explain: 'It prints the first errors it meets.'
+
+  - id: e-pipe-timeout
+    question: 'What does --pipe-timeout 10 do?'
+    options:
+      - 'Limits the load to 10 seconds'
+      - text: 'Aborts if no reply arrives for 10 seconds after everything was sent'
+        correct: true
+      - 'Sends 10 commands at a time'
+      - 'Retries 10 times'
+    explain: '0 waits forever.'
+
+  - id: e-overwrite
+    question: 'A mass load SETs a key that held a hash. What happens?'
+    options:
+      - 'WRONGTYPE'
+      - text: 'The key becomes a string; SET replaces any type'
+        correct: true
+      - 'The hash keeps the value'
+      - 'The load stops'
+    explain: 'Other commands would fail with WRONGTYPE.'
+
+  - id: e-loop
+    question: 'Why is a shell loop of redis-cli SET calls slow for a million keys?'
+    options:
+      - 'SET is slow'
+      - text: 'Each call starts a process and pays a round trip'
+        correct: true
+      - 'Redis throttles it'
+      - 'It is not'
+    explain: 'Stream the protocol instead.'
+
+  - id: e-benchmark-local
+    question: 'A benchmark on the server''s own machine shows 800,000 SET/s. What does that tell you?'
+    options:
+      - 'What the application will see'
+      - text: 'An upper bound with almost no network'
+        correct: true
+      - 'The network speed'
+      - 'Nothing'
+    explain: 'Measure from an application host for real numbers.'
+
+  - id: e-cmd-latency
+    kind: command
+    question: 'Measure the round trip to the local server once, with output fit for a script, bounded to 5 seconds.'
+    accept:
+      - timeout 5 redis-cli --latency --raw
+    pattern: '^timeout [0-9]+ redis-cli --latency --raw$'
+    explain: '--raw prints one line.'
+
+  - id: e-cmd-pipe
+    kind: command
+    question: 'Load the protocol file `data.resp` into Redis.'
+    accept:
+      - redis-cli --pipe < data.resp
+    pattern: '^redis-cli --pipe( --pipe-timeout [0-9]+)? < data\.resp$'
+    explain: 'It reads standard input.'
+
+  - id: e-cmd-bench
+    kind: command
+    question: 'Benchmark the `get` test with 50000 requests, pipelining 10, as CSV.'
+    accept:
+      - redis-benchmark --csv -t get -n 50000 -P 10
+    pattern: '^redis-benchmark( --csv| -t get| -n 50000| -P 10){4}$'
+    explain: 'Options can come in any order.'
+
+  - id: e-cmd-stdin
+    kind: command
+    question: 'Run the plain commands in `cmds.txt`, one per line, through redis-cli.'
+    accept:
+      - redis-cli < cmds.txt
+    pattern: '^redis-cli < cmds\.txt$'
+    explain: 'One round trip per command.'
+
+  - id: e-cmd-history
+    kind: command
+    question: 'Show the round trip every 2 seconds for 10 seconds, with raw output.'
+    accept:
+      - timeout 10 redis-cli --latency-history -i 2 --raw
+    pattern: '^timeout 10 redis-cli( --latency-history| -i 2| --raw){3}$'
+    explain: 'Each interval starts over.'
+
+  - id: e-cmd-printf
+    kind: command
+    question: 'Send `PING` in the Redis protocol through redis-cli --pipe with printf.'
+    accept:
+      - printf '*1\r\n$4\r\nPING\r\n' | redis-cli --pipe
+    pattern: '^printf ''\*1\\r\\n\$4\\r\\nPING\\r\\n'' \| redis-cli --pipe$'
+    explain: 'An array of one bulk string.'
+
+  - id: e-cmd-benchc
+    kind: command
+    question: 'Benchmark the `set` test with 20000 requests from one client, as CSV.'
+    accept:
+      - redis-benchmark --csv -t set -n 20000 -c 1
+    pattern: '^redis-benchmark( --csv| -t set| -n 20000| -c 1){4}$'
+    explain: 'One client measures the round trip.'
+
+  - id: e-cmd-zcard
+    kind: command
+    question: 'Count the members of the sorted set `board` after a load.'
+    accept:
+      - redis-cli ZCARD board
+    pattern: '^(redis-cli )?(?i:zcard) board$'
+    explain: 'Check a load by counting.'
+
+practical:
+  tasks:
+    - id: p-measure
+      title: Measure a round trip
+      goal: |
+        Measure the round trip to the local server once, with `redis-cli --latency --raw` bounded by `timeout`, and write its output line to `/home/learner/lab/exam-pl/latency.txt`.
+      hints:
+        - "`timeout 5 redis-cli --latency --raw > ~/lab/exam-pl/latency.txt`"
+      folder: /home/learner/lab/exam-pl
+      setup: mkdir -p /home/learner/lab/exam-pl
+      checks:
+        - name: one line of four numbers
+          run: awk 'NF == 4 && $1 >= 0 && $2 >= $1 && $4 > 0 {n++} END {print n}' /home/learner/lab/exam-pl/latency.txt
+          expect: "1"
+      solution: |
+        timeout 5 redis-cli --latency --raw > ~/lab/exam-pl/latency.txt
+
+    - id: p-load
+      title: Bulk-load a list of products
+      goal: |
+        `/home/learner/lab/exam-pl/stock.txt` holds 5,000 lines of a product id and a stock count. Load each into the hash `exam:stock` as a field (the id) and value (the count) with `HSET`, streaming the Redis protocol through `redis-cli --pipe`, one command per line.
+      hints:
+        - "Each command is `HSET exam:stock <id> <count>`: four strings, `*4`."
+        - "Generate it with `awk` and `printf`, then pipe it to `redis-cli --pipe`."
+      folder: /home/learner/lab/exam-pl
+      setup: |
+        mkdir -p /home/learner/lab/exam-pl
+        redis-cli DEL exam:stock >/dev/null
+        seq 1 5000 | awk '{printf "p%d %d\n", $1, ($1 * 37) % 500}' > /home/learner/lab/exam-pl/stock.txt
+      checks:
+        - name: 5000 fields
+          run: redis-cli HLEN exam:stock
+          expect: "5000"
+        - name: p4321 has its count
+          run: redis-cli HGET exam:stock p4321
+          expect: "377"
+      solution: |
+        awk '{printf "*4\r\n$4\r\nHSET\r\n$10\r\nexam:stock\r\n$%d\r\n%s\r\n$%d\r\n%s\r\n", length($1), $1, length($2), $2}' ~/lab/exam-pl/stock.txt | redis-cli --pipe
+
+    - id: p-errors
+      title: Count the failures
+      goal: |
+        `/home/learner/lab/exam-pl/incr.resp` holds a load of `INCR` commands, some aimed at keys that hold lists. Load it with `redis-cli --pipe` and write the number of failed commands, from the summary's `errors:` field, to `/home/learner/lab/exam-pl/errors.txt`.
+      hints:
+        - "`redis-cli --pipe < ~/lab/exam-pl/incr.resp | sed -n 's/^errors: \\([0-9]*\\),.*/\\1/p' > ~/lab/exam-pl/errors.txt`"
+      folder: /home/learner/lab/exam-pl
+      setup: |
+        mkdir -p /home/learner/lab/exam-pl
+        for i in $(seq 1 20); do redis-cli DEL exam:c:$i >/dev/null; done
+        for i in 3 7 11 19; do redis-cli RPUSH exam:c:$i x >/dev/null; done
+        seq 1 20 | awk '{k = "exam:c:" $1; printf "*2\r\n$4\r\nINCR\r\n$%d\r\n%s\r\n", length(k), k}' > /home/learner/lab/exam-pl/incr.resp
+      checks:
+        - name: errors.txt holds 4
+          run: cat /home/learner/lab/exam-pl/errors.txt
+          expect: "4"
+        - name: the other counters were incremented
+          run: redis-cli GET exam:c:20
+          expect: "1"
+      solution: |
+        redis-cli --pipe < ~/lab/exam-pl/incr.resp | sed -n 's/^errors: \([0-9]*\),.*/\1/p' > ~/lab/exam-pl/errors.txt

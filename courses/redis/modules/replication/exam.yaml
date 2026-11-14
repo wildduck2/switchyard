@@ -1,0 +1,480 @@
+id: replication-exam
+title: "[[replication]] exam: Replicas, resyncs and replica settings"
+intro: |
+  The practical part asks you to promote a replica and move the others under it without a full sync, to make a replica log in to its primary as an ACL user, and to size the lab server's backlog so the setting survives a restart.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-async
+    question: 'Replication is asynchronous. What does that mean for a write the primary has just acknowledged?'
+    options:
+      - 'Every replica already has it'
+      - text: 'It may not have reached any replica yet'
+        correct: true
+      - 'It is on disk on every replica'
+      - 'It is refused until a replica confirms it'
+    explain: 'The primary answers first and sends the write on afterwards.'
+
+  - id: e-role-primary
+    question: '`ROLE` on a primary answers `master`, `3021`, and one replica entry `127.0.0.1`, `6380`, `3021`. What do the two 3021s tell you?'
+    options:
+      - 'The replica has 3,021 keys'
+      - text: 'The primary has produced 3,021 bytes of stream, and the replica has confirmed all of them'
+        correct: true
+      - 'The replica is 3,021 seconds behind'
+      - 'Both servers have the same process ID'
+    explain: 'The first is the primary offset, the second the offset the replica acknowledged.'
+
+  - id: e-role-state
+    question: 'A replica''s `ROLE` shows the state `sync`. What is it doing?'
+    options:
+      - 'Waiting to connect'
+      - text: 'Receiving its copy of the primary''s data'
+        correct: true
+      - 'Following the live stream'
+      - 'Refusing to replicate'
+    explain: 'The states are connect, connecting, sync and connected.'
+
+  - id: e-readonly
+    question: 'A client sends `SET k v` to a replica with default settings. What does it get?'
+    options:
+      - 'OK, and the write is forwarded to the primary'
+      - 'OK, and the write stays on the replica'
+      - text: 'A READONLY error'
+        correct: true
+      - 'A MOVED redirect to the primary'
+    explain: 'replica-read-only is yes by default.'
+
+  - id: e-replicaof-data
+    question: 'A server holds 10,000 keys of its own. You run `REPLICAOF 10.0.0.5 6379` on it. What happens to those keys?'
+    options:
+      - 'They are merged into the primary'
+      - 'They are kept beside the primary''s keys'
+      - text: 'They are deleted and replaced with the primary''s data'
+        correct: true
+      - 'REPLICAOF refuses to run'
+    explain: 'A replica is an exact copy of its primary.'
+
+  - id: e-chain
+    question: '6381 replicates from 6380, which replicates from 6379. Why do all three report the same `master_replid`?'
+    options:
+      - 'They were started together'
+      - text: 'The sub-replica receives the top primary''s stream, forwarded by the replica in the middle'
+        correct: true
+      - 'The ID is the same on every server'
+      - 'The middle replica copies its ID to its replicas once a day'
+    explain: 'A chain spares the primary from sending the stream to every replica itself.'
+
+  - id: e-noone
+    question: 'You run `REPLICAOF NO ONE` on a replica that has its own replica. What follows?'
+    options:
+      - 'It empties itself and becomes a primary'
+      - text: 'It becomes a primary with its data, and its own replica keeps following it'
+        correct: true
+      - 'Its own replica is promoted too'
+      - 'It becomes a replica of every server'
+    explain: 'It also keeps the old replication ID as its secondary ID.'
+
+  - id: e-two-primaries
+    question: 'A replica was promoted and the old primary is still up, taking writes. What is wrong?'
+    options:
+      - 'Nothing, Redis merges the two later'
+      - text: 'There are two primaries and their data drifts apart; demote or stop the old one and repoint clients'
+        correct: true
+      - 'The old primary has become read-only'
+      - 'The promoted server will step down on its own'
+    explain: 'Sentinel and Cluster automate the demotion.'
+
+  - id: e-slaveof
+    question: 'What is `SLAVEOF`?'
+    options:
+      - 'A command that lists replicas'
+      - text: 'The old name of REPLICAOF, which still works'
+        correct: true
+      - 'A Sentinel command'
+      - 'A command removed in Redis 7'
+    explain: 'The old word also stays in ROLE, INFO and the slave-* setting names.'
+
+  - id: e-rewrite
+    question: 'A server became a replica with `REPLICAOF` at runtime. What makes it a replica again after a restart?'
+    options:
+      - 'Nothing, it always remembers'
+      - text: 'A `replicaof` line in its config file, or `CONFIG REWRITE` after the REPLICAOF'
+        correct: true
+      - 'Running SAVE'
+      - 'Its replicas reconnect it'
+    explain: 'A server started without a config file answers CONFIG REWRITE with an error.'
+
+  - id: e-offset
+    question: 'What does the replication offset count?'
+    options:
+      - 'Keys sent to replicas'
+      - 'Seconds since the primary started'
+      - text: 'Bytes of replication stream the primary has produced'
+        correct: true
+      - 'Replicas connected'
+    explain: 'Every write sent to replicas adds its size.'
+
+  - id: e-fullresync
+    question: 'A new replica sends `PSYNC ? -1`. What does the primary answer?'
+    options:
+      - '+CONTINUE'
+      - text: '+FULLRESYNC with its replication ID and offset, then the RDB'
+        correct: true
+      - 'An error: the replica has no ID'
+      - 'The backlog'
+    explain: '"?" and -1 mean "no history".'
+
+  - id: e-continue
+    question: 'A replica asks `PSYNC <id> 5001` and the primary has that ID and every byte after offset 5000 in its backlog. What does it answer?'
+    options:
+      - '+FULLRESYNC'
+      - text: '+CONTINUE, then only the missing bytes'
+        correct: true
+      - 'A new RDB'
+      - 'An error'
+    explain: 'That is a partial resynchronization.'
+
+  - id: e-diskless
+    question: 'With `repl-diskless-sync yes`, the default, where does the RDB of a full sync go?'
+    options:
+      - 'To dump.rdb on the primary, then to the replica'
+      - text: 'From the forked child straight into the replicas'' sockets'
+        correct: true
+      - 'Into the backlog'
+      - 'Nowhere; diskless sync sends commands'
+    explain: '"target: replicas sockets" in the primary''s log.'
+
+  - id: e-delay
+    question: 'Why does the primary wait `repl-diskless-sync-delay` seconds before a diskless transfer?'
+    options:
+      - 'To let the fork finish'
+      - text: 'So that replicas arriving together share one transfer'
+        correct: true
+      - 'To save bandwidth'
+      - 'To let the replica flush its data'
+    explain: 'A replica arriving after the transfer started waits for the next one.'
+
+  - id: e-channel
+    question: 'In a Redis 8 full sync, who holds the writes made while the RDB is in transit?'
+    options:
+      - 'The primary, in the replica''s output buffer'
+      - text: 'The replica, which receives them on its main connection while the RDB arrives on a second one'
+        correct: true
+      - 'Nobody; they are lost and resent later'
+      - 'The backlog only'
+    explain: '"Starting to receive RDB and replication stream in parallel."'
+
+  - id: e-backlog-min
+    question: '`CONFIG SET repl-backlog-size 1` succeeds. What does `CONFIG GET repl-backlog-size` show?'
+    options:
+      - '1'
+      - '0'
+      - text: '16384'
+        correct: true
+      - '1048576'
+    explain: '16 KB is the smallest backlog Redis allows.'
+
+  - id: e-backlog-size
+    question: 'A primary writes about 500 KB of stream per second, and replicas must survive 5-minute outages without a full sync. Which backlog is enough?'
+    options:
+      - '1mb'
+      - '16mb'
+      - text: '256mb'
+        correct: true
+      - 'The backlog does not matter'
+    explain: '500 KB/s × 300 s = 150 MB.'
+
+  - id: e-lack
+    question: 'The primary logs "Unable to partial resync with replica ... for lack of backlog". What happens next?'
+    options:
+      - 'The replica gives up'
+      - text: 'A full sync'
+        correct: true
+      - 'The primary grows its backlog and retries'
+      - 'The replica is promoted'
+    explain: 'The bytes it asked for were already overwritten.'
+
+  - id: e-replid2
+    question: 'After a promotion, what lets the old primary''s other replicas resume from the new primary with a partial resync?'
+    options:
+      - 'They all share one backlog'
+      - text: 'The promoted server keeps the old ID as master_replid2, valid up to second_repl_offset'
+        correct: true
+      - 'Sentinel copies the data'
+      - 'Nothing; they always need a full sync'
+    explain: 'The old primary, repointed, resumes the same way.'
+
+  - id: e-restart
+    question: 'An rlab replica restarts with its folder intact and resumes with a partial resync. Where did it find its ID and offset?'
+    options:
+      - 'In the primary''s log'
+      - text: 'In the dump.rdb it received in its last full sync'
+        correct: true
+      - 'In INFO replication'
+      - 'In the backlog of its own replicas'
+    explain: '"using my own master parameters to synthesize a cached master".'
+
+  - id: e-sync
+    question: 'Why does a client that sends `SYNC` make the primary write the RDB to disk first, even with diskless sync on?'
+    options:
+      - 'SYNC always needs two copies'
+      - text: 'It did not say `capa eof`, so the RDB must be sent with its length up front'
+        correct: true
+      - 'SYNC is only allowed from localhost'
+      - 'Disk is faster for old clients'
+    explain: 'The reply is `$<length>` and then the file.'
+
+  - id: e-ack
+    question: 'What does a replica send its primary every second?'
+    options:
+      - 'PING'
+      - text: 'REPLCONF ACK with its offset'
+        correct: true
+      - 'PSYNC'
+      - 'INFO replication'
+    explain: 'The lag in the primary''s slave0: line comes from it.'
+
+  - id: e-noauth
+    question: 'A replica''s link never comes up and its log says `NOAUTH Authentication required`. What fixes it on the replica?'
+    options:
+      - 'requirepass'
+      - text: 'masterauth (and masteruser, to log in as an ACL user)'
+        correct: true
+      - 'protected-mode no'
+      - 'replica-read-only no'
+    explain: 'masterauth is the password the replica sends.'
+
+  - id: e-acl
+    question: 'Which rights does an ACL user need to replicate?'
+    options:
+      - '+@all ~*'
+      - '+@read ~*'
+      - text: '+psync +replconf +ping'
+        correct: true
+      - '+sync +info'
+    explain: 'The data arrives in the stream, not through reads.'
+
+  - id: e-stale
+    question: 'A replica with `replica-serve-stale-data no` has lost its primary. What does `PING` answer?'
+    options:
+      - 'PONG'
+      - text: 'A MASTERDOWN error'
+        correct: true
+      - 'Nothing, the connection is closed'
+      - 'READONLY'
+    explain: 'INFO, CONFIG, REPLICAOF and a few others still work.'
+
+  - id: e-swapdb
+    question: 'What does `repl-diskless-load swapdb` do during a full sync?'
+    options:
+      - 'Writes the RDB to disk, then swaps files'
+      - text: 'Loads from the socket into a second dataset while the old one keeps serving, and swaps them on success'
+        correct: true
+      - 'Flushes the data first, then loads from the socket'
+      - 'Loads only when the replica is empty'
+    explain: 'It needs memory for both datasets.'
+
+  - id: e-modules
+    question: 'A replica with `repl-diskless-load swapdb` still logs "receiving streamed RDB from master with EOF to disk". Why, on the lab servers?'
+    options:
+      - 'swapdb is not supported in Redis 8'
+      - text: 'A loaded module isn''t aware of asynchronous loading, so the replica skips diskless load'
+        correct: true
+      - 'The primary has diskless sync off'
+      - 'The backlog is too small'
+    explain: 'The log says "Skipping diskless-load because there are modules that are not aware of async replication".'
+
+  - id: e-obl
+    question: 'A replica syncs, is dropped mid-sync for its output buffer, reconnects and syncs again, over and over. Which setting is too small?'
+    options:
+      - 'repl-backlog-size'
+      - text: 'client-output-buffer-limit for the slave class'
+        correct: true
+      - 'repl-timeout'
+      - 'replica-priority'
+    explain: 'The default is 256mb hard, 64mb for 60 seconds.'
+
+  - id: e-protected
+    question: 'Another machine gets `DENIED Redis is running in protected mode`. What is true of the server?'
+    options:
+      - 'It does not listen on the network'
+      - text: 'It listens on the address, but the default user has no password and protected mode is on'
+        correct: true
+      - 'It is a replica'
+      - 'It is out of memory'
+    explain: 'With nothing listening, the answer would be "Connection refused".'
+
+  - id: e-announce
+    question: 'A replica behind NAT is listed by its primary with the router''s address. Which settings make it announce a usable one?'
+    options:
+      - 'bind and port'
+      - text: 'replica-announce-ip and replica-announce-port'
+        correct: true
+      - 'replica-announced'
+      - 'masteruser and masterauth'
+    explain: 'They are sent in the handshake, so the replica must reconnect.'
+
+  - id: e-cut
+    question: 'The link between a primary and its replica is cut. With default settings, what does a client reading from the replica get?'
+    options:
+      - 'MASTERDOWN errors'
+      - text: 'The data as of the cut, with no sign it is old'
+        correct: true
+      - 'The latest data'
+      - 'Connection refused'
+    explain: 'Alert on master_link_status:down.'
+
+  - id: e-cmd-replicaof
+    kind: command
+    question: 'Make this server a replica of the server at 10.0.0.5, port 6379.'
+    accept:
+      - REPLICAOF 10.0.0.5 6379
+    pattern: '^(?i:replicaof|slaveof) 10\.0\.0\.5 6379$'
+    explain: 'It drops its own data and copies the primary''s.'
+
+  - id: e-cmd-noone
+    kind: command
+    question: 'Promote this replica to a primary that keeps its data.'
+    accept:
+      - REPLICAOF NO ONE
+    pattern: '^(?i:replicaof|slaveof) (?i:no one)$'
+    explain: 'Its replicas keep following it.'
+
+  - id: e-cmd-role
+    kind: command
+    question: 'Ask a server, in one word, what it is in replication.'
+    accept:
+      - ROLE
+    pattern: '^(?i:role)$'
+    explain: 'master, slave or sentinel, then the details.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'On a replica, close its connection to its primary, so that it reconnects.'
+    accept:
+      - CLIENT KILL TYPE master
+    pattern: '^(?i:client kill type master)$'
+    explain: 'It reconnects within a second, with a partial resync when it can.'
+
+  - id: e-cmd-masterauth
+    kind: command
+    question: 'On a replica, set the password it sends its primary to `hunter2`.'
+    accept:
+      - CONFIG SET masterauth hunter2
+    pattern: '^(?i:config set) masterauth hunter2$'
+    explain: 'Add masteruser to log in as an ACL user.'
+
+  - id: e-cmd-backlog
+    kind: command
+    question: 'Give this primary a replication backlog of 256 MB.'
+    accept:
+      - CONFIG SET repl-backlog-size 256mb
+    pattern: '^(?i:config set) repl-backlog-size (256mb|268435456)$'
+    explain: 'CONFIG REWRITE keeps it after a restart.'
+
+practical:
+  tasks:
+    - id: p-promote
+      title: A promotion without a full sync
+      goal: |
+        The lab server on 6379 has two replicas, on 6380 and 6381, and is about to go down for maintenance. Promote 6380 to primary. Then make 6381 a replica of 6380, and the lab server on 6379 a replica of 6380 too. None of them may need a full copy of the data: 6380 must serve both with partial resyncs.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        redis-cli REPLICAOF NO ONE > /dev/null
+        rlab replicas 2 > /dev/null
+      hints:
+        - "`REPLICAOF NO ONE` promotes a replica and keeps its data."
+        - "6380 keeps the old replication ID as its secondary ID, so both can resume from it."
+      checks:
+        - name: 6380 is a primary with two replicas
+          run: redis-cli -p 6380 INFO replication | tr -d '\r' | grep -E '^(role|connected_slaves):'
+          expect: |
+            role:master
+            connected_slaves:2
+          within: 20
+        - name: 6381 follows 6380
+          run: redis-cli -p 6381 INFO replication | tr -d '\r' | grep -E '^(master_port|master_link_status):'
+          expect: |
+            master_port:6380
+            master_link_status:up
+          within: 20
+        - name: the lab server follows 6380
+          run: redis-cli INFO replication | tr -d '\r' | grep -E '^(master_port|master_link_status):'
+          expect: |
+            master_port:6380
+            master_link_status:up
+          within: 20
+        - name: 6380 served no full sync
+          run: grep -c 'Full resync requested' /var/lib/rlab/6380/log; grep -c 'Partial resynchronization request' /var/lib/rlab/6380/log
+          match: '0\n[2-9][0-9]*'
+      solution: |
+        redis-cli -p 6380 REPLICAOF NO ONE
+        redis-cli -p 6381 REPLICAOF 127.0.0.1 6380
+        redis-cli REPLICAOF 127.0.0.1 6380
+        i=0; until redis-cli INFO replication | grep -q master_link_status:up || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6380 ROLE
+
+    - id: p-masteruser
+      title: Replicating as an ACL user
+      goal: |
+        A primary on 6392 needs a password for its default user. It also has an ACL user, `replicator`, with the password `r3pl` and only the rights replication needs. Its replica on 6393 has never synchronised. Make 6393 replicate from 6392 logged in as `replicator`, not as the default user, without changing the primary.
+      setup: |
+        redis-cli -p 6393 SHUTDOWN NOSAVE > /dev/null 2>&1; redis-cli -p 6392 -a adm1n --no-auth-warning SHUTDOWN NOSAVE > /dev/null 2>&1; redis-cli -p 6392 SHUTDOWN NOSAVE > /dev/null 2>&1
+        for p in 6392 6393; do i=0; while redis-cli -p $p PING > /dev/null 2>&1 && [ $i -lt 150 ]; do sleep 0.1; i=$((i+1)); done; rm -rf /var/lib/rlab/$p; done
+        rlab server 6392 > /dev/null
+        redis-cli -p 6392 SET ledger:1 closed > /dev/null
+        redis-cli -p 6392 ACL SETUSER replicator on '>r3pl' +psync +replconf +ping > /dev/null
+        redis-cli -p 6392 CONFIG SET requirepass adm1n > /dev/null
+        rlab server 6393 --replicaof 127.0.0.1 6392 > /dev/null
+      hints:
+        - "`masteruser` names the user the replica logs in as; `masterauth` is its password."
+        - "`CLIENT LIST TYPE replica` on the primary shows the user of the replica's connection."
+      checks:
+        - name: 6393's link is up
+          run: redis-cli -p 6393 INFO replication | tr -d '\r' | grep -E '^(master_port|master_link_status):'
+          expect: |
+            master_port:6392
+            master_link_status:up
+          within: 20
+        - name: it logged in as replicator
+          run: redis-cli -p 6392 -a adm1n --no-auth-warning CLIENT LIST TYPE replica | grep -o 'user=[a-z]*'
+          expect: user=replicator
+        - name: it has the primary's data
+          run: redis-cli -p 6393 GET ledger:1
+          expect: closed
+      solution: |
+        redis-cli -p 6393 CONFIG SET masteruser replicator
+        redis-cli -p 6393 CONFIG SET masterauth r3pl
+        i=0; until redis-cli -p 6393 INFO replication | grep -q master_link_status:up || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6393 GET ledger:1
+
+    - id: p-backlog
+      title: A backlog that outlives a restart
+      goal: |
+        The lab server's replicas fall into full syncs after short network outages. On the lab server on 6379, set the replication backlog to 64 MB, keep it for two hours (7200 seconds) after the last replica disconnects, and make both settings survive a restart of the server.
+      setup: |
+        redis-cli CONFIG SET repl-backlog-size 1mb > /dev/null
+        redis-cli CONFIG SET repl-backlog-ttl 3600 > /dev/null
+        if grep -q '^repl-backlog' /etc/redis/redis.conf; then redis-cli CONFIG REWRITE > /dev/null; fi
+        true
+      hints:
+        - "`CONFIG SET repl-backlog-size 64mb` and `CONFIG SET repl-backlog-ttl 7200`."
+        - "`CONFIG REWRITE` writes the running settings into `/etc/redis/redis.conf`."
+      checks:
+        - name: the running server has both
+          run: redis-cli CONFIG GET repl-backlog-size | tail -1; redis-cli CONFIG GET repl-backlog-ttl | tail -1
+          expect: |
+            67108864
+            7200
+        - name: the config file has both
+          run: grep -E '^repl-backlog-(size|ttl) ' /etc/redis/redis.conf | sort
+          expect: |
+            repl-backlog-size 64mb
+            repl-backlog-ttl 7200
+      solution: |
+        redis-cli CONFIG SET repl-backlog-size 64mb
+        redis-cli CONFIG SET repl-backlog-ttl 7200
+        redis-cli CONFIG REWRITE

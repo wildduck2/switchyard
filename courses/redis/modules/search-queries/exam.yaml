@@ -1,0 +1,447 @@
+id: search-queries-exam
+title: "[[search-queries]] exam: Search queries"
+intro: |
+  The practical part asks you to write a combined query in dialect 2, build a highlighted and sorted result page, and set up an index whose word matching fits its data.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-and
+    question: 'What does a space between two words mean in a query?'
+    options:
+      - 'OR'
+      - text: 'AND: both must appear'
+        correct: true
+      - 'A phrase'
+      - 'Optional'
+    explain: '| is OR.'
+
+  - id: e-phrase
+    question: 'What does "weeknight dinner" in double quotes match?'
+    options:
+      - 'Either word'
+      - 'Both words anywhere'
+      - text: 'The words next to each other, in that order'
+        correct: true
+      - 'The exact field value'
+    explain: 'SLOP loosens the distance.'
+
+  - id: e-slop
+    question: 'What does SLOP 0 without INORDER require?'
+    options:
+      - 'The words in order and adjacent'
+      - text: 'The words adjacent, in either order'
+        correct: true
+      - 'Nothing extra'
+      - 'An exact field match'
+    explain: 'INORDER adds the order.'
+
+  - id: e-prefix
+    question: 'What does chick* match?'
+    options:
+      - 'Words ending in chick'
+      - text: 'Words starting with chick'
+        correct: true
+      - 'Words containing chick'
+      - 'Only chick'
+    explain: '*icke* matches inside words.'
+
+  - id: e-fuzzy
+    question: 'What does %%chikn%% match?'
+    options:
+      - 'Words starting with chikn'
+      - text: 'Words within two letter edits of chikn'
+        correct: true
+      - 'Exactly chikn'
+      - 'Words sounding like chikn'
+    explain: 'One % per allowed edit, up to three.'
+
+  - id: e-tag
+    question: 'Which matches documents whose topic tag is cooking or travel?'
+    options:
+      - '@topic:cooking|travel'
+      - text: '@topic:{cooking | travel}'
+        correct: true
+      - '@topic:[cooking travel]'
+      - '@topic:(cooking, travel)'
+    explain: 'Tags go in braces.'
+
+  - id: e-range-open
+    question: 'Which matches year 2024 and later?'
+    options:
+      - '@year:{2024+}'
+      - text: '@year:[2024 +inf]'
+        correct: true
+      - '@year:2024..'
+      - '@year:(2024 inf)'
+    explain: 'In dialect 2, @year>=2024 too.'
+
+  - id: e-exclusive
+    question: 'What does ( do in @price:[(10 20]?'
+    options:
+      - 'Groups terms'
+      - text: 'Excludes 10 from the range'
+        correct: true
+      - 'Makes it optional'
+      - 'Starts a phrase'
+    explain: 'Each end can be excluded.'
+
+  - id: e-negate-tag
+    question: 'Which matches every article not tagged cooking?'
+    options:
+      - text: '-@topic:{cooking}'
+        correct: true
+      - '@topic:{!cooking}'
+      - '@topic:-{cooking}'
+      - 'NOT cooking'
+    explain: '- negates a term or field condition.'
+
+  - id: e-optional
+    question: 'What does ~pasta do in "@topic:{cooking} ~pasta"?'
+    options:
+      - 'Requires pasta'
+      - 'Excludes pasta'
+      - text: 'Makes pasta optional, ranking documents with it higher'
+        correct: true
+      - 'Matches words like pasta'
+    explain: 'All cooking articles match.'
+
+  - id: e-attr
+    question: 'What does => { $weight: 3.0; } after a group do?'
+    options:
+      - 'Filters to 3 results'
+      - text: 'Multiplies that group''s contribution to the score'
+        correct: true
+      - 'Sets slop to 3'
+      - 'Boosts the document permanently'
+    explain: '$slop, $inorder and $phonetic are other attributes.'
+
+  - id: e-dialect-default
+    question: 'Which dialect does the server use by default?'
+    options:
+      - text: '1, for compatibility'
+        correct: true
+      - '2'
+      - '3'
+      - 'The newest'
+    explain: 'Set DIALECT 2 per query or DEFAULT_DIALECT.'
+
+  - id: e-dialect-neg
+    question: 'How does dialect 2 read "pasta -fresh dinner"?'
+    options:
+      - 'pasta, not (fresh and dinner)'
+      - text: 'pasta, not fresh, and dinner'
+        correct: true
+      - 'pasta or dinner'
+      - 'A syntax error'
+    explain: 'Dialect 1 reads the first.'
+
+  - id: e-dialect-scope
+    question: 'In dialect 2, what does @title:pasta | chicken scope to the title?'
+    options:
+      - 'Both words'
+      - text: 'Only pasta'
+        correct: true
+      - 'Neither'
+      - 'Only chicken'
+    explain: 'In dialect 1 the scope covers both.'
+
+  - id: e-escape
+    question: 'Why does @code:{a-b} fail?'
+    options:
+      - 'Tags cannot contain letters'
+      - text: 'The hyphen is query syntax; escape it as a\-b or pass it with PARAMS'
+        correct: true
+      - 'Tags need quotes'
+      - 'It needs dialect 2'
+    explain: 'Punctuation must be escaped.'
+
+  - id: e-params
+    question: 'Why pass user input with PARAMS?'
+    options:
+      - 'It is required in dialect 1'
+      - text: 'The value is never parsed, so it needs no escaping and cannot change the query'
+        correct: true
+      - 'It caches the query'
+      - 'It is faster to type'
+    explain: 'Like SQL placeholders; it needs dialect 2.'
+
+  - id: e-total
+    question: 'What is the first element of every FT.SEARCH reply?'
+    options:
+      - 'The first key'
+      - text: 'The total number of matches'
+        correct: true
+      - 'The page size'
+      - 'The time taken'
+    explain: 'LIMIT 0 0 returns only that.'
+
+  - id: e-return-count
+    question: 'What is the count in RETURN for title AS headline?'
+    options:
+      - '1'
+      - '2'
+      - text: '3'
+        correct: true
+      - '4'
+    explain: 'Every word after the count is counted.'
+
+  - id: e-sortable
+    question: 'Why mark a field SORTABLE?'
+    options:
+      - 'SORTBY needs it'
+      - text: 'Its value is kept beside the document, so sorting does not read each one'
+        correct: true
+      - 'It enables ranges'
+      - 'It saves memory'
+    explain: 'SORTBY on other fields works more slowly.'
+
+  - id: e-deep
+    question: 'Why is LIMIT 100000 10 slow?'
+    options:
+      - 'The reply is large'
+      - text: 'The engine finds and orders every result before the offset'
+        correct: true
+      - 'Offsets are not indexed'
+      - 'It is not slow'
+    explain: 'Use a cursor or a sort key for deep walks.'
+
+  - id: e-inkeys
+    question: 'What does INKEYS 2 doc:1 doc:2 do?'
+    options:
+      - 'Returns doc:1 and doc:2 always'
+      - text: 'Searches only those two keys'
+        correct: true
+      - 'Excludes them'
+      - 'Fetches them after the search'
+    explain: 'Useful to rank a known set.'
+
+  - id: e-highlight
+    question: 'What does HIGHLIGHT TAGS ''['' '']'' do?'
+    options:
+      - 'Sorts by matched words'
+      - text: 'Wraps matched words in [ and ] in returned fields'
+        correct: true
+      - 'Adds tags to documents'
+      - 'Filters by tag'
+    explain: 'The default markers are <b> and </b>.'
+
+  - id: e-summarize
+    question: 'What does SUMMARIZE do to a long field?'
+    options:
+      - 'Counts its words'
+      - text: 'Replaces it with fragments around the matches'
+        correct: true
+      - 'Stems it'
+      - 'Truncates it to 10 characters'
+    explain: 'FRAGS, LEN and SEPARATOR shape the fragments.'
+
+  - id: e-timeout
+    question: 'A query passes the timeout with ON_TIMEOUT return. What does the client get?'
+    options:
+      - 'An error'
+      - text: 'The results found so far, which may be incomplete'
+        correct: true
+      - 'Nothing'
+      - 'A retry'
+    explain: 'Use ON_TIMEOUT fail to make it an error.'
+
+  - id: e-scorer
+    question: 'Which scorer is the default?'
+    options:
+      - 'TFIDF'
+      - text: 'BM25STD'
+        correct: true
+      - 'DISMAX'
+      - 'DOCSCORE'
+    explain: 'DEFAULT_SCORER changes it.'
+
+  - id: e-docscore
+    question: 'What does a document score of 0.2 do?'
+    options:
+      - 'Excludes the document'
+      - text: 'Multiplies its text score by 0.2'
+        correct: true
+      - 'Ranks it first'
+      - 'Adds 0.2'
+    explain: 'Scores run from 0 to 1, from SCORE or SCORE_FIELD.'
+
+  - id: e-stem
+    question: 'Why does "dinners" match documents that only say "dinner"?'
+    options:
+      - 'Fuzzy matching'
+      - text: 'Words and queries are stemmed to the same root'
+        correct: true
+      - 'Phonetic matching'
+      - 'A synonym'
+    explain: 'VERBATIM turns it off.'
+
+  - id: e-stopwords
+    question: 'Why does a search for "the" find nothing?'
+    options:
+      - 'It is too short'
+      - text: 'It is a stop word and was not indexed'
+        correct: true
+      - 'It needs quotes'
+      - 'Dialect 1 forbids it'
+    explain: 'STOPWORDS 0 on FT.CREATE indexes every word.'
+
+  - id: e-phonetic
+    question: 'What does PHONETIC dm:en add to a TEXT field?'
+    options:
+      - 'English stemming'
+      - text: 'Matches for words that sound alike'
+        correct: true
+      - 'Spell checking'
+      - 'Translation'
+    explain: 'Keep it for names.'
+
+  - id: e-explain
+    question: 'What does FT.EXPLAIN return?'
+    options:
+      - 'Timings'
+      - text: 'The parsed query tree, without running the query'
+        correct: true
+      - 'Each result''s score'
+      - 'The index schema'
+    explain: 'FT.EXPLAINCLI returns it as lines.'
+
+  - id: e-profile
+    question: 'In FT.PROFILE, a query returning nothing shows an iterator with 2000 reading operations. What does it mean?'
+    options:
+      - 'A bug'
+      - text: 'The query touched 2000 documents to find nothing, which is its cost'
+        correct: true
+      - 'It returned 2000 results'
+      - 'The index has 2000 shards'
+    explain: 'Cost follows work, not reply size.'
+
+  - id: e-cmd-count
+    kind: command
+    question: 'Count the documents in index `articles` that mention `budget`, without returning any.'
+    accept:
+      - redis-cli FT.SEARCH articles budget LIMIT 0 0
+    pattern: '^(redis-cli )?(?i:ft\.search) articles (budget|''budget''|"budget") (?i:limit) 0 0$'
+    explain: 'The total comes first.'
+
+  - id: e-cmd-sort
+    kind: command
+    question: 'Return the keys only of the 5 oldest `articles` matching `piano`, sorting by `year`.'
+    accept:
+      - redis-cli FT.SEARCH articles piano SORTBY year ASC LIMIT 0 5 NOCONTENT
+    pattern: '^(redis-cli )?(?i:ft\.search) articles (piano|''piano''|"piano")( (?i:sortby) year( (?i:asc))?| (?i:limit) 0 5| (?i:nocontent)){3}$'
+    explain: 'ASC is the default order.'
+
+  - id: e-cmd-tag
+    kind: command
+    question: 'Search `articles` for documents tagged `music` in the `topic` field, in dialect 2.'
+    accept:
+      - redis-cli FT.SEARCH articles '@topic:{music}' DIALECT 2
+    pattern: '^(redis-cli )?(?i:ft\.search) articles (''@topic:\{music\}''|"@topic:\{music\}") (?i:dialect) 2$'
+    explain: 'Quote the query for the shell.'
+
+  - id: e-cmd-params
+    kind: command
+    question: 'Search `skus` for the TAG `code` equal to `$c`, passing `c` as `AB-1` with PARAMS, in dialect 2.'
+    accept:
+      - redis-cli FT.SEARCH skus '@code:{$c}' PARAMS 2 c AB-1 DIALECT 2
+    pattern: '^(redis-cli )?(?i:ft\.search) skus ''@code:\{\$c\}'' (?i:params) 2 c (AB-1|''AB-1''|"AB-1") (?i:dialect) 2$'
+    explain: 'The value needs no escaping.'
+
+  - id: e-cmd-verbatim
+    kind: command
+    question: 'Search `articles` for exactly the word `dinners`, without stemming.'
+    accept:
+      - redis-cli FT.SEARCH articles dinners VERBATIM
+    pattern: '^(redis-cli )?(?i:ft\.search) articles (dinners|''dinners''|"dinners") (?i:verbatim)$'
+    explain: 'It finds nothing in this dataset.'
+
+  - id: e-cmd-scorer
+    kind: command
+    question: 'Search `articles` for `pasta` with scores, using the TFIDF scorer.'
+    accept:
+      - redis-cli FT.SEARCH articles pasta WITHSCORES SCORER TFIDF
+    pattern: '^(redis-cli )?(?i:ft\.search) articles (pasta|''pasta''|"pasta")( (?i:withscores)| (?i:scorer) (?i:tfidf)){2}$'
+    explain: 'WITHSCORES prints them.'
+
+  - id: e-cmd-explaincli
+    kind: command
+    question: 'Print the parse tree of `chicken -roast` on `articles`, as lines.'
+    accept:
+      - redis-cli FT.EXPLAINCLI articles 'chicken -roast'
+    pattern: '^(redis-cli )?(?i:ft\.explaincli) articles (''chicken -roast''|"chicken -roast")( (?i:dialect) [12])?$'
+    explain: 'FT.EXPLAIN returns one string.'
+
+  - id: e-cmd-profile
+    kind: command
+    question: 'Profile the search `piano` on `articles`.'
+    accept:
+      - redis-cli FT.PROFILE articles SEARCH QUERY piano
+    pattern: '^(redis-cli )?(?i:ft\.profile) articles (?i:search) ((?i:limited) )?(?i:query) (piano|''piano''|"piano")$'
+    explain: 'AGGREGATE profiles an aggregation.'
+
+practical:
+  tasks:
+    - id: p-combined
+      title: A combined query
+      goal: |
+        The `articles` index covers the `doc:` hashes. In dialect 2, count the `travel` or `finance` articles from 2020 to 2022 that mention `budget` but not `freelancer`, and write the count, as `FT.SEARCH ... LIMIT 0 0` prints it, to `/home/learner/lab/exam-sq/count.txt`.
+      hints:
+        - "`'@topic:{travel | finance} @year:[2020 2022] budget -freelancer'`"
+      folder: /home/learner/lab/exam-sq
+      setup: |
+        mkdir -p /home/learner/lab/exam-sq
+        redis-cli FT.DROPINDEX articles >/dev/null 2>&1
+        redis-cli FT.CREATE articles ON HASH PREFIX 1 doc: SCHEMA title TEXT WEIGHT 2 body TEXT topic TAG year NUMERIC SORTABLE >/dev/null
+        i=0; until [ "$(redis-cli FT.INFO articles | grep -A1 '^percent_indexed$' | tail -1)" = 1 ] || [ $i -ge 300 ]; do sleep 0.1; i=$((i+1)); done
+      checks:
+        - name: count.txt holds the count
+          run: test "$(cat /home/learner/lab/exam-sq/count.txt)" = "$(redis-cli FT.SEARCH articles '(@topic:{finance} | @topic:{travel}) @year>=2020 @year<=2022 budget -freelancer' DIALECT 2 LIMIT 0 0)" && echo match
+          expect: match
+      solution: |
+        redis-cli FT.SEARCH articles '@topic:{travel | finance} @year:[2020 2022] budget -freelancer' DIALECT 2 LIMIT 0 0 > ~/lab/exam-sq/count.txt
+
+    - id: p-page
+      title: A result page
+      goal: |
+        Using the `articles` index, write the second page of 2 results for `garden`, newest first by `year`, returning only `title`, with matches of `garden` wrapped in `<em>` and `</em>`, with `--raw` output, to `/home/learner/lab/exam-sq/page.txt`.
+      hints:
+        - "`redis-cli --raw FT.SEARCH articles garden SORTBY year DESC LIMIT 2 2 RETURN 1 title HIGHLIGHT FIELDS 1 title TAGS '<em>' '</em>'`"
+      folder: /home/learner/lab/exam-sq
+      setup: |
+        mkdir -p /home/learner/lab/exam-sq
+        redis-cli FT.DROPINDEX articles >/dev/null 2>&1
+        redis-cli FT.CREATE articles ON HASH PREFIX 1 doc: SCHEMA title TEXT WEIGHT 2 body TEXT topic TAG year NUMERIC SORTABLE >/dev/null
+        i=0; until [ "$(redis-cli FT.INFO articles | grep -A1 '^percent_indexed$' | tail -1)" = 1 ] || [ $i -ge 300 ]; do sleep 0.1; i=$((i+1)); done
+      checks:
+        - name: the page matches the query
+          run: test "$(cat /home/learner/lab/exam-sq/page.txt)" = "$(redis-cli --raw FT.SEARCH articles garden SORTBY year DESC LIMIT 2 2 RETURN 1 title HIGHLIGHT FIELDS 1 title TAGS '<em>' '</em>')" && echo match
+          expect: match
+        - name: the matches are marked
+          run: grep -c '<em>garden</em>' /home/learner/lab/exam-sq/page.txt
+          expect: "2"
+      solution: |
+        redis-cli --raw FT.SEARCH articles garden SORTBY year DESC LIMIT 2 2 RETURN 1 title HIGHLIGHT FIELDS 1 title TAGS '<em>' '</em>' > ~/lab/exam-sq/page.txt
+
+    - id: p-names
+      title: An index for names
+      goal: |
+        The `exam:guest:` hashes hold a `name`. Create an index named `exam_guests` with `name` as TEXT that does not stem and matches names that sound alike, so that `FT.SEARCH exam_guests 'catherine'` finds `Kathryn Smyth` and `FT.SEARCH exam_guests 'smiths' VERBATIM` finds nobody.
+      hints:
+        - "`name TEXT NOSTEM PHONETIC dm:en`"
+      setup: |
+        redis-cli FT.DROPINDEX exam_guests >/dev/null 2>&1
+        redis-cli HSET exam:guest:1 name 'Kathryn Smyth' >/dev/null
+        redis-cli HSET exam:guest:2 name 'Paul Jones' >/dev/null
+      checks:
+        - name: catherine finds Kathryn
+          run: i=0; until [ "$(redis-cli FT.INFO exam_guests 2>/dev/null | grep -A1 '^percent_indexed$' | tail -1)" = 1 ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done; redis-cli FT.SEARCH exam_guests catherine NOCONTENT
+          expect: |
+            1
+            exam:guest:1
+        - name: name is not stemmed
+          run: redis-cli FT.INFO exam_guests | grep -A8 '^name$' | grep -x -c NOSTEM
+          expect: "1"
+      solution: |
+        redis-cli FT.CREATE exam_guests ON HASH PREFIX 1 exam:guest: SCHEMA name TEXT NOSTEM PHONETIC dm:en

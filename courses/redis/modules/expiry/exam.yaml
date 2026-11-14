@@ -1,0 +1,425 @@
+id: expiry-exam
+title: "[[expiry]] exam: Expiry"
+intro: |
+  The practical part asks you to extend a session without ever shortening it, set expiries at fixed moments and only where none exists, and read expiry facts back from the server.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-any-type
+    question: 'Which keys can have a time to live?'
+    options:
+      - 'Strings only'
+      - 'Strings and hashes'
+      - text: 'Keys of every type'
+        correct: true
+      - 'Only keys created with SET ... EX'
+    explain: 'EXPIRE works on any key.'
+
+  - id: e-expire-missing
+    question: 'What does `EXPIRE nosuch 60` return?'
+    options:
+      - text: '0, and nothing is created'
+        correct: true
+      - '1'
+      - 'An error'
+      - '-2'
+    explain: 'It returns 1 only when the key exists.'
+
+  - id: e-expire-twice
+    question: 'k has a TTL of 100. What does `EXPIRE k 20` do?'
+    options:
+      - 'Nothing, because k already has a TTL'
+      - text: 'Replaces the TTL with 20'
+        correct: true
+      - 'Adds 20 to it'
+      - 'Fails'
+    explain: 'Without a condition, a new expiry replaces the old one.'
+
+  - id: e-expireat-past
+    question: 'What does `EXPIREAT k 1` do?'
+    options:
+      - 'Sets k to expire in one second'
+      - text: 'Deletes k at once, because the time is in the past'
+        correct: true
+      - 'Fails'
+      - 'Removes the TTL'
+    explain: 'A past moment, or EXPIRE with 0 or less, deletes the key.'
+
+  - id: e-persist
+    question: 'What does `PERSIST k` return when k has no TTL?'
+    options:
+      - '1'
+      - text: '0'
+        correct: true
+      - '-1'
+      - 'An error'
+    explain: 'It returns 1 only when it removed an expiry.'
+
+  - id: e-nx-opt
+    question: 'What does `EXPIRE k 60 NX` do?'
+    options:
+      - 'Expires k only if it does not exist'
+      - text: 'Sets the expiry only if k has none'
+        correct: true
+      - 'Sets the expiry only if k has one'
+      - 'Sets a 60 ms expiry'
+    explain: 'NX and XX test the expiry, not the key.'
+
+  - id: e-gt
+    question: 'k expires in 100 s. What does `EXPIRE k 30 GT` do?'
+    options:
+      - 'Sets 30'
+      - text: 'Nothing, because 30 would be earlier'
+        correct: true
+      - 'Sets 130'
+      - 'Deletes k'
+    explain: 'GT applies only when the new expiry is later.'
+
+  - id: e-gt-none
+    question: 'k has no expiry. What does `EXPIRE k 30 LT` do?'
+    options:
+      - 'Nothing'
+      - text: 'Sets the 30-second expiry, because no expiry counts as infinite'
+        correct: true
+      - 'Fails'
+      - 'Deletes k'
+    explain: 'LT always applies to a key with no expiry, and GT never does.'
+
+  - id: e-keeps-ttl
+    question: 'Which command keeps a key''s TTL?'
+    options:
+      - 'SET k new'
+      - 'GETSET k new'
+      - text: 'APPEND k more'
+        correct: true
+      - 'PERSIST k'
+    explain: 'Commands that change the value in place keep the TTL.'
+
+  - id: e-rename-ttl
+    question: 'What happens to the TTL when a key is renamed?'
+    options:
+      - 'It is cleared'
+      - text: 'It moves with the key'
+        correct: true
+      - 'It is reset to the original duration'
+      - 'The rename fails'
+    explain: 'RENAME keeps the expiry.'
+
+  - id: e-ttl-minus1
+    question: 'What does `TTL k` return for a key with no expiry?'
+    options:
+      - '0'
+      - text: '-1'
+        correct: true
+      - '-2'
+      - 'nil'
+    explain: '-2 is a missing key.'
+
+  - id: e-ttl-minus2
+    question: 'What does `TTL k` return when k does not exist?'
+    options:
+      - '-1'
+      - text: '-2'
+        correct: true
+      - '0'
+      - 'nil'
+    explain: 'Before 2.8 this also returned -1.'
+
+  - id: e-pttl
+    question: 'Why read PTTL instead of TTL?'
+    options:
+      - 'It is faster'
+      - text: 'TTL rounds to seconds; PTTL gives milliseconds'
+        correct: true
+      - 'TTL is deprecated'
+      - 'PTTL works on missing keys'
+    explain: 'For short TTLs the rounding matters.'
+
+  - id: e-expiretime
+    question: 'What does `EXPIRETIME k` return for a key with a TTL?'
+    options:
+      - 'The seconds left'
+      - text: 'The Unix time, in seconds, when it expires'
+        correct: true
+      - 'The time it was set'
+      - 'The TTL in milliseconds'
+    explain: 'PEXPIRETIME gives the same in milliseconds.'
+
+  - id: e-ttl-stale
+    question: 'Why can "if TTL > 1 then GET" still return nil?'
+    options:
+      - 'GET ignores TTL'
+      - text: 'The key can expire between the two commands'
+        correct: true
+      - 'TTL is cached'
+      - 'It cannot'
+    explain: 'Read the value and handle nil instead.'
+
+  - id: e-lazy
+    question: 'A key expired an hour ago and nothing touched it. Can `GET` return its value?'
+    options:
+      - 'Yes'
+      - text: 'No: every lookup checks the expiry and deletes an expired key'
+        correct: true
+      - 'Only if the active cycle is off'
+      - 'Only on a replica'
+    explain: 'Expiry is exact for readers.'
+
+  - id: e-lazy-memory
+    question: 'With the active cycle off, what happens to expired keys nobody reads?'
+    options:
+      - 'They are deleted at their expiry anyway'
+      - text: 'They stay in memory, invisible to commands, until touched'
+        correct: true
+      - 'They are written to disk'
+      - 'They are evicted'
+    explain: 'Lazy expiry only frees what is touched.'
+
+  - id: e-cycle-sample
+    question: 'How many keys does each active expire cycle sample per database, by default?'
+    options:
+      - '5'
+      - text: '20'
+        correct: true
+      - '100'
+      - 'All of them'
+    explain: 'It repeats while more than 25% of the sample expired.'
+
+  - id: e-cycle-25
+    question: 'When does the active cycle stop for a database?'
+    options:
+      - 'After one sample'
+      - text: 'When 25% or fewer of a sample had expired, or its time budget is used'
+        correct: true
+      - 'When every expired key is gone'
+      - 'After one second'
+    explain: 'About a quarter of keys with a TTL may be expired but in memory at any moment.'
+
+  - id: e-hz
+    question: 'What does raising `hz` do to expiry?'
+    options:
+      - 'Nothing'
+      - text: 'Runs the background cycle more often, freeing expired keys sooner for more CPU'
+        correct: true
+      - 'Makes TTLs more precise'
+      - 'Makes keys expire earlier than their TTL'
+    explain: 'hz is how often background tasks run, 10 times a second by default.'
+
+  - id: e-stale-perc
+    question: '`expired_stale_perc` keeps rising. What does it tell you?'
+    options:
+      - 'Clients read expired keys'
+      - text: 'The cycle is not keeping up: a growing share of keys with a TTL are expired but still in memory'
+        correct: true
+      - 'Keys expire too early'
+      - 'The clock is wrong'
+    explain: 'Raise active-expire-effort or hz if memory matters.'
+
+  - id: e-replica-expire
+    question: 'Who deletes an expired key on a replica?'
+    options:
+      - 'The replica''s own active cycle'
+      - text: 'The primary, by sending a DEL; the replica only hides it from reads meanwhile'
+        correct: true
+      - 'Nobody'
+      - 'The client'
+    explain: 'That keeps replica and primary consistent.'
+
+  - id: e-aof-absolute
+    question: 'How is `EXPIRE k 60` written to the AOF and sent to replicas?'
+    options:
+      - 'As EXPIRE k 60'
+      - text: 'As an absolute PEXPIREAT time in milliseconds'
+        correct: true
+      - 'It is not written'
+      - 'As TTL k'
+    explain: 'A later replay must not extend the key''s life.'
+
+  - id: e-rdb-load
+    question: 'A primary loads a snapshot in which some keys expired while it sat on disk. What happens to them?'
+    options:
+      - 'They are loaded and expire at once'
+      - text: 'They are skipped and never enter memory'
+        correct: true
+      - 'They are loaded with no TTL'
+      - 'Loading fails'
+    explain: 'A replica keeps them, waiting for the primary''s DEL.'
+
+  - id: e-clock
+    question: 'A server''s clock jumps forward by an hour. What happens to keys with a 10-minute TTL?'
+    options:
+      - 'Nothing'
+      - text: 'They expire at once, because expiry times are wall-clock moments'
+        correct: true
+      - 'Their TTLs grow by an hour'
+      - 'The server refuses commands'
+    explain: 'Run NTP; expiry depends on the clock.'
+
+  - id: e-expired-event
+    question: 'When does a keyspace notification for an expired key fire?'
+    options:
+      - 'Exactly at the expiry moment'
+      - text: 'When the key is actually removed, lazily or by the cycle, which can be later'
+        correct: true
+      - 'When the TTL is set'
+      - 'Never'
+    explain: 'Do not use it as an exact timer.'
+
+  - id: e-cmd-expire
+    kind: command
+    question: 'Make `cache:q` expire in 300 seconds.'
+    accept:
+      - redis-cli EXPIRE cache:q 300
+    pattern: '^(redis-cli )?(?i:expire) cache:q 300$'
+    explain: 'EXPIRE takes seconds.'
+
+  - id: e-cmd-pexpire
+    kind: command
+    question: 'Make `otp` expire in 1500 milliseconds.'
+    accept:
+      - redis-cli PEXPIRE otp 1500
+    pattern: '^(redis-cli )?(?i:pexpire) otp 1500$'
+    explain: 'PEXPIRE takes milliseconds.'
+
+  - id: e-cmd-expireat
+    kind: command
+    question: 'Make `sale` expire at the Unix time 1900000000.'
+    accept:
+      - redis-cli EXPIREAT sale 1900000000
+    pattern: '^(redis-cli )?(?i:expireat) sale 1900000000$'
+    explain: 'EXPIREAT takes a Unix time in seconds.'
+
+  - id: e-cmd-persist
+    kind: command
+    question: 'Remove the expiry from `profile:7`.'
+    accept:
+      - redis-cli PERSIST profile:7
+    pattern: '^(redis-cli )?(?i:persist) profile:7$'
+    explain: 'PERSIST returns 1 if it removed an expiry.'
+
+  - id: e-cmd-gt
+    kind: command
+    question: 'Extend `session:x` to 1800 seconds, but never shorten it.'
+    accept:
+      - redis-cli EXPIRE session:x 1800 GT
+    pattern: '^(redis-cli )?(?i:expire) session:x 1800 (?i:gt)$'
+    explain: 'GT applies only when the new expiry is later.'
+
+  - id: e-cmd-nx
+    kind: command
+    question: 'Give `job:9` a 60-second TTL only if it has none.'
+    accept:
+      - redis-cli EXPIRE job:9 60 NX
+    pattern: '^(redis-cli )?(?i:expire) job:9 60 (?i:nx)$'
+    explain: 'NX sets the expiry only on a key without one.'
+
+  - id: e-cmd-pttl
+    kind: command
+    question: 'Read the milliseconds left before `otp` expires.'
+    accept:
+      - redis-cli PTTL otp
+    pattern: '^(redis-cli )?(?i:pttl) otp$'
+    explain: 'PTTL returns milliseconds, or -1 or -2.'
+
+  - id: e-cmd-expiretime
+    kind: command
+    question: 'Read the Unix time, in seconds, at which `sale` expires.'
+    accept:
+      - redis-cli EXPIRETIME sale
+    pattern: '^(redis-cli )?(?i:expiretime) sale$'
+    explain: 'EXPIRETIME returns the moment, not a countdown.'
+
+  - id: e-cmd-stats
+    kind: command
+    question: 'Show the stats section of INFO, where expired_keys is.'
+    accept:
+      - redis-cli INFO stats
+    pattern: '^(redis-cli )?(?i:info) (?i:stats)$'
+    explain: 'expired_keys, expired_keys_active and expired_stale_perc are in stats.'
+
+  - id: e-cmd-hz
+    kind: command
+    question: 'Read the server''s hz setting.'
+    accept:
+      - redis-cli CONFIG GET hz
+    pattern: '^(redis-cli )?(?i:config) (?i:get) hz$'
+    explain: 'hz is how often background tasks run.'
+
+  - id: e-cmd-lt
+    kind: command
+    question: 'Shorten `token:1` to 10 seconds, but only if that is earlier than its current expiry.'
+    accept:
+      - redis-cli EXPIRE token:1 10 LT
+    pattern: '^(redis-cli )?(?i:expire) token:1 10 (?i:lt)$'
+    explain: 'LT applies only when the new expiry is earlier.'
+
+practical:
+  tasks:
+    - id: p-extend-only
+      title: Extend, never shorten
+      goal: |
+        Two sessions exist: `exam:s:1` expires in about 120 seconds and `exam:s:2` in about 7200. Give both an expiry of 3600 seconds with commands that can only extend: `exam:s:1` must end at about 3600 and `exam:s:2` must keep about 7200.
+      hints:
+        - '`EXPIRE key 3600 GT` for both.'
+      setup: |
+        redis-cli SET exam:s:1 a EX 120 >/dev/null
+        redis-cli SET exam:s:2 b EX 7200 >/dev/null
+      checks:
+        - name: exam:s:1 is about 3600
+          run: t=$(redis-cli --raw TTL exam:s:1); [ "$t" -gt 3500 ] && [ "$t" -le 3600 ] && echo ok || echo "TTL is $t"
+          expect: ok
+        - name: exam:s:2 is still about 7200
+          run: t=$(redis-cli --raw TTL exam:s:2); [ "$t" -gt 7000 ] && [ "$t" -le 7200 ] && echo ok || echo "TTL is $t"
+          expect: ok
+      solution: |
+        redis-cli EXPIRE exam:s:1 3600 GT
+        redis-cli EXPIRE exam:s:2 3600 GT
+
+    - id: p-only-where-none
+      title: Default expiries
+      goal: |
+        The keys `exam:c:1`, `exam:c:2` and `exam:c:3` are cache entries. Give each one an expiry at the Unix time 1950000000, but only those that have no expiry yet: `exam:c:2` already expires at 1940000000 and must keep that.
+      hints:
+        - '`EXPIREAT key 1950000000 NX` sets it only where there is none.'
+      setup: |
+        redis-cli SET exam:c:1 a >/dev/null
+        redis-cli SET exam:c:2 b EXAT 1940000000 >/dev/null
+        redis-cli SET exam:c:3 c >/dev/null
+      checks:
+        - name: the three expire at 1950000000, 1940000000 and 1950000000
+          run: for k in exam:c:1 exam:c:2 exam:c:3; do redis-cli --raw EXPIRETIME $k; done
+          expect: |
+            1950000000
+            1940000000
+            1950000000
+      solution: |
+        redis-cli EXPIREAT exam:c:1 1950000000 NX
+        redis-cli EXPIREAT exam:c:2 1950000000 NX
+        redis-cli EXPIREAT exam:c:3 1950000000 NX
+
+    - id: p-ttl-facts
+      title: Facts about expiry
+      goal: |
+        Write three lines to `/home/learner/lab/exam-ttl/facts.txt`: the `TTL` of `exam:t:none`, the `TTL` of `exam:t:missing`, and the `PEXPIRETIME` of `exam:t:at`.
+      hints:
+        - 'Use `redis-cli --raw` so each line is a bare number.'
+      folder: /home/learner/lab/exam-ttl
+      setup: |
+        mkdir -p /home/learner/lab/exam-ttl
+        redis-cli DEL exam:t:missing >/dev/null
+        redis-cli SET exam:t:none v >/dev/null
+        redis-cli SET exam:t:at v PXAT 1960000000123 >/dev/null
+      checks:
+        - name: facts.txt has -1, -2 and the expiry in milliseconds
+          run: cat /home/learner/lab/exam-ttl/facts.txt
+          expect: |
+            -1
+            -2
+            1960000000123
+      solution: |
+        cd ~/lab/exam-ttl
+        redis-cli --raw TTL exam:t:none > facts.txt
+        redis-cli --raw TTL exam:t:missing >> facts.txt
+        redis-cli --raw PEXPIRETIME exam:t:at >> facts.txt

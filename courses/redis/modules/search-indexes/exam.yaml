@@ -1,0 +1,464 @@
+id: search-indexes-exam
+title: "[[search-indexes]] exam: Search indexes"
+intro: |
+  The practical part asks you to index hashes with the right field types, index JSON by path, and rebuild an index under an alias without losing data.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'What does an index give that SCAN plus client-side filtering does not?'
+    options:
+      - 'Persistence'
+      - text: 'Answers to field queries without reading every key'
+        correct: true
+      - 'Replication'
+      - 'Compression'
+    explain: 'The index is updated on each write and read on each query.'
+
+  - id: e-follow
+    question: 'How does an index stay current after an HSET to a covered key?'
+    options:
+      - 'A nightly job reindexes'
+      - 'The client calls FT.ADD'
+      - text: 'Redis updates it inside the write'
+        correct: true
+      - 'It refreshes every second'
+    explain: 'A search after the write sees it.'
+
+  - id: e-prefix
+    question: 'What does PREFIX 2 order: invoice: do?'
+    options:
+      - 'Indexes two keys'
+      - text: 'Covers keys starting with order: or invoice:'
+        correct: true
+      - 'Limits the index to 2 documents'
+      - 'Sets two languages'
+    explain: 'The number counts the prefixes that follow.'
+
+  - id: e-noprefix
+    question: 'What does an index with no PREFIX cover?'
+    options:
+      - 'Nothing'
+      - text: 'Every key of its type in the database'
+        correct: true
+      - 'Keys named after the index'
+      - 'Only new keys'
+    explain: 'Rarely what you want.'
+
+  - id: e-scan
+    question: 'Right after FT.CREATE on a large database, what does a search see?'
+    options:
+      - 'Every document'
+      - text: 'Only what the background scan has indexed so far'
+        correct: true
+      - 'An error until the scan ends'
+      - 'Nothing at all'
+    explain: 'Wait for percent_indexed to reach 1.'
+
+  - id: e-scan-keys
+    question: 'Why does a scan for an index over 3 keys still take time on a big database?'
+    options:
+      - 'It copies each key'
+      - text: 'It reads the whole keyspace to find keys that match the prefix'
+        correct: true
+      - 'It sorts the keys'
+      - 'It does not'
+    explain: 'Only the key name tells whether the prefix matches.'
+
+  - id: e-filter
+    question: 'What does FILTER ''@status == "active"'' do in FT.CREATE?'
+    options:
+      - 'Filters search results at query time'
+      - text: 'Indexes only documents that pass the expression, checked again on each write'
+        correct: true
+      - 'Deletes inactive documents'
+      - 'Adds a status field'
+    explain: 'A document leaves the index when it stops passing.'
+
+  - id: e-unlisted
+    question: 'A hash field is not in SCHEMA. What can a search do with it?'
+    options:
+      - 'Query it'
+      - text: 'Return it, but not query it'
+        correct: true
+      - 'Sort by it'
+      - 'Nothing'
+    explain: 'Only indexed fields can be queried.'
+
+  - id: e-tag-vs-text
+    question: 'Which type suits an order status?'
+    options:
+      - 'TEXT'
+      - text: 'TAG'
+        correct: true
+      - 'NUMERIC'
+      - 'GEO'
+    explain: 'Exact values filtered by equality.'
+
+  - id: e-text-stem
+    question: 'What does a TEXT field do to "chairs" by default?'
+    options:
+      - 'Stores it as written'
+      - text: 'Lower-cases it and indexes its stem, chair'
+        correct: true
+      - 'Splits it on commas'
+      - 'Ignores it'
+    explain: 'NOSTEM keeps words as written.'
+
+  - id: e-weight
+    question: 'What does WEIGHT 2 on a TEXT field change?'
+    options:
+      - 'The field''s memory'
+      - text: 'Matches in that field count twice as much in the score'
+        correct: true
+      - 'How many values it holds'
+      - 'Its sort order'
+    explain: 'The default weight is 1.'
+
+  - id: e-tag-sep
+    question: 'A TAG field holds "red,blue". How many tags is that?'
+    options:
+      - 'One'
+      - text: 'Two, split on the default comma separator'
+        correct: true
+      - 'Zero'
+      - 'Depends on the dialect'
+    explain: 'SEPARATOR changes the character.'
+
+  - id: e-tag-case
+    question: 'Without CASESENSITIVE, does @tag:{RED} match a document tagged red?'
+    options:
+      - text: 'Yes'
+        correct: true
+      - 'No'
+      - 'Only with DIALECT 2'
+      - 'Only for TEXT'
+    explain: 'TAG folds case by default.'
+
+  - id: e-tagvals
+    question: 'What does FT.TAGVALS index field return?'
+    options:
+      - 'The top 10 tags'
+      - text: 'Every distinct value of the TAG field'
+        correct: true
+      - 'Tag counts'
+      - 'The documents per tag'
+    explain: 'All at once; keep it for small sets.'
+
+  - id: e-geo-order
+    question: 'In what order does a GEO field expect its point?'
+    options:
+      - 'latitude,longitude'
+      - text: 'longitude,latitude'
+        correct: true
+      - 'x;y'
+      - 'Either'
+    explain: 'The same order as GEOADD.'
+
+  - id: e-geoshape
+    question: 'What does a GEOSHAPE field hold?'
+    options:
+      - 'A radius'
+      - text: 'A polygon or point in WKT'
+        correct: true
+      - 'A geohash'
+      - 'A bounding box only'
+    explain: 'SPHERICAL or FLAT coordinates.'
+
+  - id: e-vector
+    question: 'What must DIM in a VECTOR field match?'
+    options:
+      - 'The number of documents'
+      - text: 'The length of the embeddings stored'
+        correct: true
+      - 'The number of fields'
+      - 'Nothing'
+    explain: 'A vector of the wrong length fails to index.'
+
+  - id: e-noindex
+    question: 'Why NOINDEX SORTABLE on a field?'
+    options:
+      - text: 'To sort by it without paying to search it'
+        correct: true
+      - 'To hide it from results'
+      - 'To make it case-sensitive'
+      - 'To index it later'
+    explain: 'It stays sortable but is not searchable.'
+
+  - id: e-missing
+    question: 'Which option lets ismissing(@f) find documents without f?'
+    options:
+      - 'INDEXEMPTY'
+      - text: 'INDEXMISSING'
+        correct: true
+      - 'NOINDEX'
+      - 'SORTABLE'
+    explain: 'INDEXEMPTY covers fields that exist but are empty.'
+
+  - id: e-failure
+    question: 'HSET writes price=abc to a NUMERIC price. What happens?'
+    options:
+      - 'HSET fails'
+      - text: 'HSET succeeds, the document leaves the index, hash_indexing_failures rises'
+        correct: true
+      - 'price is indexed as 0'
+      - 'The index drops'
+    explain: 'Check the counter after loading data.'
+
+  - id: e-json-star
+    question: 'Why ''$.tags[*]'' for a TAG field over an array?'
+    options:
+      - text: 'It indexes each element as its own tag'
+        correct: true
+      - 'It is faster'
+      - 'Arrays need DIALECT 2'
+      - 'It sorts the tags'
+    explain: 'Each element becomes a value.'
+
+  - id: e-json-as
+    question: 'What does AS do in ''$.specs.weight_kg'' AS weight NUMERIC?'
+    options:
+      - 'Copies the value to a hash field'
+      - text: 'Names the field weight for queries'
+        correct: true
+      - 'Converts kilograms'
+      - 'Makes it sortable'
+    explain: 'Queries say @weight.'
+
+  - id: e-json-return
+    question: 'A JSON index hit, with no RETURN, carries what?'
+    options:
+      - 'The aliases only'
+      - text: 'The whole document as $'
+        correct: true
+      - 'Only the key'
+      - 'The first field'
+    explain: 'RETURN takes JSONPaths or aliases.'
+
+  - id: e-json-numarray
+    question: 'Does @days:[4 10] match a document whose $.days[*] is [2,5]?'
+    options:
+      - text: 'Yes; any element in range matches'
+        correct: true
+      - 'No; every element must be in range'
+      - 'Only the first element counts'
+      - 'Arrays cannot be NUMERIC'
+    explain: 'Multi-value numeric fields match on any element.'
+
+  - id: e-alter
+    question: 'What can FT.ALTER do?'
+    options:
+      - 'Change a field''s type'
+      - 'Remove a field'
+      - text: 'Add fields, rescanning existing documents unless SKIPINITIALSCAN'
+        correct: true
+      - 'Rename the index'
+    explain: 'For anything else, build a new index.'
+
+  - id: e-dropindex
+    question: 'What does FT.DROPINDEX idx DD do?'
+    options:
+      - 'Drops the index, keeps documents'
+      - text: 'Drops the index and deletes its documents'
+        correct: true
+      - 'Drops duplicate documents'
+      - 'Disables the index'
+    explain: 'Without DD, documents stay.'
+
+  - id: e-drop-legacy
+    question: 'What does the legacy FT.DROP idx do without KEEPDOCS?'
+    options:
+      - 'Drops only the index'
+      - text: 'Drops the index and deletes its documents'
+        correct: true
+      - 'Nothing in 8.10'
+      - 'Empties the index'
+    explain: 'Use FT.DROPINDEX.'
+
+  - id: e-del-legacy
+    question: 'What does FT.DEL idx doc:1 do?'
+    options:
+      - 'Removes doc:1 from the index only'
+      - text: 'Deletes the key doc:1'
+        correct: true
+      - 'Fails in 8.10'
+      - 'Marks doc:1 hidden'
+    explain: 'The legacy command deletes the document.'
+
+  - id: e-alias
+    question: 'How do you switch the alias shop from v1 to a rebuilt v2 in one step?'
+    options:
+      - 'FT.ALIASDEL then FT.ALIASADD'
+      - text: 'FT.ALIASUPDATE shop v2'
+        correct: true
+      - 'RENAME v1 v2'
+      - 'FT.ALTER v1 ALIAS v2'
+    explain: 'No query sees the alias missing.'
+
+  - id: e-gc
+    question: 'After deleting a million indexed documents, index memory falls slowly. Why?'
+    options:
+      - 'A memory leak'
+      - text: 'The garbage collector removes stale index entries a little at a time'
+        correct: true
+      - 'The documents are kept'
+      - 'FT.INFO is cached'
+    explain: 'It runs in the background.'
+
+  - id: e-cmd-create
+    kind: command
+    question: 'Create an index `orders` over hashes starting `order:`, with `status` as TAG and `total` as NUMERIC.'
+    accept:
+      - 'redis-cli FT.CREATE orders ON HASH PREFIX 1 order: SCHEMA status TAG total NUMERIC'
+    pattern: '^(redis-cli )?(?i:ft\.create) orders (?i:on hash) (?i:prefix) 1 order: (?i:schema) (status (?i:tag) total (?i:numeric)|total (?i:numeric) status (?i:tag))$'
+    explain: 'ON HASH, then PREFIX count, then SCHEMA.'
+
+  - id: e-cmd-json
+    kind: command
+    question: 'Create an index `books` over JSON keys starting `book:`, with `$.title` aliased `title` as TEXT.'
+    accept:
+      - 'redis-cli FT.CREATE books ON JSON PREFIX 1 book: SCHEMA ''$.title'' AS title TEXT'
+    pattern: '^(redis-cli )?(?i:ft\.create) books (?i:on json) (?i:prefix) 1 book: (?i:schema) (''\$\.title''|"\$\.title"|\$\.title) (?i:as) title (?i:text)$'
+    explain: 'The path, AS, the alias, the type.'
+
+  - id: e-cmd-tagvals
+    kind: command
+    question: 'List every distinct value of the TAG field `status` in the index `orders`.'
+    accept:
+      - redis-cli FT.TAGVALS orders status
+    pattern: '^(redis-cli )?(?i:ft\.tagvals) orders status$'
+    explain: 'Only TAG fields.'
+
+  - id: e-cmd-alter
+    kind: command
+    question: 'Add a TAG field `region` to the index `orders`.'
+    accept:
+      - redis-cli FT.ALTER orders SCHEMA ADD region TAG
+    pattern: '^(redis-cli )?(?i:ft\.alter) orders ((?i:skipinitialscan) )?(?i:schema add) region (?i:tag)$'
+    explain: 'Existing documents are rescanned.'
+
+  - id: e-cmd-dropindex
+    kind: command
+    question: 'Delete the index `orders` and keep every document.'
+    accept:
+      - redis-cli FT.DROPINDEX orders
+    pattern: '^(redis-cli )?(?i:ft\.dropindex) orders$'
+    explain: 'DD would delete the documents.'
+
+  - id: e-cmd-aliasadd
+    kind: command
+    question: 'Make `live` an alias of the index `orders_v3`.'
+    accept:
+      - redis-cli FT.ALIASADD live orders_v3
+    pattern: '^(redis-cli )?(?i:ft\.alias(add|update)) live orders_v3$'
+    explain: 'Alias first, then the index.'
+
+  - id: e-cmd-aliaslist
+    kind: command
+    question: 'List the aliases of the index `orders_v3`.'
+    accept:
+      - redis-cli FT.ALIASLIST orders_v3
+    pattern: '^(redis-cli )?(?i:ft\.aliaslist) orders_v3$'
+    explain: 'New in 8.10.'
+
+  - id: e-cmd-info
+    kind: command
+    question: 'Show the definition and statistics of the index `orders`.'
+    accept:
+      - redis-cli FT.INFO orders
+    pattern: '^(redis-cli )?(?i:ft\.info) orders$'
+    explain: 'Watch num_docs, percent_indexed and hash_indexing_failures.'
+
+  - id: e-cmd-list
+    kind: command
+    question: 'List every index on the server.'
+    accept:
+      - redis-cli FT._LIST
+    pattern: '^(redis-cli )?(?i:ft\._list)$'
+    explain: 'The underscore is part of the name.'
+
+practical:
+  tasks:
+    - id: p-tickets
+      title: Index support tickets
+      goal: |
+        The `exam:ticket:` hashes have `subject` (words), `status` (open, closed), `priority` (a number) and `office` (a `longitude,latitude` point). Create an index named `exam_tickets` with each field as the right type, so that `FT.SEARCH exam_tickets '@status:{open} @priority:[3 5] @office:[-9.14 38.71 10 km]'` finds the one urgent open ticket in Lisbon.
+      hints:
+        - "`subject TEXT status TAG priority NUMERIC office GEO`"
+      setup: |
+        redis-cli FT.DROPINDEX exam_tickets >/dev/null 2>&1
+        redis-cli HSET exam:ticket:1 subject 'printer offline' status open priority 4 office '-9.1393,38.7101' >/dev/null
+        redis-cli HSET exam:ticket:2 subject 'password reset' status closed priority 5 office '-9.1393,38.7101' >/dev/null
+        redis-cli HSET exam:ticket:3 subject 'monitor flicker' status open priority 2 office '-9.1393,38.7101' >/dev/null
+        redis-cli HSET exam:ticket:4 subject 'vpn down' status open priority 5 office '-8.6110,41.1496' >/dev/null
+      checks:
+        - name: the query finds ticket 1
+          run: i=0; until [ "$(redis-cli FT.INFO exam_tickets 2>/dev/null | grep -A1 '^percent_indexed$' | tail -1)" = 1 ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done; redis-cli FT.SEARCH exam_tickets '@status:{open} @priority:[3 5] @office:[-9.14 38.71 10 km]' NOCONTENT
+          expect: |
+            1
+            exam:ticket:1
+        - name: subject is searchable by word
+          run: redis-cli FT.SEARCH exam_tickets '@subject:printer' NOCONTENT
+          expect: |
+            1
+            exam:ticket:1
+      solution: |
+        redis-cli FT.CREATE exam_tickets ON HASH PREFIX 1 exam:ticket: SCHEMA subject TEXT status TAG priority NUMERIC office GEO
+
+    - id: p-json
+      title: Index nested JSON
+      goal: |
+        The `exam:book:` JSON documents have a `title`, an array `genres` and a nested `stats.pages`. Create an index named `exam_books` with `$.title` as TEXT aliased `title`, every genre as a TAG aliased `genre`, and `$.stats.pages` as NUMERIC aliased `pages`.
+      hints:
+        - "`'$.genres[*]' AS genre TAG`"
+      setup: |
+        redis-cli FT.DROPINDEX exam_books >/dev/null 2>&1
+        redis-cli JSON.SET exam:book:1 '$' '{"title":"Dune","genres":["scifi","classic"],"stats":{"pages":412}}' >/dev/null
+        redis-cli JSON.SET exam:book:2 '$' '{"title":"Emma","genres":["romance","classic"],"stats":{"pages":474}}' >/dev/null
+        redis-cli JSON.SET exam:book:3 '$' '{"title":"Neuromancer","genres":["scifi"],"stats":{"pages":271}}' >/dev/null
+      checks:
+        - name: two classics
+          run: i=0; until [ "$(redis-cli FT.INFO exam_books 2>/dev/null | grep -A1 '^percent_indexed$' | tail -1)" = 1 ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done; redis-cli FT.SEARCH exam_books '@genre:{classic}' LIMIT 0 0
+          expect: "2"
+        - name: one scifi book under 300 pages
+          run: redis-cli FT.SEARCH exam_books '@genre:{scifi} @pages:[0 300]' NOCONTENT
+          expect: |
+            1
+            exam:book:3
+        - name: title is searchable
+          run: redis-cli FT.SEARCH exam_books '@title:emma' LIMIT 0 0
+          expect: "1"
+      solution: |
+        redis-cli FT.CREATE exam_books ON JSON PREFIX 1 exam:book: SCHEMA '$.title' AS title TEXT '$.genres[*]' AS genre TAG '$.stats.pages' AS pages NUMERIC
+
+    - id: p-alias
+      title: Rebuild under an alias
+      goal: |
+        The alias `exam_live` points at `exam_v1`, which indexes the `exam:item:` hashes with `name` as TEXT. Build `exam_v2` over the same keys with `name` as TEXT and `kind` as TAG, move `exam_live` to it, and drop `exam_v1` without deleting any `exam:item:` hash.
+      hints:
+        - "`FT.ALIASUPDATE exam_live exam_v2`, then `FT.DROPINDEX exam_v1` with no DD."
+      setup: |
+        redis-cli FT.DROPINDEX exam_v2 >/dev/null 2>&1
+        redis-cli FT.DROPINDEX exam_v1 >/dev/null 2>&1
+        redis-cli HSET exam:item:1 name 'red kettle' kind kitchen >/dev/null
+        redis-cli HSET exam:item:2 name 'blue lamp' kind office >/dev/null
+        redis-cli HSET exam:item:3 name 'green kettle' kind kitchen >/dev/null
+        redis-cli FT.CREATE exam_v1 ON HASH PREFIX 1 exam:item: SCHEMA name TEXT >/dev/null
+        redis-cli FT.ALIASADD exam_live exam_v1 >/dev/null
+      checks:
+        - name: the alias answers a kind query
+          run: i=0; until [ "$(redis-cli FT.INFO exam_v2 2>/dev/null | grep -A1 '^percent_indexed$' | tail -1)" = 1 ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done; redis-cli FT.SEARCH exam_live '@kind:{kitchen}' LIMIT 0 0
+          expect: "2"
+        - name: exam_v1 is gone
+          run: redis-cli FT._LIST | grep -x -c exam_v1
+          expect: "0"
+        - name: the items survive
+          run: redis-cli EXISTS exam:item:1 exam:item:2 exam:item:3
+          expect: "3"
+      solution: |
+        redis-cli FT.CREATE exam_v2 ON HASH PREFIX 1 exam:item: SCHEMA name TEXT kind TAG
+        until [ "$(redis-cli FT.INFO exam_v2 | grep -A1 '^percent_indexed$' | tail -1)" = 1 ]; do sleep 0.1; done
+        redis-cli FT.ALIASUPDATE exam_live exam_v2
+        redis-cli FT.DROPINDEX exam_v1

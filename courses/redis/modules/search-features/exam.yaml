@@ -1,0 +1,457 @@
+id: search-features-exam
+title: "[[search-features]] exam: Search features"
+intro: |
+  The practical part asks you to set up spelling help and synonyms for a shop's search, build an autocomplete dictionary, and change the engine's settings.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-spell-source
+    question: 'Where do FT.SPELLCHECK suggestions come from by default?'
+    options:
+      - 'A built-in English dictionary'
+      - text: 'The words in the index'
+        correct: true
+      - 'Synonym groups'
+      - 'Suggestion dictionaries'
+    explain: 'TERMS INCLUDE adds a custom dictionary.'
+
+  - id: e-spell-score
+    question: 'What does the score beside a spelling suggestion measure?'
+    options:
+      - 'Letter distance'
+      - text: 'The fraction of documents that contain the suggestion'
+        correct: true
+      - 'Its BM25 score'
+      - 'How often users chose it'
+    explain: 'Common words rank first.'
+
+  - id: e-spell-known
+    question: 'A query word is in the index. What does FT.SPELLCHECK return for it?'
+    options:
+      - 'The word with score 1'
+      - text: 'Nothing; only unknown words are listed'
+        correct: true
+      - 'An error'
+      - 'Its synonyms'
+    explain: 'Known words need no correction.'
+
+  - id: e-distance
+    question: 'What does DISTANCE 2 change?'
+    options:
+      - 'Two suggestions per word'
+      - text: 'Suggestions may be up to two letter edits away'
+        correct: true
+      - 'Two words per query'
+      - 'Scores doubled'
+    explain: 'Default 1, at most 4.'
+
+  - id: e-exclude
+    question: 'Which keeps product names from being reported as typos?'
+    options:
+      - 'TERMS INCLUDE names'
+      - text: 'TERMS EXCLUDE names, with the names in a dictionary'
+        correct: true
+      - 'DISTANCE 0'
+      - 'NOSTEM'
+    explain: 'INCLUDE would suggest them instead.'
+
+  - id: e-dictadd
+    question: 'What does FT.DICTADD return?'
+    options:
+      - 'OK'
+      - text: 'How many words were new'
+        correct: true
+      - 'The dictionary size'
+      - 'The words'
+    explain: 'FT.DICTDEL returns how many were removed.'
+
+  - id: e-syn-two-ends
+    question: 'How do synonyms work in the engine?'
+    options:
+      - 'Only at query time'
+      - text: 'Words are indexed with their group, and query words expand to it'
+        correct: true
+      - 'Only at index time'
+      - 'Through the stemmer'
+    explain: 'EXPLAINCLI shows the ~group expansion.'
+
+  - id: e-syn-scan
+    question: 'Why can a search right after FT.SYNUPDATE miss old documents?'
+    options:
+      - 'Synonyms need a restart'
+      - text: 'Existing documents are rescanned in the background'
+        correct: true
+      - 'Synonyms apply only to new keys'
+      - 'It cannot'
+    explain: 'Wait for the rescan, as after FT.CREATE.'
+
+  - id: e-syn-skip
+    question: 'What does SKIPINITIALSCAN on FT.SYNUPDATE leave out?'
+    options:
+      - 'New documents'
+      - text: 'Existing documents, which never get the group'
+        correct: true
+      - 'The query expansion'
+      - 'Nothing'
+    explain: 'Use it only on an empty index.'
+
+  - id: e-syn-symmetric
+    question: 'Group g has laptop and notebook. Does notebook find laptop documents?'
+    options:
+      - text: 'Yes; groups are symmetric'
+        correct: true
+      - 'No'
+      - 'Only with FUZZY'
+      - 'Only in dialect 2'
+    explain: 'One-way rules belong in the application.'
+
+  - id: e-synadd
+    question: 'What does FT.SYNADD do in 8.10?'
+    options:
+      - 'Adds a synonym group'
+      - text: 'Replies that it is no longer supported'
+        correct: true
+      - 'Deletes a group'
+      - 'Lists groups'
+    explain: 'Use FT.SYNUPDATE.'
+
+  - id: e-syndump
+    question: 'What does FT.SYNDUMP list?'
+    options:
+      - 'Groups and their sizes'
+      - text: 'Each word and the groups it belongs to'
+        correct: true
+      - 'Documents per group'
+      - 'Removed synonyms'
+    explain: 'A word may be in several groups.'
+
+  - id: e-sug-key
+    question: 'What is a suggestion dictionary?'
+    options:
+      - 'A field of an index'
+      - text: 'A key of its own, a trie of phrases, filled by FT.SUGADD'
+        correct: true
+      - 'A synonym group'
+      - 'A hash'
+    explain: 'TYPE shows trietype0.'
+
+  - id: e-sug-new
+    question: 'A product is added with HSET. Does FT.SUGGET suggest it?'
+    options:
+      - 'Yes, at once'
+      - text: 'No, until the application adds it with FT.SUGADD'
+        correct: true
+      - 'After the next scan'
+      - 'Only with FUZZY'
+    explain: 'The dictionary is not tied to documents.'
+
+  - id: e-sug-incr
+    question: 'What does INCR on FT.SUGADD do?'
+    options:
+      - 'Adds 1 to the dictionary size'
+      - text: 'Adds the score to the phrase''s existing score'
+        correct: true
+      - 'Replaces the score'
+      - 'Adds a payload'
+    explain: 'Count picks with it.'
+
+  - id: e-sug-default
+    question: 'How many completions does FT.SUGGET return by default?'
+    options:
+      - '1'
+      - text: '5'
+        correct: true
+      - '10'
+      - 'All'
+    explain: 'MAX changes it.'
+
+  - id: e-sug-score
+    question: 'Why does WITHSCORES not show the stored score?'
+    options:
+      - 'It is rounded'
+      - text: 'The score is adjusted for how well the prefix covers the phrase'
+        correct: true
+      - 'It is the rank'
+      - 'It shows the payload'
+    explain: 'Short phrases that match well can win.'
+
+  - id: e-sug-payload
+    question: 'What is a PAYLOAD on a suggestion for?'
+    options:
+      - 'Its score'
+      - text: 'Data returned with it, such as an id to open'
+        correct: true
+      - 'Fuzzy matching'
+      - 'Expiry'
+    explain: 'WITHPAYLOADS returns it.'
+
+  - id: e-sugdel
+    question: 'How do you remove one phrase from a suggestion dictionary?'
+    options:
+      - 'DEL key phrase'
+      - text: 'FT.SUGDEL key phrase'
+        correct: true
+      - 'FT.SUGADD key phrase 0'
+      - 'HDEL key phrase'
+    explain: 'DEL would remove the whole dictionary.'
+
+  - id: e-hybrid-why
+    question: 'What does FT.HYBRID combine?'
+    options:
+      - 'Two indexes'
+      - text: 'A full-text query and a vector similarity query'
+        correct: true
+      - 'Search and aggregate'
+      - 'Hashes and JSON'
+    explain: 'Words and meaning together.'
+
+  - id: e-hybrid-vec
+    question: 'How does the query vector reach FT.HYBRID?'
+    options:
+      - 'As JSON text in the query'
+      - text: 'As a parameter, PARAMS 2 vec <bytes>, referred to as $vec'
+        correct: true
+      - 'From a key name'
+      - 'It is computed by Redis'
+    explain: 'redis-cli -X reads it from stdin.'
+
+  - id: e-rrf
+    question: 'What does RRF score a document by?'
+    options:
+      - 'Its raw scores'
+      - text: 'The sum of 1 / (constant + rank) over the lists it appears in'
+        correct: true
+      - 'Its distance only'
+      - 'Its BM25 only'
+    explain: 'Ranks only, so no scale tuning.'
+
+  - id: e-linear
+    question: 'What do ALPHA and BETA set in COMBINE LINEAR?'
+    options:
+      - 'Result limits'
+      - text: 'The weights of the text and vector scores'
+        correct: true
+      - 'The RRF constant'
+      - 'HNSW parameters'
+    explain: 'ALPHA is text, BETA is vector.'
+
+  - id: e-hybrid-filter
+    question: 'What does FILTER inside the VSIM clause narrow?'
+    options:
+      - 'The whole result'
+      - text: 'Only the vector side'
+        correct: true
+      - 'Only the text side'
+      - 'The fusion'
+    explain: 'Text matches can still come back.'
+
+  - id: e-hybrid-dialect
+    question: 'What happens if you pass DIALECT 2 to FT.HYBRID?'
+    options:
+      - 'It uses dialect 2'
+      - text: 'It is refused; FT.HYBRID uses the default dialect setting'
+        correct: true
+      - 'It is ignored'
+      - 'Only the text side uses it'
+    explain: 'Set search-default-dialect instead.'
+
+  - id: e-config-new
+    question: 'Since 8.0, how are the engine''s settings named and changed?'
+    options:
+      - 'Only with FT.CONFIG'
+      - text: 'As search-* settings with CONFIG GET and CONFIG SET'
+        correct: true
+      - 'In a separate file'
+      - 'They cannot be changed'
+    explain: 'FT.CONFIG still works with old names.'
+
+  - id: e-config-same
+    question: 'FT.CONFIG SET TIMEOUT 1000 runs. What does CONFIG GET search-timeout show?'
+    options:
+      - '500'
+      - text: '1000'
+        correct: true
+      - 'Nothing'
+      - 'An error'
+    explain: 'Both names reach one setting.'
+
+  - id: e-config-persist
+    question: 'How do you keep a CONFIG SET search-* change across restarts?'
+    options:
+      - 'FT.CONFIG SAVE'
+      - text: 'CONFIG REWRITE'
+        correct: true
+      - 'BGSAVE'
+      - 'It is kept automatically'
+    explain: 'It writes redis.conf.'
+
+  - id: e-config-immutable
+    question: 'CONFIG SET search-ext-load fails with "can''t set immutable config". Why?'
+    options:
+      - 'Wrong name'
+      - text: 'Some settings can only be set at startup'
+        correct: true
+      - 'It needs FT.CONFIG'
+      - 'Extensions are disabled'
+    explain: 'Put them in redis.conf.'
+
+  - id: e-extensions
+    question: 'What can an engine extension add?'
+    options:
+      - 'New data types'
+      - text: 'Custom scoring functions and query expanders'
+        correct: true
+      - 'New dialects'
+      - 'Replication'
+    explain: 'It runs inside the server, so load only trusted code.'
+
+  - id: e-cmd-spell
+    kind: command
+    question: 'Suggest corrections for `colr` on the index `products`.'
+    accept:
+      - redis-cli FT.SPELLCHECK products colr
+    pattern: '^(redis-cli )?(?i:ft\.spellcheck) products (colr|''colr''|"colr")( (?i:distance) [1-4])?$'
+    explain: 'Only unknown words come back.'
+
+  - id: e-cmd-dictadd
+    kind: command
+    question: 'Add `Acme` and `Stark` to the dictionary `brands`.'
+    accept:
+      - redis-cli FT.DICTADD brands Acme Stark
+    pattern: '^(redis-cli )?(?i:ft\.dictadd) brands (Acme Stark|Stark Acme)$'
+    explain: 'It returns how many were new.'
+
+  - id: e-cmd-dictdump
+    kind: command
+    question: 'List the words in the dictionary `brands`.'
+    accept:
+      - redis-cli FT.DICTDUMP brands
+    pattern: '^(redis-cli )?(?i:ft\.dictdump) brands$'
+    explain: 'Sorted.'
+
+  - id: e-cmd-synupdate
+    kind: command
+    question: 'On index `shop`, put `sofa` and `couch` in the synonym group `seats`.'
+    accept:
+      - redis-cli FT.SYNUPDATE shop seats sofa couch
+    pattern: '^(redis-cli )?(?i:ft\.synupdate) shop seats ((?i:skipinitialscan) )?(sofa couch|couch sofa)$'
+    explain: 'The group id comes first.'
+
+  - id: e-cmd-sugadd
+    kind: command
+    question: 'Add `red shoes` with score 3 to the suggestion dictionary `ac`.'
+    accept:
+      - redis-cli FT.SUGADD ac 'red shoes' 3
+    pattern: '^(redis-cli )?(?i:ft\.sugadd) ac (''red shoes''|"red shoes") 3$'
+    explain: 'Quote the phrase.'
+
+  - id: e-cmd-sugget
+    kind: command
+    question: 'Get up to 10 completions of `re` from `ac`, with their scores.'
+    accept:
+      - redis-cli FT.SUGGET ac re WITHSCORES MAX 10
+    pattern: '^(redis-cli )?(?i:ft\.sugget) ac re( (?i:withscores)| (?i:max) 10){2}$'
+    explain: 'FUZZY would allow a typo.'
+
+  - id: e-cmd-suglen
+    kind: command
+    question: 'Count the phrases in the suggestion dictionary `ac`.'
+    accept:
+      - redis-cli FT.SUGLEN ac
+    pattern: '^(redis-cli )?(?i:ft\.suglen) ac$'
+    explain: 'FT.SUGDEL removes one.'
+
+  - id: e-cmd-config
+    kind: command
+    question: 'Make dialect 2 the engine''s default, using the search- setting name.'
+    accept:
+      - redis-cli CONFIG SET search-default-dialect 2
+    pattern: '^(redis-cli )?(?i:config set) search-default-dialect 2$'
+    explain: 'FT.CONFIG SET DEFAULT_DIALECT 2 is the old form.'
+
+  - id: e-cmd-help
+    kind: command
+    question: 'Describe the engine setting `TIMEOUT` with the old interface.'
+    accept:
+      - redis-cli FT.CONFIG HELP TIMEOUT
+    pattern: '^(redis-cli )?(?i:ft\.config help) (?i:timeout)$'
+    explain: 'It shows the description and value.'
+
+practical:
+  tasks:
+    - id: p-spell
+      title: Spelling help for brands
+      goal: |
+        An index `exam_shop` covers the `product:` hashes with `name` as TEXT. Create a dictionary `exam_brands` holding the brands `Tyrell`, `Initech` and `Globex`, then write the spelling suggestions for `globx` with that dictionary included, with `--raw`, to `/home/learner/lab/exam-sf/spell.txt`.
+      hints:
+        - "`redis-cli FT.DICTADD exam_brands Tyrell Initech Globex`"
+        - "`redis-cli --raw FT.SPELLCHECK exam_shop globx TERMS INCLUDE exam_brands`"
+      folder: /home/learner/lab/exam-sf
+      setup: |
+        mkdir -p /home/learner/lab/exam-sf
+        redis-cli FT.DICTDEL exam_brands Tyrell Initech Globex >/dev/null 2>&1
+        redis-cli FT.DROPINDEX exam_shop >/dev/null 2>&1
+        redis-cli FT.CREATE exam_shop ON HASH PREFIX 1 product: SCHEMA name TEXT >/dev/null
+        i=0; until [ "$(redis-cli FT.INFO exam_shop | grep -A1 '^percent_indexed$' | tail -1)" = 1 ] || [ $i -ge 300 ]; do sleep 0.1; i=$((i+1)); done
+      checks:
+        - name: the dictionary has three brands
+          run: redis-cli FT.DICTDUMP exam_brands | wc -l | tr -d ' '
+          expect: "3"
+        - name: Globex is suggested
+          run: grep -x -c -i globex /home/learner/lab/exam-sf/spell.txt | awk '$1 >= 1 {print "yes"}'
+          expect: "yes"
+      solution: |
+        redis-cli FT.DICTADD exam_brands Tyrell Initech Globex
+        redis-cli --raw FT.SPELLCHECK exam_shop globx TERMS INCLUDE exam_brands > ~/lab/exam-sf/spell.txt
+
+    - id: p-syn
+      title: Synonyms for a shop
+      goal: |
+        The index `exam_ads` covers the `exam:ad:` hashes' `body`. Make `sofa`, `couch` and `settee` synonyms in a group named `seat`, so that `FT.SEARCH exam_ads couch` finds all three ads.
+      hints:
+        - "`redis-cli FT.SYNUPDATE exam_ads seat sofa couch settee`"
+      setup: |
+        redis-cli FT.DROPINDEX exam_ads >/dev/null 2>&1
+        redis-cli HSET exam:ad:1 body 'grey sofa for sale' >/dev/null
+        redis-cli HSET exam:ad:2 body 'leather couch, like new' >/dev/null
+        redis-cli HSET exam:ad:3 body 'antique settee' >/dev/null
+        redis-cli FT.CREATE exam_ads ON HASH PREFIX 1 exam:ad: SCHEMA body TEXT >/dev/null
+      checks:
+        - name: couch finds three ads
+          run: i=0; until [ "$(redis-cli FT.SEARCH exam_ads couch LIMIT 0 0)" = 3 ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done; redis-cli FT.SEARCH exam_ads couch LIMIT 0 0
+          expect: "3"
+        - name: the group is named seat
+          run: redis-cli FT.SYNDUMP exam_ads | grep -x -c seat
+          expect: "3"
+      solution: |
+        redis-cli FT.SYNUPDATE exam_ads seat sofa couch settee
+
+    - id: p-ac
+      title: Autocomplete with picks
+      goal: |
+        Build the suggestion dictionary `exam:ac` with `green tea` (score 5), `green salad` (score 4) and `grape juice` (score 1), each with its product key as a payload: `product:7`, `product:8` and `product:9`. Then record two picks of `green salad`, each adding 1 to its score, and write the first completion of `gre` with its payload, as `FT.SUGGET ... MAX 1 WITHPAYLOADS` prints it with `--raw`, to `/home/learner/lab/exam-sf/top.txt`.
+      hints:
+        - "`redis-cli FT.SUGADD exam:ac 'green tea' 5 PAYLOAD product:7`"
+        - "`redis-cli FT.SUGADD exam:ac 'green salad' 1 INCR`, twice."
+      folder: /home/learner/lab/exam-sf
+      setup: |
+        mkdir -p /home/learner/lab/exam-sf
+        redis-cli DEL exam:ac >/dev/null
+      checks:
+        - name: three phrases
+          run: redis-cli FT.SUGLEN exam:ac
+          expect: "3"
+        - name: green salad leads with its payload
+          run: cat /home/learner/lab/exam-sf/top.txt
+          expect: |
+            green salad
+            product:8
+      solution: |
+        redis-cli FT.SUGADD exam:ac 'green tea' 5 PAYLOAD product:7
+        redis-cli FT.SUGADD exam:ac 'green salad' 4 PAYLOAD product:8
+        redis-cli FT.SUGADD exam:ac 'grape juice' 1 PAYLOAD product:9
+        redis-cli FT.SUGADD exam:ac 'green salad' 1 INCR PAYLOAD product:8
+        redis-cli FT.SUGADD exam:ac 'green salad' 1 INCR PAYLOAD product:8
+        redis-cli --raw FT.SUGGET exam:ac gre MAX 1 WITHPAYLOADS > ~/lab/exam-sf/top.txt

@@ -1,0 +1,452 @@
+id: resharding-exam
+title: "[[resharding]] exam: resharding"
+intro: |
+  The practical part asks you to move slots with redis-cli, take a primary out of a cluster, and move a slot with an atomic slot migration.
+passPercent: 80
+minutes: 35
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'Why reshard a cluster?'
+    options:
+      - text: 'To give a new primary its share of slots, to empty a primary before removing it, or to spread load'
+        correct: true
+      - 'To change the number of slots'
+      - 'To change the hash function'
+      - 'To turn replicas into primaries'
+    explain: 'There are always 16384 slots. Resharding changes which primary serves which.'
+
+  - id: e-step-order
+    question: 'In the classic procedure, what are the first two steps for moving a slot from A to B?'
+    options:
+      - text: 'SETSLOT IMPORTING on B naming A, then SETSLOT MIGRATING on A naming B'
+        correct: true
+      - 'MIGRATING on A, then IMPORTING on B'
+      - 'SETSLOT NODE on every primary'
+      - 'MIGRATE every key, then SETSLOT'
+    explain: 'B must accept ASK redirects before A starts sending them.'
+
+  - id: e-migrating-owner
+    question: 'You send CLUSTER SETSLOT 16000 MIGRATING <id> to a node that doesn''t serve slot 16000. What happens?'
+    options:
+      - 'It starts migrating'
+      - text: 'It''s refused: only the owner can mark a slot migrating'
+        correct: true
+      - 'The slot moves to that node'
+      - 'It marks the slot importing instead'
+    explain: 'IMPORTING, the other way round, is refused by the owner.'
+
+  - id: e-getkeys
+    question: 'Which command lists the keys to move, in batches?'
+    options:
+      - 'SCAN with MATCH'
+      - text: 'CLUSTER GETKEYSINSLOT <slot> <count>'
+        correct: true
+      - 'CLUSTER COUNTKEYSINSLOT'
+      - 'KEYS *'
+    explain: 'The count is required, and the batch then goes to MIGRATE ... KEYS.'
+
+  - id: e-migrate-keys
+    question: 'What does MIGRATE 127.0.0.1 7001 "" 0 5000 KEYS a b c do?'
+    options:
+      - 'Moves the key "", then fails'
+      - text: 'Moves a, b and c to 7001 in one command; the empty key argument means the keys follow KEYS'
+        correct: true
+      - 'Copies a, b and c, keeping them here'
+      - 'Moves the slots of a, b and c'
+    explain: 'On the target, the keys are written with RESTORE-ASKING.'
+
+  - id: e-node-refuses
+    question: 'You send CLUSTER SETSLOT <slot> NODE <target> to the source while it still holds keys of the slot. What happens?'
+    options:
+      - 'The keys are deleted'
+      - 'The keys move with the slot'
+      - text: 'It''s refused: the source can''t give away a slot it still holds keys for'
+        correct: true
+      - 'The slot becomes unassigned'
+    explain: 'Move the keys first.'
+
+  - id: e-node-order
+    question: 'In which order does SETSLOT ... NODE go out at the end?'
+    options:
+      - text: 'Target, then source, then the other primaries'
+        correct: true
+      - 'Source, then target'
+      - 'Only the other primaries'
+      - 'Any order'
+    explain: 'If the source let go first, it would send clients to a target that doesn''t own the slot yet.'
+
+  - id: e-node-epoch
+    question: 'What does SETSLOT ... NODE do to the config epoch of the importing target?'
+    options:
+      - 'Nothing'
+      - text: 'Gives it a new, highest epoch, unless it already has the highest, so its claim wins'
+        correct: true
+      - 'Sets it to 0'
+      - 'Copies the source''s epoch'
+    explain: 'The only time a node raises its own epoch without a vote.'
+
+  - id: e-other-primaries
+    question: 'Why send SETSLOT ... NODE to the primaries that took no part in the move?'
+    options:
+      - 'They must vote'
+      - text: 'They''d learn it from the target''s messages anyway; telling them makes them learn it at once'
+        correct: true
+      - 'Otherwise the slot is lost'
+      - 'To copy the keys to them'
+    explain: 'The docs mark that step as optional.'
+
+  - id: e-stable
+    question: 'What does CLUSTER SETSLOT <slot> STABLE do?'
+    options:
+      - 'Assigns the slot to the node'
+      - text: 'Clears a MIGRATING or IMPORTING state on the node'
+        correct: true
+      - 'Locks the slot against moves'
+      - 'Deletes the slot''s keys'
+    explain: 'It''s what --cluster fix uses to close a slot left open.'
+
+  - id: e-reshard-args
+    question: 'Which options make redis-cli --cluster reshard run without asking anything?'
+    options:
+      - text: '--cluster-from, --cluster-to, --cluster-slots and --cluster-yes'
+        correct: true
+      - '--cluster-replicas'
+      - '--cluster-simulate'
+      - 'None: it always asks'
+    explain: '--cluster-from all takes the slots from every other primary.'
+
+  - id: e-reshard-84
+    question: 'Running against Redis 8.4 or later, redis-cli --cluster reshard prints "Waiting for migration task ... to complete". Why?'
+    options:
+      - 'It moves keys with MIGRATE in a background task'
+      - text: 'It asks the target for an atomic slot migration, and waits for that task'
+        correct: true
+      - 'It waits for a failover'
+      - 'It waits for the user to type yes'
+    explain: 'Against older servers it uses the six-step procedure.'
+
+  - id: e-add-node
+    question: 'What does redis-cli --cluster add-node 127.0.0.1:7003 127.0.0.1:7000 do?'
+    options:
+      - 'Gives 7003 a share of the slots'
+      - text: 'Copies the cluster''s functions to 7003 and has it meet the cluster; 7003 is an empty primary'
+        correct: true
+      - 'Makes 7003 a replica of 7000'
+      - 'Restarts 7000'
+    explain: 'Rebalance, or reshard, to give it slots.'
+
+  - id: e-agree
+    question: 'Right after add-node, rebalance says "Nodes don''t agree about configuration!" What should you do?'
+    options:
+      - 'Run --cluster fix'
+      - text: 'Wait until --cluster check says all nodes agree: not every node has met the new one yet'
+        correct: true
+      - 'Remove the node again'
+      - 'Restart the cluster'
+    explain: 'The new node spreads through gossip, which takes a moment.'
+
+  - id: e-empty-masters
+    question: 'Why did rebalance leave a new, empty primary alone?'
+    options:
+      - text: 'Primaries with no slots only get a share with --cluster-use-empty-masters'
+        correct: true
+      - 'It needs a replica first'
+      - 'Its weight is 0 by default'
+      - 'It isn''t in the cluster'
+    explain: '--cluster-simulate shows the plan without moving anything.'
+
+  - id: e-weights
+    question: 'With --cluster-weight, one primary has weight 2 and two have weight 1. How are the slots shared?'
+    options:
+      - 'Evenly'
+      - text: 'The weight-2 primary gets twice the slots of each weight-1 primary: about half, then a quarter each'
+        correct: true
+      - 'The weight-2 primary gets all of them'
+      - 'Weights only matter for replicas'
+    explain: 'A weight of 0 empties a primary.'
+
+  - id: e-threshold
+    question: 'Rebalance does nothing on a cluster that''s nearly balanced. Why?'
+    options:
+      - text: 'It only moves slots when a primary is further from its share than a threshold, set with --cluster-threshold'
+        correct: true
+      - 'It only runs on new clusters'
+      - 'It needs --cluster-yes'
+      - 'It''s broken'
+    explain: 'Small imbalances aren''t worth the moves.'
+
+  - id: e-add-replica
+    question: 'How does add-node add a replica of a given primary?'
+    options:
+      - text: 'With --cluster-slave and --cluster-master-id <primary ID>'
+        correct: true
+      - 'With --cluster-replicas 1'
+      - 'It can''t: use REPLICAOF'
+      - 'With --cluster-weight'
+    explain: 'Without --cluster-master-id, it picks the primary with the fewest replicas.'
+
+  - id: e-del-full
+    question: 'You run del-node on a primary that still serves slots. What happens?'
+    options:
+      - 'Its slots move to the others'
+      - text: 'It''s refused: empty it first'
+        correct: true
+      - 'Its replica takes over'
+      - 'The slots become unassigned'
+    explain: 'Rebalance with a weight of 0 for it, or reshard its slots away.'
+
+  - id: e-del-what
+    question: 'What happens to a node del-node removed?'
+    options:
+      - 'It''s shut down'
+      - text: 'The other nodes forget it, and it''s reset with CLUSTER RESET SOFT; it keeps running, alone'
+        correct: true
+      - 'Its data is deleted'
+      - 'It becomes a replica'
+    explain: 'Stop it yourself.'
+
+  - id: e-call
+    question: 'Which redis-cli command runs DBSIZE on every node of a cluster?'
+    options:
+      - text: 'redis-cli --cluster call 127.0.0.1:7000 DBSIZE'
+        correct: true
+      - 'redis-cli -c DBSIZE'
+      - 'redis-cli --cluster info DBSIZE'
+      - 'CLUSTER DBSIZE'
+    explain: '--cluster-only-masters limits it to primaries.'
+
+  - id: e-set-timeout
+    question: 'What does redis-cli --cluster set-timeout 127.0.0.1:7000 5000 do?'
+    options:
+      - text: 'Sets cluster-node-timeout to 5000 ms on every node'
+        correct: true
+      - 'Sets the client timeout of redis-cli'
+      - 'Sets the MIGRATE timeout'
+      - 'Sets the failover delay'
+    explain: 'It runs CONFIG SET, then CONFIG REWRITE, on each node: a server without a config file counts as an error, though the timeout changed.'
+
+  - id: e-open-slot
+    question: 'What is an open slot, and what closes it?'
+    options:
+      - text: 'A slot left MIGRATING or IMPORTING by a move that stopped; --cluster fix closes it'
+        correct: true
+      - 'A slot with no keys; ADDSLOTS closes it'
+      - 'A slot with no primary; FORGET closes it'
+      - 'A slot in a transaction; EXEC closes it'
+    explain: '--cluster check lists open slots.'
+
+  - id: e-asm-how
+    question: 'How does an atomic slot migration copy keys?'
+    options:
+      - 'MIGRATE, key by key'
+      - text: 'A snapshot of the slots'' keys from a fork, then the writes made meanwhile, then a short pause for the handoff'
+        correct: true
+      - 'Through the replicas'
+      - 'From the RDB file on disk'
+    explain: 'The target pulls the slots like a replica pulls its primary.'
+
+  - id: e-asm-clients
+    question: 'What do clients see during an atomic slot migration?'
+    options:
+      - 'ASK for every moved key'
+      - 'TRYAGAIN for multi-key commands'
+      - text: 'Nothing unusual: the source serves every command until the handoff, then answers MOVED'
+        correct: true
+      - 'CLUSTERDOWN for the slot'
+    explain: 'The target answers MOVED for the slots until it owns them, even after ASKING.'
+
+  - id: e-asm-start
+    question: 'Where do you run CLUSTER MIGRATION IMPORT?'
+    options:
+      - text: 'On the node the slots go to'
+        correct: true
+      - 'On the node the slots leave'
+      - 'On every primary'
+      - 'On a replica'
+    explain: 'It answers a task ID.'
+
+  - id: e-asm-status
+    question: 'In CLUSTER MIGRATION STATUS, how do the two nodes'' records of one task differ?'
+    options:
+      - 'They have different IDs'
+      - text: 'The operation is import on the target and migrate on the source; write_pause_ms on the source shows the handoff pause'
+        correct: true
+      - 'Only the target keeps a record'
+      - 'They''re identical'
+    explain: 'state reaches completed on both when it succeeds.'
+
+  - id: e-asm-hidden
+    question: 'While an import runs, which command still counts the keys the target has loaded?'
+    options:
+      - 'DBSIZE'
+      - 'SCAN'
+      - text: 'INFO keyspace'
+        correct: true
+      - 'CLUSTER COUNTKEYSINSLOT'
+    explain: 'The others leave out keys in slots the node doesn''t serve yet.'
+
+  - id: e-asm-cancel
+    question: 'You cancel a running migration on the target. What happens to the keys it had loaded?'
+    options:
+      - 'They stay'
+      - text: 'It deletes them in the background; the source still has all the keys'
+        correct: true
+      - 'They move back to the source'
+      - 'They''re kept until the next IMPORT'
+    explain: 'The target reports canceled, the source failed.'
+
+  - id: e-asm-cancel-source
+    question: 'You cancel a migration only on the source. Does it stop?'
+    options:
+      - 'Yes, on both'
+      - text: 'No: the target keeps retrying until it''s cancelled too'
+        correct: true
+      - 'The source restarts it'
+      - 'The slot is lost'
+    explain: 'Cancel on the target, or on both.'
+
+  - id: e-asm-limits
+    question: 'Which IMPORT does a node refuse?'
+    options:
+      - 'One with two ranges from the same source'
+      - text: 'One with slots it already serves, or slots from two different sources'
+        correct: true
+      - 'Any with more than one slot'
+      - 'Any while it has replicas'
+    explain: 'A node also runs one migration task at a time.'
+
+  - id: e-trimslots
+    question: 'What does TRIMSLOTS do?'
+    options:
+      - text: 'Deletes, in the background, the keys a node holds in slots it doesn''t serve'
+        correct: true
+      - 'Removes slots from the cluster'
+      - 'Shrinks a slot''s memory'
+      - 'Moves a slot''s keys to their owner'
+    explain: 'It refuses ranges with slots the node serves.'
+
+  - id: e-syncslots
+    question: 'When do you send CLUSTER SYNCSLOTS?'
+    options:
+      - 'To start a migration'
+      - text: 'Never: it''s the internal protocol between the two nodes of a migration'
+        correct: true
+      - 'To check slots agree'
+      - 'After every reshard'
+    explain: 'CLIENT LIST on the source shows the target''s two connections running it.'
+
+  - id: e-handoff-lag
+    question: 'What does cluster-slot-migration-handoff-max-lag-bytes decide?'
+    options:
+      - text: 'How far behind the target may be when the source pauses writes and hands the slots over'
+        correct: true
+      - 'The largest key that can be moved'
+      - 'The snapshot''s size'
+      - 'The replica''s lag'
+    explain: 'Higher means an earlier handoff with a longer pause. cluster-slot-migration-write-pause-timeout caps the pause.'
+
+  - id: e-cmd-import
+    kind: command
+    question: 'On this node, start an atomic migration of slots 100 to 199 to it.'
+    accept:
+      - CLUSTER MIGRATION IMPORT 100 199
+    pattern: '^(?i:cluster migration import) 100 199$'
+    explain: 'It answers a task ID.'
+
+  - id: e-cmd-status
+    kind: command
+    question: 'Show the status of every migration task this node knows.'
+    accept:
+      - CLUSTER MIGRATION STATUS ALL
+    pattern: '^(?i:cluster migration status all)$'
+    explain: 'STATUS ID <task-id> shows one.'
+
+  - id: e-cmd-cancel
+    kind: command
+    question: 'Cancel every migration task on this node.'
+    accept:
+      - CLUSTER MIGRATION CANCEL ALL
+    pattern: '^(?i:cluster migration cancel all)$'
+    explain: 'It answers the number it cancelled.'
+
+  - id: e-cmd-stable
+    kind: command
+    question: 'Clear any importing or migrating state of slot 3808 on this node.'
+    accept:
+      - CLUSTER SETSLOT 3808 STABLE
+    pattern: '^(?i:cluster setslot) 3808 (?i:stable)$'
+    explain: 'Move any keys back where they belong first.'
+
+practical:
+  tasks:
+    - id: p-reshard
+      title: Move slots with redis-cli
+      goal: |
+        A three-primary cluster runs on 7000 to 7002, with keys spread over it. Move exactly 500 slots from 7000 to 7001 with `redis-cli --cluster reshard`, with no prompts.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        for i in $(seq 1 200); do echo "SET item:$i $i"; done | redis-cli -c -p 7000 > /dev/null
+      hints:
+        - "`--cluster-from` and `--cluster-to` take node IDs, from `CLUSTER MYID`."
+        - "`--cluster-slots 500 --cluster-yes`."
+      checks:
+        - name: 7000 serves 4961 slots and 7001 5962
+          run: "for p in 7000 7001; do redis-cli -p $p CLUSTER NODES | grep myself | awk '{ t = 0; for (i = 9; i <= NF; i++) { n = split($i, r, \"-\"); t += r[n] - r[1] + 1 } print t }'; done | paste -sd ' '"
+          expect: 4961 5962
+          within: 15
+        - name: no key was lost
+          run: "t=0; for p in 7000 7001 7002; do t=$((t + $(redis-cli -p $p DBSIZE))); done; echo $t"
+          expect: "200"
+          within: 10
+      solution: |
+        redis-cli --cluster reshard 127.0.0.1:7000 --cluster-from $(redis-cli -p 7000 CLUSTER MYID) --cluster-to $(redis-cli -p 7001 CLUSTER MYID) --cluster-slots 500 --cluster-yes
+
+    - id: p-shrink
+      title: Take a primary out
+      goal: |
+        A cluster of four primaries runs on 7000 to 7003, with keys spread over it. Take 7003 out of the cluster without losing a key: the other three must serve every slot, and no other node may know 7003.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 4 > /dev/null
+        for i in $(seq 1 200); do echo "SET item:$i $i"; done | redis-cli -c -p 7000 > /dev/null
+      hints:
+        - "`rebalance` with `--cluster-weight <7003's ID>=0` empties it."
+        - "Then `redis-cli --cluster del-node 127.0.0.1:7000 <7003's ID>`."
+      checks:
+        - name: the other three know only each other
+          run: "for p in 7000 7001 7002; do redis-cli -p $p CLUSTER INFO | tr -d '\\r' | grep known; done | sort -u"
+          expect: cluster_known_nodes:3
+          within: 15
+        - name: every slot is served and every key is there
+          run: "t=0; for p in 7000 7001 7002; do t=$((t + $(redis-cli -p $p DBSIZE))); done; echo \"$t $(redis-cli -p 7000 CLUSTER INFO | tr -d '\\r' | grep slots_assigned)\""
+          expect: 200 cluster_slots_assigned:16384
+      solution: |
+        id3=$(redis-cli -p 7003 CLUSTER MYID)
+        redis-cli --cluster rebalance 127.0.0.1:7000 --cluster-weight $id3=0
+        redis-cli --cluster del-node 127.0.0.1:7000 $id3
+
+    - id: p-asm
+      title: An atomic move of a hot tag
+      goal: |
+        A three-primary cluster runs on 7000 to 7002. The keys tagged `{report}` are in one slot on 7000. Move that slot to 7002 with an atomic slot migration started on the right node, and let it finish.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        seq 1 500 | awk '{ print "SET {report}:" $1 " x" }' | redis-cli -p 7000 --pipe > /dev/null
+      hints:
+        - "`CLUSTER KEYSLOT {report}` gives the slot."
+        - "`CLUSTER MIGRATION IMPORT <slot> <slot>` runs on the node the slot goes to."
+      checks:
+        - name: 7002 serves the slot with its keys
+          run: "redis-cli -p 7002 CLUSTER COUNTKEYSINSLOT $(redis-cli -p 7000 CLUSTER KEYSLOT '{report}')"
+          expect: "500"
+          within: 15
+        - name: 7002 ran a completed import
+          run: "redis-cli -p 7002 CLUSTER MIGRATION STATUS ALL | paste - - | grep -c -e 'operation.import' -e 'state.completed'"
+          expect: "2"
+      solution: |
+        s=$(redis-cli -p 7000 CLUSTER KEYSLOT '{report}')
+        redis-cli -p 7002 CLUSTER MIGRATION IMPORT $s $s

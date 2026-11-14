@@ -483,6 +483,13 @@ it("ends the processes a lesson left in its network namespaces before it deletes
   expect(reset.indexOf("ip -all netns delete")).toBeGreaterThan(kill)
 })
 
+it("installs the Redis course's application add-on after the TypeScript add-on whose node it needs", () => {
+  const names = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.map((la) => la.addon.name)
+  // installs go in name order, and the install stops when there is no node yet
+  expect(names.indexOf("typescript")).toBeGreaterThan(-1)
+  expect(names.indexOf("typescript-redis")).toBeGreaterThan(names.indexOf("typescript"))
+})
+
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   expect(l.addons.map((a) => a.addon.name)).toEqual([
@@ -499,9 +506,11 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "linux-vm",
     "linux-vm-rh",
     "linux-x11",
+    "redis",
     "rust",
     "sql",
     "typescript",
+    "typescript-redis",
   ])
   for (const la of l.addons) {
     const a = la.addon

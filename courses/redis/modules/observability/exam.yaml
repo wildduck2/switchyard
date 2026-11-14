@@ -1,0 +1,398 @@
+id: observability-exam
+title: "[[observability]] exam: observability"
+intro: |
+  The practical part asks you to read a server's state from INFO, find a slow command, and find the hottest key.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-info-default
+    question: 'What does INFO with no argument return?'
+    options:
+      - 'Every section'
+      - text: 'The default sections, without commandstats, latencystats and the modules'' sections'
+        correct: true
+      - 'Only server'
+      - 'Only stats'
+    explain: 'INFO everything adds the rest.'
+
+  - id: e-info-crlf
+    question: 'Why strip \r from INFO lines in a script?'
+    options:
+      - text: 'Lines end in \r\n, so a value compared as text would carry a \r'
+        correct: true
+      - 'INFO is binary'
+      - 'To remove comments'
+      - 'It isn''t needed'
+    explain: 'tr -d ''\r'' before grep or sed.'
+
+  - id: e-uptime
+    question: 'Which INFO fields reveal an unplanned restart?'
+    options:
+      - text: 'uptime_in_seconds dropping, and process_id changing'
+        correct: true
+      - 'connected_clients'
+      - 'used_memory_peak'
+      - 'keyspace_hits'
+    explain: 'Both are in INFO server.'
+
+  - id: e-clients-leak
+    question: 'connected_clients climbs steadily for days. What''s the likely cause?'
+    options:
+      - text: 'An application leaks connections'
+        correct: true
+      - 'Eviction'
+      - 'Replication'
+      - 'A slow disk'
+    explain: 'Near maxclients, new connections are refused: rejected_connections grows.'
+
+  - id: e-rss
+    question: 'What''s the difference between used_memory and used_memory_rss?'
+    options:
+      - text: 'used_memory is what the allocator gave Redis; RSS is what the operating system sees the process use'
+        correct: true
+      - 'They''re the same'
+      - 'RSS is the dataset only'
+      - 'used_memory includes swap'
+    explain: 'Their ratio is mem_fragmentation_ratio.'
+
+  - id: e-frag-high
+    question: 'mem_fragmentation_ratio is 2.3 on a 20 GB server. What does it mean?'
+    options:
+      - text: 'Much memory is lost to fragmentation'
+        correct: true
+      - 'The server swaps'
+      - 'Memory is healthy'
+      - 'maxmemory is too high'
+    explain: 'On a tiny server, a high ratio only reflects the fixed overhead.'
+
+  - id: e-write-status
+    question: 'aof_last_write_status is err. What should you check first?'
+    options:
+      - text: 'The disk: full or failing, as the log will say'
+        correct: true
+      - 'The clients'
+      - 'The replicas'
+      - 'maxmemory'
+    explain: 'The server may refuse writes until it can write the AOF.'
+
+  - id: e-evicted
+    question: 'evicted_keys grows fast. What does it mean?'
+    options:
+      - text: 'The server reached maxmemory, and its policy is removing keys to make room'
+        correct: true
+      - 'Keys are expiring'
+      - 'Clients delete keys'
+      - 'Replication fails'
+    explain: 'expired_keys counts TTLs running out instead.'
+
+  - id: e-ops
+    question: 'Which field gives the current command rate?'
+    options:
+      - text: 'instantaneous_ops_per_sec'
+        correct: true
+      - 'total_commands_processed'
+      - 'uptime_in_seconds'
+      - 'used_cpu_user'
+    explain: 'total_commands_processed is a counter; sample it twice for a rate.'
+
+  - id: e-cpu
+    question: 'used_cpu_user grows by about 1 per second. What does it mean?'
+    options:
+      - text: 'The main thread is near one full core: the server is at its limit'
+        correct: true
+      - 'It''s idle'
+      - 'IO threads are busy'
+      - 'A fork is running'
+    explain: 'Commands run on one thread.'
+
+  - id: e-errorstats
+    question: 'What does INFO errorstats count?'
+    options:
+      - text: 'Error replies, by their first word: ERR, WRONGTYPE, NOAUTH and so on'
+        correct: true
+      - 'Server crashes'
+      - 'Log lines'
+      - 'Failed saves'
+    explain: 'A rising OOM count means a full server.'
+
+  - id: e-commandstats
+    question: 'In commandstats, what''s the difference between rejected_calls and failed_calls?'
+    options:
+      - text: 'Rejected calls were refused before running, such as a wrong number of arguments; failed calls failed while running'
+        correct: true
+      - 'Rejected calls came from replicas'
+      - 'They''re the same'
+      - 'Failed calls were too slow'
+    explain: 'calls counts the calls that ran.'
+
+  - id: e-slowlog-what
+    question: 'What does the slow log time?'
+    options:
+      - text: 'Only the command''s execution, not queueing, reading or replying'
+        correct: true
+      - 'The whole round trip'
+      - 'Network time'
+      - 'Disk time'
+    explain: 'It finds the command that made others wait, not the ones that waited.'
+
+  - id: e-slowlog-args
+    question: 'Why does the slow log cut long arguments?'
+    options:
+      - text: 'So it never holds big values in memory'
+        correct: true
+      - 'For privacy'
+      - 'To be faster'
+      - 'It doesn''t'
+    explain: 'It keeps at most 32 arguments, each shortened.'
+
+  - id: e-slowlog-off
+    question: 'What does slowlog-log-slower-than -1 do?'
+    options:
+      - text: 'Turns the slow log off'
+        correct: true
+      - 'Logs everything'
+      - 'Logs nothing slower than 1 µs'
+      - 'Resets the log'
+    explain: '0 logs every command.'
+
+  - id: e-latency-off
+    question: 'What does latency-monitor-threshold 0 mean?'
+    options:
+      - text: 'The latency monitor is off'
+        correct: true
+      - 'Every event is recorded'
+      - 'Only zero-latency events'
+      - 'The slow log is off'
+    explain: 'Set it in milliseconds to turn it on.'
+
+  - id: e-latency-events
+    question: 'Which can the latency monitor see that the slow log can''t?'
+    options:
+      - text: 'Forks, active expiry, eviction and disk syncs'
+        correct: true
+      - 'Slow commands'
+      - 'Client names'
+      - 'Command arguments'
+    explain: 'Each is a named event, such as fork or expire-cycle.'
+
+  - id: e-latency-history
+    question: 'What does LATENCY HISTORY fork return?'
+    options:
+      - text: 'The fork event''s recent spikes: time and milliseconds, one per second at most, up to 160'
+        correct: true
+      - 'Every fork since the start'
+      - 'Fork commands'
+      - 'The slow log'
+    explain: 'LATENCY GRAPH draws the same as ASCII art.'
+
+  - id: e-doctor
+    question: 'What does LATENCY DOCTOR give?'
+    options:
+      - text: 'A plain-English report on the recorded events, with advice for each kind'
+        correct: true
+      - 'A fix, applied automatically'
+      - 'A restart'
+      - 'The slow log'
+    explain: 'It addresses you as Dave.'
+
+  - id: e-histogram
+    question: 'What do the buckets of LATENCY HISTOGRAM measure?'
+    options:
+      - text: 'Microseconds, in powers of 2, with cumulative counts'
+        correct: true
+      - 'Milliseconds, linear'
+      - 'Seconds since start'
+      - 'Bytes'
+    explain: 'INFO latencystats gives percentiles from the same histograms.'
+
+  - id: e-monitor-cost
+    question: 'Why not leave MONITOR running?'
+    options:
+      - text: 'It can halve throughput, and a slow monitor piles up an output buffer'
+        correct: true
+      - 'It disables persistence'
+      - 'It shows passwords'
+      - 'It blocks writes'
+    explain: 'Use it for seconds, under timeout.'
+
+  - id: e-hotkeys-version
+    question: 'Since which version does HOTKEYS exist?'
+    options:
+      - text: 'Redis 8.6'
+        correct: true
+      - 'Redis 2.8'
+      - 'Redis 7.0'
+      - 'Redis 4.0'
+    explain: 'Before, redis-cli --hotkeys with an LFU policy was the way.'
+
+  - id: e-hotkeys-sample
+    question: 'What does SAMPLE 10 do in HOTKEYS START?'
+    options:
+      - text: 'Tracks each key with probability 1 in 10, to cut the cost'
+        correct: true
+      - 'Keeps 10 keys'
+      - 'Tracks for 10 seconds'
+      - 'Tracks 10 slots'
+    explain: 'COUNT sets how many keys, DURATION for how long.'
+
+  - id: e-hot-key-fix
+    question: 'A cluster''s hottest key overloads its node. Why doesn''t adding nodes help?'
+    options:
+      - text: 'A key lives in one slot, on one primary; spread it with a client-side cache or by splitting it'
+        correct: true
+      - 'New nodes get no slots'
+      - 'Clusters can''t grow'
+      - 'It does help'
+    explain: 'Reading from replicas can help reads too.'
+
+  - id: e-bigkeys-memkeys
+    question: 'Why might --memkeys rank keys differently from --bigkeys?'
+    options:
+      - text: '--bigkeys counts elements or bytes; --memkeys counts real memory, overhead included'
+        correct: true
+      - 'They scan different databases'
+      - 'One uses LFU'
+      - 'They don''t'
+    explain: 'A list of many small items and one of few big ones compare differently.'
+
+  - id: e-scan-load
+    question: 'Why run --bigkeys against a replica, or with -i?'
+    options:
+      - text: 'It reads every key with SCAN, adding load to a busy primary'
+        correct: true
+      - 'Primaries refuse it'
+      - 'It deletes keys'
+      - 'It needs LFU'
+    explain: '-i sleeps between batches.'
+
+  - id: e-command-list
+    question: 'How do you list the commands a module added?'
+    options:
+      - text: 'COMMAND LIST FILTERBY MODULE <name>'
+        correct: true
+      - 'MODULE LIST'
+      - 'COMMAND COUNT <name>'
+      - 'COMMAND DOCS <name>'
+    explain: 'FILTERBY also takes ACLCAT and PATTERN.'
+
+  - id: e-command-info
+    question: 'Which does COMMAND INFO not give?'
+    options:
+      - 'Arity'
+      - 'Flags'
+      - 'Key specs'
+      - text: 'How often the command was called'
+        correct: true
+    explain: 'INFO commandstats gives calls.'
+
+  - id: e-getkeysandflags
+    question: 'What does COMMAND GETKEYSANDFLAGS add to GETKEYS?'
+    options:
+      - text: 'What the call does to each key: read, write, insert, delete'
+        correct: true
+      - 'The keys'' types'
+      - 'The keys'' slots'
+      - 'Their TTLs'
+    explain: 'ACL key permissions check these flags.'
+
+  - id: e-cmd-slowlog
+    kind: command
+    question: 'Show the 10 newest entries of the slow log.'
+    accept:
+      - SLOWLOG GET 10
+    pattern: '^(?i:slowlog get) 10$'
+    explain: 'SLOWLOG LEN counts them.'
+
+  - id: e-cmd-latest
+    kind: command
+    question: 'Show the latest spike of every latency event.'
+    accept:
+      - LATENCY LATEST
+    pattern: '^(?i:latency latest)$'
+    explain: 'The monitor must be on.'
+
+  - id: e-cmd-histogram
+    kind: command
+    question: 'Show the latency distribution of GET and SET.'
+    accept:
+      - LATENCY HISTOGRAM GET SET
+    pattern: '^(?i:latency histogram) ((?i:get) (?i:set)|(?i:set) (?i:get))$'
+    explain: 'Without names, every command that ran.'
+
+  - id: e-cmd-getkeys
+    kind: command
+    question: 'Ask which arguments of RENAME a b are keys.'
+    accept:
+      - COMMAND GETKEYS RENAME a b
+    pattern: '^(?i:command getkeys) (?i:rename) a b$'
+    explain: 'Both, here.'
+
+practical:
+  tasks:
+    - id: p-state
+      title: Read the state
+      goal: |
+        A server runs on 6400. Write into `~/state.txt` two lines: the number of keys in database 0, then the number of error replies the server has sent since it started.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+        redis-cli -p 6400 DEBUG POPULATE 1234 k > /dev/null
+        redis-cli -p 6400 INCR k:1 > /dev/null 2>&1
+        redis-cli -p 6400 LPUSH k:2 x > /dev/null 2>&1
+        redis-cli -p 6400 NOSUCHCMD > /dev/null 2>&1
+        rm -f /home/learner/state.txt
+      hints:
+        - "`INFO keyspace` has `keys=`, and `INFO stats` has `total_error_replies`."
+      checks:
+        - name: the file holds both numbers
+          run: cat ~/state.txt
+          expect: |
+            1234
+            3
+      solution: |
+        redis-cli -p 6400 INFO keyspace | tr -d '\r' | sed -n 's/^db0:keys=\([0-9]*\),.*/\1/p' > ~/state.txt
+        redis-cli -p 6400 INFO stats | tr -d '\r' | sed -n 's/^total_error_replies://p' >> ~/state.txt
+
+    - id: p-slow-client
+      title: Who ran it
+      goal: |
+        A server runs on 6400. One client, which set its name, ran a slow command. Find the client's name from the slow log, and write it into `~/client.txt`.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+        redis-cli -p 6400 SLOWLOG RESET > /dev/null
+        printf 'CLIENT SETNAME report-job\nDEBUG SLEEP 0.03\n' | redis-cli -p 6400 > /dev/null
+        printf 'CLIENT SETNAME web\nGET a\n' | redis-cli -p 6400 > /dev/null
+        rm -f /home/learner/client.txt
+      hints:
+        - "`SLOWLOG GET 1`: the client name is the next-to-last field, before the argument count."
+      checks:
+        - name: the file names the client
+          run: tr -d ' \n' < ~/client.txt
+          expect: report-job
+      solution: |
+        redis-cli -p 6400 SLOWLOG GET 1 | tail -2 | head -1 > ~/client.txt
+
+    - id: p-hottest
+      title: The hottest key by network
+      goal: |
+        A server runs on 6400, and `~/lab/load.sh` sends it traffic. Find the key that moves the most network bytes, with `HOTKEYS`, and write its name into `~/net.txt`.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+        mkdir -p /home/learner/lab
+        printf 'redis-cli -p 6400 SET page:home "$(head -c 20000 /dev/zero | tr \\\\0 x)" > /dev/null\nfor i in $(seq 1 20); do echo "GET page:home"; done | redis-cli -p 6400 > /dev/null\nfor i in $(seq 1 100); do echo "GET flag:$i"; done | redis-cli -p 6400 > /dev/null\n' > /home/learner/lab/load.sh
+        rm -f /home/learner/net.txt
+      hints:
+        - "`HOTKEYS START METRICS 1 NET`, run the script, then `HOTKEYS STOP` and `HOTKEYS GET`."
+      checks:
+        - name: the file names the key
+          run: tr -d ' \n' < ~/net.txt
+          expect: page:home
+      solution: |
+        redis-cli -p 6400 HOTKEYS START METRICS 1 NET
+        sh ~/lab/load.sh
+        redis-cli -p 6400 HOTKEYS STOP
+        redis-cli -p 6400 HOTKEYS GET | awk 'p { print; exit } $0 == "by-net-bytes" { p = 1 }' > ~/net.txt

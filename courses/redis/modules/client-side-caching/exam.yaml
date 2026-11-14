@@ -1,0 +1,501 @@
+id: client-side-caching-exam
+title: "[[client-side-caching]] exam: Client-side caching"
+intro: |
+  The practical part asks you to track keys selectively, broadcast a prefix, and measure node-redis's built-in cache.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'What does a local cache save on each hit?'
+    options:
+      - 'Server memory'
+      - text: 'The network round trip to Redis'
+        correct: true
+      - 'Disk writes'
+      - 'Replication traffic'
+    explain: 'Local memory is far faster than any round trip.'
+
+  - id: e-table
+    question: 'In the default tracking mode, what does the server remember?'
+    options:
+      - 'Every value each client cached'
+      - text: 'Which keys each tracking client has read, in its invalidation table'
+        correct: true
+      - 'Only key prefixes'
+      - 'Nothing'
+    explain: 'It uses the table to know whom to tell when a key changes.'
+
+  - id: e-push
+    question: 'How does a RESP3 tracking connection receive an invalidation?'
+    options:
+      - 'As an error reply'
+      - text: 'As a push message, invalidate followed by an array of keys'
+        correct: true
+      - 'Through a channel subscription'
+      - 'By polling'
+    explain: 'Pushes are interleaved with ordinary replies.'
+
+  - id: e-push-type
+    question: 'Which RESP3 type prefix marks a push message?'
+    options:
+      - '*'
+      - '%'
+      - text: '>'
+        correct: true
+      - '~'
+    explain: '>2 is a push of two elements.'
+
+  - id: e-channel
+    question: 'Which channel carries invalidations to a RESP2 redirect connection?'
+    options:
+      - '__keyspace@0__:*'
+      - text: '__redis__:invalidate'
+        correct: true
+      - 'invalidate'
+      - '__redis__:tracking'
+    explain: 'The redirect target must subscribe to it.'
+
+  - id: e-redirect
+    question: 'What does CLIENT TRACKING ON REDIRECT 42 do?'
+    options:
+      - 'Moves the connection to client 42'
+      - text: 'Sends this connection''s invalidations to client 42'
+        correct: true
+      - 'Tracks only client 42''s keys'
+      - 'Copies tracking settings from client 42'
+    explain: 'Client 42 must exist, or the command is refused.'
+
+  - id: e-once
+    question: 'A tracked key is written twice by other clients. How many invalidations does the tracking connection get?'
+    options:
+      - 'Two'
+      - text: 'One, until it reads the key again'
+        correct: true
+      - 'None'
+      - 'One per write, batched'
+    explain: 'The table forgets a key for a connection once invalidated.'
+
+  - id: e-read-missing
+    question: 'Is a read of a missing key tracked?'
+    options:
+      - 'No'
+      - text: 'Yes, so the client can cache "not found" too'
+        correct: true
+      - 'Only in BCAST mode'
+      - 'Only with OPTIN'
+    explain: 'Creating the key later sends an invalidation.'
+
+  - id: e-flush
+    question: 'What does a tracking client receive after a FLUSHALL?'
+    options:
+      - 'One message per key'
+      - text: 'One invalidation with a null key list'
+        correct: true
+      - 'Nothing'
+      - 'A tracking-redir-broken push'
+    explain: 'Null means drop the whole local cache.'
+
+  - id: e-flush-db
+    question: 'A client tracks keys in database 0. Another client flushes database 5. Is the tracking client told?'
+    options:
+      - 'No, different database'
+      - text: 'Yes; tracking does not record databases, so the null invalidation goes out'
+        correct: true
+      - 'Only over RESP2'
+      - 'Only in BCAST mode'
+    explain: 'Any flush clears every cache.'
+
+  - id: e-noloop
+    question: 'What does NOLOOP change?'
+    options:
+      - 'Disables tracking for reads'
+      - text: 'The connection gets no invalidations for its own writes'
+        correct: true
+      - 'Prevents redirect loops'
+      - 'Stops repeated invalidations'
+    explain: 'It already knows the value it wrote.'
+
+  - id: e-optin
+    question: 'Under OPTIN, how is a read tracked?'
+    options:
+      - 'Every read is tracked'
+      - text: 'Send CLIENT CACHING YES right before it'
+        correct: true
+      - 'Use a PREFIX'
+      - 'Use NOLOOP'
+    explain: 'Only the next command is affected.'
+
+  - id: e-optout
+    question: 'Under OPTOUT, how is a read excluded from tracking?'
+    options:
+      - 'It cannot be'
+      - text: 'Send CLIENT CACHING NO right before it'
+        correct: true
+      - 'Use OPTIN'
+      - 'Read with GETEX'
+    explain: 'Everything else is tracked.'
+
+  - id: e-caching-error
+    question: 'What happens if CLIENT CACHING YES is sent with tracking off?'
+    options:
+      - 'Tracking turns on'
+      - text: 'An error: it needs tracking with OPTIN or OPTOUT'
+        correct: true
+      - 'Nothing'
+      - 'It caches every key'
+    explain: 'It is only meaningful in those modes.'
+
+  - id: e-both
+    question: 'Can OPTIN and OPTOUT be given together?'
+    options:
+      - 'Yes'
+      - text: 'No, the command is refused'
+        correct: true
+      - 'Yes, OPTOUT wins'
+      - 'Only with BCAST'
+    explain: 'They are opposite defaults.'
+
+  - id: e-getredir
+    question: 'What does CLIENT GETREDIR return when tracking is off?'
+    options:
+      - '0'
+      - text: '-1'
+        correct: true
+      - 'nil'
+      - 'An error'
+    explain: '0 means tracking without a redirect.'
+
+  - id: e-getredir-0
+    question: 'CLIENT GETREDIR returns 0. What does that mean?'
+    options:
+      - 'Tracking is off'
+      - text: 'Tracking is on without a redirect'
+        correct: true
+      - 'The redirect is client 0'
+      - 'The redirect broke'
+    explain: 'Over RESP3 the pushes come on the connection itself.'
+
+  - id: e-trackinginfo
+    question: 'Which command shows a connection''s tracking flags, redirect and prefixes?'
+    options:
+      - 'CLIENT INFO'
+      - text: 'CLIENT TRACKINGINFO'
+        correct: true
+      - 'CLIENT GETREDIR'
+      - 'INFO clients'
+    explain: 'GETREDIR returns only the redirect.'
+
+  - id: e-flag-t
+    question: 'Which CLIENT LIST flag marks a tracking connection?'
+    options:
+      - 'P'
+      - text: 't'
+        correct: true
+      - 'r'
+      - 'x'
+    explain: 'redir= shows its redirect.'
+
+  - id: e-broken
+    question: 'When does a RESP3 tracking connection receive tracking-redir-broken?'
+    options:
+      - 'Immediately when the redirect client disconnects'
+      - text: 'The next time the server has an invalidation for it after the redirect client is gone'
+        correct: true
+      - 'Never'
+      - 'On every command'
+    explain: 'It should then drop its cache and set up tracking again.'
+
+  - id: e-bcast
+    question: 'In BCAST mode, which changes does a client hear about?'
+    options:
+      - 'Only keys it read'
+      - text: 'Every change to a key under its prefixes, read or not'
+        correct: true
+      - 'Only its own writes'
+      - 'Only flushes'
+    explain: 'The server keeps no per-key table for it.'
+
+  - id: e-bcast-repeat
+    question: 'In BCAST mode, a key under the prefix changes three times. How many invalidations?'
+    options:
+      - 'One'
+      - text: 'Three'
+        correct: true
+      - 'None'
+      - 'One per read'
+    explain: 'Broadcasting does not forget keys.'
+
+  - id: e-bcast-empty
+    question: 'What does BCAST with no PREFIX track?'
+    options:
+      - 'Nothing'
+      - text: 'Every key in the server'
+        correct: true
+      - 'Only keys in database 0'
+      - 'It is an error'
+    explain: 'Expensive on a busy server.'
+
+  - id: e-overlap
+    question: 'Why is PREFIX a: refused after PREFIX a:b: on the same connection?'
+    options:
+      - 'Prefixes must end in a colon'
+      - text: 'Prefixes for one client must not overlap'
+        correct: true
+      - 'Only one prefix is allowed'
+      - 'PREFIX needs OPTIN'
+    explain: 'One write would be reported twice.'
+
+  - id: e-prefix-no-bcast
+    question: 'What happens with CLIENT TRACKING ON PREFIX app: without BCAST?'
+    options:
+      - 'It tracks app: keys'
+      - text: 'An error: PREFIX requires BCAST'
+        correct: true
+      - 'It turns on BCAST'
+      - 'It is ignored'
+    explain: 'Prefixes belong to broadcasting.'
+
+  - id: e-choose
+    question: 'Each client reads a small part of millions of keys. Which mode fits?'
+    options:
+      - 'BCAST with an empty prefix'
+      - text: 'The default mode'
+        correct: true
+      - 'BCAST per key'
+      - 'No tracking'
+    explain: 'Broadcasting would flood every client with every change.'
+
+  - id: e-info
+    question: 'Which INFO field counts key and client pairs in the invalidation table?'
+    options:
+      - 'tracking_total_keys'
+      - text: 'tracking_total_items'
+        correct: true
+      - 'tracking_clients'
+      - 'tracking_total_prefixes'
+    explain: 'tracking_total_keys counts distinct keys.'
+
+  - id: e-maxkeys
+    question: 'What happens when the invalidation table reaches tracking-table-max-keys?'
+    options:
+      - 'Reads are refused'
+      - text: 'Keys are evicted from it, and invalidations are sent for them'
+        correct: true
+      - 'Tracking turns off'
+      - 'The oldest client is disconnected'
+    explain: 'No client may keep a copy the server can no longer invalidate.'
+
+  - id: e-race
+    question: 'Over a redirect, an invalidation for k arrives before the reply to GET k. What goes wrong without care?'
+    options:
+      - 'Nothing'
+      - text: 'The client caches the old value, which stays stale'
+        correct: true
+      - 'The reply is lost'
+      - 'The connection closes'
+    explain: 'Put a placeholder before the read; cache the reply only if it survived.'
+
+  - id: e-reconnect
+    question: 'What must a client do with its cache after reconnecting?'
+    options:
+      - 'Keep it'
+      - text: 'Empty it and turn tracking on again'
+        correct: true
+      - 'Re-read every key'
+      - 'Switch to BCAST'
+    explain: 'Invalidations sent while disconnected are lost.'
+
+  - id: e-ttl
+    question: 'Why give locally cached entries a TTL even with tracking?'
+    options:
+      - 'Tracking requires it'
+      - text: 'As a safety net in case an invalidation is missed'
+        correct: true
+      - 'To save server memory'
+      - 'To enable BCAST'
+    explain: 'A bounded staleness beats an unbounded one.'
+
+  - id: e-nr-resp
+    question: 'What does node-redis do if clientSideCache is set without RESP: 3?'
+    options:
+      - 'Uses a redirect'
+      - text: 'Throws: client-side caching is only supported with RESP3'
+        correct: true
+      - 'Caches without invalidation'
+      - 'Ignores the option'
+    explain: 'It needs pushes on the same connection.'
+
+  - id: e-nr-cacheable
+    question: 'Which of these does node-redis''s cache serve from memory?'
+    options:
+      - 'TTL k'
+      - 'BLPOP q 1'
+      - text: 'JSON.GET doc'
+        correct: true
+      - 'SET k v'
+    explain: 'Read-only, keyed, non-blocking, deterministic commands are cached.'
+
+  - id: e-nr-multi
+    question: 'Does a GET inside client.multi() use the cache?'
+    options:
+      - 'Yes'
+      - text: 'No; transactions go to the server'
+        correct: true
+      - 'Only on a hit'
+      - 'Only with OPTIN'
+    explain: 'So do views from withTypeMapping.'
+
+  - id: e-nr-evict
+    question: 'BasicClientSideCache({ maxEntries: 3, evictPolicy: ''LRU'' }) is full. A new entry arrives. What is dropped?'
+    options:
+      - 'The newest entry'
+      - text: 'The least recently used entry'
+        correct: true
+      - 'A random entry'
+      - 'Nothing; it grows'
+    explain: 'FIFO would drop the oldest instead.'
+
+  - id: e-nr-stats
+    question: 'How do you read the hit rate of a BasicClientSideCache?'
+    options:
+      - 'INFO stats'
+      - text: 'cache.stats().hitRate()'
+        correct: true
+      - 'client.cacheHits'
+      - 'CLIENT TRACKINGINFO'
+    explain: 'stats() also has hitCount, missCount and evictionCount.'
+
+  - id: e-cmd-tracking
+    kind: command
+    question: 'Turn on tracking for the current connection, sending invalidations to client 12, ignoring its own writes.'
+    accept:
+      - CLIENT TRACKING ON REDIRECT 12 NOLOOP
+    pattern: '^(?i:client tracking on) (?i:(redirect 12 noloop|noloop redirect 12))$'
+    explain: 'Options can come in any order.'
+
+  - id: e-cmd-bcast
+    kind: command
+    question: 'Turn on broadcasting tracking for keys starting with `cfg:`.'
+    accept:
+      - 'CLIENT TRACKING ON BCAST PREFIX cfg:'
+    pattern: '^(?i:client tracking on) (?i:(bcast prefix cfg:|prefix cfg: bcast))$'
+    explain: 'PREFIX requires BCAST.'
+
+  - id: e-cmd-caching
+    kind: command
+    question: 'Under OPTIN, mark the next read for tracking.'
+    accept:
+      - CLIENT CACHING YES
+    pattern: '^(?i:client caching yes)$'
+    explain: 'Only the next command is affected.'
+
+  - id: e-cmd-sub
+    kind: command
+    question: 'Subscribe to the channel that carries RESP2 invalidations.'
+    accept:
+      - SUBSCRIBE __redis__:invalidate
+    pattern: '^(?i:subscribe) __redis__:invalidate$'
+    explain: 'Then REDIRECT tracking to this connection''s id.'
+
+practical:
+  tasks:
+    - id: p-optin
+      title: Track one key on purpose
+      goal: |
+        Start a subscriber on `__redis__:invalidate` in the background writing to `/home/learner/lab/optin.txt` (with `timeout 600`). Then in one `redis-cli` session: turn on tracking redirected to it in `OPTIN` mode, read `exam:a` normally, read `exam:b` right after `CLIENT CACHING YES`, and set both keys to `2`. The file must hold an invalidation for `exam:b` and none for `exam:a`.
+      hints:
+        - "`printf \"CLIENT TRACKING ON REDIRECT $id OPTIN\\nGET exam:a\\nCLIENT CACHING YES\\nGET exam:b\\nSET exam:a 2\\nSET exam:b 2\\n\" | redis-cli`"
+      folder: /home/learner/lab
+      setup: |
+        redis-cli CLIENT KILL TYPE pubsub >/dev/null 2>&1 || true
+        rm -f /home/learner/lab/optin.txt
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+        redis-cli MSET exam:a 1 exam:b 1 >/dev/null
+      checks:
+        - name: only exam:b was invalidated
+          run: i=0; until grep -qx exam:b /home/learner/lab/optin.txt 2>/dev/null || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done; grep '^exam:' /home/learner/lab/optin.txt
+          expect: exam:b
+        - name: both keys changed
+          run: redis-cli MGET exam:a exam:b
+          expect: |
+            2
+            2
+      solution: |
+        (timeout 600 redis-cli SUBSCRIBE __redis__:invalidate < /dev/null >> ~/lab/optin.txt 2> /dev/null &); until [ "$(redis-cli PUBSUB NUMSUB __redis__:invalidate | tail -1)" = 1 ]; do sleep 0.1; done
+        id=$(redis-cli CLIENT LIST TYPE pubsub | grep -o '^id=[0-9]*' | cut -d= -f2)
+        printf "CLIENT TRACKING ON REDIRECT $id OPTIN\nGET exam:a\nCLIENT CACHING YES\nGET exam:b\nSET exam:a 2\nSET exam:b 2\n" | redis-cli
+
+    - id: p-bcast
+      title: Broadcast a prefix
+      goal: |
+        Start a subscriber on `__redis__:invalidate` in the background writing to `/home/learner/lab/cfg.txt` (with `timeout 600`). In one `redis-cli` session, turn on broadcasting tracking redirected to it for the prefix `exam:cfg:`, then set `exam:cfg:mode` to `fast` twice and `exam:other` to `1`. The file must hold two invalidations for `exam:cfg:mode` and none for `exam:other`.
+      hints:
+        - "`CLIENT TRACKING ON REDIRECT $id BCAST PREFIX exam:cfg:`"
+      folder: /home/learner/lab
+      setup: |
+        redis-cli CLIENT KILL TYPE pubsub >/dev/null 2>&1 || true
+        rm -f /home/learner/lab/cfg.txt
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+        redis-cli DEL exam:cfg:mode exam:other >/dev/null
+      checks:
+        - name: two invalidations for the prefixed key only
+          run: i=0; until [ "$(grep -c -x exam:cfg:mode /home/learner/lab/cfg.txt 2>/dev/null)" = 2 ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done; grep '^exam:' /home/learner/lab/cfg.txt
+          expect: |
+            exam:cfg:mode
+            exam:cfg:mode
+        - name: the key is set
+          run: redis-cli GET exam:cfg:mode
+          expect: fast
+      solution: |
+        (timeout 600 redis-cli SUBSCRIBE __redis__:invalidate < /dev/null >> ~/lab/cfg.txt 2> /dev/null &); until [ "$(redis-cli PUBSUB NUMSUB __redis__:invalidate | tail -1)" = 1 ]; do sleep 0.1; done
+        id=$(redis-cli CLIENT LIST TYPE pubsub | grep -o '^id=[0-9]*' | cut -d= -f2)
+        printf "CLIENT TRACKING ON REDIRECT $id BCAST PREFIX exam:cfg:\nSET exam:cfg:mode fast\nSET exam:cfg:mode fast\nSET exam:other 1\n" | redis-cli
+
+    - id: p-cache
+      title: Measure the cache
+      goal: |
+        In `/home/learner/app/exam-csc`, write `measure.ts`: with a node-redis client using a `BasicClientSideCache` over RESP3, it reads `exam:user` with `hGetAll` 5 times, then has a second, uncached client change `exam:user`'s `country` to `NL`, waits 100 ms, reads `exam:user` with `hGetAll` once more on the cached client, and prints the country it got, the hit count and the miss count separated by spaces. It must print `NL 4 2`, and `tsc -p .` must pass.
+      hints:
+        - "`await writer.hSet('exam:user', 'country', 'NL')` on a plain `createClient()`."
+        - "`await new Promise((r) => setTimeout(r, 100))`"
+      folder: /home/learner/app/exam-csc
+      setup: |
+        rm -rf /home/learner/app/exam-csc
+        mkdir -p /home/learner/app/exam-csc
+        echo '{ "type": "module" }' > /home/learner/app/exam-csc/package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true } }\n' > /home/learner/app/exam-csc/tsconfig.json
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL exam:user >/dev/null; redis-cli HSET exam:user name Ines country DE >/dev/null
+      checks:
+        - name: it sees the change and counts hits and misses
+          run: cd /home/learner/app/exam-csc && redis-cli HSET exam:user country DE > /dev/null && node measure.ts
+          expect: NL 4 2
+        - name: it type-checks
+          run: cd /home/learner/app/exam-csc && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-csc
+        cat > measure.ts <<'EOF'
+        import { createClient, BasicClientSideCache } from 'redis'
+
+        const cache = new BasicClientSideCache({ maxEntries: 100 })
+        const client = createClient({ RESP: 3, clientSideCache: cache })
+        client.on('error', (err) => console.error('Redis error:', err.message))
+        await client.connect()
+        const writer = createClient()
+        writer.on('error', (err) => console.error('Redis error:', err.message))
+        await writer.connect()
+        for (let i = 0; i < 5; i++) await client.hGetAll('exam:user')
+        await writer.hSet('exam:user', 'country', 'NL')
+        await new Promise((r) => setTimeout(r, 100))
+        const user = await client.hGetAll('exam:user')
+        const s = cache.stats()
+        console.log(user.country, s.hitCount, s.missCount)
+        await client.close()
+        await writer.close()
+        EOF
+        node measure.ts

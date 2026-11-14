@@ -1,0 +1,405 @@
+id: consumer-groups-exam
+title: "[[consumer-groups]] exam: Consumer groups"
+intro: |
+  The practical part asks you to share a backlog between two consumers, acknowledge and release entries, and rescue a stalled consumer's work.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What does a consumer group add to a stream?'
+    options:
+      - 'Encryption'
+      - text: 'Each entry is delivered to one consumer of the group, which tracks what it handed out and what is unacknowledged'
+        correct: true
+      - 'Faster XADD'
+      - 'Automatic trimming'
+    explain: 'XREAD gives every reader every entry.'
+
+  - id: e-two-groups
+    question: 'A stream has two groups. An entry is added. How many groups receive it?'
+    options:
+      - 'One'
+      - text: 'Both'
+        correct: true
+      - 'None until acknowledged'
+      - 'The older group'
+    explain: 'Each group gets every entry; within a group, one consumer does.'
+
+  - id: e-create-zero
+    question: 'A group is created with ID 0 on a stream of 200 entries. What will it deliver?'
+    options:
+      - 'Only new entries'
+      - text: 'All 200, then new ones'
+        correct: true
+      - 'The last entry'
+      - 'Nothing'
+    explain: '$ would start at the end.'
+
+  - id: e-busygroup
+    question: 'What does BUSYGROUP mean?'
+    options:
+      - 'The group is processing'
+      - text: 'A group with that name already exists'
+        correct: true
+      - 'The stream is locked'
+      - 'Too many consumers'
+    explain: 'Workers can ignore it at start-up.'
+
+  - id: e-mkstream
+    question: 'What does MKSTREAM do in XGROUP CREATE?'
+    options:
+      - 'Adds an entry'
+      - text: 'Creates the stream empty if it does not exist'
+        correct: true
+      - 'Creates a consumer'
+      - 'Copies the stream'
+    explain: 'Without it, a missing stream is an error.'
+
+  - id: e-setid
+    question: 'What does XGROUP SETID do?'
+    options:
+      - 'Renames the group'
+      - text: 'Moves the group''s last-delivered ID, to replay or skip entries'
+        correct: true
+      - 'Sets a consumer''s ID'
+      - 'Changes entry IDs'
+    explain: 'ENTRIESREAD can tell it how many it has read.'
+
+  - id: e-delconsumer
+    question: 'What happens to a consumer''s pending entries when it is deleted with DELCONSUMER?'
+    options:
+      - 'They move to another consumer'
+      - text: 'They are dropped from the PEL'
+        correct: true
+      - 'They are acknowledged and deleted from the stream'
+      - 'The command fails'
+    explain: 'Claim them first.'
+
+  - id: e-gt
+    question: 'What does `>` mean as the ID in XREADGROUP?'
+    options:
+      - 'Newer than the stream''s last entry'
+      - text: 'Entries never delivered to any consumer of the group'
+        correct: true
+      - 'This consumer''s pending entries'
+      - 'All entries'
+    explain: 'Quote it in the shell.'
+
+  - id: e-zero-read
+    question: 'What does XREADGROUP ... STREAMS key 0 return?'
+    options:
+      - 'Everything in the stream'
+      - text: 'This consumer''s own pending entries'
+        correct: true
+      - 'Nothing'
+      - 'The group''s new entries'
+    explain: 'A restarting worker reads its history first.'
+
+  - id: e-write
+    question: 'Why does XREADGROUP not run on a read-only replica?'
+    options:
+      - 'Replicas have no streams'
+      - text: 'It changes the group''s state: the PEL and the last-delivered ID'
+        correct: true
+      - 'It blocks'
+      - 'It does'
+    explain: 'It is a write command.'
+
+  - id: e-block-wakes
+    question: 'Three consumers of a group wait in XREADGROUP BLOCK, and one entry arrives. How many wake with it?'
+    options:
+      - 'Three'
+      - text: 'One'
+        correct: true
+      - 'None'
+      - 'Two'
+    explain: 'Within a group each entry goes to one consumer.'
+
+  - id: e-noack
+    question: 'What does NOACK cost?'
+    options:
+      - 'Nothing'
+      - text: 'Entries are not kept in the PEL, so a crash loses them'
+        correct: true
+      - 'Extra memory'
+      - 'They are delivered twice'
+    explain: 'Use it only where losing an entry is acceptable.'
+
+  - id: e-claim-option
+    question: 'What does CLAIM 60000 add to XREADGROUP ... >?'
+    options:
+      - 'A 60-second block'
+      - text: 'It first takes pending entries idle at least 60 s, or released, then returns new ones'
+        correct: true
+      - 'A TTL'
+      - 'A limit of 60000 entries'
+    explain: 'Added in 8.4.'
+
+  - id: e-xack
+    question: 'What does XACK do to the entry in the stream?'
+    options:
+      - 'Deletes it'
+      - text: 'Nothing; it removes it from the group''s PEL'
+        correct: true
+      - 'Marks it read for every group'
+      - 'Moves it to the end'
+    explain: 'Trimming removes entries.'
+
+  - id: e-pending-fields
+    question: 'What does XPENDING''s extended form show for each entry?'
+    options:
+      - 'Its fields'
+      - text: 'ID, owner, idle milliseconds and delivery count'
+        correct: true
+      - 'Its size'
+      - 'Its TTL'
+    explain: 'Filter with IDLE and a consumer name.'
+
+  - id: e-poison
+    question: 'An entry''s delivery count keeps rising. What is it?'
+    options:
+      - 'A popular entry'
+      - text: 'Probably a poison message that makes every worker fail'
+        correct: true
+      - 'A duplicate'
+      - 'An expired entry'
+    explain: 'Dead-letter it after a limit.'
+
+  - id: e-xnack
+    question: 'What does XNACK do?'
+    options:
+      - 'Deletes entries'
+      - text: 'Releases pending entries back to the group with no owner, so they are delivered again'
+        correct: true
+      - 'Rejects new entries'
+      - 'Acknowledges entries'
+    explain: 'Added in 8.8.'
+
+  - id: e-silent
+    question: 'Which XNACK mode undoes the delivery count?'
+    options:
+      - 'FAIL'
+      - 'FATAL'
+      - text: 'SILENT'
+        correct: true
+      - 'FORCE'
+    explain: 'For a clean shutdown.'
+
+  - id: e-fatal
+    question: 'What does XNACK ... FATAL do to the delivery count?'
+    options:
+      - 'Resets it to 0'
+      - 'Keeps it'
+      - text: 'Sets it to the maximum, marking the entry as not to be retried'
+        correct: true
+      - 'Deletes the entry'
+    explain: 'FAIL keeps the count.'
+
+  - id: e-min-idle
+    question: 'Why does XCLAIM take a minimum idle time?'
+    options:
+      - 'To wait'
+      - text: 'So entries still being processed, or just claimed by another reaper, are not taken'
+        correct: true
+      - 'It sets the TTL'
+      - 'It is ignored'
+    explain: 'A claim resets the idle time.'
+
+  - id: e-justid
+    question: 'What does JUSTID change in XCLAIM?'
+    options:
+      - 'It claims all entries'
+      - text: 'It returns only IDs and does not raise the delivery count'
+        correct: true
+      - 'It skips the idle check'
+      - 'It acknowledges'
+    explain: 'For reapers that only move ownership.'
+
+  - id: e-autoclaim-cursor
+    question: 'XAUTOCLAIM returns a cursor of 0-0. What does it mean?'
+    options:
+      - 'Nothing was claimed'
+      - text: 'The scan of the PEL is complete'
+        correct: true
+      - 'The PEL is empty'
+      - 'An error'
+    explain: 'Otherwise pass the cursor as the next start.'
+
+  - id: e-autoclaim-third
+    question: 'What is the third part of XAUTOCLAIM''s reply?'
+    options:
+      - 'The new owner'
+      - text: 'Pending IDs whose entries were deleted from the stream, now removed from the PEL'
+        correct: true
+      - 'The delivery counts'
+      - 'The next cursor'
+    explain: 'There is nothing left to process for them.'
+
+  - id: e-lag
+    question: 'What is a group''s lag?'
+    options:
+      - 'Pending entries'
+      - text: 'Entries in the stream not yet delivered to the group'
+        correct: true
+      - 'Network latency'
+      - 'Time since the last read'
+    explain: 'Growing lag means the consumers cannot keep up.'
+
+  - id: e-inactive
+    question: 'A consumer has a small idle time and a large inactive time. What is happening?'
+    options:
+      - 'It crashed'
+      - text: 'It keeps polling but gets nothing'
+        correct: true
+      - 'It is processing a long job'
+      - 'It was just created'
+    explain: 'Idle counts attempts; inactive counts successful reads and claims.'
+
+  - id: e-cmd-create
+    kind: command
+    question: 'Create the group `mail` on `events`, starting from the beginning.'
+    accept:
+      - redis-cli XGROUP CREATE events mail 0
+    pattern: '^(redis-cli )?(?i:xgroup) (?i:create) events mail 0( (?i:mkstream))?$'
+    explain: 'ID 0 delivers the backlog.'
+
+  - id: e-cmd-read
+    kind: command
+    question: 'Read up to 10 new entries from `events` as consumer `w1` of group `mail`.'
+    accept:
+      - redis-cli XREADGROUP GROUP mail w1 COUNT 10 STREAMS events '>'
+    pattern: '^(redis-cli )?(?i:xreadgroup) (?i:group) mail w1 (?i:count) 10 (?i:streams) events (''>''|">"|\\>)$'
+    explain: 'Quote the >.'
+
+  - id: e-cmd-history
+    kind: command
+    question: 'Read consumer `w1`''s own pending entries from `events` in group `mail`.'
+    accept:
+      - redis-cli XREADGROUP GROUP mail w1 STREAMS events 0
+    pattern: '^(redis-cli )?(?i:xreadgroup) (?i:group) mail w1( (?i:count) [0-9]+)? (?i:streams) events 0(-0)?$'
+    explain: 'Any ID but > reads history.'
+
+  - id: e-cmd-ack
+    kind: command
+    question: 'Acknowledge entry `5-0` of `events` in group `mail`.'
+    accept:
+      - redis-cli XACK events mail 5-0
+    pattern: '^(redis-cli )?(?i:xack) events mail 5-0$'
+    explain: 'Key, group, IDs.'
+
+  - id: e-cmd-pending
+    kind: command
+    question: 'Summarise the pending entries of group `mail` on `events`.'
+    accept:
+      - redis-cli XPENDING events mail
+    pattern: '^(redis-cli )?(?i:xpending) events mail$'
+    explain: 'Count, ID range, per-consumer counts.'
+
+  - id: e-cmd-nack
+    kind: command
+    question: 'Release entry `7-0` of `events` back to group `mail` as a failure, keeping its count.'
+    accept:
+      - redis-cli XNACK events mail FAIL IDS 1 7-0
+    pattern: '^(redis-cli )?(?i:xnack) events mail (?i:fail) (?i:ids) 1 7-0$'
+    explain: 'Mode, then IDS and the count of IDs.'
+
+  - id: e-cmd-autoclaim
+    kind: command
+    question: 'Take up to 10 entries idle for 60 seconds in group `mail` on `events` for consumer `r`, scanning from the start.'
+    accept:
+      - redis-cli XAUTOCLAIM events mail r 60000 0-0 COUNT 10
+    pattern: '^(redis-cli )?(?i:xautoclaim) events mail r 60000 0(-0)? (?i:count) 10$'
+    explain: 'min-idle-time, then the start cursor.'
+
+  - id: e-cmd-groups
+    kind: command
+    question: 'Show the groups of `events` with their lag.'
+    accept:
+      - redis-cli XINFO GROUPS events
+    pattern: '^(redis-cli )?(?i:xinfo) (?i:groups) events$'
+    explain: 'pending, last-delivered-id, entries-read, lag.'
+
+  - id: e-cmd-consumers
+    kind: command
+    question: 'Show the consumers of group `mail` on `events`.'
+    accept:
+      - redis-cli XINFO CONSUMERS events mail
+    pattern: '^(redis-cli )?(?i:xinfo) (?i:consumers) events mail$'
+    explain: 'pending, idle, inactive.'
+
+  - id: e-cmd-destroy
+    kind: command
+    question: 'Remove the group `mail` from `events`.'
+    accept:
+      - redis-cli XGROUP DESTROY events mail
+    pattern: '^(redis-cli )?(?i:xgroup) (?i:destroy) events mail$'
+    explain: 'Its PEL goes with it.'
+
+practical:
+  tasks:
+    - id: p-share
+      title: Share the backlog
+      goal: |
+        Create the group `exam:g` on the stream `exam:jobs` so that it delivers the existing entries. Read four entries as consumer `c1` and the rest as `c2`, then acknowledge all of `c1`'s.
+      hints:
+        - '`XGROUP CREATE exam:jobs exam:g 0`'
+        - "`XREADGROUP GROUP exam:g c1 COUNT 4 STREAMS exam:jobs '>'`"
+      setup: |
+        redis-cli DEL exam:jobs >/dev/null
+        for i in 1 2 3 4 5 6 7; do redis-cli XADD exam:jobs $i-0 j $i >/dev/null; done
+      checks:
+        - name: three pending, all c2's
+          run: redis-cli --raw XPENDING exam:jobs exam:g | head -1; redis-cli --raw XPENDING exam:jobs exam:g - + 10 | grep -c '^c2$'
+          expect: |
+            3
+            3
+        - name: the group has no lag
+          run: redis-cli --raw XINFO GROUPS exam:jobs | grep -A1 -x lag | tail -1
+          expect: "0"
+      solution: |
+        redis-cli XGROUP CREATE exam:jobs exam:g 0
+        redis-cli XREADGROUP GROUP exam:g c1 COUNT 4 STREAMS exam:jobs '>'
+        redis-cli XREADGROUP GROUP exam:g c2 COUNT 10 STREAMS exam:jobs '>'
+        redis-cli XACK exam:jobs exam:g 1-0 2-0 3-0 4-0
+
+    - id: p-release
+      title: Hand one back
+      goal: |
+        In group `g` of `exam:q`, consumer `w` holds `1-0`, `2-0` and `3-0`. Acknowledge `1-0`, release `2-0` without counting a failure, and mark `3-0` as never to be retried.
+      hints:
+        - '`XNACK exam:q g SILENT IDS 1 2-0` and `XNACK exam:q g FATAL IDS 1 3-0`.'
+      setup: |
+        redis-cli DEL exam:q >/dev/null
+        for i in 1 2 3; do redis-cli XADD exam:q $i-0 j $i >/dev/null; done
+        redis-cli XGROUP CREATE exam:q g 0 >/dev/null
+        redis-cli XREADGROUP GROUP g w COUNT 3 STREAMS exam:q '>' >/dev/null
+      checks:
+        - name: 2-0 has count 0 and 3-0 the maximum, both unowned
+          run: redis-cli --raw XPENDING exam:q g - + 10 | paste - - - - | awk '{print $1, $NF}'
+          expect: |
+            2-0 0
+            3-0 9223372036854775807
+      solution: |
+        redis-cli XACK exam:q g 1-0
+        redis-cli XNACK exam:q g SILENT IDS 1 2-0
+        redis-cli XNACK exam:q g FATAL IDS 1 3-0
+
+    - id: p-rescue
+      title: Rescue the work
+      goal: |
+        In group `g` of `exam:img`, consumer `gone` holds four pending entries and will not come back. Move all of them to consumer `here`.
+      hints:
+        - '`XAUTOCLAIM exam:img g here 0 0-0 COUNT 10`'
+      setup: |
+        redis-cli DEL exam:img >/dev/null
+        for i in 1 2 3 4; do redis-cli XADD exam:img $i-0 j $i >/dev/null; done
+        redis-cli XGROUP CREATE exam:img g 0 >/dev/null
+        redis-cli XREADGROUP GROUP g gone COUNT 4 STREAMS exam:img '>' >/dev/null
+      checks:
+        - name: here holds all four
+          run: redis-cli --raw XPENDING exam:img g - + 10 here | grep -c '^here$'
+          expect: "4"
+      solution: |
+        redis-cli XAUTOCLAIM exam:img g here 0 0-0 COUNT 10

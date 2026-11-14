@@ -1,0 +1,449 @@
+id: sets-exam
+title: "[[sets]] exam: Sets"
+intro: |
+  The practical part asks you to record unique members and test them, combine sets on the server, and draw winners that cannot repeat.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-unique
+    question: 'What does `SADD s a a a` leave in a new set?'
+    options:
+      - 'Three copies of a'
+      - text: 'One member, a'
+        correct: true
+      - 'An error'
+      - 'Nothing'
+    explain: 'Set members are unique.'
+
+  - id: e-order
+    question: 'In what order does SMEMBERS return members?'
+    options:
+      - 'Insertion order'
+      - 'Sorted'
+      - text: 'No guaranteed order'
+        correct: true
+      - 'Reverse insertion order'
+    explain: 'Use a list or sorted set when order matters.'
+
+  - id: e-sadd-reply
+    question: 's holds x. What does `SADD s x y z` return?'
+    options:
+      - '3'
+      - text: '2'
+        correct: true
+      - '1'
+      - 'OK'
+    explain: 'It counts members added by this call.'
+
+  - id: e-scard
+    question: 'What is the cost of SCARD?'
+    options:
+      - text: 'O(1)'
+        correct: true
+      - 'O(N)'
+      - 'O(log N)'
+      - 'It depends on the encoding'
+    explain: 'The set keeps its size.'
+
+  - id: e-sismember
+    question: 'Why test membership with SISMEMBER rather than searching a list?'
+    options:
+      - text: 'SISMEMBER is O(1) for a hashtable set; a list search is O(N)'
+        correct: true
+      - 'Lists cannot hold strings'
+      - 'SISMEMBER returns the position'
+      - 'There is no difference'
+    explain: 'Membership tests are what sets are for.'
+
+  - id: e-smismember
+    question: 'What does `SMISMEMBER s a b c` return?'
+    options:
+      - 'The number of matches'
+      - text: 'One 1 or 0 per member, in order'
+        correct: true
+      - 'The members found'
+      - 'An error'
+    explain: 'Added in 6.2.'
+
+  - id: e-smove
+    question: 'Why use SMOVE rather than SREM then SADD?'
+    options:
+      - 'It is shorter'
+      - text: 'It moves the member atomically, so it is never in both sets or neither'
+        correct: true
+      - 'SREM cannot remove one member'
+      - 'SMOVE copies the member'
+    explain: 'It returns 0 if the member was not in the source.'
+
+  - id: e-smembers-risk
+    question: 'When is SMEMBERS a problem?'
+    options:
+      - 'On small sets'
+      - text: 'On sets that grow without bound: it is O(N) and returns everything'
+        correct: true
+      - 'When the set is an intset'
+      - 'Never'
+    explain: 'Use SSCAN or SCARD.'
+
+  - id: e-sinter
+    question: 'a is {1,2,3} and b is {2,3,4}. What does SINTER a b return?'
+    options:
+      - text: '{2,3}'
+        correct: true
+      - '{1,4}'
+      - '{1,2,3,4}'
+      - '{1}'
+    explain: 'Members in every set.'
+
+  - id: e-sunion
+    question: 'Same a and b. What does SUNION a b return?'
+    options:
+      - '{2,3}'
+      - text: '{1,2,3,4}'
+        correct: true
+      - '{1,4}'
+      - '{4}'
+    explain: 'Members in any set.'
+
+  - id: e-sdiff
+    question: 'Same a and b. What does SDIFF a b return?'
+    options:
+      - text: '{1}'
+        correct: true
+      - '{4}'
+      - '{1,4}'
+      - '{2,3}'
+    explain: 'Members of the first set that are in none of the others.'
+
+  - id: e-sinter-missing
+    question: 'What does SINTER a nosuch return?'
+    options:
+      - 'a'
+      - text: 'An empty set'
+        correct: true
+      - 'An error'
+      - 'nil'
+    explain: 'A missing key is an empty set.'
+
+  - id: e-store-empty
+    question: 'What happens when SINTERSTORE produces an empty result?'
+    options:
+      - 'An empty set is stored'
+      - text: 'The destination key is deleted'
+        correct: true
+      - 'It fails'
+      - 'The destination is left as it was'
+    explain: 'Empty collections are never kept.'
+
+  - id: e-store-snapshot
+    question: 'A source set changes after SUNIONSTORE. What happens to the stored result?'
+    options:
+      - 'It updates'
+      - text: 'Nothing: it is a copy at that moment'
+        correct: true
+      - 'It is deleted'
+      - 'It is marked stale'
+    explain: 'Refresh it yourself when needed.'
+
+  - id: e-sintercard
+    question: 'Why use SINTERCARD instead of SINTER?'
+    options:
+      - 'It is the only way in a cluster'
+      - text: 'It returns only the size, without sending the members'
+        correct: true
+      - 'It stores the result'
+      - 'It is sorted'
+    explain: 'SUNIONCARD and SDIFFCARD do the same for the other operations (8.10).'
+
+  - id: e-limit
+    question: 'What does `SINTERCARD 2 a b LIMIT 1` answer?'
+    options:
+      - 'The first common member'
+      - text: 'Whether a and b share at least one member, stopping at the first'
+        correct: true
+      - 'The size of a'
+      - 'Nothing useful'
+    explain: 'LIMIT stops counting early.'
+
+  - id: e-sinter-cost
+    question: 'What mostly decides the cost of SINTER?'
+    options:
+      - 'The largest set'
+      - text: 'The size of the smallest set, times the number of sets'
+        correct: true
+      - 'The total of all sets'
+      - 'Nothing; it is O(1)'
+    explain: 'Redis walks the smallest set and tests each member against the others.'
+
+  - id: e-all-tags
+    question: 'How do you find products that have every one of three tags, each tag a set of product IDs?'
+    options:
+      - 'SUNION of the tag sets'
+      - text: 'SINTER of the tag sets'
+        correct: true
+      - 'SDIFF of the tag sets'
+      - 'SMOVE'
+    explain: 'Intersection is "in every set".'
+
+  - id: e-not-yet
+    question: 'all holds every user and done those who finished. Who has not finished?'
+    options:
+      - 'SINTER all done'
+      - text: 'SDIFF all done'
+        correct: true
+      - 'SDIFF done all'
+      - 'SUNION all done'
+    explain: 'Order matters: the first set minus the others.'
+
+  - id: e-srandmember-pos
+    question: 'A set has 5 members. How many does `SRANDMEMBER s 8` return?'
+    options:
+      - text: '5, all distinct'
+        correct: true
+      - '8, with repeats'
+      - 'An error'
+      - '0'
+    explain: 'Positive counts are distinct and capped at the set size.'
+
+  - id: e-srandmember-neg
+    question: 'A set has 5 members. How many does `SRANDMEMBER s -8` return?'
+    options:
+      - '5'
+      - text: '8, possibly repeated'
+        correct: true
+      - '0'
+      - 'An error'
+    explain: 'Negative counts return exactly that many.'
+
+  - id: e-spop
+    question: 'What does SPOP do that SRANDMEMBER does not?'
+    options:
+      - 'Returns more members'
+      - text: 'Removes the members it returns'
+        correct: true
+      - 'Sorts them'
+      - 'Works on lists'
+    explain: 'Use it for draws that must not repeat.'
+
+  - id: e-raffle
+    question: 'Two servers draw a raffle winner at once from one set. Which command guarantees different winners?'
+    options:
+      - 'SRANDMEMBER'
+      - text: 'SPOP'
+        correct: true
+      - 'SSCAN'
+      - 'SMEMBERS'
+    explain: 'Each SPOP takes its member atomically.'
+
+  - id: e-intset
+    question: 'When is a set stored as an intset?'
+    options:
+      - 'Always'
+      - text: 'When every member is an integer and there are at most 512'
+        correct: true
+      - 'When it has fewer than 128 members'
+      - 'When it is a replica'
+    explain: 'set-max-intset-entries is 512.'
+
+  - id: e-intset-string
+    question: 'An intset gets the member abc. What happens?'
+    options:
+      - 'It is refused'
+      - text: 'The set converts to a listpack or hashtable'
+        correct: true
+      - 'abc is stored as 0'
+      - 'Nothing'
+    explain: 'An intset holds integers only.'
+
+  - id: e-listpack-set
+    question: 'Which limits keep a set of strings a listpack?'
+    options:
+      - text: 'At most 128 members of at most 64 bytes each'
+        correct: true
+      - 'At most 512 members'
+      - 'At most 8 KB'
+      - 'Any size'
+    explain: 'set-max-listpack-entries and set-max-listpack-value.'
+
+  - id: e-one-way-set
+    question: 'An intset became a listpack when a string was added; the string is then removed. What is the encoding?'
+    options:
+      - 'intset'
+      - text: 'Still listpack'
+        correct: true
+      - 'hashtable'
+      - 'raw'
+    explain: 'Conversions are one-way.'
+
+  - id: e-ids
+    question: 'How should user IDs be stored in a set to keep it small?'
+    options:
+      - 'As user:42'
+      - text: 'As plain integers, so it stays an intset'
+        correct: true
+      - 'As JSON'
+      - 'As one string'
+    explain: 'An intset costs about two bytes per small member.'
+
+  - id: e-hll
+    question: 'You count unique visitors per day, millions of them, and a small error is fine. What uses far less memory than a set?'
+    options:
+      - 'A list'
+      - text: 'A HyperLogLog'
+        correct: true
+      - 'A sorted set'
+      - 'A hash'
+    explain: 'It counts distinct items in 12 KB.'
+
+  - id: e-cmd-sadd
+    kind: command
+    question: 'Add `redis` and `cache` to the set `tags:9`.'
+    accept:
+      - redis-cli SADD tags:9 redis cache
+    pattern: '^(redis-cli )?(?i:sadd) tags:9 (redis cache|cache redis)$'
+    explain: 'SADD takes several members.'
+
+  - id: e-cmd-sismember
+    kind: command
+    question: 'Test whether `alice` is in `admins`.'
+    accept:
+      - redis-cli SISMEMBER admins alice
+    pattern: '^(redis-cli )?(?i:sismember) admins alice$'
+    explain: 'It returns 1 or 0.'
+
+  - id: e-cmd-scard
+    kind: command
+    question: 'Count the members of `visitors`.'
+    accept:
+      - redis-cli SCARD visitors
+    pattern: '^(redis-cli )?(?i:scard) visitors$'
+    explain: 'O(1).'
+
+  - id: e-cmd-sinterstore
+    kind: command
+    question: 'Store the members common to `a` and `b` in `both`.'
+    accept:
+      - redis-cli SINTERSTORE both a b
+    pattern: '^(redis-cli )?(?i:sinterstore) both a b$'
+    explain: 'The destination comes first.'
+
+  - id: e-cmd-sdiff
+    kind: command
+    question: 'Return the members of `all` that are not in `done`.'
+    accept:
+      - redis-cli SDIFF all done
+    pattern: '^(redis-cli )?(?i:sdiff) all done$'
+    explain: 'The first set minus the others.'
+
+  - id: e-cmd-sintercard
+    kind: command
+    question: 'Count the members common to `a` and `b` without returning them.'
+    accept:
+      - redis-cli SINTERCARD 2 a b
+    pattern: '^(redis-cli )?(?i:sintercard) 2 a b( (?i:limit) [0-9]+)?$'
+    explain: 'numkeys comes first.'
+
+  - id: e-cmd-spop
+    kind: command
+    question: 'Remove and return 3 random members of `deck`.'
+    accept:
+      - redis-cli SPOP deck 3
+    pattern: '^(redis-cli )?(?i:spop) deck 3$'
+    explain: 'SPOP takes a count since 3.2.'
+
+  - id: e-cmd-smove
+    kind: command
+    question: 'Move `u7` from `online` to `away` atomically.'
+    accept:
+      - redis-cli SMOVE online away u7
+    pattern: '^(redis-cli )?(?i:smove) online away u7$'
+    explain: 'Source, destination, member.'
+
+  - id: e-cmd-srem
+    kind: command
+    question: 'Remove `old` from `tags:9`.'
+    accept:
+      - redis-cli SREM tags:9 old
+    pattern: '^(redis-cli )?(?i:srem) tags:9 old$'
+    explain: 'SREM returns how many it removed.'
+
+  - id: e-cmd-sunioncard
+    kind: command
+    question: 'Count the members in either `a` or `b`, without building the union.'
+    accept:
+      - redis-cli SUNIONCARD 2 a b
+    pattern: '^(redis-cli )?(?i:sunioncard) 2 a b( (?i:limit) [0-9]+)?$'
+    explain: 'Added in 8.10.'
+
+practical:
+  tasks:
+    - id: p-unique-test
+      title: Unique attendees
+      goal: |
+        Record the check-ins `a1`, `a2`, `a3` and `a2` again in the set `exam:checkins`, then write whether `a3` and `a9` checked in, as `1` or `0` on two lines, to `/home/learner/lab/exam-sets/in.txt`, using one command for both.
+      hints:
+        - '`SMISMEMBER exam:checkins a3 a9`'
+      folder: /home/learner/lab/exam-sets
+      setup: |
+        mkdir -p /home/learner/lab/exam-sets
+        redis-cli DEL exam:checkins >/dev/null
+      checks:
+        - name: three unique check-ins
+          run: redis-cli --raw SCARD exam:checkins
+          expect: "3"
+        - name: in.txt says 1 then 0
+          run: cat /home/learner/lab/exam-sets/in.txt
+          expect: |
+            1
+            0
+      solution: |
+        redis-cli SADD exam:checkins a1 a2 a3 a2
+        redis-cli --raw SMISMEMBER exam:checkins a3 a9 > ~/lab/exam-sets/in.txt
+
+    - id: p-combine
+      title: Combine on the server
+      goal: |
+        `exam:likes:pizza` and `exam:likes:pasta` hold user IDs. Store those who like both in `exam:likes:both`, and those who like pizza but not pasta in `exam:likes:pizza-only`.
+      hints:
+        - '`SINTERSTORE` and `SDIFFSTORE`.'
+      setup: |
+        redis-cli DEL exam:likes:pizza exam:likes:pasta exam:likes:both exam:likes:pizza-only >/dev/null
+        redis-cli SADD exam:likes:pizza u1 u2 u3 u4 >/dev/null
+        redis-cli SADD exam:likes:pasta u2 u4 u5 >/dev/null
+      checks:
+        - name: both holds u2 and u4
+          run: redis-cli --raw SMEMBERS exam:likes:both | sort
+          expect: |
+            u2
+            u4
+        - name: pizza-only holds u1 and u3
+          run: redis-cli --raw SMEMBERS exam:likes:pizza-only | sort
+          expect: |
+            u1
+            u3
+      solution: |
+        redis-cli SINTERSTORE exam:likes:both exam:likes:pizza exam:likes:pasta
+        redis-cli SDIFFSTORE exam:likes:pizza-only exam:likes:pizza exam:likes:pasta
+
+    - id: p-draw
+      title: Two winners
+      goal: |
+        Draw two winners from `exam:entrants`, which holds six names, so that neither can be drawn again, and store them in `exam:winners`.
+      hints:
+        - '`SADD exam:winners $(redis-cli --raw SPOP exam:entrants 2)`'
+      setup: |
+        redis-cli DEL exam:entrants exam:winners >/dev/null
+        redis-cli SADD exam:entrants n1 n2 n3 n4 n5 n6 >/dev/null
+      checks:
+        - name: two winners and four entrants left
+          run: redis-cli --raw SCARD exam:winners; redis-cli --raw SCARD exam:entrants
+          expect: |
+            2
+            4
+        - name: no winner is still an entrant
+          run: redis-cli --raw SINTERCARD 2 exam:winners exam:entrants
+          expect: "0"
+      solution: |
+        redis-cli SADD exam:winners $(redis-cli --raw SPOP exam:entrants 2)

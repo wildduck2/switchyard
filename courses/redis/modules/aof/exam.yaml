@@ -1,0 +1,378 @@
+id: aof-exam
+title: "[[aof]] exam: The append-only file"
+intro: |
+  The practical part asks you to turn on the AOF for a running server's data, rewrite a grown log, and repair a damaged one safely.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What does the AOF record?'
+    options:
+      - 'Snapshots'
+      - text: 'Every command that changes data, in order'
+        correct: true
+      - 'Every command'
+      - 'Only deletes'
+    explain: 'Replaying it rebuilds the dataset.'
+
+  - id: e-format
+    question: 'In what format are commands written to the incremental file?'
+    options:
+      - 'JSON'
+      - text: 'RESP, as a client sends them'
+        correct: true
+      - 'Binary RDB'
+      - 'Plain text lines'
+    explain: 'cat shows the *N and $N markers.'
+
+  - id: e-reads
+    question: 'Is GET written to the AOF?'
+    options:
+      - 'Yes'
+      - text: 'No; reads change nothing'
+        correct: true
+      - 'Only with appendfsync always'
+      - 'Only in MULTI'
+    explain: 'Only writes.'
+
+  - id: e-expire
+    question: 'How is EXPIRE k 600 logged?'
+    options:
+      - 'As EXPIRE k 600'
+      - text: 'As PEXPIREAT with an absolute time in milliseconds'
+        correct: true
+      - 'As TTL'
+      - 'Not at all'
+    explain: 'A replay must not extend the TTL.'
+
+  - id: e-everysec
+    question: 'What does appendfsync everysec risk on a power failure?'
+    options:
+      - 'Nothing'
+      - text: 'About the last second of writes'
+        correct: true
+      - 'All writes since the last rewrite'
+      - 'The whole file'
+    explain: 'The default.'
+
+  - id: e-always
+    question: 'Which policy loses nothing even on a power failure, and what does it cost?'
+    options:
+      - 'everysec; nothing'
+      - text: 'always; every write waits for the disk'
+        correct: true
+      - 'no; memory'
+      - 'always; nothing'
+    explain: 'The slowest option.'
+
+  - id: e-no
+    question: 'With appendfsync no, who decides when data reaches the disk?'
+    options:
+      - 'Redis, every second'
+      - text: 'The kernel'
+        correct: true
+      - 'The client'
+      - 'The replica'
+    explain: 'Typically every 30 seconds.'
+
+  - id: e-process-crash
+    question: 'Redis crashes but the machine stays up. What does everysec lose?'
+    options:
+      - 'One second'
+      - text: 'Nothing; the writes were already in the kernel''s page cache'
+        correct: true
+      - 'Everything'
+      - 'The base file'
+    explain: 'Only a machine failure risks the last second.'
+
+  - id: e-bio-aof
+    question: 'Which thread runs the fsync under everysec?'
+    options:
+      - 'The main thread'
+      - text: 'bio_aof'
+        correct: true
+      - 'io_thd_1'
+      - 'bio_lazy_free'
+    explain: 'So writes do not wait on the disk.'
+
+  - id: e-dir
+    question: 'What does appendonlydir contain?'
+    options:
+      - 'One appendonly.aof file'
+      - text: 'A base file, incremental files, and a manifest'
+        correct: true
+      - 'RDB snapshots per hour'
+      - 'Replication logs'
+    explain: 'The multi-part AOF.'
+
+  - id: e-manifest
+    question: 'What is the manifest for?'
+    options:
+      - 'Compression'
+      - text: 'It lists the base and incremental files to load, in order'
+        correct: true
+      - 'It stores keys'
+      - 'It holds the checksum'
+    explain: 'Switching it is what makes a rewrite atomic.'
+
+  - id: e-grow
+    question: 'Why does the AOF need rewriting?'
+    options:
+      - 'It gets slower to write'
+      - text: 'It keeps every write ever made, growing without limit and slowing startup'
+        correct: true
+      - 'Its format expires'
+      - 'Replicas need it'
+    explain: '100,000 INCRs of one key took 2 MB.'
+
+  - id: e-rewrite
+    question: 'What does BGREWRITEAOF produce?'
+    options:
+      - 'A copy of the old log'
+      - text: 'A new base file with the current data and a new empty incremental file'
+        correct: true
+      - 'An RDB snapshot only'
+      - 'A compressed log'
+    explain: 'Then the manifest switches.'
+
+  - id: e-rewrite-fork
+    question: 'How does BGREWRITEAOF avoid blocking?'
+    options:
+      - 'It runs on an I/O thread'
+      - text: 'It forks a child to write the base, while the parent logs new writes to a new incremental file'
+        correct: true
+      - 'It pauses writes'
+      - 'It skips keys'
+    explain: 'Fork and copy-on-write, as for BGSAVE.'
+
+  - id: e-preamble
+    question: 'What does aof-use-rdb-preamble yes do?'
+    options:
+      - 'Writes an RDB every hour'
+      - text: 'Writes the base file in RDB format, smaller and faster to load'
+        correct: true
+      - 'Compresses incremental files'
+      - 'Disables the manifest'
+    explain: 'The base ends in .base.rdb.'
+
+  - id: e-auto
+    question: 'auto-aof-rewrite-percentage 100 means what?'
+    options:
+      - 'Rewrite every time'
+      - text: 'Rewrite when the AOF has doubled since the last rewrite'
+        correct: true
+      - 'Keep 100 incremental files'
+      - 'Rewrite at 100 MB'
+    explain: '0 turns it off.'
+
+  - id: e-minsize
+    question: 'Why is there an auto-aof-rewrite-min-size?'
+    options:
+      - 'To limit disk use'
+      - text: 'So small AOFs are not rewritten over and over'
+        correct: true
+      - 'To force rewrites'
+      - 'For replicas'
+    explain: '64 MB by default.'
+
+  - id: e-delete-files
+    question: 'What happens if you delete an incremental file listed in the manifest?'
+    options:
+      - 'Nothing'
+      - text: 'The server will not start, since the manifest still lists it'
+        correct: true
+      - 'It is recreated'
+      - 'Only those writes are lost'
+    explain: 'Never edit appendonlydir by hand.'
+
+  - id: e-truncated
+    question: 'With aof-load-truncated yes, what happens when the last command is incomplete?'
+    options:
+      - 'The server refuses to start'
+      - text: 'The incomplete command is dropped, the rest loads, and the log warns'
+        correct: true
+      - 'Everything is dropped'
+      - 'The command is completed'
+    explain: 'Only the tail.'
+
+  - id: e-middle
+    question: 'Why does damage in the middle of an incremental file stop the server?'
+    options:
+      - 'The checksum fails'
+      - text: 'Valid writes after it would be lost if it simply skipped on'
+        correct: true
+      - 'The manifest breaks'
+      - 'It is not a valid RDB'
+    explain: 'A person repairs it.'
+
+  - id: e-check
+    question: 'What should redis-check-aof be given to check a multi-part AOF?'
+    options:
+      - 'The base file'
+      - text: 'The manifest'
+        correct: true
+      - 'The directory name only'
+      - 'The redis.conf'
+    explain: 'It checks every file it lists.'
+
+  - id: e-fix
+    question: 'What does redis-check-aof --fix do?'
+    options:
+      - 'Corrects the damaged bytes'
+      - text: 'Truncates the file at the first bad byte, discarding the rest'
+        correct: true
+      - 'Rebuilds from the base'
+      - 'Runs a rewrite'
+    explain: 'Back up the directory first.'
+
+  - id: e-fix-loss
+    question: 'Five writes, damage in the second. After --fix, how many remain?'
+    options:
+      - 'Five'
+      - 'Four'
+      - text: 'One'
+        correct: true
+      - 'None'
+    explain: 'Everything from the damage on is gone; the backup still has them.'
+
+  - id: e-corrupt-tail
+    question: 'What does aof-load-corrupt-tail-max-size allow?'
+    options:
+      - 'Longer logs'
+      - text: 'The server to discard a damaged tail of up to that many bytes when loading'
+        correct: true
+      - 'Bigger base files'
+      - 'Skipping the manifest'
+    explain: '0 by default.'
+
+  - id: e-backup
+    question: 'Why is copying only the incremental file a useless backup?'
+    options:
+      - 'It is compressed'
+      - text: 'It only makes sense on top of its base file and the manifest'
+        correct: true
+      - 'It is locked'
+      - 'It holds reads'
+    explain: 'Copy the set, or use BACKUP.'
+
+  - id: e-cmd-on
+    kind: command
+    question: 'Turn on the append-only file at runtime.'
+    accept:
+      - CONFIG SET appendonly yes
+    pattern: '^(?i:config set) appendonly yes$'
+    explain: 'The server writes a base file first.'
+
+  - id: e-cmd-rewrite
+    kind: command
+    question: 'Rewrite the AOF in the background.'
+    accept:
+      - BGREWRITEAOF
+    pattern: '^(?i:bgrewriteaof)$'
+    explain: 'aof_rewrite_in_progress shows it running.'
+
+  - id: e-cmd-fsync
+    kind: command
+    question: 'Make Redis fsync the AOF once a second.'
+    accept:
+      - CONFIG SET appendfsync everysec
+    pattern: '^(?i:config set) appendfsync everysec$'
+    explain: 'The default.'
+
+  - id: e-cmd-check
+    kind: command
+    question: 'Check the AOF whose manifest is `appendonlydir/appendonly.aof.manifest`.'
+    accept:
+      - redis-check-aof appendonlydir/appendonly.aof.manifest
+    pattern: '^redis-check-aof appendonlydir/appendonly\.aof\.manifest$'
+    explain: 'Add --fix only after a backup.'
+
+practical:
+  tasks:
+    - id: p-enable
+      title: Turn on the AOF at runtime
+      goal: |
+        A private server on port 6424 holds 1,000 keys and has no persistence. Turn on the append-only file without restarting it, and wait until the AOF directory exists with a base file holding all 1,000 keys.
+      hints:
+        - "`redis-cli -p 6424 CONFIG SET appendonly yes`, then poll `aof_rewrite_in_progress` and `aof_rewrite_scheduled` until both are 0."
+      setup: |
+        redis-cli -p 6424 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        rm -rf /tmp/aof-on && mkdir -p /tmp/aof-on
+        redis-server --port 6424 --save '' --dir /tmp/aof-on --logfile /tmp/aof-on/log --enable-debug-command local --daemonize yes
+        i=0; until [ "$(redis-cli -p 6424 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6424 DEBUG POPULATE 1000 k 10 >/dev/null
+      checks:
+        - name: the AOF is on
+          run: redis-cli -p 6424 CONFIG GET appendonly | tail -1
+          expect: "yes"
+        - name: the base file holds every key
+          run: i=0; until ls /tmp/aof-on/appendonlydir/*.base.rdb >/dev/null 2>&1 || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done; redis-check-rdb /tmp/aof-on/appendonlydir/*.base.rdb | grep 'keys read'
+          expect: "[info] 1000 keys read"
+      solution: |
+        redis-cli -p 6424 CONFIG SET appendonly yes
+        until [ "$(redis-cli -p 6424 INFO persistence | sed -n 's/^aof_rewrite_in_progress:\([0-9]\).*/\1/p')" = 0 ] && [ "$(redis-cli -p 6424 INFO persistence | sed -n 's/^aof_rewrite_scheduled:\([0-9]\).*/\1/p')" = 0 ]; do sleep 0.1; done
+        ls /tmp/aof-on/appendonlydir
+
+    - id: p-rewrite
+      title: Rewrite a grown log
+      goal: |
+        A private server on port 6425 has its AOF on, with 30,000 increments of one counter in its incremental file and automatic rewrites off. Rewrite the AOF, and wait for it to finish, so the directory's incremental file is empty and the base holds the counter.
+      hints:
+        - "`redis-cli -p 6425 BGREWRITEAOF`, then poll `aof_rewrite_in_progress`."
+      setup: |
+        redis-cli -p 6425 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        rm -rf /tmp/aof-rw && mkdir -p /tmp/aof-rw
+        redis-server --port 6425 --save '' --appendonly yes --auto-aof-rewrite-percentage 0 --dir /tmp/aof-rw --logfile /tmp/aof-rw/log --daemonize yes
+        i=0; until [ "$(redis-cli -p 6425 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+        seq 1 30000 | awk '{ printf "*2\r\n$4\r\nINCR\r\n$1\r\nc\r\n" }' | redis-cli -p 6425 --pipe >/dev/null 2>&1
+      checks:
+        - name: one rewrite done
+          run: i=0; until [ "$(redis-cli -p 6425 INFO persistence | sed -n 's/^aof_rewrite_in_progress:\([0-9]\).*/\1/p')" = 0 ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done; redis-cli -p 6425 INFO persistence | tr -d '\r' | grep -x 'aof_rewrites:1'
+          expect: aof_rewrites:1
+        - name: the base holds the counter and the incremental file is empty
+          run: redis-check-rdb /tmp/aof-rw/appendonlydir/*.base.rdb | grep 'keys read'; wc -c < $(ls /tmp/aof-rw/appendonlydir/*.incr.aof | tail -1)
+          expect: |
+            [info] 1 keys read
+            0
+      solution: |
+        redis-cli -p 6425 BGREWRITEAOF
+        until [ "$(redis-cli -p 6425 INFO persistence | sed -n 's/^aof_rewrite_in_progress:\([0-9]\).*/\1/p')" = 0 ]; do sleep 0.1; done
+        ls -l /tmp/aof-rw/appendonlydir
+
+    - id: p-repair
+      title: Back up, then repair
+      goal: |
+        `/home/learner/lab/aof-exam/appendonlydir` is a damaged AOF directory. Copy it to `/home/learner/lab/aof-exam/appendonlydir.bak`, then repair the original so that `redis-check-aof` reports it valid, and save the number of bytes `--fix` removed, as it reports them, to `/home/learner/lab/aof-exam/removed.txt`.
+      hints:
+        - "`yes | redis-check-aof --fix ~/lab/aof-exam/appendonlydir/appendonly.aof.manifest` reports `from N bytes, with M bytes, to K bytes`; M is the number removed."
+      setup: |
+        redis-cli -p 6426 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/aof-exam
+        mkdir -p /home/learner/lab/aof-exam /var/tmp/redis-fixtures
+        if [ ! -d /var/tmp/redis-fixtures/aof-exam56 ]; then
+          rm -rf /tmp/mkaof2 && mkdir -p /tmp/mkaof2
+          redis-server --port 6426 --save '' --appendonly yes --dir /tmp/mkaof2 --logfile /tmp/mkaof2/log --daemonize yes
+          i=0; until [ "$(redis-cli -p 6426 PING 2>/dev/null)" = PONG ] || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done
+          for i in 1 2 3 4 5 6; do redis-cli -p 6426 SET key$i value$i >/dev/null; done
+          redis-cli -p 6426 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+          printf 'X' | dd of=/tmp/mkaof2/appendonlydir/appendonly.aof.1.incr.aof bs=1 seek=56 conv=notrunc 2>/dev/null
+          cp -r /tmp/mkaof2/appendonlydir /var/tmp/redis-fixtures/aof-exam56
+        fi
+        cp -r /var/tmp/redis-fixtures/aof-exam56 /home/learner/lab/aof-exam/appendonlydir
+        chown -R learner:learner /home/learner/lab
+      checks:
+        - name: the original is valid
+          run: redis-check-aof /home/learner/lab/aof-exam/appendonlydir/appendonly.aof.manifest | tail -1
+          expect: All AOF files and manifest are valid
+        - name: the backup still has the damage
+          run: redis-check-aof /home/learner/lab/aof-exam/appendonlydir.bak/appendonly.aof.manifest | grep -c 'is not valid'
+          expect: "1"
+        - name: the removed bytes are recorded
+          run: a=$(wc -c < /home/learner/lab/aof-exam/appendonlydir.bak/appendonly.aof.1.incr.aof); b=$(wc -c < /home/learner/lab/aof-exam/appendonlydir/appendonly.aof.1.incr.aof); [ "$(cat /home/learner/lab/aof-exam/removed.txt)" = "$((a - b))" ] && echo match
+          expect: match
+      solution: |
+        cp -r ~/lab/aof-exam/appendonlydir ~/lab/aof-exam/appendonlydir.bak
+        yes | redis-check-aof --fix ~/lab/aof-exam/appendonlydir/appendonly.aof.manifest | sed -n 's/.*, with \([0-9]*\) bytes,.*/\1/p' > ~/lab/aof-exam/removed.txt
+        cat ~/lab/aof-exam/removed.txt

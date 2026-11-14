@@ -1,0 +1,468 @@
+id: rate-limiters-exam
+title: "[[rate-limiters]] exam: Rate limiters"
+intro: |
+  The practical part asks you to build a fixed-window quota, a sliding log that frees capacity as time passes, and weighted calls to a token bucket.
+passPercent: 80
+minutes: 35
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'Why keep rate-limit counters in Redis rather than in each application server''s memory?'
+    options:
+      - 'Redis is cheaper'
+      - text: 'Every server must see the same counts for a client, with one fast round trip'
+        correct: true
+      - 'Node has no counters'
+      - 'For persistence only'
+    explain: 'A client''s requests land on many servers.'
+
+  - id: e-key
+    question: 'What should anonymous traffic be limited by?'
+    options:
+      - 'Nothing'
+      - text: 'The client''s IP address'
+        correct: true
+      - 'The URL'
+      - 'A random id per request'
+    explain: 'Otherwise all anonymous users share one limit.'
+
+  - id: e-increx-reply
+    question: 'What are the two numbers INCREX replies with?'
+    options:
+      - 'Old and new value'
+      - text: 'The value afterwards and the increment actually applied'
+        correct: true
+      - 'Value and TTL'
+      - 'Count and limit'
+    explain: 'Applied 0 means the bound refused it.'
+
+  - id: e-ubound
+    question: 'INCREX k BYINT 1 UBOUND 5 on a key holding 5 does what?'
+    options:
+      - 'Sets it to 6'
+      - text: 'Refuses: the value stays 5 and the applied increment is 0'
+        correct: true
+      - 'Sets it to 5 and returns an error'
+      - 'Deletes the key'
+    explain: 'SATURATE would clamp instead.'
+
+  - id: e-enx
+    question: 'What does ENX do on INCREX ... EX 10 ENX?'
+    options:
+      - 'Expires the key now'
+      - text: 'Sets the expiry only if the key has none, so the first request starts the window'
+        correct: true
+      - 'Refuses if the key exists'
+      - 'Makes the increment atomic'
+    explain: 'Later requests do not move the reset.'
+
+  - id: e-atomic
+    question: 'Why not GET the count, compare, then INCR?'
+    options:
+      - 'It is slower'
+      - text: 'Two concurrent requests can both read 4 and both pass a limit of 5'
+        correct: true
+      - 'GET cannot read counters'
+      - 'INCR has no limit'
+    explain: 'Check and increment must be one atomic step.'
+
+  - id: e-429
+    question: 'Which HTTP status means over the limit?'
+    options:
+      - '403'
+      - '503'
+      - text: '429'
+        correct: true
+      - '409'
+    explain: 'Too Many Requests.'
+
+  - id: e-retry-after
+    question: 'What does the Retry-After header carry on a 429 from the fixed-window server?'
+    options:
+      - 'The limit'
+      - text: 'Seconds until the client''s window resets, from the key''s PTTL'
+        correct: true
+      - 'The remaining requests'
+      - 'The server time'
+    explain: 'Clients that honour it stop hammering.'
+
+  - id: e-boundary
+    question: 'Limit 100 per minute in fixed windows. What is the most a client can send within a few seconds around a window reset?'
+    options:
+      - '100'
+      - text: 'Almost 200'
+        correct: true
+      - '101'
+      - 'Unlimited'
+    explain: 'Up to 100 just before the reset and 100 just after.'
+
+  - id: e-log
+    question: 'What does a sliding-log limiter store per client?'
+    options:
+      - 'One counter'
+      - text: 'A sorted set with one entry per request in the window, scored by time'
+        correct: true
+      - 'A hash of windows'
+      - 'A list of IPs'
+    explain: 'Old entries are removed with ZREMRANGEBYSCORE.'
+
+  - id: e-log-steps
+    question: 'Which steps does the sliding log run for each request?'
+    options:
+      - 'INCR and EXPIRE'
+      - text: 'ZREMRANGEBYSCORE old entries, ZCARD, then ZADD and PEXPIRE if under the limit'
+        correct: true
+      - 'ZADD only'
+      - 'LPUSH and LTRIM'
+    explain: 'All inside one script.'
+
+  - id: e-log-atomic
+    question: 'Why must the sliding log''s steps run in one script?'
+    options:
+      - 'Sorted sets require scripts'
+      - text: 'Another request could otherwise run between the count and the add'
+        correct: true
+      - 'For TIME'
+      - 'For replication'
+    explain: 'Both could see room for one.'
+
+  - id: e-time
+    question: 'Why do the scripts read the time with redis.call(''TIME'')?'
+    options:
+      - 'Lua has no clock'
+      - text: 'So all application servers share one clock, the server''s'
+        correct: true
+      - 'It is more precise than Date.now'
+      - 'Required for PEXPIRE'
+    explain: 'Application clocks drift.'
+
+  - id: e-uuid
+    question: 'Why is each sliding-log member a random UUID?'
+    options:
+      - 'Security'
+      - text: 'Two requests in the same millisecond must be two entries'
+        correct: true
+      - 'Members must be 36 characters'
+      - 'To sort by id'
+    explain: 'The score holds the time.'
+
+  - id: e-log-retry
+    question: 'When the log is full, what retry time does the script return?'
+    options:
+      - 'The whole window'
+      - text: 'Time until the oldest entry leaves the window'
+        correct: true
+      - 'One second'
+      - 'Nothing'
+    explain: 'ZRANGE 0 0 WITHSCORES gives the oldest.'
+
+  - id: e-log-memory
+    question: 'What is the sliding log''s weakness?'
+    options:
+      - 'Inaccuracy'
+      - text: 'Memory grows with the limit: one entry per request in the window'
+        correct: true
+      - 'It allows boundary bursts'
+      - 'It cannot expire'
+    explain: 'Over 100 KB for a client at 1,000 per minute.'
+
+  - id: e-counter
+    question: 'How does the sliding counter estimate the requests in the last window?'
+    options:
+      - 'It stores each request'
+      - text: 'Current window''s count plus the previous window''s count times the fraction still overlapping'
+        correct: true
+      - 'Only the current count'
+      - 'The average of all windows'
+    explain: 'It assumes the previous window''s requests were spread evenly.'
+
+  - id: e-counter-calc
+    question: 'Window 60 s, limit 50. 15 s into the window: current 20, previous 40. What is the estimate?'
+    options:
+      - '60'
+      - text: '50'
+        correct: true
+      - '30'
+      - '40'
+    explain: '20 + 40 × 0.75 = 50, so the request is refused.'
+
+  - id: e-counter-hash
+    question: 'In this module''s sliding counter, where do the two window counts live?'
+    options:
+      - 'Two string keys built in the script'
+      - text: 'Fields of one hash, each field expiring with hash field expiry'
+        correct: true
+      - 'A sorted set'
+      - 'A stream'
+    explain: 'One declared key keeps the script cluster-safe.'
+
+  - id: e-declare
+    question: 'Why should a script touch only keys passed in KEYS?'
+    options:
+      - 'Style'
+      - text: 'A cluster routes the script by its declared keys; undeclared keys may live elsewhere'
+        correct: true
+      - 'Lua cannot build strings'
+      - 'For speed'
+    explain: 'Build key names in the client, or use hash fields.'
+
+  - id: e-bucket
+    question: 'A token bucket of capacity 10 refilling at 1 per second allows what?'
+    options:
+      - '10 per second'
+      - text: 'Bursts of up to 10, and 1 per second on average'
+        correct: true
+      - 'Exactly 1 per second, no bursts'
+      - '10 per minute'
+    explain: 'Capacity is the burst; rate the average.'
+
+  - id: e-lazy
+    question: 'How does the bucket refill?'
+    options:
+      - 'A timer adds tokens'
+      - text: 'Each call adds the tokens earned since the stored time, capped at capacity'
+        correct: true
+      - 'A keyspace notification'
+      - 'The client sends tokens'
+    explain: 'No background work.'
+
+  - id: e-new-bucket
+    question: 'What does a client with no bucket hash get?'
+    options:
+      - 'An empty bucket'
+      - text: 'A full bucket'
+        correct: true
+      - 'An error'
+      - 'Half the capacity'
+    explain: 'The function treats missing state as full.'
+
+  - id: e-bucket-expire
+    question: 'The bucket hash expires after capacity / rate seconds. Why is that safe?'
+    options:
+      - 'It is not safe'
+      - text: 'An idle bucket would be full by then, and a missing bucket starts full'
+        correct: true
+      - 'Tokens are stored elsewhere'
+      - 'Functions keep state'
+    explain: 'Idle clients cost no memory.'
+
+  - id: e-cost
+    question: 'Capacity 20, rate 5/s, empty bucket. A request costing 10 tokens must wait how long?'
+    options:
+      - '10 s'
+      - text: '2 s'
+        correct: true
+      - '5 s'
+      - '0.5 s'
+    explain: '10 tokens at 5 per second.'
+
+  - id: e-function
+    question: 'Why is the token bucket a function rather than an EVAL script?'
+    options:
+      - 'EVAL cannot read hashes'
+      - text: 'It is loaded once into the server and called by name from any client'
+        correct: true
+      - 'Functions are faster'
+      - 'Only functions can call TIME'
+    explain: 'Load it with REPLACE at startup.'
+
+  - id: e-gcra
+    question: 'What does GCRA store per client?'
+    options:
+      - 'A sorted set'
+      - text: 'A single timestamp'
+        correct: true
+      - 'Two counters'
+      - 'A stream'
+    explain: 'A compact form of the token bucket.'
+
+  - id: e-choose
+    question: 'An API wants a steady 10 per second but lets clients burst to 50 after being idle. Which algorithm fits?'
+    options:
+      - 'Fixed window'
+      - 'Sliding log'
+      - text: 'Token bucket'
+        correct: true
+      - 'Sliding counter'
+    explain: 'Bursts up to the capacity are the design.'
+
+  - id: e-cmd-increx
+    kind: command
+    question: 'Count a request in `rl:ana`, refusing past 100, with a 60-second window that starts at the first request.'
+    accept:
+      - INCREX rl:ana BYINT 1 UBOUND 100 EX 60 ENX
+    pattern: '^(?i:increx) rl:ana( (?i:byint) 1)? (?i:ubound) 100 (?i:ex) 60 (?i:enx)$'
+    explain: 'Applied 1 means allowed.'
+
+  - id: e-cmd-zrem
+    kind: command
+    question: 'Remove from `rl:log:ana` every entry scored at or below 1700000000000.'
+    accept:
+      - ZREMRANGEBYSCORE rl:log:ana -inf 1700000000000
+    pattern: '^(?i:zremrangebyscore) rl:log:ana -inf 1700000000000$'
+    explain: 'The window''s cut-off.'
+
+  - id: e-cmd-fcall
+    kind: command
+    question: 'Call the function `token_bucket` on the key `rl:bucket:bo` with the arguments `20`, `5` and `10`.'
+    accept:
+      - FCALL token_bucket 1 rl:bucket:bo 20 5 10
+    pattern: '^(?i:fcall) token_bucket 1 rl:bucket:bo 20 5 10$'
+    explain: 'The number of keys comes before the keys.'
+
+  - id: e-cmd-load
+    kind: command
+    question: 'Load the library in `ratelimit.lua`, replacing any older version, with redis-cli.'
+    accept:
+      - redis-cli -x FUNCTION LOAD REPLACE < ratelimit.lua
+    pattern: '^redis-cli -x (?i:function load replace) < ratelimit\.lua$'
+    explain: '-x sends stdin as the last argument.'
+
+practical:
+  tasks:
+    - id: p-quota
+      title: A fixed-window quota
+      goal: |
+        In `/home/learner/app/exam-limits`, write `quota.ts`: it allows the API key given as its first argument 10 requests per 60 seconds, counting in `rl:quota:<key>` with `increx`. It attempts 12 requests and prints how many were allowed. `node quota.ts k1` must print `10`.
+      hints:
+        - "`const [, applied] = await redis.increx(`rl:quota:${key}`, { by: 1, upperBound: 10, expiration: { type: 'EX', value: 60, ENX: true } })`"
+      folder: /home/learner/app/exam-limits
+      setup: |
+        rm -rf /home/learner/app/exam-limits
+        mkdir -p /home/learner/app/exam-limits
+        cd /home/learner/app/exam-limits
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        chown -R learner:learner /home/learner/app
+        redis-cli --scan --pattern 'rl:quota:*' | xargs -r redis-cli DEL >/dev/null
+      checks:
+        - name: ten of twelve allowed
+          run: cd /home/learner/app/exam-limits && redis-cli DEL rl:quota:k1 > /dev/null && node quota.ts k1
+          expect: "10"
+        - name: the window expires within 60 seconds
+          run: t=$(redis-cli TTL rl:quota:k1); [ "$t" -gt 0 ] && [ "$t" -le 60 ] && redis-cli GET rl:quota:k1
+          expect: "10"
+        - name: it type-checks
+          run: cd /home/learner/app/exam-limits && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-limits
+        cat > quota.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const key = process.argv[2]
+        let allowed = 0
+        for (let i = 0; i < 12; i++) {
+          const [, applied] = await redis.increx(`rl:quota:${key}`, { by: 1, upperBound: 10, expiration: { type: 'EX', value: 60, ENX: true } })
+          allowed += applied
+        }
+        console.log(allowed)
+        await redis.close()
+        EOF
+        node quota.ts k1
+
+    - id: p-slide
+      title: A log that frees up
+      goal: |
+        In `/home/learner/app/exam-limits`, write `slide.ts`: with a sliding log in the sorted set `rl:log:zed`, checked and updated in one script that reads the server's `TIME`, it allows at most 2 requests in any 1000 ms. It makes 3 requests, waits 1100 ms, makes 1 more, and prints `1` or `0` for each of the 4, separated by spaces. It must print `1 1 0 1`.
+      hints:
+        - "The `slidingLog` script from the lesson, called with a window of 1000 and a limit of 2."
+        - "`await new Promise((r) => setTimeout(r, 1100))`"
+      folder: /home/learner/app/exam-limits
+      setup: |
+        mkdir -p /home/learner/app/exam-limits
+        cd /home/learner/app/exam-limits
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        rm -f slide.ts
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL rl:log:zed >/dev/null
+      checks:
+        - name: capacity frees up as the window slides
+          run: cd /home/learner/app/exam-limits && redis-cli DEL rl:log:zed > /dev/null && node slide.ts
+          expect: 1 1 0 1
+        - name: it reads the server clock
+          run: grep -c "'TIME'" /home/learner/app/exam-limits/slide.ts
+          expect: "1"
+      solution: |
+        cd ~/app/exam-limits
+        cat > slide.ts <<'EOF'
+        import { createClient } from 'redis'
+        import { randomUUID } from 'node:crypto'
+
+        const SCRIPT = `
+          local t = redis.call('TIME')
+          local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+          local window, limit = tonumber(ARGV[1]), tonumber(ARGV[2])
+          redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+          if redis.call('ZCARD', KEYS[1]) < limit then
+            redis.call('ZADD', KEYS[1], now, ARGV[3])
+            redis.call('PEXPIRE', KEYS[1], window)
+            return 1
+          end
+          return 0`
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const hit = () => redis.eval(SCRIPT, { keys: ['rl:log:zed'], arguments: ['1000', '2', randomUUID()] })
+        const out: unknown[] = []
+        for (let i = 0; i < 3; i++) out.push(await hit())
+        await new Promise((r) => setTimeout(r, 1100))
+        out.push(await hit())
+        console.log(out.join(' '))
+        await redis.close()
+        EOF
+        node slide.ts
+
+    - id: p-weighted
+      title: Weighted calls
+      goal: |
+        The `ratelimit` library from the lesson is loaded. With `redis-cli`, call `token_bucket` on the key `rl:bucket:exam` with a capacity of 10, a rate of 1 per second and a cost of 4, three times, and save the first element of each reply, one per line, to `/home/learner/app/exam-limits/weighted.txt`. The file must hold `1`, `1`, `0`.
+      hints:
+        - "`redis-cli FCALL token_bucket 1 rl:bucket:exam 10 1 4 | head -1`"
+      folder: /home/learner/app/exam-limits
+      setup: |
+        mkdir -p /home/learner/app/exam-limits
+        cd /home/learner/app/exam-limits
+        cat > /tmp/ratelimit.lua <<'EOF'
+        #!lua name=ratelimit
+        local function token_bucket(keys, args)
+          local capacity, rate, cost = tonumber(args[1]), tonumber(args[2]), tonumber(args[3] or '1')
+          local t = redis.call('TIME')
+          local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+          local state = redis.call('HMGET', keys[1], 'tokens', 'ts')
+          local tokens = tonumber(state[1]) or capacity
+          local last = tonumber(state[2]) or now
+          tokens = math.min(capacity, tokens + (now - last) * rate / 1000)
+          local allowed = tokens >= cost
+          if allowed then tokens = tokens - cost end
+          redis.call('HSET', keys[1], 'tokens', tostring(tokens), 'ts', tostring(now))
+          redis.call('PEXPIRE', keys[1], math.ceil(capacity / rate * 1000))
+          if allowed then return {1, math.floor(tokens)} end
+          return {0, math.ceil((cost - tokens) / rate * 1000)}
+        end
+        redis.register_function('token_bucket', token_bucket)
+        EOF
+        redis-cli -x FUNCTION LOAD REPLACE < /tmp/ratelimit.lua >/dev/null
+        rm -f /tmp/ratelimit.lua weighted.txt
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL rl:bucket:exam >/dev/null
+      checks:
+        - name: two allowed, the third refused
+          run: cat /home/learner/app/exam-limits/weighted.txt
+          expect: |
+            1
+            1
+            0
+        - name: the bucket holds about 2 tokens
+          run: redis-cli HGET rl:bucket:exam tokens | cut -c1
+          expect: "2"
+      solution: |
+        cd ~/app/exam-limits
+        for i in 1 2 3; do redis-cli FCALL token_bucket 1 rl:bucket:exam 10 1 4 | head -1; done > weighted.txt
+        cat weighted.txt

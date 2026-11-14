@@ -1,0 +1,455 @@
+id: redis-cli-exam
+title: "[[redis-cli]] exam: redis-cli in depth"
+intro: |
+  The practical part asks you to load keys with one pipe, export a hash as JSON, and capture what MONITOR shows for a command without leaving it running.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-no-command
+    question: 'What does `redis-cli` with no command do?'
+    options:
+      - 'Prints its help'
+      - text: 'Opens the interactive prompt and waits for commands'
+        correct: true
+      - 'Sends PING and exits'
+      - 'Connects to every server it can find'
+    explain: 'With no command it opens a prompt such as 127.0.0.1:6379>, which a script would wait at for ever.'
+
+  - id: e-prompt-db
+    question: 'The prompt reads `127.0.0.1:6379[4]>`. What does `[4]` mean?'
+    options:
+      - 'Four commands are queued'
+      - text: 'The connection is using database 4'
+        correct: true
+      - 'Four clients are connected'
+      - 'It is the fourth node of a cluster'
+    explain: 'The prompt shows the database number when it is not 0.'
+
+  - id: e-help-group
+    question: 'At the prompt, what does `help @list` show?'
+    options:
+      - 'The keys of type list'
+      - text: 'Every command in the list group, with its syntax and summary'
+        correct: true
+      - 'The help for LPUSH only'
+      - 'An error'
+    explain: 'help @group lists a group''s commands; help NAME shows one command.'
+
+  - id: e-uri
+    question: 'Which URI connects to database 2 on host db.internal, port 6380?'
+    options:
+      - text: '`redis://db.internal:6380/2`'
+        correct: true
+      - '`redis://db.internal/6380/2`'
+      - '`redis://2@db.internal:6380`'
+      - '`rediss://db.internal:6380`'
+    explain: 'The path is the database number; rediss with two s is TLS.'
+
+  - id: e-askpass
+    question: 'Why use `REDISCLI_AUTH` rather than `-a password` on a shared machine?'
+    options:
+      - 'It is faster'
+      - text: 'A password given with -a shows in ps and in the shell history'
+        correct: true
+      - '-a does not work with ACL users'
+      - 'REDISCLI_AUTH encrypts the connection'
+    explain: 'The environment variable keeps the password off the command line; --askpass asks for it.'
+
+  - id: e-r-i
+    question: 'What does `redis-cli -r 5 -i 1 INCR hits` do?'
+    options:
+      - 'Increments hits by 5'
+      - text: 'Sends INCR hits five times, one second apart'
+        correct: true
+      - 'Retries INCR up to five times on error'
+      - 'Increments five keys'
+    explain: '-r repeats and -i waits between repetitions.'
+
+  - id: e-x
+    question: 'Which command stores the contents of report.txt at the key `report`?'
+    options:
+      - 'redis-cli SET report report.txt'
+      - text: 'redis-cli -x SET report < report.txt'
+        correct: true
+      - 'redis-cli --pipe SET report < report.txt'
+      - 'redis-cli SET report --file report.txt'
+    explain: '-x reads the last argument from standard input.'
+
+  - id: e-exit-zero
+    question: '`redis-cli LPUSH s x` fails with WRONGTYPE. What is the exit status, without -e?'
+    options:
+      - text: '0'
+        correct: true
+      - '1'
+      - '2'
+      - '255'
+    explain: 'An error reply is still a reply; -e makes redis-cli exit 1 on it.'
+
+  - id: e-formatted-types
+    question: 'In formatted output, what does `"42"` in quotes tell you, compared with `(integer) 42`?'
+    options:
+      - 'Nothing: they are the same'
+      - text: 'It is a bulk string holding the digits, not an integer reply'
+        correct: true
+      - 'It was stored compressed'
+      - 'It came from a replica'
+    explain: 'GET returns the stored bytes as a bulk string; INCR returns an integer.'
+
+  - id: e-raw-auto
+    question: 'When does redis-cli print raw output without being asked?'
+    options:
+      - 'Never'
+      - text: 'When its standard output is not a terminal, such as a pipe or a file'
+        correct: true
+      - 'When the reply is longer than a screen'
+      - 'In RESP3 mode'
+    explain: 'Formatting is for terminals; --no-raw forces it anywhere.'
+
+  - id: e-raw-nil
+    question: 'Why can a script reading `--raw` output not tell a null from an empty string?'
+    options:
+      - text: 'Both print as an empty line'
+        correct: true
+      - 'Raw output hides nulls entirely'
+      - 'The server sends the same bytes for both'
+      - 'Raw output prints nulls as 0'
+    explain: 'Use --json, where a null is null, when the difference matters.'
+
+  - id: e-json-hash
+    question: 'What does `redis-cli --json HGETALL user:2` print?'
+    options:
+      - 'A JSON array of alternating fields and values'
+      - text: 'A JSON object of fields to values'
+        correct: true
+      - 'One JSON string'
+      - 'CSV'
+    explain: '--json uses RESP3, where HGETALL returns a map.'
+
+  - id: e-quoted-json
+    question: 'What does `--quoted-json` do that `--json` does not?'
+    options:
+      - 'Adds quotes around numbers'
+      - text: 'Writes every byte outside printable ASCII as an escape, so binary values survive'
+        correct: true
+      - 'Sorts the keys'
+      - 'Uses RESP2'
+    explain: 'The output is plain ASCII.'
+
+  - id: e-resp3-double
+    question: 'With `-3`, how does `ZSCORE` return the score?'
+    options:
+      - 'As a bulk string'
+      - text: 'As a double, printed (double) 87360'
+        correct: true
+      - 'As an integer'
+      - 'As a map'
+    explain: 'RESP3 has a double type; RESP2 returns scores as strings.'
+
+  - id: e-csv
+    question: 'What does `--csv` print for `HMGET user:2 name country`?'
+    options:
+      - text: 'The values comma-separated and quoted, on one line'
+        correct: true
+      - 'A header line, then the values'
+      - 'One value per line'
+      - 'JSON'
+    explain: 'For example "Tara Okafor","DE".'
+
+  - id: e-scan-safe
+    question: 'Why use `redis-cli --scan` instead of `KEYS *` on a production server?'
+    options:
+      - 'KEYS returns fewer keys'
+      - text: 'KEYS walks the whole keyspace in one call and blocks every client; --scan uses many short SCAN calls'
+        correct: true
+      - '--scan reads from disk'
+      - 'KEYS needs admin rights'
+    explain: 'Other clients are served between SCAN calls.'
+
+  - id: e-pattern-cost
+    question: 'Does `--pattern ''user:*''` make a scan read fewer keys?'
+    options:
+      - 'Yes, only matching keys are read'
+      - text: 'No: the server still walks every key, and the pattern filters what it returns'
+        correct: true
+      - 'Yes, but only in a cluster'
+      - 'It depends on --count'
+    explain: 'MATCH is applied after the keys are read.'
+
+  - id: e-bigkeys-elements
+    question: 'What does "biggest" mean in `--bigkeys`?'
+    options:
+      - 'Most bytes'
+      - text: 'Most elements, or the longest string'
+        correct: true
+      - 'Most accessed'
+      - 'Longest key name'
+    explain: '--memkeys measures bytes; --hotkeys measures access frequency.'
+
+  - id: e-memkeys-samples
+    question: 'What does `--memkeys-samples 0` change?'
+    options:
+      - 'It samples no keys'
+      - text: 'MEMORY USAGE measures every element of each key, exactly, instead of sampling'
+        correct: true
+      - 'It skips the summary'
+      - 'It scans only database 0'
+    explain: 'Exact and slower on large collections.'
+
+  - id: e-keystats
+    question: 'What does `--keystats` add over `--bigkeys` and `--memkeys`?'
+    options:
+      - 'Hot keys'
+      - text: 'Both counts in one scan, plus the percentiles of key sizes'
+        correct: true
+      - 'A list of expired keys'
+      - 'The slow log'
+    explain: 'The percentiles show what a typical key costs.'
+
+  - id: e-hotkeys-needs
+    question: 'What does `redis-cli --hotkeys` need from the server?'
+    options:
+      - 'A password'
+      - text: 'An LFU maxmemory policy, so access frequencies are tracked'
+        correct: true
+      - 'Cluster mode'
+      - 'MONITOR permission'
+    explain: 'With noeviction it refuses and says why.'
+
+  - id: e-i-gentle
+    question: 'What does `-i 0.01` do to `--bigkeys`?'
+    options:
+      - 'Limits it to 1% of keys'
+      - text: 'Sleeps 10 ms after every 100 SCAN calls, to load a busy server less'
+        correct: true
+      - 'Sets a 10 ms timeout'
+      - 'Repeats the scan every 10 ms'
+    explain: 'With --scan the sleep is after every call.'
+
+  - id: e-stat-blocked
+    question: 'In `--stat`, the blocked column climbs. What does that mean?'
+    options:
+      - 'Clients are refused'
+      - text: 'More clients are waiting in blocking commands such as BLPOP'
+        correct: true
+      - 'Memory is full'
+      - 'Writes are paused'
+    explain: 'Workers waiting for jobs show up as blocked clients.'
+
+  - id: e-latency-pipe
+    question: 'What does `redis-cli --latency | cat` print?'
+    options:
+      - 'Nothing; it runs for ever'
+      - text: 'One line after sampling for a second: min, max, avg and the number of samples'
+        correct: true
+      - 'Every PING time'
+      - 'The slow log'
+    explain: 'Into a pipe it samples once, for -i seconds.'
+
+  - id: e-monitor-cost
+    question: 'Why keep `MONITOR` short on a production server?'
+    options:
+      - 'It turns off replication'
+      - text: 'Every command is copied to every monitor, which can cut throughput sharply, and every argument is shown'
+        correct: true
+      - 'It needs a restart to stop'
+      - 'It deletes the slow log'
+    explain: 'Use it for seconds to see what clients send.'
+
+  - id: e-pipe-fast
+    question: 'Why is `redis-cli --pipe` far faster than a shell loop of `redis-cli SET`?'
+    options:
+      - 'It compresses the data'
+      - text: 'It sends every command down one connection without waiting for each reply'
+        correct: true
+      - 'It skips the AOF'
+      - 'It uses several threads on the server'
+    explain: 'The loop pays a process start and a round trip per command.'
+
+  - id: e-pipe-errors
+    question: '`--pipe` ends with `errors: 3, replies: 1000`. What happened?'
+    options:
+      - 'Nothing was written'
+      - text: 'Three commands failed and the other 997 ran'
+        correct: true
+      - 'Three connections dropped'
+      - 'The pipe was cut after three commands'
+    explain: 'A failing command does not stop --pipe; check that errors is 0.'
+
+  - id: e-resp-length
+    question: 'In RESP, what is `$5` before an argument?'
+    options:
+      - 'The fifth argument'
+      - text: 'The argument''s length in bytes'
+        correct: true
+      - 'A variable'
+      - 'The database number'
+    explain: 'A bulk string is $, its byte length, \r\n, the bytes and \r\n.'
+
+  - id: e-rdb
+    question: 'What does `redis-cli --rdb backup.rdb` do?'
+    options:
+      - 'Restores backup.rdb into the server'
+      - text: 'Asks the server for a snapshot as a replica would, and saves it locally'
+        correct: true
+      - 'Renames the server''s dump.rdb'
+      - 'Checks backup.rdb'
+    explain: 'It needs no access to the server''s disk.'
+
+  - id: e-replica-mode
+    question: 'Which commands does `redis-cli --replica` show?'
+    options:
+      - 'Every command, reads included'
+      - text: 'The writes the primary sends its replicas'
+        correct: true
+      - 'Only errors'
+      - 'Only commands from this machine'
+    explain: 'Replicas receive what changes data, never the reads.'
+
+  - id: e-eval-comma
+    question: 'In `redis-cli --eval s.lua k1 k2 , a1`, what is ARGV[1]?'
+    options:
+      - 'k1'
+      - 'k2'
+      - text: 'a1'
+        correct: true
+      - 'The comma'
+    explain: 'Keys come before the lone comma, arguments after it.'
+
+  - id: e-cmd-scan
+    kind: command
+    question: 'List every key whose name starts with `session:`, without blocking the server.'
+    accept:
+      - redis-cli --scan --pattern 'session:*'
+    pattern: '^redis-cli --scan --pattern (''session:\*''|"session:\*"|session:\*)$'
+    explain: '--scan uses SCAN; --pattern filters on the server.'
+
+  - id: e-cmd-db
+    kind: command
+    question: 'Read the key `cfg` from database 3.'
+    accept:
+      - redis-cli -n 3 GET cfg
+    pattern: '^redis-cli -n 3 (?i:get) cfg$'
+    explain: '-n picks the database.'
+
+  - id: e-cmd-json
+    kind: command
+    question: 'Print the hash `user:9` as a JSON object.'
+    accept:
+      - redis-cli --json HGETALL user:9
+    pattern: '^redis-cli --json (?i:hgetall) user:9$'
+    explain: '--json uses RESP3, where a hash is a map.'
+
+  - id: e-cmd-resp3
+    kind: command
+    question: 'Read player:3''s score in `leaderboard:global` over RESP3.'
+    accept:
+      - redis-cli -3 ZSCORE leaderboard:global player:3
+    pattern: '^redis-cli -3 (?i:zscore) leaderboard:global player:3$'
+    explain: '-3 starts the session in RESP3.'
+
+  - id: e-cmd-pipe
+    kind: command
+    question: 'Load the commands in `cmds.txt` with one connection.'
+    accept:
+      - redis-cli --pipe < cmds.txt
+    pattern: '^redis-cli --pipe ?< ?cmds\.txt$'
+    explain: '--pipe reads commands from standard input.'
+
+  - id: e-cmd-bigkeys
+    kind: command
+    question: 'Find the key of each type with the most elements.'
+    accept:
+      - redis-cli --bigkeys
+    pattern: '^redis-cli --bigkeys$'
+    explain: '--bigkeys scans and keeps the biggest of each type.'
+
+  - id: e-cmd-latency
+    kind: command
+    question: 'Measure the round-trip latency for 5 seconds and print one line.'
+    accept:
+      - redis-cli --latency -i 5 --raw
+    pattern: '^redis-cli (--latency -i 5( --raw)?( \| cat)?|--latency --raw -i 5|-i 5 --latency( --raw)?)$'
+    explain: 'With --raw or into a pipe, --latency samples for -i seconds once.'
+
+  - id: e-cmd-e
+    kind: command
+    question: 'Run `INCR jobs` so that redis-cli exits 1 if the server returns an error.'
+    accept:
+      - redis-cli -e INCR jobs
+    pattern: '^redis-cli -e (?i:incr) jobs$'
+    explain: '-e turns an error reply into a failing exit status.'
+
+  - id: e-cmd-rdb
+    kind: command
+    question: 'Save a snapshot of the server to `snap.rdb` in this directory, over the network.'
+    accept:
+      - redis-cli --rdb snap.rdb
+    pattern: '^redis-cli --rdb \.?/?snap\.rdb$'
+    explain: '--rdb streams a snapshot as a replica would receive it.'
+
+practical:
+  tasks:
+    - id: p-pipe-load
+      title: Five hundred keys in one pipe
+      goal: |
+        Load the keys `exam:n:1` to `exam:n:500` into the server, each holding its own number, with a single `redis-cli --pipe` run.
+      hints:
+        - 'Write the commands to a file with a loop of echo, then pipe the file in.'
+      folder: /home/learner/lab/exam-pipe
+      setup: |
+        mkdir -p /home/learner/lab/exam-pipe
+      checks:
+        - name: 500 exam:n keys exist
+          run: redis-cli --scan --pattern 'exam:n:*' | wc -l | tr -d ' '
+          expect: "500"
+        - name: exam:n:1 and exam:n:500 hold their numbers
+          run: redis-cli --raw MGET exam:n:1 exam:n:500
+          expect: |
+            1
+            500
+      solution: |
+        for i in $(seq 1 500); do echo "SET exam:n:$i $i"; done > ~/lab/exam-pipe/cmds.txt
+        redis-cli --pipe < ~/lab/exam-pipe/cmds.txt
+
+    - id: p-json-export
+      title: Export a hash
+      goal: |
+        Write the hash `user:11` as a JSON object to `/home/learner/lab/exam-json/user11.json`, as `redis-cli --json` prints it.
+      hints:
+        - '`redis-cli --json HGETALL user:11`'
+      folder: /home/learner/lab/exam-json
+      setup: |
+        mkdir -p /home/learner/lab/exam-json
+      checks:
+        - name: user11.json is an object with user:11's name
+          run: python3 -c "import json; d=json.load(open('/home/learner/lab/exam-json/user11.json')); print(isinstance(d, dict) and d['name'] == '$(redis-cli --raw HGET user:11 name)')"
+          expect: "True"
+      solution: |
+        redis-cli --json HGETALL user:11 > ~/lab/exam-json/user11.json
+
+    - id: p-monitor
+      title: What the client sent
+      goal: |
+        Capture what `MONITOR` shows for the command `HGET user:12 email` into `/home/learner/lab/exam-mon/mon.log`. `MONITOR` must run for no more than three seconds, in the background, and must have stopped when you finish.
+      hints:
+        - '`timeout 3 redis-cli MONITOR > file &`'
+        - 'MONITOR prints OK when it starts: wait for that line before sending the command, then `wait`.'
+      folder: /home/learner/lab/exam-mon
+      setup: |
+        mkdir -p /home/learner/lab/exam-mon
+      checks:
+        - name: mon.log shows the HGET
+          run: grep -o '"HGET" "user:12" "email"' /home/learner/lab/exam-mon/mon.log | head -1
+          expect: '"HGET" "user:12" "email"'
+        - name: no MONITOR is running
+          run: |
+            i=0; while redis-cli CLIENT LIST | grep -q 'cmd=monitor' && [ $i -lt 50 ]; do i=$((i+1)); sleep 0.1; done
+            redis-cli CLIENT LIST | grep -c 'cmd=monitor'
+          expect: "0"
+      solution: |
+        timeout 3 redis-cli MONITOR > ~/lab/exam-mon/mon.log &
+        until grep -q OK ~/lab/exam-mon/mon.log 2>/dev/null; do sleep 0.1; done
+        redis-cli HGET user:12 email
+        wait

@@ -1,0 +1,440 @@
+id: rolling-upgrades-exam
+title: "[[rolling-upgrades]] exam: upgrading a replicated set"
+intro: |
+  The practical part asks you to upgrade a primary and its replica to a newer Redis with no full sync, ending with the primary role on the upgraded replica, and to hand the role to a replica that's behind, with a bounded pause.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-why-replicas
+    question: 'Why can a primary with replicas be upgraded with only a short pause, when a lone server needs downtime?'
+    options:
+      - 'Replicas run the new version automatically'
+      - text: 'Each server restarts in turn while the others serve, and the primary role moves to an upgraded server, which pauses writes only briefly'
+        correct: true
+      - 'Replicas buffer writes while the primary restarts'
+      - 'The primary can swap its binary without restarting'
+    explain: 'The only pause clients see is the hand-over, while writes wait for the target to catch up.'
+
+  - id: e-rdb-header
+    question: 'What do the first nine bytes of an RDB file hold?'
+    options:
+      - 'The number of keys'
+      - text: 'REDIS and a four-digit format version, such as REDIS0014'
+        correct: true
+      - 'The version of Redis that wrote it, such as 8.8.4'
+      - 'A checksum of the file'
+    explain: 'The server version is an auxiliary field further in, redis-ver. The header is the file format.'
+
+  - id: e-old-replica
+    question: 'An 8.8 server is made a replica of an 8.10 primary, which writes RDB version 15. What happens?'
+    options:
+      - 'It syncs, ignoring the fields it does not know'
+      - 'The primary sends it a version 14 RDB'
+      - text: 'It logs "Can''t handle RDB format version 15", drops the sync and retries, with its link down'
+        correct: true
+      - 'It upgrades its own format and carries on'
+    explain: 'A server reads every RDB format up to its own, and none newer. A full sync always ships the primary''s format.'
+
+  - id: e-new-replica
+    question: 'An 8.10 replica follows an 8.8 primary. Does its full sync work?'
+    options:
+      - text: 'Yes: 8.10 reads version 14, the format 8.8 writes'
+        correct: true
+      - 'No: the versions must match'
+      - 'Only with repl-diskless-sync off'
+      - 'Only if the primary is restarted first'
+    explain: 'Newer servers read older formats. That''s why the replicas are upgraded first.'
+
+  - id: e-order
+    question: 'In what order do you upgrade a primary and two replicas?'
+    options:
+      - 'The primary, then the replicas'
+      - 'All three at once'
+      - text: 'The replicas one at a time, then move the primary role to an upgraded replica, then upgrade the old primary'
+        correct: true
+      - 'One replica, the primary, then the other replica'
+    explain: 'No older server ever has to load a newer RDB, and one server at a time keeps the set serving.'
+
+  - id: e-same-format
+    question: 'The release notes say the new version writes the same RDB format as the old one. Why keep the replicas-first order anyway?'
+    options:
+      - 'The format always changes, whatever the notes say'
+      - text: 'The order works whether the format changed or not, so nothing depends on checking it'
+        correct: true
+      - 'Replicas must always run a newer version than their primary'
+      - 'FAILOVER refuses to move the role to an older server'
+    explain: 'It costs nothing and removes a question you could get wrong.'
+
+  - id: e-backup
+    question: 'What does the upgrade guide have you do before you stop anything?'
+    options:
+      - 'FLUSHALL, so the new version starts clean'
+      - text: 'SAVE, find the data folder with CONFIG GET dir, and copy its files somewhere safe'
+        correct: true
+      - 'CONFIG REWRITE on every server'
+      - 'Stop the replicas'
+    explain: 'The copy is your way back: put it in place and start the old binary.'
+
+  - id: e-save-busy
+    question: 'Why might you take the backup with BGSAVE rather than SAVE on a busy primary?'
+    options:
+      - 'BGSAVE writes a smaller file'
+      - text: 'SAVE blocks every client while it writes; BGSAVE writes from a child process, and LASTSAVE tells you when it''s done'
+        correct: true
+      - 'SAVE is not allowed on a primary with replicas'
+      - 'BGSAVE also copies the file'
+    explain: 'Wait for LASTSAVE to return a later time before you copy the file.'
+
+  - id: e-aof-files
+    question: 'The server runs with AOF on. What else do you copy for the backup?'
+    options:
+      - 'Nothing: the RDB covers it'
+      - text: 'The appendonlydir folder inside the data folder'
+        correct: true
+      - 'The log file'
+      - 'redis.conf only'
+    explain: 'The AOF files live in appendonlydir by default, next to the RDB.'
+
+  - id: e-caught-up
+    question: 'How do you know a replica is caught up before you stop it?'
+    options:
+      - 'DBSIZE is the same on both'
+      - text: 'Its link is up and its slave_repl_offset equals the primary''s master_repl_offset'
+        correct: true
+      - 'ROLE says connected'
+      - 'Its lag is 0'
+    explain: 'The offsets are positions in the replication stream. Equal offsets mean it has everything.'
+
+  - id: e-shutdown-save
+    question: 'Why stop a replica with SHUTDOWN SAVE before starting it on the new binary?'
+    options:
+      - 'It tells the primary to keep a backlog for it'
+      - text: 'It writes an RDB that carries repl-id and repl-offset, so the restarted replica can resync partially'
+        correct: true
+      - 'It upgrades the RDB format'
+      - 'SHUTDOWN without SAVE loses the primary''s data'
+    explain: 'It saves even when save points are off, as with --save "".'
+
+  - id: e-check-rdb
+    question: 'What does redis-check-rdb do with a dump.rdb?'
+    options:
+      - 'Loads it into a running server'
+      - text: 'Reads it without loading it: checks the checksum, and prints its auxiliary fields and how many keys it holds'
+        correct: true
+      - 'Converts it to an older format'
+      - 'Repairs a damaged file'
+    explain: 'The AUX FIELD lines show redis-ver, repl-id and repl-offset.'
+
+  - id: e-cached-master
+    question: 'A restarted replica logs that it will "synthesize a cached master". What is that?'
+    options:
+      - 'A copy of the primary''s configuration'
+      - text: 'Its record of the stream it was following, its replication ID and offset, which lets it ask for a partial resync'
+        correct: true
+      - 'A local primary it starts for itself'
+      - 'A cache of keys it reads before syncing'
+    explain: 'The ID and offset come from the RDB it loaded.'
+
+  - id: e-psync-request
+    question: 'The log says: Trying a partial resynchronization (request a9f7...:7530). The replica''s saved repl-offset was 7529. What is 7530?'
+    options:
+      - 'The number of keys'
+      - text: 'The next byte of the stream it wants: everything after the byte it has'
+        correct: true
+      - 'The primary''s backlog size'
+      - 'A sequence number for the request'
+    explain: 'The primary sends the stream from that byte on, out of its backlog.'
+
+  - id: e-backlog
+    question: 'A replica is down for its upgrade while 5 MB is written to the primary. repl-backlog-size is at its default. What happens when it returns?'
+    options:
+      - 'A partial resync from its saved offset'
+      - text: 'A full sync, because the missed writes no longer fit in the 1 MB backlog'
+        correct: true
+      - 'It refuses to start'
+      - 'The primary blocks writes until it returns'
+    explain: 'Raise repl-backlog-size before the upgrade, so it covers the longest restart.'
+
+  - id: e-pause
+    question: 'What is the first thing a primary does when it gets FAILOVER?'
+    options:
+      - 'Turns itself into a replica'
+      - text: 'Pauses writes from clients, as CLIENT PAUSE WRITE would, while reads go on'
+        correct: true
+      - 'Disconnects every client'
+      - 'Sends PSYNC FAILOVER to the target'
+    explain: 'With writes paused, the stream stops growing and the target can catch up.'
+
+  - id: e-reply
+    question: 'FAILOVER TO 127.0.0.1 6391 answers OK. What has happened?'
+    options:
+      - 'The failover is complete'
+      - text: 'The failover has started in the background; master_failover_state in INFO replication tracks it'
+        correct: true
+      - '6391 has been promoted, and the old primary will follow later'
+      - 'The request is queued until the next write'
+    explain: 'It answers at once. Check the state and the roles to see it finish.'
+
+  - id: e-states
+    question: 'Which master_failover_state means the primary has already turned itself into a replica?'
+    options:
+      - 'waiting-for-sync'
+      - text: 'failover-in-progress'
+        correct: true
+      - 'no-failover'
+      - 'demoted'
+    explain: 'waiting-for-sync is still a primary, waiting for the target.'
+
+  - id: e-on-replica
+    question: 'You send FAILOVER to a replica. What does it answer?'
+    options:
+      - 'OK, and it promotes itself'
+      - text: 'ERR FAILOVER is not valid when server is a replica.'
+        correct: true
+      - 'It forwards the request to its primary'
+      - 'ERR No failover in progress.'
+    explain: 'FAILOVER goes to the primary, which picks or is told the target.'
+
+  - id: e-to-address
+    question: 'FAILOVER TO 127.0.0.1 6397 answers "ERR FAILOVER target HOST and PORT is not a replica." Why?'
+    options:
+      - 'Nothing answers on 6397'
+      - text: 'TO must name one of this primary''s replicas, exactly as it lists them in INFO replication'
+        correct: true
+      - 'The target must be given by host name'
+      - 'The target runs a different version'
+    explain: 'The ip and port in each slave line are what TO matches.'
+
+  - id: e-timeout
+    question: 'FAILOVER TO 127.0.0.1 6391 TIMEOUT 1000 runs while 6391 is behind. What happens to a write sent to the primary meanwhile?'
+    options:
+      - 'It fails with READONLY at once'
+      - text: 'It''s held for up to a second; then the failover rolls back and the write goes through'
+        correct: true
+      - 'It goes to 6391 instead'
+      - 'It''s lost'
+    explain: 'The log says the replica never caught up before timeout, and the primary stays a primary.'
+
+  - id: e-force-needs
+    question: 'Which options does FORCE need beside it?'
+    options:
+      - 'None'
+      - 'TIMEOUT only'
+      - text: 'Both TO and TIMEOUT'
+        correct: true
+      - 'ABORT'
+    explain: 'It changes what happens when the timeout runs out, for one named target.'
+
+  - id: e-force-risk
+    question: 'What does FORCE risk?'
+    options:
+      - 'Two primaries that both take writes for good'
+      - text: 'If the target never received some writes, they''re lost when the old primary resyncs from it'
+        correct: true
+      - 'A full sync of every replica'
+      - 'Nothing: it waits for the target in the end'
+    explain: 'It caps the pause and skips the check that the target has every write.'
+
+  - id: e-readonly
+    question: 'A client''s write was held during a forced failover and then failed with READONLY. Why?'
+    options:
+      - 'FORCE rejects every write that arrives during the failover'
+      - text: 'It was let go when the hand-over finished, by a server that was a replica by then'
+        correct: true
+      - 'The new primary was still loading'
+      - 'The write was too big for the backlog'
+    explain: 'The client has to find the new primary and send it again.'
+
+  - id: e-abort
+    question: 'When is FAILOVER ABORT free of side effects?'
+    options:
+      - 'Always'
+      - text: 'In waiting-for-sync; in failover-in-progress it can leave two primaries'
+        correct: true
+      - 'Only after the failover has finished'
+      - 'Never on a primary with replicas'
+    explain: 'After the primary demotes itself, the target may already have taken the role.'
+
+  - id: e-replicaof-during
+    question: 'You run REPLICAOF on the primary while its failover is running. What happens?'
+    options:
+      - 'It replaces the failover target'
+      - text: 'It''s refused: REPLICAOF is disabled while a failover is in progress'
+        correct: true
+      - 'It aborts the failover'
+      - 'It runs once the failover finishes'
+    explain: 'So it can''t interfere with the hand-over.'
+
+  - id: e-chain
+    question: 'A primary had replicas A and B. FAILOVER TO A succeeds. Where does B replicate from?'
+    options:
+      - 'From A, automatically'
+      - text: 'From the old primary, which now replicates from A, until you run REPLICAOF on B'
+        correct: true
+      - 'From nowhere, until it restarts'
+      - 'From A and the old primary both'
+    explain: 'FAILOVER only moves the primary''s own role. B is now a chained replica.'
+
+  - id: e-replid2
+    question: 'After the failover, the new primary shows a new master_replid and the old one as master_replid2. What does keeping the old one allow?'
+    options:
+      - 'Rolling back the failover'
+      - text: 'Partial resyncs from replicas whose saved offsets are in the old stream'
+        correct: true
+      - 'Two primaries at once'
+      - 'Reading older RDB formats'
+    explain: 'The old primary and the chained replica both moved over with partial resyncs.'
+
+  - id: e-old-primary
+    question: 'Right after the hand-over, the old 8.8 primary is a replica of an 8.10 server, and replicating fine. Why upgrade it soon?'
+    options:
+      - 'It slows down the new primary'
+      - text: 'It works only through partial resyncs, which send commands; any full sync would ship it an RDB it can''t load'
+        correct: true
+      - 'FAILOVER rolls back after a minute'
+      - 'It can''t take reads'
+    explain: 'A backlog overflow or a restart without its RDB would leave it with its link down.'
+
+  - id: e-sentinel
+    question: 'Sentinel watches the set you''re upgrading. How should the primary role move?'
+    options:
+      - 'With FAILOVER on the primary, as without Sentinel'
+      - text: 'With SENTINEL FAILOVER, steering it with replica-priority, so Sentinel records the new primary and its clients follow'
+        correct: true
+      - 'By stopping the primary and letting Sentinel notice'
+      - 'With REPLICAOF NO ONE on a replica'
+    explain: 'Sentinel picks the replica itself. A lower replica-priority wins, and 0 means never.'
+
+  - id: e-cluster
+    question: 'What does the upgrade guide say about Redis Search during a cluster upgrade?'
+    options:
+      - 'It must be disabled first'
+      - text: 'It isn''t fully working until every primary is upgraded, and queries can fail or answer "Waiting for all nodes to connect"'
+        correct: true
+      - 'Its indexes are rebuilt from scratch'
+      - 'It only runs on replicas during the upgrade'
+    explain: 'The guide also has you SAVE on every node and upgrade replicas first.'
+
+  - id: e-verify
+    question: 'How does the upgrade guide have you confirm each server''s new version?'
+    options:
+      - 'redis-server --version on the machine'
+      - text: 'INFO server, and its redis_version field'
+        correct: true
+      - 'DEBUG RELOAD'
+      - 'The RDB header'
+    explain: 'It asks the running server, which is the one that matters.'
+
+  - id: e-cmd-failover
+    kind: command
+    question: 'Hand this primary''s role to its replica at 192.0.2.12, port 6379.'
+    accept:
+      - FAILOVER TO 192.0.2.12 6379
+    pattern: '^(?i:failover) (?i:to) 192\.0\.2\.12 6379$'
+    explain: 'It answers OK and runs in the background.'
+
+  - id: e-cmd-force
+    kind: command
+    question: 'Hand this primary''s role to its replica at 192.0.2.12, port 6379, pausing writes for at most 2 seconds and failing over even if it hasn''t caught up by then.'
+    accept:
+      - FAILOVER TO 192.0.2.12 6379 TIMEOUT 2000 FORCE
+      - FAILOVER TO 192.0.2.12 6379 FORCE TIMEOUT 2000
+    pattern: '^(?i:failover) (?i:to) 192\.0\.2\.12 6379 ((?i:timeout) 2000 (?i:force)|(?i:force) (?i:timeout) 2000)$'
+    explain: 'TIMEOUT takes milliseconds.'
+
+  - id: e-cmd-abort
+    kind: command
+    question: 'Stop the failover this primary is running and return it to normal.'
+    accept:
+      - FAILOVER ABORT
+    pattern: '^(?i:failover abort)$'
+    explain: 'Safe in waiting-for-sync.'
+
+  - id: e-cmd-repoint
+    kind: command
+    question: 'This replica is chained under the old primary. Make it replicate from the new primary, 192.0.2.12 on port 6379.'
+    accept:
+      - REPLICAOF 192.0.2.12 6379
+    pattern: '^(?i:replicaof) 192\.0\.2\.12 6379$'
+    explain: 'The new primary kept the old replication ID, so this is a partial resync.'
+
+  - id: e-cmd-backlog
+    kind: command
+    question: 'Before the upgrade, raise this primary''s replication backlog to 64 MB, as a running change.'
+    accept:
+      - CONFIG SET repl-backlog-size 64mb
+    pattern: '^(?i:config set) (?i:repl-backlog-size) ((?i:64mb)|67108864)$'
+    explain: 'A larger backlog covers a longer restart with a partial resync.'
+
+practical:
+  tasks:
+    - id: p-upgrade
+      title: A rolling upgrade
+      goal: |
+        An 8.8 primary on 6390 has an 8.8 replica on 6391, with 100 orders. Upgrade both to the lab's own Redis, `/usr/bin/redis-server`, keeping their data in `/var/lib/rlab/<port>`. End with 6391 as the primary and 6390 as its replica. Hand the role over with `FAILOVER`, and do it with no full sync after the first: 6391 must never serve one.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server --old 6390 > /dev/null
+        rlab server --old 6391 --replicaof 127.0.0.1 6390 > /dev/null
+        for i in $(seq 1 100); do echo "SET order:$i paid"; done | redis-cli -p 6390 > /dev/null
+        i=0; until redis-cli -p 6391 INFO replication | grep -q master_link_status:up || [ $i -ge 200 ]; do sleep 0.1; i=$((i+1)); done
+      hints:
+        - "Replica first: `SHUTDOWN SAVE`, then `rlab server <port> --replicaof <host> <port>` starts the new binary."
+        - "`FAILOVER TO 127.0.0.1 6391` on 6390 once 6391 is back and caught up, then upgrade 6390 the same way."
+      checks:
+        - name: both run the lab's own version
+          run: 'v=$(redis-server --version | sed "s/.* v=\([^ ]*\) .*/\1/"); for p in 6390 6391; do [ "$(redis-cli -p $p INFO server | tr -d "\r" | sed -n "s/^redis_version://p")" = "$v" ] && echo "$p same"; done'
+          expect: |
+            6390 same
+            6391 same
+        - name: 6391 is the primary, and 6390 replicates from it
+          run: 'echo "$(redis-cli -p 6391 ROLE | head -1) $(redis-cli -p 6390 INFO replication | tr -d "\r" | grep -E "^(master_port|master_link_status):" | paste -sd " ")"'
+          expect: master master_port:6391 master_link_status:up
+          within: 15
+        - name: 6390 handed the role over with FAILOVER
+          run: grep -o 'FAILOVER requested to 127.0.0.1:6391' /var/lib/rlab/6390/log | head -1
+          expect: FAILOVER requested to 127.0.0.1:6391
+        - name: 6391 never served a full sync
+          run: redis-cli -p 6391 INFO stats | tr -d '\r' | grep '^sync_full:'
+          expect: sync_full:0
+        - name: the orders are all there
+          run: 'for p in 6390 6391; do redis-cli -p $p DBSIZE; done'
+          expect: |
+            100
+            100
+      solution: |
+        redis-cli -p 6391 SHUTDOWN SAVE
+        rlab server 6391 --replicaof 127.0.0.1 6390
+        i=0; until redis-cli -p 6391 INFO replication | grep -q master_link_status:up || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6390 FAILOVER TO 127.0.0.1 6391
+        i=0; until [ "$(redis-cli -p 6391 ROLE | head -1)" = master ] && redis-cli -p 6390 INFO replication | grep -q master_link_status:up || [ $i -ge 100 ]; do sleep 0.1; i=$((i+1)); done
+        redis-cli -p 6390 SHUTDOWN SAVE
+        rlab server 6390 --replicaof 127.0.0.1 6391
+
+    - id: p-force
+      title: A hand-over with a ceiling
+      goal: |
+        6390 is a primary with a replica on 6391. Put 6391 to sleep for a few seconds, write a key to 6390 so the replica is behind, and hand the primary role to 6391 with writes paused for at most 500 milliseconds: when the time runs out, the failover must go ahead, not roll back. 6391 must end up the primary, with 6390 as its replica.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6390 > /dev/null
+        rlab server 6391 --replicaof 127.0.0.1 6390 > /dev/null
+        i=0; until redis-cli -p 6391 INFO replication | grep -q master_link_status:up || [ $i -ge 200 ]; do sleep 0.1; i=$((i+1)); done
+      hints:
+        - "`(redis-cli -p 6391 DEBUG SLEEP 3 > /dev/null &)` puts 6391 to sleep without holding your terminal."
+        - "`FAILOVER TO 127.0.0.1 6391 TIMEOUT 500 FORCE` on 6390."
+      checks:
+        - name: the timeout ran out and the failover went ahead
+          run: grep -o 'time out exceeded, failing over' /var/lib/rlab/6390/log | head -1
+          expect: time out exceeded, failing over
+          within: 10
+        - name: 6391 is the primary, and 6390 replicates from it
+          run: 'echo "$(redis-cli -p 6391 ROLE | head -1) $(redis-cli -p 6390 INFO replication | tr -d "\r" | grep -E "^(master_port|master_link_status):" | paste -sd " ")"'
+          expect: master master_port:6391 master_link_status:up
+          within: 15
+      solution: |
+        (redis-cli -p 6391 DEBUG SLEEP 3 > /dev/null &); sleep 0.3
+        redis-cli -p 6390 SET order:1 paid
+        redis-cli -p 6390 FAILOVER TO 127.0.0.1 6391 TIMEOUT 500 FORCE

@@ -1,0 +1,361 @@
+id: lazy-freeing-and-big-keys-exam
+title: "[[lazy-freeing-and-big-keys]] exam: Lazy freeing and big keys"
+intro: |
+  The practical part asks you to delete a big key without blocking, page through a big hash, and split it into buckets.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-del-cost
+    question: 'Why can DEL of one key block the server?'
+    options:
+      - 'DEL writes to disk'
+      - text: 'A big collection is millions of allocations, all freed on the main thread before DEL replies'
+        correct: true
+      - 'DEL locks the keyspace'
+      - 'DEL waits for replicas'
+    explain: 'Every client waits meanwhile.'
+
+  - id: e-unlink
+    question: 'What does UNLINK do?'
+    options:
+      - 'Delays the delete'
+      - text: 'Removes the key at once and frees its value on a background thread'
+        correct: true
+      - 'Renames the key'
+      - 'Deletes only on replicas'
+    explain: 'The key disappears immediately for every client.'
+
+  - id: e-unlink-small
+    question: 'How is a small string freed by UNLINK?'
+    options:
+      - 'On the background thread'
+      - text: 'Inline, because it is one allocation and handing it over would cost more'
+        correct: true
+      - 'Not at all'
+      - 'After a delay'
+    explain: 'Values of more than 64 allocations go to the thread.'
+
+  - id: e-unlink-slower
+    question: 'Is UNLINK ever slower than DEL?'
+    options:
+      - 'Yes, for small keys'
+      - text: 'No; small values are freed inline either way'
+        correct: true
+      - 'Yes, on replicas'
+      - 'Yes, with TTLs'
+    explain: 'A safe default.'
+
+  - id: e-thread
+    question: 'Which thread frees unlinked values?'
+    options:
+      - 'io_thd_1'
+      - text: 'bio_lazy_free'
+        correct: true
+      - 'jemalloc_bg_thd'
+      - 'redis-server'
+    explain: 'One of the background I/O threads.'
+
+  - id: e-pending
+    question: 'Right after UNLINK of a huge set, what does lazyfree_pending_objects show?'
+    options:
+      - '0'
+      - text: 'The value waiting to be freed by the background thread'
+        correct: true
+      - 'The number of keys'
+      - 'Memory freed'
+    explain: 'lazyfreed_objects counts those finished.'
+
+  - id: e-user-del
+    question: 'What does lazyfree-lazy-user-del yes do?'
+    options:
+      - 'Disables DEL'
+      - text: 'Makes DEL behave like UNLINK'
+        correct: true
+      - 'Makes UNLINK synchronous'
+      - 'Frees expired keys lazily'
+    explain: 'Existing code benefits without changes.'
+
+  - id: e-expire
+    question: 'Which setting makes deleting expired keys lazy?'
+    options:
+      - 'lazyfree-lazy-user-del'
+      - text: 'lazyfree-lazy-expire'
+        correct: true
+      - 'lazyfree-lazy-server-del'
+      - 'replica-lazy-flush'
+    explain: 'A big key expiring would otherwise block.'
+
+  - id: e-server-del
+    question: 'What does lazyfree-lazy-server-del cover?'
+    options:
+      - 'User DEL'
+      - text: 'Implicit deletes, such as SET or RENAME overwriting a big value'
+        correct: true
+      - 'Evictions'
+      - 'Flushes'
+    explain: 'The old value is freed in the background.'
+
+  - id: e-eviction
+    question: 'Which setting makes evictions lazy?'
+    options:
+      - 'lazyfree-lazy-expire'
+      - text: 'lazyfree-lazy-eviction'
+        correct: true
+      - 'maxmemory-eviction-tenacity'
+      - 'lazyfree-lazy-user-flush'
+    explain: 'Inline freeing returns memory a little sooner under pressure.'
+
+  - id: e-replica-flush
+    question: 'What does replica-lazy-flush affect?'
+    options:
+      - 'Client flushes on replicas'
+      - text: 'The flush a replica does before loading a full copy from its primary'
+        correct: true
+      - 'Replication backlog'
+      - 'AOF on replicas'
+    explain: 'A full sync starts by emptying the replica.'
+
+  - id: e-defaults
+    question: 'What are the lazyfree settings set to by default in this version?'
+    options:
+      - 'All yes'
+      - text: 'All no'
+        correct: true
+      - 'Only expire is yes'
+      - 'Only user-del is yes'
+    explain: 'Servers with big values usually turn them on.'
+
+  - id: e-flush-async
+    question: 'What does FLUSHALL ASYNC do?'
+    options:
+      - 'Flushes later'
+      - text: 'Empties the keyspace at once and frees the memory in the background'
+        correct: true
+      - 'Flushes only expired keys'
+      - 'Flushes replicas'
+    explain: 'SYNC frees inline.'
+
+  - id: e-user-flush
+    question: 'What does lazyfree-lazy-user-flush change?'
+    options:
+      - 'FLUSHALL ASYNC'
+      - text: 'The behaviour of FLUSHALL and FLUSHDB given without SYNC or ASYNC'
+        correct: true
+      - 'Eviction'
+      - 'Expiry'
+    explain: 'An explicit SYNC or ASYNC always wins.'
+
+  - id: e-big
+    question: 'Which is a sign of a big key?'
+    options:
+      - 'A key with a TTL'
+      - text: 'A collection with millions of elements, or a value of megabytes'
+        correct: true
+      - 'A long key name'
+      - 'A key in database 0'
+    explain: 'Tens of thousands of elements already deserves a look.'
+
+  - id: e-cluster
+    question: 'Why does a big key hurt a cluster in particular?'
+    options:
+      - 'Clusters forbid big keys'
+      - text: 'A key lives on one node, so that node becomes fuller and busier than the rest'
+        correct: true
+      - 'It is copied to every node'
+      - 'It disables resharding'
+    explain: 'Moving its slot is also slow.'
+
+  - id: e-bigkeys
+    question: 'What does redis-cli --bigkeys report?'
+    options:
+      - 'The keys using most memory'
+      - text: 'The key with the most elements of each type'
+        correct: true
+      - 'All keys over 1 MB'
+      - 'Hot keys'
+    explain: '--memkeys ranks by memory.'
+
+  - id: e-bigkeys-safe
+    question: 'Why can --bigkeys run against a production server?'
+    options:
+      - 'It reads a replica'
+      - text: 'It walks the keyspace with SCAN, and -i adds pauses'
+        correct: true
+      - 'It is cached'
+      - 'It reads the RDB file'
+    explain: 'It does not block like KEYS.'
+
+  - id: e-keystats
+    question: 'What does --keystats add over --bigkeys?'
+    options:
+      - 'Hot keys'
+      - text: 'Sizes in bytes as well as element counts, with a top-N list and size distribution'
+        correct: true
+      - 'Key deletion'
+      - 'TTL reports'
+    explain: 'It combines --bigkeys and --memkeys.'
+
+  - id: e-elements
+    question: 'Is the key with the most elements always the one using the most memory?'
+    options:
+      - 'Yes'
+      - text: 'No; element size matters, so check bytes'
+        correct: true
+      - 'Only for hashes'
+      - 'Only for strings'
+    explain: 'The 300,000-field hash used ten times the 200,000-item list.'
+
+  - id: e-hscan
+    question: 'How do you read a hash of 300,000 fields without one huge reply?'
+    options:
+      - 'HGETALL'
+      - text: 'HSCAN with a cursor, a page at a time'
+        correct: true
+      - 'HKEYS'
+      - 'HRANDFIELD'
+    explain: 'A cursor of 0 means done.'
+
+  - id: e-hscan-cursor
+    question: 'HSCAN returns the cursor 0. What does it mean?'
+    options:
+      - 'Start again'
+      - text: 'The iteration is complete'
+        correct: true
+      - 'An error'
+      - 'The hash is empty'
+    explain: 'The first call also starts at 0.'
+
+  - id: e-bucket
+    question: 'How does splitting a big hash into buckets keep reads cheap?'
+    options:
+      - 'Readers scan every bucket'
+      - text: 'The bucket is computed from the field, so a read is still one HGET'
+        correct: true
+      - 'A directory key lists buckets'
+      - 'Buckets are cached'
+    explain: 'For example CRC32 of the field modulo the bucket count.'
+
+  - id: e-bucket-memory
+    question: 'Why did the buckets use less memory than the single hash?'
+    options:
+      - 'Fields were dropped'
+      - text: 'Each bucket of about 300 fields stays a compact listpack'
+        correct: true
+      - 'Compression'
+      - 'They expire'
+    explain: 'The big hash had become a hash table.'
+
+  - id: e-batch-delete
+    question: 'How do you empty a big hash in steps rather than at once?'
+    options:
+      - 'DEL with a count'
+      - text: 'HSCAN a page, HDEL its fields, repeat, then delete the empty key'
+        correct: true
+      - 'EXPIRE in pieces'
+      - 'FLUSHDB'
+    explain: 'Lists use LTRIM; sorted sets ZREMRANGEBYRANK.'
+
+  - id: e-cmd-unlink
+    kind: command
+    question: 'Delete the key `huge:set` without blocking the server.'
+    accept:
+      - UNLINK huge:set
+    pattern: '^(?i:unlink) huge:set$'
+    explain: 'Freed on a background thread.'
+
+  - id: e-cmd-flush
+    kind: command
+    question: 'Empty every database, freeing memory in the background.'
+    accept:
+      - FLUSHALL ASYNC
+    pattern: '^(?i:flushall async)$'
+    explain: 'SYNC would free inline.'
+
+  - id: e-cmd-hscan
+    kind: command
+    question: 'Start paging through the hash `profiles`, about 100 fields at a time.'
+    accept:
+      - HSCAN profiles 0 COUNT 100
+    pattern: '^(?i:hscan) profiles 0 (?i:count) 100$'
+    explain: 'Use the returned cursor next.'
+
+  - id: e-cmd-lazy
+    kind: command
+    question: 'Make expired keys be freed in the background.'
+    accept:
+      - CONFIG SET lazyfree-lazy-expire yes
+    pattern: '^(?i:config set) lazyfree-lazy-expire yes$'
+    explain: 'Off by default.'
+
+practical:
+  tasks:
+    - id: p-unlink
+      title: Delete without blocking
+      goal: |
+        Database 7 holds the set `exam:huge` with a million members. Delete it so that the server does not block, and save the time the delete command took, in milliseconds, as a whole number, to `/home/learner/lab/unlink.txt`. It must be under 50.
+      hints:
+        - "`s=$(date +%s%3N); redis-cli -n 7 UNLINK exam:huge; echo $(( $(date +%s%3N) - s )) > ~/lab/unlink.txt`"
+      setup: |
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+        rm -f /home/learner/lab/unlink.txt
+        redis-cli -n 7 DEL exam:huge >/dev/null
+        redis-cli -n 7 EVAL "for i = 1, 1000000 do redis.call('SADD', KEYS[1], i .. 'member') end return 1" 1 exam:huge >/dev/null
+      checks:
+        - name: the key is gone
+          run: redis-cli -n 7 EXISTS exam:huge
+          expect: "0"
+        - name: the delete was quick
+          run: v=$(cat /home/learner/lab/unlink.txt); [ "$v" -lt 50 ] && echo quick
+          expect: quick
+      solution: |
+        s=$(date +%s%3N); redis-cli -n 7 UNLINK exam:huge; echo $(( $(date +%s%3N) - s )) > ~/lab/unlink.txt
+        cat ~/lab/unlink.txt
+
+    - id: p-page
+      title: Page through a big hash
+      goal: |
+        Database 7 holds the hash `exam:profiles` with 50,000 fields. Count its fields by paging through it with `HSCAN` (not `HLEN` or `HGETALL`), following the cursor until it returns 0, and save the count to `/home/learner/lab/pages.txt`.
+      hints:
+        - "In a loop: `r=$(redis-cli -n 7 HSCAN exam:profiles $c COUNT 1000)`, take the first line as the next cursor and count the rest, halved."
+      setup: |
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+        rm -f /home/learner/lab/pages.txt
+        redis-cli -n 7 DEL exam:profiles >/dev/null
+        redis-cli -n 7 EVAL "for i = 1, 50000 do redis.call('HSET', KEYS[1], 'u' .. i, 'p' .. i) end return 1" 1 exam:profiles >/dev/null
+      checks:
+        - name: the count is right
+          run: cat /home/learner/lab/pages.txt
+          expect: "50000"
+      solution: |
+        c=0; n=0; while :; do r=$(redis-cli -n 7 HSCAN exam:profiles $c COUNT 1000); c=$(echo "$r" | head -1); n=$((n + ($(echo "$r" | wc -l) - 1) / 2)); [ "$c" = 0 ] && break; done; echo $n > ~/lab/pages.txt
+        cat ~/lab/pages.txt
+
+    - id: p-split
+      title: Split into buckets
+      goal: |
+        Database 7 holds the hash `exam:big` with fields `u1` to `u20000`. Move every field into 100 buckets named `exam:big:<n mod 100>`, where `n` is the number in the field name, keeping field names and values, then delete `exam:big` without blocking. Every bucket must be a listpack.
+      hints:
+        - "A script with an `HSCAN` loop works: for each field, `redis.call('HSET', 'exam:big:' .. (tonumber(string.match(f, '%d+')) % 100), f, v)`."
+        - "Then `redis-cli -n 7 UNLINK exam:big`."
+      setup: |
+        redis-cli -n 7 EVAL "for _, k in ipairs(redis.call('KEYS', 'exam:big*')) do redis.call('DEL', k) end return 1" 0 >/dev/null
+        redis-cli -n 7 EVAL "for i = 1, 20000 do redis.call('HSET', KEYS[1], 'u' .. i, 'v' .. i) end return 1" 1 exam:big >/dev/null
+      checks:
+        - name: the big hash is gone
+          run: redis-cli -n 7 EXISTS exam:big
+          expect: "0"
+        - name: all fields moved, to the right bucket
+          run: redis-cli -n 7 EVAL "local n = 0 for i = 0, 99 do n = n + redis.call('HLEN', 'exam:big:' .. i) end return n" 0; redis-cli -n 7 HGET exam:big:34 u1234
+          expect: |
+            20000
+            v1234
+        - name: every bucket is a listpack
+          run: for i in $(seq 0 99); do redis-cli -n 7 OBJECT ENCODING exam:big:$i; done | sort -u
+          expect: listpack
+      solution: |
+        redis-cli -n 7 EVAL "local cursor = '0' repeat local r = redis.call('HSCAN', KEYS[1], cursor, 'COUNT', 1000) cursor = r[1] local f = r[2] for i = 1, #f, 2 do local n = tonumber(string.match(f[i], '%d+')) redis.call('HSET', 'exam:big:' .. (n % 100), f[i], f[i + 1]) end until cursor == '0' return 1" 1 exam:big
+        redis-cli -n 7 UNLINK exam:big

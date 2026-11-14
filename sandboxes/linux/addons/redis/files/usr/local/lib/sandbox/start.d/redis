@@ -1,0 +1,14 @@
+#!/bin/sh
+# The course's Redis server, started with the machine as the SQL add-on starts PostgreSQL: a lesson
+# about commands should find a server running, and the lessons about starting one stop it first.
+# It runs as the user redis with the packaged configuration, without systemd, which this machine
+# does not run. Already running is not a failure: a reset runs this again.
+set -u
+install -d -o redis -g redis -m 755 /run/redis
+install -d -o redis -g redis -m 2750 /var/log/redis
+if [ "$(redis-cli ping 2>/dev/null)" != PONG ]; then
+  runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes --pidfile /run/redis/redis-server.pid
+fi
+# the next lesson's first command should find it answering, with the lab data loaded
+i=0
+while [ "$(redis-cli ping 2>/dev/null)" != PONG ] && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done

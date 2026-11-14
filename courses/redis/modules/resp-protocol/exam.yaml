@@ -1,0 +1,414 @@
+id: resp-protocol-exam
+title: "[[resp-protocol]] exam: The Redis protocol"
+intro: |
+  The practical part asks you to write a command in RESP by hand, read RESP3 replies on the wire, and manage connections from the server.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-port
+    question: 'How does a client reach Redis?'
+    options:
+      - 'HTTP on port 80'
+      - text: 'A TCP connection, port 6379 by default, speaking RESP'
+        correct: true
+      - 'UDP'
+      - 'A Unix pipe only'
+    explain: 'nc can speak it by hand.'
+
+  - id: e-crlf
+    question: 'What ends every line of the protocol?'
+    options:
+      - '\n'
+      - text: '\r\n'
+        correct: true
+      - '\0'
+      - ';'
+    explain: 'sed -n l shows it as \r$.'
+
+  - id: e-inline
+    question: 'Why do clients send arrays rather than inline commands?'
+    options:
+      - 'Inline is slower'
+      - text: 'Array arguments carry their length, so any bytes are allowed'
+        correct: true
+      - 'Inline is rejected'
+      - 'Arrays are shorter'
+    explain: 'Inline is for typing by hand.'
+
+  - id: e-array
+    question: 'What does *3 at the start of a command mean?'
+    options:
+      - 'Three bytes follow'
+      - text: 'An array of three elements follows'
+        correct: true
+      - 'Database 3'
+      - 'Priority 3'
+    explain: 'The command and two arguments.'
+
+  - id: e-bulk
+    question: 'What does $5 mean?'
+    options:
+      - 'Five arguments'
+      - text: 'A bulk string of 5 bytes follows'
+        correct: true
+      - 'A cost'
+      - 'Error code 5'
+    explain: 'Then the bytes and \r\n.'
+
+  - id: e-bytes
+    question: 'How long is the bulk string for "café" in UTF-8?'
+    options:
+      - '$4'
+      - text: '$5'
+        correct: true
+      - '$6'
+      - '$3'
+    explain: 'é is two bytes.'
+
+  - id: e-plus
+    question: 'What does a reply starting with + carry?'
+    options:
+      - 'A number'
+      - text: 'A short status string such as OK'
+        correct: true
+      - 'An error'
+      - 'An array'
+    explain: 'A simple string.'
+
+  - id: e-minus
+    question: 'What does a reply starting with - carry?'
+    options:
+      - 'A negative number'
+      - text: 'An error, a code then a message'
+        correct: true
+      - 'A null'
+      - 'A deletion'
+    explain: 'For example -ERR or -WRONGTYPE.'
+
+  - id: e-null2
+    question: 'How does RESP2 send a null bulk string?'
+    options:
+      - '$0'
+      - text: '$-1'
+        correct: true
+      - '_'
+      - '+nil'
+    explain: '$0 is an empty string.'
+
+  - id: e-hash2
+    question: 'How does HGETALL arrive in RESP2?'
+    options:
+      - 'As a map'
+      - text: 'As a flat array of field and value pairs'
+        correct: true
+      - 'As JSON'
+      - 'As a set'
+    explain: 'RESP2 has no map type.'
+
+  - id: e-fast
+    question: 'Why is RESP fast to parse?'
+    options:
+      - 'It is compressed'
+      - text: 'Lengths are prefixed, so the reader never scans values for delimiters'
+        correct: true
+      - 'It is binary only'
+      - 'It is cached'
+    explain: 'A type byte and a number, then exactly that many bytes.'
+
+  - id: e-hello
+    question: 'What does HELLO 3 do?'
+    options:
+      - 'Logs in as user 3'
+      - text: 'Switches the connection to RESP3 and returns server facts as a map'
+        correct: true
+      - 'Selects database 3'
+      - 'Opens 3 connections'
+    explain: 'Every connection starts in RESP2.'
+
+  - id: e-noproto
+    question: 'What does HELLO 4 return?'
+    options:
+      - 'RESP4'
+      - text: '-NOPROTO unsupported protocol version'
+        correct: true
+      - 'RESP3'
+      - 'OK'
+    explain: 'Only 2 and 3 exist.'
+
+  - id: e-double
+    question: 'How does ZSCORE''s reply arrive in RESP3?'
+    options:
+      - 'As a bulk string'
+      - text: 'As a double: ,1.5'
+        correct: true
+      - 'As an integer'
+      - 'As a map'
+    explain: 'RESP2 sends a bulk string.'
+
+  - id: e-bool
+    question: 'Which byte starts a RESP3 boolean?'
+    options:
+      - '!'
+      - text: '#'
+        correct: true
+      - '?'
+      - '^'
+    explain: '#t and #f.'
+
+  - id: e-null3
+    question: 'How does RESP3 send null?'
+    options:
+      - '$-1'
+      - text: '_'
+        correct: true
+      - '#f'
+      - '*0'
+    explain: 'One null for every type.'
+
+  - id: e-map
+    question: 'Which byte starts a RESP3 map?'
+    options:
+      - text: '%'
+        correct: true
+      - '~'
+      - '*'
+      - '&'
+    explain: '~ is a set.'
+
+  - id: e-push
+    question: 'What is a push reply (>)?'
+    options:
+      - 'A reply to PUSH commands'
+      - text: 'Data the server sends unasked, such as pub/sub messages or invalidations'
+        correct: true
+      - 'A pipelined reply'
+      - 'An error'
+    explain: 'Clients route it apart from command replies.'
+
+  - id: e-attrib
+    question: 'What is a RESP3 attribute (|)?'
+    options:
+      - 'A pipe between commands'
+      - text: 'Extra data attached to the reply that follows it'
+        correct: true
+      - 'A boolean'
+      - 'An error'
+    explain: 'RESP2 drops it.'
+
+  - id: e-hello-auth
+    question: 'What can HELLO 3 AUTH user pass SETNAME app do?'
+    options:
+      - 'Only switch protocol'
+      - text: 'Switch protocol, authenticate and name the connection in one round trip'
+        correct: true
+      - 'Create a user'
+      - 'Nothing; it is invalid'
+    explain: 'How modern clients connect.'
+
+  - id: e-client-info
+    question: 'What does CLIENT INFO describe?'
+    options:
+      - 'All clients'
+      - text: 'The current connection'
+        correct: true
+      - 'The server'
+      - 'The client library only'
+    explain: 'CLIENT LIST describes all.'
+
+  - id: e-setinfo
+    question: 'What is CLIENT SETINFO LIB-NAME for?'
+    options:
+      - 'Naming the connection'
+      - text: 'Recording which client library a connection uses'
+        correct: true
+      - 'Setting a password'
+      - 'Choosing RESP3'
+    explain: 'Libraries set it automatically.'
+
+  - id: e-unblock
+    question: 'What does CLIENT UNBLOCK id ERROR do?'
+    options:
+      - 'Kills the client'
+      - text: 'Ends the client''s blocking command with an error'
+        correct: true
+      - 'Unpauses the server'
+      - 'Removes a ban'
+    explain: 'TIMEOUT ends it as if its timeout passed.'
+
+  - id: e-pause-write
+    question: 'During CLIENT PAUSE 1000 WRITE, what happens to a GET?'
+    options:
+      - 'It waits'
+      - text: 'It runs at once'
+        correct: true
+      - 'It fails'
+      - 'It is dropped'
+    explain: 'Only writes wait.'
+
+  - id: e-notouch
+    question: 'Why would a monitoring tool use CLIENT NO-TOUCH on?'
+    options:
+      - 'To avoid being killed'
+      - text: 'So its reads do not refresh keys'' last-access time'
+        correct: true
+      - 'To skip replies'
+      - 'To see expired keys'
+    explain: 'It should not keep keys warm under LRU.'
+
+  - id: e-reply-off
+    question: 'Why test CLIENT REPLY OFF with nc rather than redis-cli?'
+    options:
+      - 'redis-cli refuses it'
+      - text: 'redis-cli waits for a reply to each command, and none comes'
+        correct: true
+      - 'nc is faster'
+      - 'It is not needed'
+    explain: 'It would hang.'
+
+  - id: e-reset
+    question: 'What does RESET do?'
+    options:
+      - 'Restarts the server'
+      - text: 'Returns the connection to its fresh state: db 0, no name, no transaction or subscription, RESP2'
+        correct: true
+      - 'Clears the database'
+      - 'Closes the connection'
+    explain: 'Pools use it before reuse.'
+
+  - id: e-cmd-nc
+    kind: command
+    question: 'Send PING to the local server with nc as an inline command, closing after the input.'
+    accept:
+      - printf 'PING\r\n' | nc -N -w 2 localhost 6379
+    pattern: '^printf ''PING\\r\\n'' \| nc -N( -w [0-9]+)? (localhost|127\.0\.0\.1) 6379$'
+    explain: '-N closes after stdin ends.'
+
+  - id: e-cmd-visible
+    kind: command
+    question: 'Make the carriage returns of the file `reply.txt` visible.'
+    accept:
+      - sed -n l reply.txt
+    pattern: '^sed -n l reply\.txt$'
+    explain: 'Shows \r and $ at line ends.'
+
+  - id: e-cmd-hello
+    kind: command
+    question: 'Switch the current connection to RESP3.'
+    accept:
+      - HELLO 3
+    pattern: '^(redis-cli )?(?i:hello) 3$'
+    explain: 'HELLO 2 switches back.'
+
+  - id: e-cmd-setname
+    kind: command
+    question: 'Name the current connection `importer`.'
+    accept:
+      - CLIENT SETNAME importer
+    pattern: '^(redis-cli )?(?i:client setname) importer$'
+    explain: 'CLIENT GETNAME reads it.'
+
+  - id: e-cmd-list
+    kind: command
+    question: 'List only the normal client connections.'
+    accept:
+      - redis-cli CLIENT LIST TYPE normal
+    pattern: '^(redis-cli )?(?i:client list type normal)$'
+    explain: 'Also replica, pubsub, master.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'End the connection with id 42.'
+    accept:
+      - redis-cli CLIENT KILL ID 42
+    pattern: '^(redis-cli )?(?i:client kill id) 42$'
+    explain: 'It returns how many were killed.'
+
+  - id: e-cmd-pause
+    kind: command
+    question: 'Hold write commands from all clients for 3 seconds.'
+    accept:
+      - redis-cli CLIENT PAUSE 3000 WRITE
+    pattern: '^(redis-cli )?(?i:client pause) 3000 (?i:write)$'
+    explain: 'Milliseconds.'
+
+  - id: e-cmd-unpause
+    kind: command
+    question: 'End a client pause early.'
+    accept:
+      - redis-cli CLIENT UNPAUSE
+    pattern: '^(redis-cli )?(?i:client unpause)$'
+    explain: 'Held commands then run.'
+
+practical:
+  tasks:
+    - id: p-array
+      title: A command in RESP
+      goal: |
+        Write the array form of `RPUSH exam:resp a b c` to `/home/learner/lab/exam-resp/cmd.resp`, send it with `nc`, and write the reply, made visible with `sed -n l`, to `/home/learner/lab/exam-resp/reply.txt`.
+      hints:
+        - "Five elements: `*5`, then `$5 RPUSH`, `$9 exam:resp`, `$1 a`, `$1 b`, `$1 c`."
+      folder: /home/learner/lab/exam-resp
+      setup: |
+        mkdir -p /home/learner/lab/exam-resp
+        redis-cli DEL exam:resp >/dev/null
+      checks:
+        - name: the list holds a b c
+          run: redis-cli LRANGE exam:resp 0 -1 | tr '\n' ' '
+          expect: "a b c "
+        - name: the reply is :3
+          run: cat /home/learner/lab/exam-resp/reply.txt
+          expect: ':3\r$'
+        - name: the command is an array of five
+          run: head -c 2 /home/learner/lab/exam-resp/cmd.resp
+          expect: "*5"
+      solution: |
+        printf '*5\r\n$5\r\nRPUSH\r\n$9\r\nexam:resp\r\n$1\r\na\r\n$1\r\nb\r\n$1\r\nc\r\n' > ~/lab/exam-resp/cmd.resp
+        nc -N -w 2 localhost 6379 < ~/lab/exam-resp/cmd.resp | sed -n l > ~/lab/exam-resp/reply.txt
+
+    - id: p-resp3
+      title: Types on the wire
+      goal: |
+        On one RESP3 connection made with `nc`, send `HELLO 3`, `ECHO ---`, `ZSCORE exam:z m` and `SISMEMBER exam:s x`, and write everything after the `---` marker, made visible with `sed -n l`, to `/home/learner/lab/exam-resp/types.txt`.
+      hints:
+        - "`printf 'HELLO 3\\r\\nECHO ---\\r\\nZSCORE exam:z m\\r\\nSISMEMBER exam:s x\\r\\n' | nc -N -w 2 localhost 6379 | sed -n l | sed -n '/^---\\\\r\\$$/,$p'`"
+      folder: /home/learner/lab/exam-resp
+      setup: |
+        mkdir -p /home/learner/lab/exam-resp
+        redis-cli DEL exam:z exam:s >/dev/null
+        redis-cli ZADD exam:z 2.5 m >/dev/null
+        redis-cli SADD exam:s x >/dev/null
+      checks:
+        - name: the score came as a double
+          run: sed -n 2p /home/learner/lab/exam-resp/types.txt
+          expect: ',2.5\r$'
+        - name: membership came as an integer
+          run: sed -n 3p /home/learner/lab/exam-resp/types.txt
+          expect: ':1\r$'
+      solution: |
+        printf 'HELLO 3\r\nECHO ---\r\nZSCORE exam:z m\r\nSISMEMBER exam:s x\r\n' | nc -N -w 2 localhost 6379 | sed -n l | sed -n '/^---\\r\$$/,$p' > ~/lab/exam-resp/types.txt
+
+    - id: p-clients
+      title: Find and end a connection
+      goal: |
+        A background connection named `exam-stuck` is blocked on `BLPOP`. Write its `CLIENT LIST` line to `/home/learner/lab/exam-resp/stuck.txt`, then end that connection.
+      hints:
+        - "`redis-cli CLIENT LIST | grep name=exam-stuck > ~/lab/exam-resp/stuck.txt`"
+        - "`redis-cli CLIENT KILL ID $(sed 's/^id=\\([0-9]*\\).*/\\1/' ~/lab/exam-resp/stuck.txt)`"
+      folder: /home/learner/lab/exam-resp
+      setup: |
+        mkdir -p /home/learner/lab/exam-resp
+        for id in $(redis-cli CLIENT LIST | grep 'name=exam-stuck' | sed 's/^id=\([0-9]*\).*/\1/'); do redis-cli CLIENT KILL ID $id >/dev/null; done
+        (printf 'CLIENT SETNAME exam-stuck\nBLPOP exam:never 0\n' | timeout 120 redis-cli > /dev/null 2>&1 &)
+        i=0; until redis-cli CLIENT LIST | grep -q 'name=exam-stuck.*cmd=blpop' || [ $i -ge 50 ]; do sleep 0.1; i=$((i+1)); done
+      checks:
+        - name: the line was saved
+          run: grep -c 'name=exam-stuck' /home/learner/lab/exam-resp/stuck.txt
+          expect: "1"
+        - name: the connection is gone
+          run: redis-cli CLIENT LIST | grep -c 'name=exam-stuck'
+          expect: "0"
+      solution: |
+        redis-cli CLIENT LIST | grep name=exam-stuck > ~/lab/exam-resp/stuck.txt
+        redis-cli CLIENT KILL ID $(sed 's/^id=\([0-9]*\).*/\1/' ~/lab/exam-resp/stuck.txt)

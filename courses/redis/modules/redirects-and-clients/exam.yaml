@@ -1,0 +1,453 @@
+id: redirects-and-clients-exam
+title: "[[redirects-and-clients]] exam: redirects and cluster clients"
+intro: |
+  The practical part asks you to write a key during a slot move, finish a move by hand, and read through node-redis's cluster client.
+passPercent: 80
+minutes: 35
+draw: 15
+
+questions:
+  - id: e-moved-shape
+    question: 'What does MOVED 10778 127.0.0.1:7001 tell a client?'
+    options:
+      - text: 'Slot 10778 is served by the primary at 127.0.0.1:7001, so send the command there'
+        correct: true
+      - 'The key moved to slot 10778 on this node'
+      - 'Node 7001 is down'
+      - 'Send ASKING to 7001 first'
+    explain: 'The node that answers MOVED runs nothing. The client sends the command again.'
+
+  - id: e-no-proxy
+    question: 'A primary gets a command for a key in a slot it doesn''t serve. What does it do?'
+    options:
+      - 'Forwards the command, and returns the reply'
+      - text: 'Answers with a redirect, and runs nothing'
+        correct: true
+      - 'Runs it on its own copy of the key'
+      - 'Queues it until the slot arrives'
+    explain: 'Cluster nodes never proxy commands.'
+
+  - id: e-moved-remember
+    question: 'What should a client do with what it learns from a MOVED?'
+    options:
+      - 'Forget it after the retry'
+      - text: 'Remember that the slot lives on that node, or reload the whole slot table'
+        correct: true
+      - 'Mark the old node as failed'
+      - 'Send ASKING before every command for that slot'
+    explain: 'Slots usually move many at a time, so most clients reload the whole table.'
+
+  - id: e-stale-retry
+    question: 'A client retries after MOVED, but the cluster changed again meanwhile. What happens?'
+    options:
+      - 'The command is lost'
+      - text: 'The node it retries on answers MOVED again, and the client follows that one'
+        correct: true
+      - 'The old node serves it anyway'
+      - 'The client gets CLUSTERDOWN'
+    explain: 'A client can always catch up, one redirect at a time.'
+
+  - id: e-dash-c
+    question: 'What does redis-cli -c do with a MOVED?'
+    options:
+      - 'Prints it as an error'
+      - text: 'Connects to the node it names, runs the command there, and stays connected to it'
+        correct: true
+      - 'Updates its slot table'
+      - 'Sends the command to every node'
+    explain: 'It prints a "-> Redirected to slot" line, and keeps no table.'
+
+  - id: e-migrating
+    question: 'Slot 9546 moves from 7001 to 7002. Which states does CLUSTER SETSLOT give it?'
+    options:
+      - text: 'IMPORTING on 7002, naming 7001, and MIGRATING on 7001, naming 7002'
+        correct: true
+      - 'MIGRATING on both'
+      - 'NODE on every primary, at the start'
+      - 'STABLE on 7001'
+    explain: 'SETSLOT ... NODE on every primary ends the move.'
+
+  - id: e-during-owner
+    question: 'During that move, which node do the other primaries send slot 9546 to?'
+    options:
+      - text: '7001, until the move ends'
+        correct: true
+      - '7002, from the start'
+      - 'Whichever answers first'
+      - 'Nobody: the slot has no primary'
+    explain: 'Only SETSLOT ... NODE changes the owner.'
+
+  - id: e-ask-when
+    question: 'During the move, when does 7001 answer ASK?'
+    options:
+      - 'For every command on the slot'
+      - text: 'For a key of the slot it doesn''t have, including a new key'
+        correct: true
+      - 'Only for writes'
+      - 'Only for multi-key commands'
+    explain: 'A key 7001 still has, it serves.'
+
+  - id: e-target-no-asking
+    question: 'During the move, a client sends GET for a key of the slot to 7002 without ASKING. What happens?'
+    options:
+      - 'The value'
+      - text: 'MOVED back to 7001'
+        correct: true
+      - 'ASK to 7001'
+      - 'TRYAGAIN'
+    explain: '7002 doesn''t serve the slot yet. ASKING lets one command through.'
+
+  - id: e-asking-scope
+    question: 'How long does ASKING last?'
+    options:
+      - 'Until READWRITE'
+      - 'Until the connection closes'
+      - text: 'For the next command only, or for a whole transaction when sent before MULTI'
+        correct: true
+      - 'Until the slot move ends'
+    explain: 'A second command on the same connection gets MOVED again.'
+
+  - id: e-ask-table
+    question: 'Why must a client not update its slot table after ASK?'
+    options:
+      - 'ASK carries no address'
+      - text: 'The slot still belongs to the source, which may hold the next key asked for'
+        correct: true
+      - 'ASK is only for replicas'
+      - 'It must: ASK and MOVED are handled the same'
+    explain: 'The source answers MOVED once the move is over.'
+
+  - id: e-queued-redirect
+    question: 'On the target node, during a move, a client sends MULTI, a SET for a key of the moving slot, and EXEC, with no ASKING. What happens?'
+    options:
+      - 'The transaction runs'
+      - text: 'The SET gets MOVED while queued, and EXEC answers EXECABORT'
+        correct: true
+      - 'EXEC returns ASK'
+      - 'The SET is queued on the source'
+    explain: 'One ASKING before MULTI covers the whole transaction.'
+
+  - id: e-tryagain
+    question: 'MGET names two keys of a moving slot: one on the source, one already on the target. What do the nodes answer?'
+    options:
+      - text: 'TRYAGAIN on both: neither has both keys'
+        correct: true
+      - 'CROSSSLOT'
+      - 'The source returns one value and nil'
+      - 'ASK from the source, and the values from the target'
+    explain: 'The command works again once the move is over.'
+
+  - id: e-tryagain-new
+    question: 'During a move, ASKING then MSET of two new keys of the slot is sent to the target. What happens?'
+    options:
+      - 'OK'
+      - text: 'TRYAGAIN: keys that don''t exist yet count as missing'
+        correct: true
+      - 'MOVED'
+      - 'CROSSSLOT'
+    explain: 'Multi-key commands work during a move only when every key exists on the node.'
+
+  - id: e-tryagain-ok
+    question: 'During a move, which multi-key command still works?'
+    options:
+      - 'Any MSET on the target'
+      - text: 'One whose keys all exist on the node it''s sent to, source or target'
+        correct: true
+      - 'None'
+      - 'Only on the source, whatever the keys'
+    explain: 'On the target, it still needs ASKING.'
+
+  - id: e-migrate
+    question: 'What does MIGRATE 127.0.0.1 7002 k 0 5000, sent to 7001, do?'
+    options:
+      - 'Copies k, and keeps it on 7001'
+      - text: 'Dumps k, restores it on 7002 with RESTORE-ASKING, and deletes it on 7001'
+        correct: true
+      - 'Moves the whole slot of k'
+      - 'Moves k to database 5000'
+    explain: 'The 0 is the database, and 5000 the timeout in milliseconds.'
+
+  - id: e-restore-asking
+    question: 'Why does a plain RESTORE fail on the target during a move?'
+    options:
+      - 'The payload''s checksum changes'
+      - text: 'The target doesn''t serve the slot yet, so it answers MOVED'
+        correct: true
+      - 'RESTORE is disabled in cluster mode'
+      - 'The key already exists'
+    explain: 'RESTORE-ASKING is RESTORE with the ASKING flag built in.'
+
+  - id: e-exists-ask
+    question: 'During a move, EXISTS on the source for a key it doesn''t have answers what?'
+    options:
+      - '0'
+      - text: 'ASK, to the target'
+        correct: true
+      - 'MOVED'
+      - 'TRYAGAIN'
+    explain: 'The source can''t tell whether the target has the key.'
+
+  - id: e-finish
+    question: 'The source holds no key of the slot any more. How does the move end?'
+    options:
+      - 'On its own, once the source is empty'
+      - text: 'CLUSTER SETSLOT <slot> NODE <target ID> on the primaries'
+        correct: true
+      - 'CLUSTER ADDSLOTS on the target'
+      - 'CLUSTER FORGET on the source'
+    explain: 'The source then answers MOVED for the slot.'
+
+  - id: e-client-steps
+    question: 'What does a cluster client do at startup?'
+    options:
+      - text: 'Connects to a root node, reads the slot table with CLUSTER SLOTS or SHARDS, and connects to the primaries'
+        correct: true
+      - 'Sends every command to every node, and keeps the first reply'
+      - 'Reads nodes.conf'
+      - 'Runs CLUSTER MEET'
+    explain: 'Then it computes each key''s slot itself.'
+
+  - id: e-replica-default
+    question: 'Without READONLY, what does a replica answer to a read of a key its primary serves?'
+    options:
+      - 'The value'
+      - text: 'MOVED to its primary'
+        correct: true
+      - 'An error saying it''s read-only'
+      - 'ASK to its primary'
+    explain: 'Reading possibly stale data has to be asked for.'
+
+  - id: e-readonly
+    question: 'What does READONLY do?'
+    options:
+      - 'Makes the replica refuse writes from every client'
+      - text: 'Lets that one connection read, from the replica, the keys of its primary''s slots'
+        correct: true
+      - 'Turns the cluster read-only'
+      - 'Promotes the replica'
+    explain: 'The connection shows the flag r in CLIENT INFO.'
+
+  - id: e-readonly-left
+    question: 'In READONLY mode on a replica, what still gets MOVED?'
+    options:
+      - 'Nothing'
+      - text: 'Writes, and keys in slots its primary doesn''t serve'
+        correct: true
+      - 'Every second read'
+      - 'Only GET'
+    explain: 'READWRITE ends READONLY mode on the connection.'
+
+  - id: e-readonly-elsewhere
+    question: 'What happens to READONLY sent to a server not in cluster mode?'
+    options:
+      - 'OK, and nothing changes'
+      - text: 'It''s refused: cluster support is disabled'
+        correct: true
+      - 'The server becomes read-only'
+      - 'It turns cluster mode on'
+    explain: 'ASKING and READWRITE are refused there too. On a cluster primary, READONLY is accepted and changes nothing.'
+
+  - id: e-stale
+    question: 'What''s the cost of reading from replicas?'
+    options:
+      - 'Writes get slower'
+      - text: 'A read may return a value the primary has already replaced, since replication is asynchronous'
+        correct: true
+      - 'Keys expire sooner'
+      - 'None'
+    explain: 'Use replicas for reads that can be a moment old.'
+
+  - id: e-root-nodes
+    question: 'In node-redis''s createCluster, what are rootNodes for?'
+    options:
+      - 'They''re the only nodes the client uses'
+      - text: 'Discovering the cluster: the client reads the slot table from one of them'
+        correct: true
+      - 'Storing credentials for every node'
+      - 'Choosing which slots to use'
+    explain: 'List several, so the client starts while one is down. Settings for every connection go in defaults.'
+
+  - id: e-discovery-command
+    question: 'Which command does node-redis 6 read the slot table with?'
+    options:
+      - 'CLUSTER NODES'
+      - text: 'CLUSTER SLOTS'
+        correct: true
+      - 'CLUSTER INFO'
+      - 'CLUSTER MYSHARDID'
+    explain: 'So it sees a replica only once CLUSTER SLOTS lists it, when it''s ready to serve.'
+
+  - id: e-split
+    question: 'With the cluster client, mGet on keys in three slots of three primaries does what?'
+    options:
+      - 'Fails with CROSSSLOT'
+      - text: 'Sends one MGET per primary, and returns the values in the order of the keys'
+        correct: true
+      - 'Reads only the first key'
+      - 'Sends the MGET to a random node'
+    explain: 'It follows the request and response tips Redis publishes for each command.'
+
+  - id: e-dbsize
+    question: 'With the cluster client, what does dbSize() return?'
+    options:
+      - 'The key count of the first root node'
+      - text: 'The sum of DBSIZE over every primary'
+        correct: true
+      - 'The number of slots'
+      - 'An error: DBSIZE has no key'
+    explain: 'Commands without keys follow their tips: here, ask every primary and add up.'
+
+  - id: e-multi
+    question: 'How do you run a transaction with node-redis''s cluster client?'
+    options:
+      - 'cluster.multi(), with keys from any slots'
+      - text: 'cluster.multi(routingKey), with every key sharing the routing key''s slot'
+        correct: true
+      - 'It can''t: transactions need a single server'
+      - 'Send MULTI to every primary'
+    explain: 'For WATCH, take the primary''s own connection with getNodeClientForKey.'
+
+  - id: e-use-replicas
+    question: 'What does useReplicas: true do?'
+    options:
+      - 'Sends writes to replicas'
+      - text: 'Spreads read-only commands over each slot''s primary and replicas, sending READONLY to each replica once'
+        correct: true
+      - 'Fails over to a replica when the primary is slow'
+      - 'Connects only to replicas'
+    explain: 'It costs a connection to every node.'
+
+  - id: e-client-moved
+    question: 'A slot moves while a node-redis program runs. Its next command for that slot gets MOVED. What does the program see?'
+    options:
+      - 'A MOVED error'
+      - text: 'Nothing: the client reloads its table, retries on the new node, and returns the reply'
+        correct: true
+      - 'A reconnect event, and the command fails'
+      - 'A stale value'
+    explain: 'After 16 redirects for one command, maxCommandRedirections, it gives up with an error.'
+
+  - id: e-node-address-map
+    question: 'The cluster announces addresses the client can''t reach. Which node-redis option helps?'
+    options:
+      - text: 'nodeAddressMap'
+        correct: true
+      - 'minimizeConnections'
+      - 'useReplicas'
+      - 'rootNodes'
+    explain: 'It maps each announced address to one the client can dial.'
+
+  - id: e-cmd-asking
+    kind: command
+    question: 'Tell the node that the next command on this connection may run on a slot it''s importing.'
+    accept:
+      - ASKING
+    pattern: '^(?i:asking)$'
+    explain: 'It lasts one command, or one transaction.'
+
+  - id: e-cmd-readonly
+    kind: command
+    question: 'Let this connection to a replica read the keys of its primary''s slots.'
+    accept:
+      - READONLY
+    pattern: '^(?i:readonly)$'
+    explain: 'READWRITE turns it off.'
+
+  - id: e-cmd-migrating
+    kind: command
+    question: 'On the source primary, mark slot 9546 as migrating to the node with ID abc123.'
+    accept:
+      - CLUSTER SETSLOT 9546 MIGRATING abc123
+    pattern: '^(?i:cluster setslot) 9546 (?i:migrating) abc123$'
+    explain: 'The target gets IMPORTING with the source''s ID first.'
+
+  - id: e-cmd-migrate
+    kind: command
+    question: 'From this node, move the key user:1 to 127.0.0.1 port 7002, database 0, with a timeout of 5000 ms.'
+    accept:
+      - MIGRATE 127.0.0.1 7002 user:1 0 5000
+    pattern: '^(?i:migrate) 127\.0\.0\.1 7002 user:1 0 5000$'
+    explain: 'It writes the key on the target with RESTORE-ASKING.'
+
+practical:
+  tasks:
+    - id: p-new-key
+      title: A new key during a move
+      goal: |
+        Slot 9546, the slot of the keys tagged `{cart:7}`, is moving from 7001 to 7002 in a three-primary cluster on 7000 to 7002. Set the new key `{cart:7}:mat` to `blue` on the node where it belongs during the move.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        redis-cli -c -p 7000 SET '{cart:7}:a' lamp > /dev/null
+        redis-cli -p 7002 CLUSTER SETSLOT 9546 IMPORTING $(redis-cli -p 7001 CLUSTER MYID) > /dev/null
+        redis-cli -p 7001 CLUSTER SETSLOT 9546 MIGRATING $(redis-cli -p 7002 CLUSTER MYID) > /dev/null
+      hints:
+        - "A new key of a moving slot belongs on the node the slot is moving to."
+        - "`redis-cli -c` follows the `ASK` for you."
+      checks:
+        - name: the key is on 7002 and not on 7001
+          run: 'echo "$(redis-cli -p 7001 CLUSTER COUNTKEYSINSLOT 9546) $(printf "ASKING\nGET {cart:7}:mat\n" | redis-cli -p 7002 | tail -1)"'
+          expect: 1 blue
+      solution: |
+        redis-cli -c -p 7001 SET '{cart:7}:mat' blue
+
+    - id: p-finish
+      title: Finish a move
+      goal: |
+        Slot 9546 is moving from 7001 to 7002, and 7001 still holds two of its keys. Finish the move: both keys on 7002 with their values, and every primary agreeing that 7002 serves the slot.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        redis-cli -c -p 7000 SET '{cart:7}:a' lamp > /dev/null
+        redis-cli -c -p 7000 SET '{cart:7}:b' desk > /dev/null
+        redis-cli -p 7002 CLUSTER SETSLOT 9546 IMPORTING $(redis-cli -p 7001 CLUSTER MYID) > /dev/null
+        redis-cli -p 7001 CLUSTER SETSLOT 9546 MIGRATING $(redis-cli -p 7002 CLUSTER MYID) > /dev/null
+      hints:
+        - "`MIGRATE 127.0.0.1 7002 \"\" 0 5000 KEYS k1 k2` moves several keys in one command."
+        - "Then `CLUSTER SETSLOT 9546 NODE <7002's ID>` on each primary."
+      checks:
+        - name: 7002 serves both keys
+          run: "redis-cli -p 7002 MGET '{cart:7}:a' '{cart:7}:b' | paste -sd ' '"
+          expect: lamp desk
+          within: 10
+        - name: every primary says 7002 serves the slot
+          run: "for p in 7000 7001 7002; do redis-cli -p $p CLUSTER NODES | awk '{ for (i = 9; i <= NF; i++) { n = split($i, r, \"-\"); if (9546 >= r[1] && 9546 <= r[n]) print substr($2, 11, 4) } }'; done | paste -sd ' '"
+          expect: 7002 7002 7002
+          within: 10
+      solution: |
+        redis-cli -p 7001 MIGRATE 127.0.0.1 7002 "" 0 5000 KEYS '{cart:7}:a' '{cart:7}:b'
+        for p in 7002 7001 7000; do redis-cli -p $p CLUSTER SETSLOT 9546 NODE $(redis-cli -p 7002 CLUSTER MYID); done
+
+    - id: p-reads
+      title: Reads through the cluster client
+      goal: |
+        A cluster of three primaries runs on 7000 to 7002, with users `user:1` to `user:6` set. In `~/app/cluster/names.ts`, write a program that connects with node-redis's `createCluster` and prints the values of `user:2`, `user:4` and `user:6`, joined by commas, on one line. It must pass `tsc -p .`.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab cluster 3 > /dev/null
+        for i in $(seq 1 6); do redis-cli -c -p 7000 SET user:$i n$i > /dev/null; done
+        mkdir -p /home/learner/app/cluster
+        cd /home/learner/app/cluster && echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true } }\n' > /home/learner/app/cluster/tsconfig.json
+        rm -f /home/learner/app/cluster/names.ts
+      hints:
+        - "`createCluster({ rootNodes: [{ url: 'redis://127.0.0.1:7000' }] })`, then `connect()`."
+        - "`mGet` takes keys from any slots."
+      checks:
+        - name: the program prints the names
+          run: cd /home/learner/app/cluster && node names.ts
+          expect: n2,n4,n6
+        - name: it type-checks
+          run: cd /home/learner/app/cluster && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/cluster
+        cat > names.ts <<'EOF'
+        import { createCluster } from 'redis'
+
+        const cluster = createCluster({ rootNodes: [{ url: 'redis://127.0.0.1:7000' }] })
+        cluster.on('error', (err) => console.error('Redis error:', err.message))
+        await cluster.connect()
+        console.log((await cluster.mGet(['user:2', 'user:4', 'user:6'])).join(','))
+        await cluster.close()
+        EOF

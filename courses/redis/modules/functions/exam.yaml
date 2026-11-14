@@ -1,0 +1,397 @@
+id: functions-exam
+title: "[[functions]] exam: Functions"
+intro: |
+  The practical part asks you to write and load a library, ship a new version of it, and move every library to a clean server state.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'Why are functions preferred over cached scripts for application code?'
+    options:
+      - 'They run faster'
+      - text: 'They are saved with the data, replicated, and called by name'
+        correct: true
+      - 'They can run in parallel'
+      - 'They skip the sandbox'
+    explain: 'The script cache is per server and lost on restart.'
+
+  - id: e-header
+    question: 'What must a library''s first line be?'
+    options:
+      - '-- library'
+      - text: '#!lua name=<library>'
+        correct: true
+      - 'function main()'
+      - 'return {}'
+    explain: 'It names the library.'
+
+  - id: e-register
+    question: 'How does a library expose a function?'
+    options:
+      - 'By returning it'
+      - text: 'redis.register_function(name, callback)'
+        correct: true
+      - 'By naming it main'
+      - 'SCRIPT LOAD'
+    explain: 'Or the table form with flags.'
+
+  - id: e-args
+    question: 'What does a registered function receive?'
+    options:
+      - 'KEYS and ARGV globals'
+      - text: 'Two tables: the key names and the arguments'
+        correct: true
+      - 'A single string'
+      - 'The client id'
+    explain: 'function(keys, args).'
+
+  - id: e-load-exists
+    question: 'FUNCTION LOAD of a library name that exists does what?'
+    options:
+      - 'Replaces it'
+      - text: 'Fails, unless REPLACE is given'
+        correct: true
+      - 'Merges them'
+      - 'Renames the new one'
+    explain: 'REPLACE swaps it atomically.'
+
+  - id: e-toplevel
+    question: 'Why does a library that calls redis.call at its top level fail to load?'
+    options:
+      - 'Syntax error'
+      - text: 'The top level only registers functions; commands run only inside them'
+        correct: true
+      - 'It needs REPLACE'
+      - 'It is too long'
+    explain: 'redis.call is not available there.'
+
+  - id: e-noreg
+    question: 'A library defines functions but registers none. What happens?'
+    options:
+      - 'It loads empty'
+      - text: 'FUNCTION LOAD fails with No functions registered'
+        correct: true
+      - 'All local functions are registered'
+      - 'It waits'
+    explain: 'A library must register at least one.'
+
+  - id: e-names
+    question: 'Two libraries register a function named sum. What happens?'
+    options:
+      - 'Both are callable'
+      - text: 'The second load fails; function names are global'
+        correct: true
+      - 'The newest wins'
+      - 'They are merged'
+    explain: 'Names are unique across libraries.'
+
+  - id: e-persist
+    question: 'Are functions kept after a restart?'
+    options:
+      - 'No'
+      - text: 'Yes, in the RDB and AOF files'
+        correct: true
+      - 'Only on replicas'
+      - 'Only if loaded with REPLACE'
+    explain: 'They are part of the dataset.'
+
+  - id: e-replicate
+    question: 'How does a replica get a library?'
+    options:
+      - 'It must be loaded on each one'
+      - text: 'FUNCTION LOAD replicates like any write'
+        correct: true
+      - 'It does not'
+      - 'Through SCRIPT LOAD'
+    explain: 'Functions match on primary and replicas.'
+
+  - id: e-fcall
+    question: 'In FCALL f 1 a b c, what are the keys and arguments?'
+    options:
+      - text: 'Key a; arguments b and c'
+        correct: true
+      - 'Keys a, b, c'
+      - 'Key f'
+      - 'Arguments 1, a, b, c'
+    explain: 'numkeys 1.'
+
+  - id: e-ro
+    question: 'Which functions can FCALL_RO run?'
+    options:
+      - 'Any that only reads'
+      - text: 'Only those registered with the no-writes flag'
+        correct: true
+      - 'Any'
+      - 'None'
+    explain: 'The flag decides, not the behaviour.'
+
+  - id: e-unknown
+    question: 'What does FCALL of an unknown name return?'
+    options:
+      - 'nil'
+      - text: 'ERR Function not found'
+        correct: true
+      - 'NOSCRIPT'
+      - '0'
+    explain: 'There is no fallback as with EVALSHA.'
+
+  - id: e-shared
+    question: 'How do functions in one library share a helper?'
+    options:
+      - 'Through a key'
+      - text: 'A local function in the library'
+        correct: true
+      - 'A global variable'
+      - 'They cannot'
+    explain: 'Scripts cannot share code this way.'
+
+  - id: e-error
+    question: 'What does error(''BAD'') do in a function?'
+    options:
+      - 'Logs it'
+      - text: 'Aborts the function and returns the error to the client'
+        correct: true
+      - 'Rolls back its writes'
+      - 'Is ignored'
+    explain: 'Writes before it stay.'
+
+  - id: e-same
+    question: 'Which is the same for functions and scripts?'
+    options:
+      - 'How code is loaded'
+      - 'How it is named'
+      - text: 'Atomic execution, the Lua API and the sandbox'
+        correct: true
+      - 'Persistence'
+    explain: 'Only delivery and naming change.'
+
+  - id: e-list-glob
+    question: 'FUNCTION LIST LIBRARYNAME count returns nothing, though counters exists. Why?'
+    options:
+      - 'Libraries are hidden'
+      - text: 'The name is a glob; use count*'
+        correct: true
+      - 'It needs WITHCODE'
+      - 'It is case-sensitive'
+    explain: 'A pattern, matched in full.'
+
+  - id: e-withcode
+    question: 'What does WITHCODE add to FUNCTION LIST?'
+    options:
+      - 'Hashes'
+      - text: 'Each library''s source code'
+        correct: true
+      - 'Call counts'
+      - 'Flags'
+    explain: 'Recover what a server actually runs.'
+
+  - id: e-stats
+    question: 'What does FUNCTION STATS show?'
+    options:
+      - 'Call counts per function'
+      - text: 'The running function and its duration, and library and function counts'
+        correct: true
+      - 'Memory per library'
+      - 'Replication status'
+    explain: 'It works while the server is busy.'
+
+  - id: e-kill
+    question: 'Which function can FUNCTION KILL stop?'
+    options:
+      - 'Any'
+      - text: 'One that has not written'
+        correct: true
+      - 'Only no-writes functions'
+      - 'Only on replicas'
+    explain: 'As with SCRIPT KILL.'
+
+  - id: e-delete
+    question: 'What does FUNCTION DELETE take?'
+    options:
+      - 'A function name'
+      - text: 'A library name'
+        correct: true
+      - 'A hash'
+      - 'A pattern'
+    explain: 'It removes the library and its functions.'
+
+  - id: e-flush
+    question: 'What does FUNCTION FLUSH do?'
+    options:
+      - 'Saves functions to disk'
+      - text: 'Removes every library'
+        correct: true
+      - 'Clears the script cache'
+      - 'Restarts functions'
+    explain: 'ASYNC or SYNC.'
+
+  - id: e-dump
+    question: 'What does FUNCTION DUMP return?'
+    options:
+      - 'Source code as text'
+      - text: 'A binary payload of every library'
+        correct: true
+      - 'A list of names'
+      - 'An RDB file'
+    explain: 'FUNCTION RESTORE loads it.'
+
+  - id: e-restore-default
+    question: 'What is FUNCTION RESTORE''s default policy?'
+    options:
+      - 'REPLACE'
+      - 'FLUSH'
+      - text: 'APPEND, which fails on a clashing library'
+        correct: true
+      - 'MERGE'
+    explain: 'Choose REPLACE or FLUSH otherwise.'
+
+  - id: e-restore-flush
+    question: 'What does FUNCTION RESTORE payload FLUSH do?'
+    options:
+      - 'Restores then flushes'
+      - text: 'Deletes every library first, then restores the payload'
+        correct: true
+      - 'Restores only missing ones'
+      - 'Flushes the data'
+    explain: 'A clean copy.'
+
+  - id: e-cmd-load
+    kind: command
+    question: 'Load the library in the file `lib.lua`, replacing the current version.'
+    accept:
+      - redis-cli FUNCTION LOAD REPLACE "$(cat lib.lua)"
+    pattern: '^(redis-cli )?(?i:function load replace) "\$\(cat lib\.lua\)"$'
+    explain: 'The code is one argument.'
+
+  - id: e-cmd-fcall
+    kind: command
+    question: 'Call the function `bump` on the key `hits`.'
+    accept:
+      - redis-cli FCALL bump 1 hits
+    pattern: '^(redis-cli )?(?i:fcall) bump 1 hits$'
+    explain: 'numkeys 1.'
+
+  - id: e-cmd-fcallro
+    kind: command
+    question: 'Call the read-only function `peek` on the key `hits`.'
+    accept:
+      - redis-cli FCALL_RO peek 1 hits
+    pattern: '^(redis-cli )?(?i:fcall_ro) peek 1 hits$'
+    explain: 'peek must be flagged no-writes.'
+
+  - id: e-cmd-list
+    kind: command
+    question: 'List the library `inventory` with its code.'
+    accept:
+      - redis-cli FUNCTION LIST LIBRARYNAME inventory WITHCODE
+    pattern: '^(redis-cli )?(?i:function list libraryname) inventory (?i:withcode)$'
+    explain: 'The name is a glob.'
+
+  - id: e-cmd-delete
+    kind: command
+    question: 'Remove the library `inventory`.'
+    accept:
+      - redis-cli FUNCTION DELETE inventory
+    pattern: '^(redis-cli )?(?i:function delete) inventory$'
+    explain: 'Its functions go with it.'
+
+  - id: e-cmd-stats
+    kind: command
+    question: 'Show the running function, if any, and the library count.'
+    accept:
+      - redis-cli FUNCTION STATS
+    pattern: '^(redis-cli )?(?i:function stats)$'
+    explain: 'Works while busy.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'Stop the running function that has not written.'
+    accept:
+      - redis-cli FUNCTION KILL
+    pattern: '^(redis-cli )?(?i:function kill)$'
+    explain: 'UNKILLABLE otherwise.'
+
+  - id: e-cmd-flush
+    kind: command
+    question: 'Remove every library in the background.'
+    accept:
+      - redis-cli FUNCTION FLUSH ASYNC
+    pattern: '^(redis-cli )?(?i:function flush)( (?i:async))$'
+    explain: 'SYNC does it at once.'
+
+practical:
+  tasks:
+    - id: p-cart
+      title: A cart library
+      goal: |
+        Load a library named `cart` with two functions: `add`, which adds `ARGV[2]` to the field `ARGV[1]` of the hash in `KEYS[1]` and returns the new quantity, and `count`, flagged `no-writes`, which returns the total of all quantities in the hash. Add 2 `pen` and 3 `ink` to `exam:cart:1`, then write `count`'s reply from `FCALL_RO` to `/home/learner/lab/exam-fn/count.txt`.
+      hints:
+        - "`add`: `return redis.call('HINCRBY', keys[1], args[1], args[2])`"
+        - "`count`: loop over `redis.call('HVALS', keys[1])` adding `tonumber(v)`."
+      folder: /home/learner/lab/exam-fn
+      setup: |
+        mkdir -p /home/learner/lab/exam-fn
+        redis-cli FUNCTION DELETE cart >/dev/null 2>&1
+        redis-cli DEL exam:cart:1 >/dev/null
+      checks:
+        - name: the cart holds 2 pens and 3 ink
+          run: redis-cli HMGET exam:cart:1 pen ink | tr '\n' ' '
+          expect: "2 3 "
+        - name: count gave 5 read-only
+          run: cat /home/learner/lab/exam-fn/count.txt
+          expect: "5"
+        - name: add is not read-only
+          run: redis-cli FCALL_RO add 1 exam:cart:1 pen 1 2>&1 | grep -c 'write flag'
+          expect: "1"
+      solution: |
+        redis-cli FUNCTION LOAD "$(printf '#!lua name=cart\n'"redis.register_function('add', function(keys, args) return redis.call('HINCRBY', keys[1], args[1], args[2]) end)\nredis.register_function{function_name='count', callback=function(keys) local t = 0; for _, v in ipairs(redis.call('HVALS', keys[1])) do t = t + tonumber(v) end; return t end, flags={'no-writes'}}\n")"
+        redis-cli FCALL add 1 exam:cart:1 pen 2
+        redis-cli FCALL add 1 exam:cart:1 ink 3
+        redis-cli FCALL_RO count 1 exam:cart:1 > ~/lab/exam-fn/count.txt
+
+    - id: p-upgrade
+      title: Ship a new version
+      goal: |
+        The library `exam_pricing` has a function `price` that returns `ARGV[1]` unchanged. Ship a new version of the same library in which `price` returns `ARGV[1]` times 1.2, rounded down to an integer, without deleting the library first. `FCALL price 0 100` must then return 120.
+      hints:
+        - "`FUNCTION LOAD REPLACE` with `return math.floor(tonumber(args[1]) * 1.2)`."
+      setup: |
+        redis-cli FUNCTION DELETE exam_pricing >/dev/null 2>&1
+        redis-cli FUNCTION LOAD "$(printf '#!lua name=exam_pricing\n'"redis.register_function('price', function(keys, args) return args[1] end)\n")" >/dev/null
+      checks:
+        - name: price applies the markup
+          run: redis-cli FCALL price 0 100
+          expect: "120"
+        - name: the library kept its name
+          run: redis-cli FUNCTION LIST LIBRARYNAME exam_pricing | sed -n 2p
+          expect: exam_pricing
+      solution: |
+        redis-cli FUNCTION LOAD REPLACE "$(printf '#!lua name=exam_pricing\n'"redis.register_function('price', function(keys, args) return math.floor(tonumber(args[1]) * 1.2) end)\n")"
+
+    - id: p-move
+      title: Move the libraries
+      goal: |
+        Save a dump of every library, as `redis-cli --no-raw FUNCTION DUMP` prints it, to `/home/learner/lab/exam-fn/all.dump`. Then load a stray library `exam_stray` (with any function, say `stray` returning 0), and restore the dump with the policy that deletes every library first, so that `exam_stray` is gone and the dumped libraries are back.
+      hints:
+        - "`printf 'FUNCTION RESTORE %s FLUSH\\n' \"$(cat ~/lab/exam-fn/all.dump)\" | redis-cli`"
+      folder: /home/learner/lab/exam-fn
+      setup: |
+        mkdir -p /home/learner/lab/exam-fn
+        redis-cli FUNCTION FLUSH >/dev/null
+        redis-cli FUNCTION LOAD "$(printf '#!lua name=exam_a\n'"redis.register_function('fa', function() return 'a' end)\n")" >/dev/null
+      checks:
+        - name: exam_stray is gone
+          run: redis-cli FUNCTION LIST | grep -c -x exam_stray
+          expect: "0"
+        - name: fa works again
+          run: redis-cli FCALL fa 0
+          expect: a
+        - name: the dump was saved
+          run: head -c 1 /home/learner/lab/exam-fn/all.dump
+          expect: '"'
+      solution: |
+        redis-cli --no-raw FUNCTION DUMP > ~/lab/exam-fn/all.dump
+        redis-cli FUNCTION LOAD "$(printf '#!lua name=exam_stray\n'"redis.register_function('stray', function() return 0 end)\n")"
+        printf 'FUNCTION RESTORE %s FLUSH\n' "$(cat ~/lab/exam-fn/all.dump)" | redis-cli

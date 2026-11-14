@@ -1,0 +1,1097 @@
+id: redis
+title: Redis
+icon: redis
+# the design it answers to is docs/superpowers/specs/2026-11-13-redis-course-design.md
+status: published
+# catalog position, after system-design
+order: 10
+tagline: Every data type, every feature, and the server underneath.
+level: Intermediate to expert
+# the topics the catalog card shows under the course's name
+tags: ["Data types", "Search", "Operations"]
+description: >-
+  All of Redis Open Source 8, as a master class, built on the Redis documentation and command
+  reference end to end. It starts with the server, redis-cli and the keyspace, then every data type
+  with the encoding behind it: strings, lists, hashes, sets, sorted sets, bitmaps, HyperLogLog, geo,
+  arrays and streams with consumer groups. Then the features that used to be modules and now ship
+  inside the server: JSON, the query engine with full-text, aggregation and vector search, vector
+  sets, time series, and Bloom filters and the other probabilistic types. It goes on to transactions,
+  Lua and functions, pub/sub and keyspace notifications, the RESP protocol byte by byte, client-side
+  caching and node-redis, then builds the real use cases end to end: caching, sessions, rate
+  limiters, leaderboards, job queues, locks, analytics and semantic search. The last parts are the
+  server itself: the event loop, memory and eviction, RDB and AOF, replication, Sentinel, Cluster,
+  ACLs and TLS, observability, benchmarking and incidents. Every lesson explains one idea, shows it
+  on a real server with its real output, then checks that you can do it yourself. Each module ends
+  with an exam: a timed theory part and a practical part graded in the sandbox.
+# one node with Redis on it, started with the machine and loaded with the lab data. The application
+# modules add the typescript and typescript-redis add-ons, and the replication and Sentinel drills a
+# second and third node
+sandbox: { profile: linux, nodes: 1, shell: bash, addons: [redis] }
+resources:
+  - title: "Redis documentation"
+    url: https://redis.io/docs/latest/
+    kind: reference
+    note: "The official docs for Redis Open Source: data types, features, operations and the reference."
+  - title: "Redis command reference"
+    url: https://redis.io/docs/latest/commands/
+    kind: reference
+    note: "Every command, with its complexity, its ACL categories, the version that added it and its replies in RESP2 and RESP3."
+  - title: "Redis serialization protocol specification"
+    url: https://redis.io/docs/latest/develop/reference/protocol-spec/
+    kind: spec
+    note: "RESP2 and RESP3, the wire protocol every client speaks."
+  - title: "Redis on GitHub"
+    url: https://github.com/redis/redis
+    kind: docs
+    note: "The server's source, its release notes and the default redis.conf with every setting explained."
+  - title: "node-redis"
+    url: https://github.com/redis/node-redis
+    kind: reference
+    note: "The official Node.js client the application lessons use."
+modules:
+  # ---------------------------------------------------------------- Getting started
+  - id: what-redis-is
+    part: "Getting started"
+    title: "What Redis is"
+    outcome: "Say what Redis is and how its data is shaped, know what Redis Open Source 8 ships, and read any command's page and its own documentation from the server."
+    lessons:
+      - id: what-redis-is
+        title: "What Redis is"
+        objective: "Ask a running server for its version and contents with PING, INFO, DBSIZE and TYPE, and explain keys, typed values, memory first and one command at a time."
+      - id: the-data-model
+        title: "The data model"
+        objective: "Describe the flat keyspace and every type the server ships, read a WRONGTYPE error, choose a type by the operations it needs, and use PING, ECHO and TIME."
+      - id: redis-open-source-8
+        title: "Redis Open Source 8"
+        objective: "Say what Redis 8 folded into the server and what each release to 8.10 added, and find a server's version, modules and a command's since from the server itself."
+      - id: reading-a-command-page
+        title: "Reading a command page"
+        objective: "Read a command's syntax, complexity, ACL categories, arity, flags, keys and tips from its page and from COMMAND DOCS and COMMAND INFO, and list a container's subcommands with HELP."
+  - id: installing-and-running
+    part: "Getting started"
+    title: "Installing and running"
+    outcome: "Install Redis, start servers by hand and from files, read redis.conf and the server's own reports, and stop a server without losing data."
+    lessons:
+      - id: the-packages
+        title: "The packages and the files"
+        objective: "Find where the server came from and what each package installed, from the binaries to the module files, the configuration, the data and the log."
+      - id: starting-the-server
+        title: "Starting a server"
+        objective: "Start servers with options, from a file with overrides and from standard input, read the start-up log and the process title, and stop them."
+      - id: redis-conf
+        title: "redis.conf"
+        objective: "Read the configuration file's sections, units and includes, find the settings in effect, and see why the file and a running server can disagree."
+      - id: info-and-config-get
+        title: "INFO and CONFIG GET"
+        objective: "Read INFO's sections and fields, parse one in a script, read the keyspace line, and query settings with CONFIG GET patterns."
+      - id: shutting-down
+        title: "Shutting down"
+        objective: "Stop a server cleanly with SHUTDOWN and its options or a signal, and say what each signal does and why a primary waits for its replicas."
+  - id: redis-cli
+    part: "Getting started"
+    title: "redis-cli in depth"
+    outcome: "Use every mode of redis-cli: one-shot and the prompt, its output formats and RESP3, safe scans and big-key reports, live stats and latency, mass insertion, and the modes that pull backups and watch replication."
+    lessons:
+      - id: one-shot-and-interactive
+        title: "One-shot and interactive"
+        objective: "Run commands from the shell and the prompt, connect by host, port, socket, database or URI, use help, repeat with -r and -i, read arguments from stdin with -x, and fail on errors with -e."
+      - id: output-and-resp3
+        title: "Output formats and RESP3"
+        objective: "Read formatted, raw, CSV, JSON and quoted-JSON output, know when redis-cli switches on its own, and see RESP3's maps and doubles with -3."
+      - id: scanning-the-keyspace
+        title: "Scanning the keyspace"
+        objective: "List keys safely with --scan and find the costly ones with --bigkeys, --memkeys, --keystats and --hotkeys, gently with -i."
+      - id: watching-the-server
+        title: "Watching the server"
+        objective: "Watch a server with --stat, --latency, --latency-history and MONITOR, each bounded, and say what MONITOR costs."
+      - id: mass-insertion
+        title: "Mass insertion with --pipe"
+        objective: "Load data with --pipe, write commands in RESP, read the error and reply counts, and load binary values safely."
+      - id: cli-special-modes
+        title: "redis-cli's special modes"
+        objective: "Pull a snapshot with --rdb, watch the replication stream with --replica, run a script file with --eval, and know --lru-test, --vset-recall, -c, --tls and --quoted-input."
+  - id: keys-and-the-keyspace
+    part: "Getting started"
+    title: "Keys and the keyspace"
+    outcome: "Name keys well, use the commands that work on any key, iterate the keyspace safely, move values whole between keys, databases and servers, and sort collections by their own or other keys' values."
+    lessons:
+      - id: naming-keys
+        title: "Naming keys"
+        objective: "Design key names as type:id:detail, weigh length against clarity, and see how names drive scans, ACLs, search prefixes and cluster hash tags."
+      - id: key-commands
+        title: "Commands for any key"
+        objective: "Use EXISTS, TYPE, DBSIZE, DEL, RENAME, RENAMENX, COPY, TOUCH and RANDOMKEY, and read OBJECT ENCODING, IDLETIME, REFCOUNT and FREQ."
+      - id: scan
+        title: "SCAN and KEYS"
+        objective: "Iterate with SCAN's cursor, MATCH, COUNT and TYPE, state its guarantees, and say why KEYS blocks."
+      - id: dump-restore-and-migrate
+        title: "DUMP, RESTORE, MIGRATE and MOVE"
+        objective: "Serialize and recreate values with DUMP and RESTORE and its options, move keys between servers with MIGRATE and between databases with MOVE."
+      - id: databases
+        title: "Databases"
+        objective: "Switch databases with SELECT, swap them with SWAPDB, empty them with FLUSHDB and FLUSHALL, and say why production uses database 0."
+      - id: sort
+        title: "SORT and SORT_RO"
+        objective: "Sort lists, sets and sorted sets by value or by other keys with BY and GET, store the result, and use SORT_RO on replicas."
+  # ---------------------------------------------------------------- Core data types
+  - id: strings
+    part: "Core data types"
+    title: "Strings"
+    outcome: "Store, read and change strings in every way the server offers: conditional and expiring SETs, compare-and-delete, atomic and bounded counters, ranges and LCS, many keys at once, and the encodings underneath."
+    lessons:
+      - id: getting-and-setting
+        title: "Getting and setting strings"
+        objective: "Use SET, GET, STRLEN, GETSET, GETDEL and the old SETNX, SETEX and PSETEX, and delete conditionally with DELEX and DIGEST."
+      - id: set-options
+        title: "SET's options, and GETEX"
+        objective: "Make SET conditional with NX, XX, IFEQ, IFNE, IFDEQ and IFDNE, return the old value with GET, handle expiry with EX, PX, EXAT, PXAT and KEEPTTL, and slide it with GETEX."
+      - id: counters
+        title: "Counters"
+        objective: "Count atomically with INCR, INCRBY, DECR, DECRBY and INCRBYFLOAT, and with bounds, saturation and an expiry in one INCREX."
+      - id: ranges-and-lcs
+        title: "Ranges, APPEND and LCS"
+        objective: "Append, read and overwrite parts of a string with APPEND, GETRANGE, SUBSTR and SETRANGE, and compare two with LCS."
+      - id: multi-key-strings
+        title: "Many keys at once"
+        objective: "Read and write many strings in one round trip with MGET, MSET, MSETNX and MSETEX, and say why they need one slot in a cluster."
+      - id: string-encodings
+        title: "How strings are stored"
+        objective: "Tell the int, embstr and raw encodings apart, measure them, and explain SDS and the shared integers."
+  - id: expiry
+    part: "Core data types"
+    title: "Expiry"
+    outcome: "Give keys a time to live and read it back exactly, explain how Redis removes expired keys lazily and in its background cycle, and keep expiry consistent across replicas, files and clocks."
+    lessons:
+      - id: setting-expiry
+        title: "Setting an expiry"
+        objective: "Set and remove TTLs with EXPIRE, PEXPIRE, EXPIREAT, PEXPIREAT and PERSIST, use NX, XX, GT and LT, and know which commands keep or clear a TTL."
+      - id: reading-ttls
+        title: "Reading TTLs"
+        objective: "Read TTL, PTTL, EXPIRETIME and PEXPIRETIME, tell -1 from -2, and compare moments rather than countdowns."
+      - id: how-expiry-works
+        title: "How expiry works"
+        objective: "Show lazy expiry alone, explain the active cycle's sampling, and read and tune its statistics with hz and active-expire-effort."
+      - id: expiry-everywhere
+        title: "Expiry in replicas, files and clocks"
+        objective: "Explain how replicas, the AOF and snapshots handle expiry, and what a wrong clock does to it."
+  - id: lists
+    part: "Core data types"
+    title: "Lists"
+    outcome: "Use lists as stacks, queues and capped logs: push and pop at both ends, reach into the middle when you must, move elements atomically between lists, wait for work with blocking pops, and know how lists are stored."
+    lessons:
+      - id: pushing-and-popping
+        title: "Pushing and popping"
+        objective: "Push and pop at both ends with LPUSH, RPUSH, LPUSHX, RPUSHX, LPOP and RPOP, measure with LLEN, and build stacks, queues and capped lists."
+      - id: ranges-and-positions
+        title: "Ranges and positions"
+        objective: "Read with LRANGE and LINDEX, find with LPOS, change with LSET and LINSERT, remove with LREM and cut with LTRIM, knowing what each costs."
+      - id: moving-between-lists
+        title: "Moving between lists"
+        objective: "Move elements atomically with LMOVE, RPOPLPUSH and the 8.10 LMOVEM, pop from the first non-empty list with LMPOP, and build a reliable queue and a rotation."
+      - id: blocking-pops
+        title: "Blocking pops"
+        objective: "Wait for work with BLPOP, BRPOP, BLMOVE, BLMPOP and BLMOVEM, read blocked clients, unblock one, and use finite timeouts."
+      - id: list-encodings
+        title: "How lists are stored"
+        objective: "Tell listpack from quicklist, watch a list convert both ways, and read list-max-listpack-size and list-compress-depth."
+  - id: hashes
+    part: "Core data types"
+    title: "Hashes"
+    outcome: "Store objects as hashes: write, read, count and delete fields, scan and sample large hashes, expire single fields, and choose and measure the encodings, including 8.10's compact hashes."
+    lessons:
+      - id: fields
+        title: "Fields and values"
+        objective: "Use HSET, HSETNX, HGET, HMGET, HGETALL, HKEYS, HVALS, HEXISTS, HLEN, HSTRLEN, HINCRBY, HINCRBYFLOAT and HDEL, and choose between hashes, strings and JSON."
+      - id: scanning-hashes
+        title: "Scanning and sampling a hash"
+        objective: "Iterate with HSCAN, MATCH and NOVALUES, and sample with HRANDFIELD's counts and WITHVALUES."
+      - id: field-expiry
+        title: "Field expiry"
+        objective: "Expire single fields with HEXPIRE and its family, read and remove their TTLs, and set, read and delete fields with their expiry using HSETEX, HGETEX and HGETDEL."
+      - id: hash-encodings
+        title: "How hashes are stored"
+        objective: "Tell listpack, listpackex, hashtable and template-listpack apart, watch conversions, and load compact hashes with HIMPORT."
+  - id: sets
+    part: "Core data types"
+    title: "Sets"
+    outcome: "Use sets for unique members and fast membership tests, combine them on the server, draw from them at random, and keep numeric sets compact."
+    lessons:
+      - id: members
+        title: "Members"
+        objective: "Add, remove, test, count, list and move members with SADD, SREM, SISMEMBER, SMISMEMBER, SCARD, SMEMBERS and SMOVE."
+      - id: set-algebra
+        title: "Set algebra"
+        objective: "Intersect, unite and subtract sets, store the results, and count them without building them with SINTERCARD, SUNIONCARD and SDIFFCARD."
+      - id: random-members
+        title: "Random members and scanning"
+        objective: "Sample with SRANDMEMBER, draw without repeats with SPOP, and iterate with SSCAN."
+      - id: set-encodings
+        title: "How sets are stored"
+        objective: "Tell intset, listpack and hashtable apart, watch conversions, and measure what an intset saves."
+  - id: sorted-sets
+    part: "Core data types"
+    title: "Sorted sets"
+    outcome: "Use sorted sets for leaderboards, time indexes, priority queues and string indexes: score and rank members, query by rank, score and member, pop by score, combine sets with weights and aggregators, and know the skiplist underneath."
+    lessons:
+      - id: scores-and-ranks
+        title: "Scores and ranks"
+        objective: "Add and update members with ZADD and its options, read and change scores, rank with ZRANK and ZREVRANK, count with ZCARD and ZCOUNT, and remove with ZREM."
+      - id: range-queries
+        title: "Range queries"
+        objective: "Query by rank and score with ZRANGE, REV, BYSCORE and LIMIT, store ranges with ZRANGESTORE, remove ranges, and know the deprecated range commands."
+      - id: lex-ranges
+        title: "Lexicographic ranges"
+        objective: "Query same-score sets by member with BYLEX, ZLEXCOUNT and ZREMRANGEBYLEX, and build prefix searches and composite indexes."
+      - id: popping
+        title: "Popping by score"
+        objective: "Pop by score with ZPOPMIN, ZPOPMAX and ZMPOP, wait with BZPOPMIN, BZPOPMAX and BZMPOP, and build priority queues and schedules."
+      - id: combining-sorted-sets
+        title: "Combining sorted sets"
+        objective: "Combine sorted sets with ZUNION, ZINTER and ZDIFF, weights and the SUM, MIN, MAX and COUNT aggregators, and count with ZINTERCARD."
+      - id: sorted-set-encodings
+        title: "How sorted sets are stored"
+        objective: "Tell listpack from skiplist, explain the skiplist and hash pairing, and watch the conversion."
+  - id: bitmaps-and-bitfields
+    part: "Core data types"
+    title: "Bitmaps and bitfields"
+    outcome: "Use strings as arrays of bits and of small integers: set, count and find bits, combine bitmaps with every BITOP operator, and pack counters with BITFIELD."
+    lessons:
+      - id: bits
+        title: "Bits in a string"
+        objective: "Set and read bits with SETBIT and GETBIT, read bit order, and size a bitmap of IDs."
+      - id: counting-and-searching-bits
+        title: "Counting and finding bits"
+        objective: "Count with BITCOUNT and find with BITPOS, over byte or bit ranges."
+      - id: bitop
+        title: "BITOP"
+        objective: "Combine bitmaps with AND, OR, XOR, NOT and the 8.2 DIFF, DIFF1, ANDOR and ONE."
+      - id: bitfields
+        title: "Bitfields"
+        objective: "Read, write and increment packed integers with BITFIELD and its overflow modes, and read them on replicas with BITFIELD_RO."
+  - id: hyperloglog
+    part: "Core data types"
+    title: "HyperLogLog"
+    outcome: "Count distinct items in 12 KB with a known error: add and count, merge sketches into longer periods, and know the registers, the sparse and dense forms and how to test an estimate."
+    lessons:
+      - id: counting-uniques
+        title: "Counting unique items"
+        objective: "Add items with PFADD, estimate with PFCOUNT on one key or a union, and compare with an exact set."
+      - id: merging
+        title: "Merging sketches"
+        objective: "Store unions with PFMERGE, roll days up into weeks, and say why intersections are out of reach."
+      - id: accuracy-and-representation
+        title: "Accuracy and how it is stored"
+        objective: "Explain registers and the 0.81% error, watch the sparse-to-dense switch, measure the error, and use PFDEBUG and PFSELFTEST."
+  - id: geospatial
+    part: "Core data types"
+    title: "Geospatial"
+    outcome: "Store places in a geo index, read positions and distances, search by radius and box around a member or a point, and explain the geohash scores underneath."
+    lessons:
+      - id: adding-places
+        title: "Adding places"
+        objective: "Add places with GEOADD, longitude first, with NX, XX and CH, and use sorted-set commands on a geo index."
+      - id: distances-and-positions
+        title: "Positions and distances"
+        objective: "Read GEOPOS, measure with GEODIST in each unit, and read GEOHASH strings."
+      - id: geosearch
+        title: "GEOSEARCH"
+        objective: "Search by radius and box around a member or point, with ordering, COUNT ANY and the WITH options, store results, and map the GEORADIUS family to GEOSEARCH."
+      - id: geo-internals
+        title: "How geo indexes work"
+        objective: "Explain interleaved geohash bits, neighbouring-cell searches and precision, and when to use the query engine's geo fields."
+  - id: arrays
+    part: "Core data types"
+    title: "Arrays"
+    outcome: "Use the 8.8 Array type for data addressed by position: write and read by index and range, append at a cursor, keep a ring of recent values, search and aggregate on the server, and read how sparse arrays are stored."
+    lessons:
+      - id: the-array-type
+        title: "The Array type"
+        objective: "Store and read by index with ARSET and ARGET, tell length from count, and choose arrays over lists and hashes."
+      - id: reading-arrays
+        title: "Reading arrays"
+        objective: "Read with ARGET, ARMGET, ARGETRANGE, ARSCAN and ARLASTITEMS, search with ARGREP, and read and move the cursor with ARNEXT and ARSEEK."
+      - id: writing-arrays
+        title: "Writing arrays"
+        objective: "Write with ARSET, ARMSET, ARINSERT and ARRING, delete with ARDEL and ARDELRANGE, and aggregate with AROP."
+      - id: array-internals
+        title: "How arrays are stored"
+        objective: "Read the sliced-array layout with ARINFO, and explain dense and sparse slices and their memory."
+  # ---------------------------------------------------------------- Streams
+  - id: streams
+    part: "Streams"
+    title: "Streams"
+    outcome: "Append entries to streams with generated or explicit IDs and idempotent retries, read them by range and as a live feed, and know the radix tree of listpacks underneath."
+    lessons:
+      - id: adding-entries
+        title: "Adding entries"
+        objective: "Append with XADD and its ID forms, count with XLEN, use NOMKSTREAM, and make appends idempotent with IDMP, IDMPAUTO and XCFGSET."
+      - id: reading-ranges
+        title: "Reading ranges"
+        objective: "Read with XRANGE and XREVRANGE by ID and by time, and page with COUNT and exclusive IDs."
+      - id: reading-new-entries
+        title: "Reading new entries"
+        objective: "Follow streams with XREAD, BLOCK, $ and +, and cap replies with COUNT, MAXCOUNT and MAXSIZE."
+      - id: stream-internals
+        title: "How streams are stored"
+        objective: "Explain the radix tree of listpack nodes, read XINFO STREAM's layout fields, and keep entries the same shape."
+  - id: consumer-groups
+    part: "Streams"
+    title: "Consumer groups"
+    outcome: "Share a stream between workers with consumer groups: create and move groups, read as a consumer, acknowledge, release and claim entries so no work is lost, and read a group's health."
+    lessons:
+      - id: creating-groups
+        title: "Creating consumer groups"
+        objective: "Create groups from 0, $ or an ID with XGROUP CREATE, move them with SETID, manage consumers, and destroy groups."
+      - id: reading-as-a-group
+        title: "Reading as a group"
+        objective: "Read new entries with >, a consumer's history with 0, wait with BLOCK, skip acknowledgement with NOACK, and take stalled work with the 8.4 CLAIM option."
+      - id: pending-and-acks
+        title: "Pending entries and acknowledgements"
+        objective: "Acknowledge with XACK, read the PEL with XPENDING, and release entries with the 8.8 XNACK in SILENT, FAIL and FATAL modes."
+      - id: claiming
+        title: "Claiming stalled entries"
+        objective: "Take stalled entries with XCLAIM and its options and with XAUTOCLAIM's cursor, and choose between a reaper and XREADGROUP CLAIM."
+      - id: inspecting-streams
+        title: "Inspecting streams and groups"
+        objective: "Read groups, consumers and the full stream with XINFO GROUPS, CONSUMERS and STREAM FULL, and tell lag from a stuck consumer."
+  - id: stream-retention
+    part: "Streams"
+    title: "Stream retention"
+    outcome: "Keep streams bounded by length or age, delete entries by ID, and use the 8.2 deletion policies so trimming and deleting respect consumer groups."
+    lessons:
+      - id: trimming
+        title: "Trimming a stream"
+        objective: "Trim with MAXLEN and MINID, on XADD or with XTRIM, exactly or with ~ and LIMIT, and know what XSETID is for."
+      - id: deleting-entries
+        title: "Deleting entries"
+        objective: "Delete by ID with XDEL, and explain its memory behaviour and the dangling references it leaves."
+      - id: deletion-policies
+        title: "Deletion policies"
+        objective: "Delete and trim with KEEPREF, DELREF and ACKED using XDELEX, XACKDEL, XADD and XTRIM."
+  # ---------------------------------------------------------------- The features that used to be modules
+  - id: json
+    part: "The features that used to be modules"
+    title: "JSON"
+    outcome: "Store JSON documents and work on any part of them by path: JSONPath and legacy paths, setting, merging, reading and deleting, value types, and memory, including 8.8's compact number arrays."
+    lessons:
+      - id: documents-and-paths
+        title: "Documents and paths"
+        objective: "Store and read documents, write JSONPath with wildcards, recursive descent and filters, and tell its replies from legacy paths."
+      - id: reading-and-writing
+        title: "Reading and writing JSON"
+        objective: "Set with JSON.SET, NX and XX, patch with JSON.MERGE, use JSON.MSET and JSON.MGET, format output, and delete with JSON.DEL and JSON.FORGET."
+      - id: json-types-and-memory
+        title: "JSON types and memory"
+        objective: "Read types, clear and toggle values, read documents as RESP, and measure memory with JSON.DEBUG MEMORY and FPHA."
+  - id: json-in-depth
+    part: "The features that used to be modules"
+    title: "JSON in depth"
+    outcome: "Change arrays, numbers, strings and objects inside documents in place, keep concurrent updates safe with single commands and filter conditions, and choose between a document and a hash."
+    lessons:
+      - id: arrays-in-json
+        title: "Arrays in JSON"
+        objective: "Append, insert, count, find, pop and trim array elements, and read per-match replies."
+      - id: numbers-and-strings
+        title: "Numbers and strings in JSON"
+        objective: "Change numbers in place with NUMINCRBY, NUMMULTBY and NUMPOWBY, and grow and measure strings with STRAPPEND and STRLEN."
+      - id: objects
+        title: "Objects in JSON"
+        objective: "List and count members with OBJKEYS and OBJLEN, and add, remove and rename members."
+      - id: atomic-updates
+        title: "Atomic updates, and when to use a hash"
+        objective: "Avoid lost updates with in-place commands, filter conditions and JSON.MSET, and choose between JSON and a hash."
+  - id: search-indexes
+    part: "The features that used to be modules"
+    title: "Search indexes"
+    outcome: "Index hashes and JSON documents with the query engine: choose keys and field types, wait for the background scan, read FT.INFO, change and rebuild indexes behind aliases, and avoid the legacy commands that delete data."
+    lessons:
+      - id: creating-an-index
+        title: "Creating an index"
+        objective: "Create an index with FT.CREATE, PREFIX, FILTER and SCHEMA, wait for the scan, and see it follow writes."
+      - id: field-types
+        title: "Field types"
+        objective: "Choose TEXT, TAG, NUMERIC, GEO, GEOSHAPE or VECTOR, tune fields, list tags with FT.TAGVALS, and find indexing failures."
+      - id: indexing-json
+        title: "Indexing JSON"
+        objective: "Index JSON documents by JSONPath and alias, including nested members, arrays and vectors."
+      - id: managing-indexes
+        title: "Managing indexes"
+        objective: "Read FT.INFO, alter and drop indexes, rebuild behind aliases, and recognize the legacy document commands."
+  - id: search-queries
+    part: "The features that used to be modules"
+    title: "Search queries"
+    outcome: "Write and tune FT.SEARCH queries: the full query syntax and its dialects, the options that shape replies, how results are scored and words matched, and how to explain and profile a query."
+    lessons:
+      - id: query-syntax
+        title: "Query syntax"
+        objective: "Combine words, phrases, wildcards, fuzzy terms, fields, tags, ranges and attributes, choose a dialect, and escape or parameterize values."
+      - id: search-options
+        title: "FT.SEARCH options"
+        objective: "Page, return, sort, restrict, highlight, summarize and time-bound searches."
+      - id: scoring-and-stemming
+        title: "Scoring, stemming and stop words"
+        objective: "Read and change scores, boost documents, and control stemming, stop words and phonetic matching."
+      - id: explain-and-profile
+        title: "Explain and profile"
+        objective: "Print a query's tree with FT.EXPLAIN and FT.EXPLAINCLI, profile it with FT.PROFILE, and apply the best practices."
+  - id: aggregations
+    part: "The features that used to be modules"
+    title: "Aggregations"
+    outcome: "Build reports with FT.AGGREGATE: group and reduce rows, compute fields with APPLY, filter before and after grouping, and read large results through cursors."
+    lessons:
+      - id: aggregate-pipelines
+        title: "Aggregate pipelines"
+        objective: "Group with GROUPBY, compute with every REDUCE function, sort, page and LOAD fields."
+      - id: apply-and-filter
+        title: "APPLY and FILTER"
+        objective: "Compute fields with arithmetic and the string, number, time and geo functions, and filter rows and groups."
+      - id: cursors
+        title: "Cursors"
+        objective: "Read an aggregation in batches with WITHCURSOR and FT.CURSOR READ, and free cursors with DEL, MAXIDLE and GC."
+  - id: search-features
+    part: "The features that used to be modules"
+    title: "Search features"
+    outcome: "Add the features around search: spelling correction with dictionaries, synonym groups, autocomplete dictionaries, hybrid text and vector search with FT.HYBRID, and the engine's configuration."
+    lessons:
+      - id: spelling
+        title: "Spelling correction"
+        objective: "Suggest corrections with FT.SPELLCHECK, and steer them with dictionaries built with FT.DICTADD, FT.DICTDEL and FT.DICTDUMP."
+      - id: synonyms
+        title: "Synonyms"
+        objective: "Create synonym groups with FT.SYNUPDATE and list them with FT.SYNDUMP."
+      - id: autocomplete
+        title: "Autocomplete"
+        objective: "Build and query suggestion dictionaries with FT.SUGADD, FT.SUGGET, FT.SUGLEN and FT.SUGDEL."
+      - id: hybrid-search
+        title: "Hybrid search"
+        objective: "Fuse text and vector results with FT.HYBRID, RRF and LINEAR."
+      - id: engine-configuration
+        title: "Engine configuration"
+        objective: "Read and set search-* settings with CONFIG and FT.CONFIG, and know the main ones and extensions."
+  - id: vector-search
+    part: "The features that used to be modules"
+    title: "Vector search"
+    outcome: "Store embeddings and search them by meaning: vector fields and metrics, KNN and range queries with filters, and tuning HNSW and SVS-VAMANA for recall, speed and memory."
+    lessons:
+      - id: vector-fields
+        title: "Vectors and vector fields"
+        objective: "Explain embeddings, store vectors in hashes and JSON, and declare VECTOR fields with an algorithm, type, dimension and metric."
+      - id: knn-queries
+        title: "KNN and range queries"
+        objective: "Find nearest neighbours with KNN and VECTOR_RANGE, filter the candidates, and compare HNSW with FLAT."
+      - id: tuning-hnsw
+        title: "Tuning HNSW and SVS-VAMANA"
+        objective: "Explain HNSW's layers, tune M, EF_CONSTRUCTION, EF_RUNTIME and EPSILON, measure recall, and compress with SVS-VAMANA."
+  - id: vector-sets
+    part: "The features that used to be modules"
+    title: "Vector sets"
+    outcome: "Use the vector set type: add vectors with their quantization and attributes, search by similarity with filters, inspect and maintain sets, and choose between vector sets and the query engine."
+    lessons:
+      - id: adding-vectors
+        title: "Vector sets and VADD"
+        objective: "Add vectors from numbers and bytes, choose quantization, project with REDUCE, and set M, EF and CAS."
+      - id: similarity
+        title: "Similarity search with VSIM"
+        objective: "Query by element, numbers or bytes, read similarity scores, and use COUNT, EPSILON, EF and TRUTH."
+      - id: vector-set-attributes
+        title: "Attributes and filtered search"
+        objective: "Attach JSON attributes, filter VSIM with expressions, and tune FILTER-EF."
+      - id: inspecting-vector-sets
+        title: "Inspecting and maintaining vector sets"
+        objective: "Use VCARD, VDIM, VINFO, VEMB, VLINKS, VISMEMBER, VRANDMEMBER, VRANGE and VREM, and choose between vector sets and the query engine."
+  - id: time-series
+    part: "The features that used to be modules"
+    title: "Time series"
+    outcome: "Store and query timestamped numbers: create series with retention, duplicate policies and labels, add samples and counters, query and aggregate ranges, query many series by label, and compact detail into summaries."
+    lessons:
+      - id: creating-series
+        title: "Creating time series"
+        objective: "Read TS.INFO, create series with every TS.CREATE option, alter them, delete ranges and set defaults."
+      - id: adding-samples
+        title: "Adding samples"
+        objective: "Add samples with TS.ADD and TS.MADD, handle duplicates and late samples, count with TS.INCRBY and TS.DECRBY, and read TS.GET."
+      - id: querying-ranges
+        title: "Querying ranges"
+        objective: "Read and aggregate ranges with TS.RANGE and TS.REVRANGE, pivot several series with TS.NRANGE, and wait for samples with TS.READ."
+      - id: multi-series-queries
+        title: "Labels and multi-series queries"
+        objective: "Find series by label with TS.QUERYINDEX and TS.QUERYLABELS, and query many with TS.MGET, TS.MRANGE and GROUPBY."
+      - id: compaction-rules
+        title: "Compaction rules"
+        objective: "Summarize series with TS.CREATERULE and TS.DELETERULE, read open buckets with LATEST, and design retention tiers."
+  - id: probabilistic
+    part: "The features that used to be modules"
+    title: "Probabilistic data structures"
+    outcome: "Answer membership, frequency, ranking and percentile questions in fixed memory with Bloom and cuckoo filters, Count-Min Sketch, Top-K and t-digest, each measured against an exact answer."
+    lessons:
+      - id: bloom-filters
+        title: "Bloom filters"
+        objective: "Size, fill, test, measure, scale and copy Bloom filters."
+      - id: cuckoo-filters
+        title: "Cuckoo filters"
+        objective: "Add, test, count and delete with cuckoo filters, and compare them with Bloom filters."
+      - id: count-min-sketch
+        title: "Count-Min Sketch"
+        objective: "Estimate item frequencies, measure overcounting, and merge sketches."
+      - id: top-k
+        title: "Top-K"
+        objective: "Track the most frequent items of a stream and read what they expel."
+      - id: t-digest
+        title: "t-digest"
+        objective: "Estimate quantiles, ranks and trimmed means, and merge digests."
+  - id: pipelining
+    part: "Programming Redis"
+    title: "Pipelining"
+    outcome: "Measure round trips and remove them: pipeline commands, compare pipelines with transactions and scripts, and load data in bulk with the Redis protocol and --pipe."
+    lessons:
+      - id: round-trips
+        title: "Round trips and pipelining"
+        objective: "Measure round-trip latency, measure pipelining's effect, and choose between pipelines, transactions and scripts."
+      - id: mass-insertion
+        title: "Mass insertion with --pipe"
+        objective: "Write the Redis protocol, generate it from data, and load it with redis-cli --pipe."
+  - id: transactions
+    part: "Programming Redis"
+    title: "Transactions"
+    outcome: "Group commands with MULTI and EXEC, understand which errors abort and which do not, and make read-then-write safe with WATCH."
+    lessons:
+      - id: multi-and-exec
+        title: "MULTI, EXEC and DISCARD"
+        objective: "Queue and run transactions, drop them, and tell queueing errors from runtime errors."
+      - id: watch
+        title: "WATCH and optimistic locking"
+        objective: "Write check-and-set with WATCH, see conflicts, know what counts as a change, and use UNWATCH."
+  - id: lua-scripting
+    part: "Programming Redis"
+    title: "Lua scripting"
+    outcome: "Run atomic logic inside Redis with Lua: EVAL with KEYS and ARGV, the script cache and EVALSHA, the Lua API, flags and the debugger, and the limits that SCRIPT KILL enforces."
+    lessons:
+      - id: eval
+        title: "EVAL, KEYS and ARGV"
+        objective: "Run scripts with EVAL and EVAL_RO, pass keys and arguments, and convert values and replies."
+      - id: the-script-cache
+        title: "The script cache"
+        objective: "Load and call scripts by hash with SCRIPT LOAD and EVALSHA, and manage the cache."
+      - id: the-lua-api
+        title: "The Lua API"
+        objective: "Use call and pcall, reply helpers, setresp, log, sha1hex, libraries, flags and the debugger."
+      - id: killing-scripts
+        title: "Long-running scripts and SCRIPT KILL"
+        objective: "Recognize BUSY, stop scripts with SCRIPT KILL, and understand UNKILLABLE."
+  - id: functions
+    part: "Programming Redis"
+    title: "Functions"
+    outcome: "Keep server-side code in the database as function libraries: load and replace libraries, call functions by name, and list, kill, delete, dump and restore them."
+    lessons:
+      - id: loading-libraries
+        title: "Libraries and FUNCTION LOAD"
+        objective: "Write libraries, register functions with flags, and load and replace them with FUNCTION LOAD."
+      - id: calling-functions
+        title: "FCALL and FCALL_RO"
+        objective: "Call functions by name, read-only or not, and share code within a library."
+      - id: managing-functions
+        title: "Managing functions"
+        objective: "List, watch, kill, delete, dump and restore function libraries."
+  - id: pub-sub
+    part: "Programming Redis"
+    title: "Pub/Sub"
+    outcome: "Send messages to live listeners with channels, patterns and shard channels, inspect them with PUBSUB, and know pub/sub's at-most-once delivery and when to use streams instead."
+    lessons:
+      - id: channels
+        title: "Channels, PUBLISH and SUBSCRIBE"
+        objective: "Subscribe, publish and unsubscribe, read message replies, and list channels and subscribers."
+      - id: patterns
+        title: "Pattern subscriptions"
+        objective: "Subscribe by glob with PSUBSCRIBE, read pmessages, and count patterns."
+      - id: sharded-pub-sub
+        title: "Sharded pub/sub"
+        objective: "Use SPUBLISH, SSUBSCRIBE and SUNSUBSCRIBE, and list shard channels."
+      - id: delivery-guarantees
+        title: "Delivery guarantees"
+        objective: "Show at-most-once delivery and slow-subscriber disconnection, and choose between pub/sub, streams and lists."
+  - id: keyspace-notifications
+    part: "Programming Redis"
+    title: "Keyspace notifications"
+    outcome: "Have Redis publish key and hash-field changes on pub/sub channels, choose the events and channel families, and know when expiry events fire and what notifications cannot promise."
+    lessons:
+      - id: enabling-notifications
+        title: "Keyspace and keyevent notifications"
+        objective: "Enable notifications by class, read keyspace and keyevent channels, and time expired events."
+      - id: hash-field-events
+        title: "Hash field events"
+        objective: "Enable and read 8.8's field-level events with the S, T, I and V families."
+  - id: resp-protocol
+    part: "Clients and the protocol"
+    title: "The Redis protocol"
+    outcome: "Speak RESP2 and RESP3 by hand, read every reply type on the wire, switch protocols with HELLO, and manage connections with the CLIENT commands, RESET and QUIT."
+    lessons:
+      - id: talking-with-nc
+        title: "Talking to Redis with nc"
+        objective: "Send inline commands over raw TCP and read replies byte by byte."
+      - id: resp2
+        title: "RESP2 byte by byte"
+        objective: "Write commands as arrays of bulk strings and decode the five RESP2 reply types."
+      - id: resp3
+        title: "RESP3 and HELLO"
+        objective: "Switch to RESP3 with HELLO and decode every RESP3 type, including push."
+      - id: client-commands
+        title: "Managing connections with CLIENT"
+        objective: "Identify, list, kill, unblock, pause and reset connections, and change their behaviour."
+  - id: node-redis
+    part: "Clients and the protocol"
+    title: "node-redis"
+    outcome: "Build TypeScript applications on node-redis: connect, call typed commands, pipeline and transact, run scripts and functions, use JSON, search, vectors and time series, and survive errors and reconnects."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: connecting
+        title: "Connecting from TypeScript"
+        objective: "Set up a project, connect with a URL, name the connection, choose RESP3, and understand multiplexing."
+      - id: commands-and-types
+        title: "Commands and their types"
+        objective: "Call commands with typed options and replies, handle null, read Buffers, and use sendCommand."
+      - id: pipelines-and-transactions
+        title: "Pipelines and transactions"
+        objective: "Pipeline automatically, run multi().exec() and execAsPipeline(), and retry WATCH conflicts."
+      - id: scripts-and-functions
+        title: "Scripts and functions from TypeScript"
+        objective: "Run eval, register typed scripts with defineScript, and call functions with fCall."
+      - id: stack-apis
+        title: "JSON, search, vectors and time series from TypeScript"
+        objective: "Use client.json, client.ft, KNN with Buffers, client.ts and the probabilistic APIs."
+      - id: errors-and-reconnects
+        title: "Errors, reconnects and pools"
+        objective: "Handle reply and network errors, shape reconnects, fail fast, and pool blocking commands."
+  - id: client-side-caching
+    part: "Clients and the protocol"
+    title: "Client-side caching"
+    outcome: "Cache hot values in the application's memory and keep them correct with server-assisted invalidation: tracking, redirects, broadcasting, and node-redis's built-in cache."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: tracking
+        title: "Tracking and invalidation"
+        objective: "Turn on CLIENT TRACKING, read invalidations over RESP3 and REDIRECT, and choose what is tracked."
+      - id: broadcasting
+        title: "Broadcasting, limits and races"
+        objective: "Track by prefix with BCAST, cap the invalidation table, and handle races and lost connections."
+      - id: node-redis-cache
+        title: "Client-side caching in node-redis"
+        objective: "Enable clientSideCache over RESP3, size it, read its statistics, and know what it caches."
+  - id: other-clients
+    part: "Clients and the protocol"
+    title: "Other clients"
+    outcome: "Read Redis code written with the official clients for Python, Java, Go, C#, C, PHP, Ruby and Rust, and map it onto the commands and node-redis."
+    lessons:
+      - id: python-clients
+        title: "Python with redis-py and RedisVL"
+        objective: "Read redis-py code, its pipelines, async client and stack APIs, and what RedisVL adds."
+      - id: java-clients
+        title: "Java with Jedis and Lettuce"
+        objective: "Read Jedis and Lettuce code and choose between a pooled and a multiplexed client."
+      - id: go-and-dotnet
+        title: "Go with go-redis, and C# with NRedisStack"
+        objective: "Read go-redis and StackExchange.Redis code, including redis.Nil and conditional transactions."
+      - id: more-clients
+        title: "C, PHP, Ruby, Rust, and object mapping"
+        objective: "Read hiredis, Predis, redis-rb and redis-rs code, and know Redis OM, smart client handoffs and feature support."
+  - id: caching-and-sessions
+    part: "Use cases"
+    title: "Caching and sessions"
+    outcome: "Put Redis in front of a database with cache-aside, prefetching, write-through and write-behind, stop stampedes, and store web sessions with sliding and per-field expiry."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: cache-aside
+        title: "Cache-aside"
+        objective: "Cache database reads with TTLs and jitter, invalidate on writes in the right order, and stop a stampede."
+      - id: write-through
+        title: "Write-through, prefetching and write-behind"
+        objective: "Prefetch a table, update both stores on writes, and batch database writes through a stream."
+      - id: sessions
+        title: "Sessions"
+        objective: "Store sessions in hashes with sliding expiry, log out everywhere, and expire single fields."
+  - id: rate-limiters
+    part: "Use cases"
+    title: "Rate limiters"
+    outcome: "Build fixed-window, sliding-log, sliding-counter and token-bucket limiters on Redis, put one in front of an HTTP server, and choose between them."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: fixed-window
+        title: "A fixed-window limiter"
+        objective: "Limit requests with one INCREX per request, answer 429 with the right headers, and see the boundary burst."
+      - id: sliding-window
+        title: "Sliding windows"
+        objective: "Build an exact sliding log in a script and the cheap sliding counter, and compare them."
+      - id: token-bucket
+        title: "A token bucket in a function"
+        objective: "Write a lazily refilled token bucket as a Redis function, load it at startup, and weight requests."
+  - id: leaderboards
+    part: "Use cases"
+    title: "Leaderboards"
+    outcome: "Build a leaderboard service on sorted sets: scores, ranks, pages and the players around you, fair tie-breaking and shared ranks, daily and weekly boards, and friends boards."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: ranking
+        title: "Ranking players"
+        objective: "Record scores, read the top with names, find ranks and neighbours, and page, at a million players."
+      - id: ties-and-windows
+        title: "Ties, time windows and friends"
+        objective: "Break ties by time, share ranks, combine daily boards with ZUNIONSTORE, and intersect with friends."
+  - id: queues-and-jobs
+    part: "Use cases"
+    title: "Queues and jobs"
+    outcome: "Run background jobs on Redis: a reliable list queue with crash recovery, delayed and priority jobs, and a stream-based system with visibility timeouts, retries and dead letters."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: list-queues
+        title: "A reliable job queue on lists"
+        objective: "Queue jobs for worker processes with BLMOVE, recover a crashed worker's job, delay and prioritise jobs."
+      - id: stream-jobs
+        title: "Jobs on streams, with retries and dead letters"
+        objective: "Consume jobs with a group, take over stuck ones with XAUTOCLAIM, retry, and dead-letter failures."
+  - id: locks-and-leases
+    part: "Use cases"
+    title: "Locks and leases"
+    outcome: "Coordinate processes with Redis locks: take leases with SET NX PX, release and extend them safely, fence the resource against late holders, pool leases, and know when a Redis lock is not enough."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: locks
+        title: "Locks with SET NX PX"
+        objective: "Take a lease with a token, release it with DELEX IFEQ, extend it with SET IFEQ, and do both as functions."
+      - id: fencing-and-limits
+        title: "Fencing tokens, lease pools, and the limits of Redis locks"
+        objective: "Reject late writes with fencing tokens, allow N holders with a lease pool, and judge failover risk."
+  - id: realtime-analytics
+    part: "Use cases"
+    title: "Real-time analytics"
+    outcome: "Ingest event streams into counters, HyperLogLogs, Top-K, feature hashes, time series and t-digests, and serve a live dashboard from them."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: counters-and-uniques
+        title: "Counters, uniques, top pages and features"
+        objective: "Ingest page views into per-minute counters, unique visitor counts, a Top-K and an online feature store."
+      - id: a-dashboard
+        title: "A live dashboard"
+        objective: "Record labelled time series with compaction, keep percentiles in t-digests, and serve a dashboard endpoint."
+  - id: search-applications
+    part: "Use cases"
+    title: "Search applications"
+    outcome: "Build search into applications: a product search API with safe queries and facets, a semantic cache for language-model answers, and retrieval for RAG, recommendations and assistant memory."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: a-catalog
+        title: "A product search API"
+        objective: "Index the JSON catalog, build safe queries with filters, fuzzy retry and facets, and serve them over HTTP."
+      - id: a-semantic-cache
+        title: "A semantic cache"
+        objective: "Cache answers by meaning with local embeddings, a KNN distance threshold, tenant filters and TTLs."
+      - id: rag-retrieval
+        title: "Retrieval for RAG, recommendations and memory"
+        objective: "Retrieve passages for a prompt, recommend similar items and profiles, and recall per-user memories."
+  - id: event-loop-and-threads
+    part: "Inside the server"
+    title: "The event loop and threads"
+    outcome: "Explain how one main thread serves every client through an event loop, name the server's other threads, and find and avoid what blocks the loop."
+    lessons:
+      - id: the-event-loop
+        title: "The event loop and its threads"
+        objective: "Follow the event loop, see commands run one at a time, and name the bio, allocator and I/O threads."
+      - id: blocking-the-server
+        title: "What blocks the server"
+        objective: "Measure slow commands, busy scripts and pauses delaying other clients, and know the sources of latency."
+  - id: memory
+    part: "Inside the server"
+    title: "Memory"
+    outcome: "Account for a server's memory, key by key and field by field, read MEMORY STATS and DOCTOR, and find and fix fragmentation with active defragmentation."
+    lessons:
+      - id: memory-usage
+        title: "Where the memory goes"
+        objective: "Read INFO memory, measure keys with MEMORY USAGE, and see per-key overhead and encoding thresholds."
+      - id: memory-stats-and-doctor
+        title: "MEMORY STATS, DOCTOR, MALLOC-STATS and PURGE"
+        objective: "Break down memory with MEMORY STATS, diagnose a peak with MEMORY DOCTOR, and purge empty pages."
+      - id: fragmentation-and-defrag
+        title: "Fragmentation and active defragmentation"
+        objective: "Create fragmentation, remove it with active defragmentation, and tune the defrag settings."
+  - id: eviction
+    part: "Inside the server"
+    title: "Eviction"
+    outcome: "Cap memory with maxmemory, choose among noeviction and the LRU, LFU, LRM, random and TTL policies, and understand sampled eviction, LFU counters and eviction statistics."
+    lessons:
+      - id: eviction-policies
+        title: "maxmemory and the eviction policies"
+        objective: "Cap memory, refuse writes or evict, and compare LRU, random and LRM on a hot set of keys."
+      - id: sampling-and-lfu
+        title: "Approximate LRU, LFU counters and tenacity"
+        objective: "Explain sampled eviction, read LFU counters and their tuning, and read eviction statistics."
+  - id: lazy-freeing-and-big-keys
+    part: "Inside the server"
+    title: "Lazy freeing and big keys"
+    outcome: "Delete large values without blocking the server, turn on lazy freeing for every kind of delete, and find, read, split and remove big keys."
+    lessons:
+      - id: unlink-and-lazy-free
+        title: "UNLINK and lazy freeing"
+        objective: "Measure DEL blocking, free in the background with UNLINK and FLUSHALL ASYNC, and set the lazyfree options."
+      - id: big-keys
+        title: "Finding and fixing big keys"
+        objective: "Find big keys with redis-cli's scans, page through them, split them into buckets, and delete them safely."
+  - id: rdb
+    part: "Persistence"
+    title: "RDB snapshots"
+    outcome: "Persist data as RDB snapshots: take them with SAVE and BGSAVE, configure save points, read fork and copy-on-write costs, and check and trust the file."
+    lessons:
+      - id: snapshots
+        title: "RDB snapshots"
+        objective: "Snapshot with SAVE and BGSAVE, set save points, read INFO persistence, and see what a crash loses."
+      - id: the-rdb-file
+        title: "Inside the RDB file"
+        objective: "Read the RDB format, check files with redis-check-rdb, catch corruption, and set the snapshot options."
+  - id: aof
+    part: "Persistence"
+    title: "The append-only file"
+    outcome: "Log every write with the AOF, choose an fsync policy, keep the log small with rewrites, read the multi-part directory and manifest, and recover truncated or damaged logs."
+    lessons:
+      - id: append-only
+        title: "The append-only file"
+        objective: "Turn on the AOF, read what it logs, choose appendfsync, and survive a kill -9 without losing writes."
+      - id: rewrites-and-the-manifest
+        title: "Rewrites and the manifest"
+        objective: "Rewrite the log with BGREWRITEAOF, read the base, incremental and manifest files, and set automatic rewrites."
+      - id: repairing
+        title: "Truncated and damaged AOFs"
+        objective: "Load a truncated tail, check logs with redis-check-aof, and repair damage with --fix after a backup."
+  - id: persistence-strategy
+    part: "Persistence"
+    title: "Persistence strategy"
+    outcome: "Choose between no persistence, RDB, AOF and both by what each loses, prove it with a crash drill, and back up and restore with RDB copies and the BACKUP commands."
+    lessons:
+      - id: choosing
+        title: "Choosing a persistence strategy"
+        objective: "Compare the strategies, run a crash drill on four servers, and choose by what losing data costs."
+      - id: backups-and-restores
+        title: "Backups and restore drills"
+        objective: "Back up with RDB copies and BACKUP START, SEAL, LIST and CLEANUP, and prove backups by restoring them."
+  - id: replication
+    part: "Replication and high availability"
+    title: "Replication"
+    outcome: "Give a server replicas with REPLICAOF, read ROLE and INFO replication, follow full and partial resyncs through the backlog and the replication IDs, set the replication options, and run a replica on another machine."
+    lessons:
+      - id: replicaof
+        title: "Replicas with REPLICAOF"
+        objective: "Start replicas, read ROLE and INFO replication, build a chain, promote with REPLICAOF NO ONE, and know SLAVEOF."
+      - id: full-and-partial-sync
+        title: "Full and partial resynchronization"
+        objective: "Follow a full sync in the logs, resume with partial resyncs from the backlog, and speak PSYNC, REPLCONF and SYNC by hand."
+      - id: replica-settings
+        title: "Replica settings"
+        objective: "Set writable replicas, masterauth and masteruser, stale-data answers, diskless sync and diskless load, and the replication limits."
+      - id: a-replica-on-another-machine
+        title: "A replica on another machine"
+        objective: "Open a primary past bind and protected mode, replicate across machines, announce the right address, and survive a cut link."
+  - id: replication-guarantees
+    part: "Replication and high availability"
+    title: "Replication guarantees"
+    outcome: "Lose an acknowledged write in a failover and a split brain, bound the loss with min-replicas-to-write, wait for replicas and disks with WAIT and WAITAOF, and explain how replicas handle expiry and eviction."
+    lessons:
+      - id: what-replication-loses
+        title: "What asynchronous replication loses"
+        objective: "Lose an acknowledged write in a split brain, bound the loss with min-replicas-to-write, and see an empty primary empty its replicas."
+      - id: wait-and-waitaof
+        title: "WAIT and WAITAOF"
+        objective: "Wait for this connection's writes to reach replicas with WAIT and disks with WAITAOF, and say what neither guarantees."
+      - id: replicas-and-expiry
+        title: "Expiry and eviction on replicas"
+        objective: "Watch a replica hide an expired key it may not delete, receive the primary's evictions as deletes, and repair a replica that evicted on its own."
+  - id: sentinel
+    part: "Replication and high availability"
+    title: "Sentinel"
+    outcome: "Run three Sentinels over a primary and its replicas, read and change their state with the SENTINEL commands, watch an automatic and a forced failover, and connect clients that follow the primary through Sentinel."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: setting-up-sentinel
+        title: "Setting up Sentinel"
+        objective: "Configure and start Sentinels, tell the quorum from the majority, and follow a first automatic failover in the log and in the configuration files."
+      - id: sentinel-commands
+        title: "The SENTINEL commands"
+        objective: "Read a Sentinel's view of primaries, replicas and Sentinels, force a failover, follow its events, and change Sentinels at runtime."
+      - id: sentinel-clients
+        title: "Clients that ask Sentinel"
+        objective: "Find the primary the way a Sentinel client does, see why clients get disconnected in a failover, and keep a node-redis app writing through one."
+  - id: sentinel-drills
+    part: "Replication and high availability"
+    title: "Sentinel failure drills"
+    outcome: "Spread a primary, two replicas and three Sentinels over three machines, then break them on purpose: crash the primary, cut it off from the others, take away the Sentinels' majority, crash the leader halfway through a failover and jam the primary with a script, and read each outcome in the logs and the configuration epochs."
+    lessons:
+      - id: three-machines
+        title: "Sentinel on three machines"
+        objective: "Run one server and one Sentinel on each of three machines, all known by host name, crash the primary and follow the failover, its epoch and the old primary's return."
+      - id: a-partitioned-primary
+        title: "Cutting off the primary"
+        objective: "Cut the primary's machine off from the others, watch two primaries take writes, see the minority's writes lost when the network heals, and bound that loss with min-replicas-to-write."
+      - id: failovers-that-go-wrong
+        title: "Failovers that go wrong"
+        objective: "Watch a failover fail for want of a majority, a leader crash halfway with SENTINEL SIMULATE-FAILURE, and Sentinel kill a busy script before failing over a primary it can't unblock."
+  - id: rolling-upgrades
+    part: "Replication and high availability"
+    title: "Rolling upgrades"
+    outcome: "Move a primary and its replicas to a newer Redis with only a short write pause: back up, upgrade the replicas first so no server has to load a newer RDB, restart each on the new binary for a partial resync, and hand the primary role over with FAILOVER, bounded by TIMEOUT, FORCE and ABORT."
+    lessons:
+      - id: upgrading-a-replicated-set
+        title: "Upgrading a replicated set"
+        objective: "Upgrade an 8.8 primary and two replicas to 8.10 one server at a time, with partial resyncs and a FAILOVER hand-over, and see what TIMEOUT, FORCE and ABORT do to the write pause."
+  - id: hash-slots
+    part: "Cluster"
+    title: "Hash slots"
+    outcome: "Explain how a cluster splits its keys over 16384 hash slots, compute a key's slot, group related keys into one slot with hash tags so multi-key commands, transactions and scripts work on them, and look into a slot's keys."
+    lessons:
+      - id: slots-and-hash-tags
+        title: "Hash slots and hash tags"
+        objective: "Compute slots with CLUSTER KEYSLOT and by hand, see MOVED and CROSSSLOT, tag keys into one slot, and count a slot's keys with COUNTKEYSINSLOT and GETKEYSINSLOT."
+  - id: creating-a-cluster
+    part: "Cluster"
+    title: "Creating a cluster"
+    outcome: "Start servers in cluster mode and join them into a cluster with redis-cli --cluster create, then with the CLUSTER commands it runs one at a time. Read what each node knows from the cluster bus, see config epochs settle a slot two primaries claim, and watch the nodes mark a node as failed."
+    lessons:
+      - id: cluster-create
+        title: "Creating a cluster"
+        objective: "Create a cluster of three primaries with a replica each with redis-cli --cluster create, check it with --cluster check and info, and read the nodes.conf a node rejoins from."
+      - id: cluster-commands
+        title: "Building a cluster by hand"
+        objective: "Build a cluster with SET-CONFIG-EPOCH, MEET and ADDSLOTSRANGE, see DELSLOTS change one node's view and the higher config epoch win a slot, then take nodes apart with FORGET, FLUSHSLOTS, SAVECONFIG and RESET."
+      - id: the-cluster-bus
+        title: "The cluster bus"
+        objective: "Read CLUSTER NODES, SHARDS, SLOTS, REPLICAS, INFO and LINKS, rank slots with SLOT-STATS, and watch a paused replica go from PFAIL to FAIL and back."
+  - id: redirects-and-clients
+    part: "Cluster"
+    title: "Redirects and cluster clients"
+    outcome: "Follow MOVED and ASK by hand and with redis-cli -c, through a slot moved halfway with ASKING, TRYAGAIN and RESTORE-ASKING, then read from replicas with READONLY and let node-redis's cluster client keep the slot table for you."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: moved-and-ask
+        title: "MOVED and ASK"
+        objective: "Read and follow MOVED and ASK, move a slot halfway with SETSLOT, MIGRATE and RESTORE-ASKING, and explain ASKING and TRYAGAIN."
+      - id: cluster-clients
+        title: "Cluster clients"
+        objective: "Read from replicas with READONLY and READWRITE, and use node-redis's createCluster for single-key, multi-key and all-node commands, replica reads, and a slot that moves."
+  - id: resharding
+    part: "Cluster"
+    title: "Resharding"
+    outcome: "Move slots with their keys: by hand with SETSLOT and MIGRATE, with redis-cli's reshard, rebalance, add-node and del-node, and with the atomic slot migration of Redis 8.4, which moves slots without a redirect."
+    lessons:
+      - id: resharding-and-rebalancing
+        title: "Resharding and rebalancing"
+        objective: "Move a slot by hand in six steps, reshard and rebalance with redis-cli, add and remove primaries and replicas, and repair an open slot."
+      - id: atomic-slot-migration
+        title: "Atomic slot migration"
+        objective: "Start, watch and cancel atomic slot migrations with CLUSTER MIGRATION, see the hidden keys and the trim, and clean stray keys with TRIMSLOTS."
+  - id: cluster-failures-and-limits
+    part: "Cluster"
+    title: "Cluster failures and limits"
+    outcome: "Watch a cluster replace a failed primary, fail over by hand with CLUSTER FAILOVER and its options, move replicas and let replica migration guard orphaned primaries, then decide what a cluster serves while a slot is down and learn what changes for databases, keyspace commands, pub/sub and search."
+    lessons:
+      - id: cluster-failover
+        title: "Failover in a cluster"
+        objective: "Follow an automatic failover, fail over by hand with CLUSTER FAILOVER, FORCE and TAKEOVER, and move replicas with CLUSTER REPLICATE and replica migration."
+      - id: cluster-limits
+        title: "What a cluster changes"
+        objective: "Set full coverage and reads while down, and use one database, keyspace commands, sharded pub/sub and search across shards."
+  - id: security-and-acls
+    part: "Operations"
+    title: "Security and ACLs"
+    outcome: "Keep Redis from the wrong people: network settings and passwords, ACL users with exactly the commands, keys and channels they need, the ACL log and ACL files, and TLS with a certificate authority made in the lab."
+    lessons:
+      - id: passwords
+        title: "Who can connect"
+        objective: "Set bind, protected mode and requirepass, authenticate with AUTH, HELLO and redis-cli, and explain the default user, local-only commands and renamed commands."
+      - id: acl-users
+        title: "ACL users"
+        objective: "Create, inspect, change and delete users, log in as them, and rotate their passwords."
+      - id: acl-rules-and-selectors
+        title: "ACL rules and selectors"
+        objective: "Allow commands by name, subcommand and category, limit keys and channels, combine rights with selectors, and test them with ACL DRYRUN."
+      - id: acl-log-and-files
+        title: "The ACL log and ACL files"
+        objective: "Read refusals in ACL LOG, and keep users with ACL SAVE and ACL LOAD."
+      - id: tls
+        title: "TLS"
+        objective: "Make a CA and certificates, run a server that only speaks TLS, and connect with and without client certificates."
+  - id: configuration
+    part: "Operations"
+    title: "Configuration"
+    outcome: "Run a server from a config file, change it live with CONFIG and save it with CONFIG REWRITE, set the dozen settings that decide production behaviour and the kernel settings Redis needs, and load modules."
+    lessons:
+      - id: config-commands
+        title: "The configuration commands"
+        objective: "Read and change settings with CONFIG GET and CONFIG SET, save them with CONFIG REWRITE, and reset statistics with CONFIG RESETSTAT."
+      - id: settings-that-matter
+        title: "The settings that matter"
+        objective: "Set memory, persistence, client, thread and background settings, and check the operating system settings Redis needs."
+      - id: modules
+        title: "Modules"
+        objective: "List, load and configure modules with MODULE and MODULE LOADEX, and describe the modules API."
+  - id: observability
+    part: "Operations"
+    title: "Observability"
+    outcome: "See what a server is doing: INFO section by section, the slow log, the latency monitor and histograms, MONITOR, HOTKEYS and redis-cli's key scanners, and the server's own description of its commands."
+    lessons:
+      - id: info
+        title: "INFO, section by section"
+        objective: "Read every INFO section and the fields to watch, and turn counters into rates."
+      - id: slowlog-and-latency
+        title: "The slow log and latency"
+        objective: "Read the slow log, the latency monitor's events, history, graph and doctor, and latency histograms."
+      - id: monitor-and-stats
+        title: "MONITOR, HOTKEYS and the key scanners"
+        objective: "Watch commands with MONITOR, rank hot keys with HOTKEYS, and find big and hot keys with redis-cli."
+      - id: command-introspection
+        title: "Asking the server about its commands"
+        objective: "Count, list and describe commands, find their keys and key flags, and read their docs with COMMAND."
+  - id: performance
+    part: "Operations"
+    title: "Performance"
+    outcome: "Measure a server with redis-benchmark, its options and its traps, see what pipelining buys, and learn what each family of commands costs, how to delete big keys and walk the keyspace without blocking, and how to measure latency and profile CPU."
+    lessons:
+      - id: redis-benchmark
+        title: "redis-benchmark"
+        objective: "Run and size benchmarks, read their reports, measure pipelining, benchmark any command, and avoid the traps."
+      - id: the-cost-of-commands
+        title: "The cost of commands"
+        objective: "Measure the cost of O(N) commands, big deletes and KEYS, measure latency with redis-cli, and use DEBUG and CPU profiling for tuning."
+  - id: debugging-and-incidents
+    part: "Operations"
+    title: "Debugging and incidents"
+    outcome: "Reproduce and fix the failures that cause incidents, OOM, MISCONF, the client limit, LOADING and replica resync loops, read error prefixes, and read crash reports, check data files, snapshot a live server and debug a running one."
+    lessons:
+      - id: common-failures
+        title: "Common failures"
+        objective: "Recognise and fix OOM, MISCONF, max clients, LOADING and a replica resync loop, and read error prefixes."
+      - id: crash-reports-and-debug
+        title: "Crash reports and debugging"
+        objective: "Read a crash report and an assertion, check RDB files, snapshot a running server, and describe debugging with gdb."
+  - id: the-wider-redis
+    part: "Operations"
+    title: "The wider Redis"
+    outcome: "Know the world around the server: its licences and the 2024 change, the Valkey fork, Redis Software and Redis Cloud, and the Redis Insight and Redis for VS Code tools."
+    lessons:
+      - id: licences-and-valkey
+        title: "Licences and Valkey"
+        objective: "Read Redis's licence, explain the 2024 change and the AGPLv3 of Redis 8, and describe Valkey."
+      - id: software-and-cloud
+        title: "Redis Software and Redis Cloud"
+        objective: "Describe what Redis Software and Redis Cloud add, and what to check when moving an application to a managed service."
+      - id: redis-insight
+        title: "Redis Insight and Redis for VS Code"
+        objective: "Describe Redis Insight's tools and the commands behind them, connect it safely, and describe Redis for VS Code."
+  - id: capstone
+    part: "Capstone"
+    title: "Capstone: a shop that survives its primary"
+    outcome: "Build an online shop's Redis from the whole course, a primary with AOF, replicas, Sentinels and an ACL user on every server, write its backend in TypeScript with search, caching, sessions, rate limiting, a job queue and a leaderboard, and fail its primary under load without losing a confirmed order."
+    sandbox: { addons: [typescript, typescript-redis] }
+    lessons:
+      - id: the-platform
+        title: "The platform"
+        objective: "Assemble and check a primary, replicas and Sentinels with AOF, min-replicas-to-write and the application's user on every server."
+      - id: the-application
+        title: "The application"
+        objective: "Write the shop's backend through a Sentinel client, with search, cache-aside, sessions, rate limiting, a stream job queue and a leaderboard."
+      - id: the-failure-drill
+        title: "The failure drill"
+        objective: "Confirm orders with WAIT, fail the primary under load, and prove no confirmed order was lost."

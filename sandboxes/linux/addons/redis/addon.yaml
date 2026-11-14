@@ -1,0 +1,113 @@
+name: redis
+title: Redis
+description: >-
+  What the Redis course runs on: Redis Open Source 8.10.3 from Redis's own apt repository, with
+  the query engine, JSON, time series and the probabilistic types that ship inside it, Sentinel,
+  redis-cli, redis-benchmark, redis-check-rdb and redis-check-aof. Redis 8.8.4 sits beside it in
+  /opt/redis-8.8 for the lesson that upgrades a running set of servers. The server starts with the
+  machine on port 6379 with the course's lab data loaded (users, products as hashes and as JSON,
+  2,000 articles with their vectors, a leaderboard, cities, sensor time series and a stream of
+  orders), and every lesson starts from that same state. `rlab` starts the replicas, Sentinels and
+  clusters the later modules use, as plain processes on this machine. About 90 MB on disk.
+files: files/
+install: |
+  # Redis's apt repository, its key checked against the SHA-256 pinned here. The key is ASCII
+  # armoured, which apt reads as it is, so no gpg is needed to unwrap it
+  key=$(get https://packages.redis.io/gpg 817b5a78358d00ed6b71884d70ad5d2eab9934badca1a34299fdc6a2e4a8ad20 redis.asc)
+  install -m 644 "$key" /etc/apt/keyrings/redis.asc
+  printf '%s\n' 'Types: deb' 'URIs: https://packages.redis.io/deb' 'Suites: resolute' 'Components: main' \
+    'Signed-By: /etc/apt/keyrings/redis.asc' >/etc/apt/sources.list.d/redis.sources
+  echo "Installing Redis 8.10.3"
+  v=6:8.10.3-1rl1~resolute1
+  packages install redis-server=$v redis-tools=$v redis-sentinel=$v
+  # held, so an upgrade in a node keeps the version the lessons were captured on
+  apt-mark hold redis-server redis-tools redis-sentinel >/dev/null
+  # the older release, unpacked rather than installed: two versions of one package cannot both be
+  # installed, and the upgrade lesson needs both binaries at once
+  case $(uname -m) in
+    aarch64) a=arm64 ss=5907e63bacb4fbfbcff77cd6c10a38824d25a536dd7352af2f8b3d07980b5eb0 ts=29bbcf56ecb953375305d28f92838d2b08ae22812837444d8de931ec2105d3da ;;
+    x86_64) a=amd64 ss=01b654597540dec92763aa428fb226a1f5ca8c90393ee4e98b91a7446b3f2b11 ts=84a1fb9fce4ab524d1cbd694e3d1bcf5b2eb4eaf04ba21ad2b43b233fad5edc4 ;;
+    *) echo "No pinned Redis 8.8 for $(uname -m)" >&2; exit 1 ;;
+  esac
+  echo "Unpacking Redis 8.8.4 into /opt/redis-8.8"
+  p=https://packages.redis.io/deb/pool/resolute/r/re
+  rm -rf /opt/redis-8.8
+  dpkg-deb -x "$(get "$p/redis-server_8.8.4-1rl1~resolute1_$a.deb" $ss)" /opt/redis-8.8
+  dpkg-deb -x "$(get "$p/redis-tools_8.8.4-1rl1~resolute1_$a.deb" $ts)" /opt/redis-8.8
+  # the two settings the course changes in the packaged configuration: DEBUG and MODULE are off by
+  # default since Redis 7, and the lessons on internals use both, from this machine only
+  c=/etc/redis/redis.conf
+  sed -i 's/^# *enable-debug-command .*/enable-debug-command local/; s/^# *enable-module-command .*/enable-module-command local/' $c
+  grep -qx 'enable-debug-command local' $c || echo 'enable-debug-command local' >>$c
+  grep -qx 'enable-module-command local' $c || echo 'enable-module-command local' >>$c
+  # the learner reads the configuration and the log without sudo, as a member of the group that
+  # owns them; changing the configuration still takes sudo or CONFIG SET
+  usermod -aG redis learner
+  # rlab's folders, which the learner's own servers write to
+  install -d -o learner -g learner -m 755 /var/lib/rlab
+  # the lab data, loaded into a server started for the purpose and saved, so the copy kept below
+  # is a dump.rdb the server loads at every start
+  echo "Loading the lab data"
+  install -d -o redis -g redis -m 755 /run/redis
+  install -d -o redis -g redis -m 2750 /var/log/redis
+  runuser -u redis -- redis-server $c --daemonize yes --pidfile /run/redis/redis-server.pid
+  i=0
+  while [ "$(redis-cli ping 2>/dev/null)" != PONG ] && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  redis-cli flushall >/dev/null
+  redis-cli --pipe </usr/local/share/redis-lab/lab.resp
+  n=$(redis-cli dbsize)
+  [ "$n" = "$(cat /usr/local/share/redis-lab/dbsize)" ] || { echo "The lab data made $n keys, not $(cat /usr/local/share/redis-lab/dbsize)" >&2; exit 1; }
+  # SHUTDOWN saves, because the configuration has save points, and waits until the file is written
+  redis-cli shutdown save >/dev/null 2>&1 || true
+  i=0
+  while pgrep -x redis-server >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  # the fresh state, kept for the reset between lessons: the configuration, which the lessons
+  # change with CONFIG REWRITE, and the data folder with the lab data in it
+  echo "Keeping a copy of the server as it is now, for the reset between lessons"
+  k=/usr/local/share/sandbox/redis
+  rm -rf $k
+  mkdir -p $k
+  cp -a /etc/redis $k/etc
+  cp -a /var/lib/redis $k/data
+  /usr/local/lib/sandbox/start.d/redis
+remove: |
+  # the lab's servers and the course's server first, while their programs are still here. The
+  # runner has deleted the add-on's files by now, so rlab is already gone: they end by name
+  pkill -x redis-sentinel 2>/dev/null || true
+  pkill -x redis-server 2>/dev/null || true
+  i=0
+  while pgrep -x redis-server >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -x redis-server 2>/dev/null || true
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
+  apt-mark unhold redis-server redis-tools redis-sentinel >/dev/null 2>&1 || true
+  packages remove redis-server redis-tools redis-sentinel
+  rm -f /etc/apt/keyrings/redis.asc /etc/apt/sources.list.d/redis.sources
+  gpasswd -d learner redis >/dev/null 2>&1 || true
+  rm -rf /etc/redis /var/lib/redis /var/log/redis /run/redis /var/lib/rlab /opt/redis-8.8 /usr/local/share/sandbox/redis
+  rm -f /home/learner/.rediscli_history /home/learner/.redisclirc
+ready: { run: "redis-cli ping | grep -qx PONG && redis-cli module list | grep -qx search && redis-server --version | cut -d' ' -f3", timeout: 60 }
+reset: |
+  # A lesson's keys, settings, users, functions and extra servers live outside ~/lab, so the base's
+  # reset does not reach them. Everything rlab started stops, then the course's server, and its
+  # configuration and data go back to the copy the install kept: the lab data and nothing else.
+  # It is not started here: the base's reset runs after this one and starts everything in start.d
+  rlab stop 2>/dev/null || true
+  pkill -x redis-sentinel 2>/dev/null || true
+  # the Sentinel drills cut a machine off with blackhole routes, and a lesson left half done keeps them
+  ip route flush type blackhole 2>/dev/null || true
+  # by name, not with SHUTDOWN: a lesson may have set a password or renamed the command
+  pkill -x redis-server 2>/dev/null || true
+  i=0
+  while pgrep -x redis-server >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -x redis-server 2>/dev/null || true
+  k=/usr/local/share/sandbox/redis
+  if [ -d $k/data ]; then
+    rm -rf /etc/redis /var/lib/redis
+    cp -a $k/etc /etc/redis
+    cp -a $k/data /var/lib/redis
+  fi
+  find /var/lib/rlab -mindepth 1 -delete 2>/dev/null || true
+  install -d -o learner -g learner -m 755 /var/lib/rlab
+  rm -f /var/log/redis/*.log.* 2>/dev/null || true
+  : >/var/log/redis/redis-server.log 2>/dev/null || true
+  rm -f /home/learner/.rediscli_history /home/learner/.redisclirc

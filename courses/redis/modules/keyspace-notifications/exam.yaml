@@ -1,0 +1,391 @@
+id: keyspace-notifications-exam
+title: "[[keyspace-notifications]] exam: Keyspace notifications"
+intro: |
+  The practical part asks you to enable the right events, watch a key's changes, and catch expiring hash fields.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-default
+    question: 'What is notify-keyspace-events by default?'
+    options:
+      - 'KEA'
+      - text: 'Empty: notifications are off'
+        correct: true
+      - 'Ex'
+      - 'A'
+    explain: 'Every enabled class adds publishes.'
+
+  - id: e-keyspace
+    question: 'On __keyspace@0__:cart:7, what does the message carry?'
+    options:
+      - 'The key name'
+      - text: 'The event name, such as hset or del'
+        correct: true
+      - 'The new value'
+      - 'The database'
+    explain: 'keyevent channels carry the key.'
+
+  - id: e-keyevent
+    question: 'On __keyevent@0__:expired, what does the message carry?'
+    options:
+      - 'The event'
+      - text: 'The name of the key that expired'
+        correct: true
+      - 'The TTL'
+      - 'Nothing'
+    explain: 'One channel per event type.'
+
+  - id: e-ke
+    question: 'notify-keyspace-events is set to g$ only. What is published?'
+    options:
+      - 'Generic and string events'
+      - text: 'Nothing, since neither K nor E is set'
+        correct: true
+      - 'Keyspace events only'
+      - 'Everything'
+    explain: 'K or E chooses where events go.'
+
+  - id: e-a
+    question: 'Which classes does A leave out?'
+    options:
+      - 'g and x'
+      - text: 'n, m, o and c'
+        correct: true
+      - 'K and E'
+      - 'None'
+    explain: 'They fire on almost every command.'
+
+  - id: e-x
+    question: 'Which flag gives expired events?'
+    options:
+      - 'e'
+      - text: 'x'
+        correct: true
+      - 'g'
+      - 'n'
+    explain: 'e is evicted.'
+
+  - id: e-e
+    question: 'When are evicted events published?'
+    options:
+      - 'When a TTL passes'
+      - text: 'When maxmemory forces Redis to delete keys'
+        correct: true
+      - 'On DEL'
+      - 'On FLUSHALL'
+    explain: 'Flag e.'
+
+  - id: e-m
+    question: 'What does the m flag report?'
+    options:
+      - 'Memory warnings'
+      - text: 'Reads that found no key'
+        correct: true
+      - 'Module events'
+      - 'Merges'
+    explain: 'keymiss; not in A.'
+
+  - id: e-timing
+    question: 'When is an expired event published?'
+    options:
+      - 'At the exact TTL'
+      - text: 'When Redis deletes the key, on access or in background sampling'
+        correct: true
+      - 'A second after the TTL'
+      - 'At the next save'
+    explain: 'It can lag the TTL.'
+
+  - id: e-lazy
+    question: 'With active expiry off, an expired key is never touched. What happens?'
+    options:
+      - 'It is published at its TTL'
+      - text: 'It is not deleted, so no expired event is published'
+        correct: true
+      - 'It is evicted'
+      - 'It errors'
+    explain: 'Deletion triggers the event.'
+
+  - id: e-atmost
+    question: 'A listener restarts. What about notifications sent meanwhile?'
+    options:
+      - 'They are replayed'
+      - text: 'They are lost; notifications are pub/sub'
+        correct: true
+      - 'They are in a stream'
+      - 'They wait in a queue'
+    explain: 'At most once.'
+
+  - id: e-cluster
+    question: 'In a cluster, where must a listener subscribe?'
+    options:
+      - 'Any node'
+      - text: 'On every primary, since each publishes only its own keys'
+        correct: true
+      - 'The node with slot 0'
+      - 'A replica'
+    explain: 'Notifications are per node.'
+
+  - id: e-cost
+    question: 'Why enable only the classes you consume?'
+    options:
+      - 'Others are buggy'
+      - text: 'Each enabled class adds a publish to matching writes'
+        correct: true
+      - 'Only one class is allowed'
+      - 'Memory per key'
+    explain: 'Notifications are not free.'
+
+  - id: e-names
+    question: 'What is the event name for an LPUSH?'
+    options:
+      - 'list'
+      - text: 'lpush'
+        correct: true
+      - 'push'
+      - 'write'
+    explain: 'Usually the command in lower case.'
+
+  - id: e-invalid
+    question: 'CONFIG SET notify-keyspace-events Q does what?'
+    options:
+      - 'Enables quiet mode'
+      - text: 'Fails, listing the valid characters'
+        correct: true
+      - 'Is ignored'
+      - 'Disables events'
+    explain: 'Only known class letters.'
+
+  - id: e-subkey-why
+    question: 'What do subkey notifications add for hashes?'
+    options:
+      - 'Old values'
+      - text: 'The names of the fields that changed'
+        correct: true
+      - 'Durability'
+      - 'Timestamps'
+    explain: 'Key-level events name only the key.'
+
+  - id: e-s
+    question: 'Which family publishes on __subkeyspace@0__:<key>?'
+    options:
+      - text: 'S'
+        correct: true
+      - 'T'
+      - 'I'
+      - 'V'
+    explain: 'Message: event|fields.'
+
+  - id: e-t
+    question: 'What is the message on __subkeyevent@0__:hset?'
+    options:
+      - 'hset'
+      - text: 'The key and the fields, length-prefixed: 8:user:900|4:name'
+        correct: true
+      - 'Only the key'
+      - 'The values'
+    explain: 'One channel per event, across all hashes.'
+
+  - id: e-i
+    question: 'What is special about the I family''s channel?'
+    options:
+      - 'It is sharded'
+      - text: 'It names the key and one field, separated by a newline; the message is the event'
+        correct: true
+      - 'It carries values'
+      - 'It is per database only'
+    explain: 'One message per field.'
+
+  - id: e-v
+    question: 'Which family has channels like __subkeyspaceevent@0__:hset|cart:7?'
+    options:
+      - 'S'
+      - 'T'
+      - 'I'
+      - text: 'V'
+        correct: true
+    explain: 'The message is the field list.'
+
+  - id: e-lengths
+    question: 'Why are fields written as 4:name rather than name?'
+    options:
+      - 'To save space'
+      - text: 'So names with commas or any other character parse unambiguously'
+        correct: true
+      - 'To sort them'
+      - 'For RESP3'
+    explain: 'Parse by length.'
+
+  - id: e-hexpired-class
+    question: 'Which class flag publishes hexpired?'
+    options:
+      - 'x'
+      - text: 'h'
+        correct: true
+      - 'e'
+      - 'g'
+    explain: 'Hash field expiry belongs to the hash class.'
+
+  - id: e-family-choice
+    question: 'You need every expired field in every hash. Which channel?'
+    options:
+      - '__subkeyspace@0__:<key>'
+      - text: '__subkeyevent@0__:hexpired'
+        correct: true
+      - '__keyevent@0__:expired'
+      - '__subkeyspaceitem@0__:<key>'
+    explain: 'The T family, with h.'
+
+  - id: e-durable
+    question: 'Changes must never be lost. What do you use instead of notifications?'
+    options:
+      - 'More listeners'
+      - text: 'Write the change to a stream in the same operation'
+        correct: true
+      - 'PSUBSCRIBE'
+      - 'A larger buffer'
+    explain: 'Notifications are at most once.'
+
+  - id: e-pattern
+    question: 'How do you receive every keyspace and keyevent message at once?'
+    options:
+      - 'SUBSCRIBE __key*'
+      - text: 'PSUBSCRIBE ''__key*__:*'''
+        correct: true
+      - 'MONITOR'
+      - 'KEYS *'
+    explain: 'A pattern over both families.'
+
+  - id: e-cmd-ex
+    kind: command
+    question: 'Enable keyevent notifications for expired keys only.'
+    accept:
+      - redis-cli CONFIG SET notify-keyspace-events Ex
+    pattern: '^(redis-cli )?(?i:config set) notify-keyspace-events (Ex|xE|''Ex''|"Ex")$'
+    explain: 'E for the channel family, x for the class.'
+
+  - id: e-cmd-all
+    kind: command
+    question: 'Enable both channel families for all the common classes.'
+    accept:
+      - redis-cli CONFIG SET notify-keyspace-events KEA
+    pattern: '^(redis-cli )?(?i:config set) notify-keyspace-events (KEA|KAE|EKA|EAK|AKE|AEK)$'
+    explain: 'A leaves out n, m, o and c.'
+
+  - id: e-cmd-off
+    kind: command
+    question: 'Turn notifications off.'
+    accept:
+      - redis-cli CONFIG SET notify-keyspace-events ''
+    pattern: '^(redis-cli )?(?i:config set) notify-keyspace-events (''''|"")$'
+    explain: 'The empty string.'
+
+  - id: e-cmd-sub
+    kind: command
+    question: 'Listen to every event on the key `cart:7` in database 0.'
+    accept:
+      - redis-cli SUBSCRIBE __keyspace@0__:cart:7
+    pattern: '^(redis-cli )?(?i:subscribe) __keyspace@0__:cart:7$'
+    explain: 'With K enabled.'
+
+  - id: e-cmd-expired
+    kind: command
+    question: 'Listen for every expired key in database 0.'
+    accept:
+      - redis-cli SUBSCRIBE __keyevent@0__:expired
+    pattern: '^(redis-cli )?(?i:subscribe) __keyevent@0__:expired$'
+    explain: 'With Ex enabled.'
+
+  - id: e-cmd-subkey
+    kind: command
+    question: 'Enable field-level events on the key-named channel family for hash commands.'
+    accept:
+      - redis-cli CONFIG SET notify-keyspace-events Sh
+    pattern: '^(redis-cli )?(?i:config set) notify-keyspace-events (Sh|hS)$'
+    explain: 'S for the family, h for the class.'
+
+  - id: e-cmd-hexpired
+    kind: command
+    question: 'Listen for every expired hash field in database 0.'
+    accept:
+      - redis-cli SUBSCRIBE __subkeyevent@0__:hexpired
+    pattern: '^(redis-cli )?(?i:subscribe) __subkeyevent@0__:hexpired$'
+    explain: 'With T and h enabled.'
+
+  - id: e-cmd-get
+    kind: command
+    question: 'Show the current notification setting.'
+    accept:
+      - redis-cli CONFIG GET notify-keyspace-events
+    pattern: '^(redis-cli )?(?i:config get) notify-keyspace-events$'
+    explain: 'Empty means off.'
+
+practical:
+  tasks:
+    - id: p-watch
+      title: Watch one key
+      goal: |
+        Enable keyspace notifications for generic and list events only. Then, in one command line, subscribe in the background for 3 seconds to every event on the key `exam:queue`, writing to `/home/learner/lab/exam-kn/queue.out`; wait until subscribed; push `a` onto `exam:queue`, pop it, and delete the key; and wait for the subscriber.
+      hints:
+        - "`redis-cli CONFIG SET notify-keyspace-events Kgl`"
+        - "`(timeout 3 redis-cli SUBSCRIBE __keyspace@0__:exam:queue < /dev/null > ~/lab/exam-kn/queue.out &)`"
+      folder: /home/learner/lab/exam-kn
+      setup: |
+        mkdir -p /home/learner/lab/exam-kn
+        rm -f /home/learner/lab/exam-kn/queue.out
+        redis-cli DEL exam:queue >/dev/null
+        redis-cli CONFIG SET notify-keyspace-events '' >/dev/null
+      checks:
+        - name: the push was seen
+          run: grep -c -x lpush /home/learner/lab/exam-kn/queue.out
+          expect: "1"
+        - name: no keyevent channel was enabled
+          run: redis-cli CONFIG GET notify-keyspace-events | tail -1 | grep -c E
+          expect: "0"
+      solution: |
+        redis-cli CONFIG SET notify-keyspace-events Kgl
+        (timeout 3 redis-cli SUBSCRIBE __keyspace@0__:exam:queue < /dev/null > ~/lab/exam-kn/queue.out &); until [ "$(redis-cli PUBSUB NUMSUB __keyspace@0__:exam:queue | tail -1)" = 1 ]; do sleep 0.1; done; redis-cli LPUSH exam:queue a; redis-cli LPOP exam:queue; redis-cli DEL exam:queue; sleep 3
+
+    - id: p-expired
+      title: Collect expiries
+      goal: |
+        Enable keyevent notifications for expired keys. Then, in one command line, subscribe in the background for 3 seconds to the expired-key channel of database 0, writing to `/home/learner/lab/exam-kn/expired.out`; wait until subscribed; set `exam:t1` and `exam:t2` with 100 ms TTLs; and wait for the subscriber.
+      hints:
+        - "`redis-cli SET exam:t1 x PX 100`"
+      folder: /home/learner/lab/exam-kn
+      setup: |
+        mkdir -p /home/learner/lab/exam-kn
+        rm -f /home/learner/lab/exam-kn/expired.out
+        redis-cli CONFIG SET notify-keyspace-events '' >/dev/null
+      checks:
+        - name: both expiries were announced
+          run: grep -c -x -e exam:t1 -e exam:t2 /home/learner/lab/exam-kn/expired.out
+          expect: "2"
+      solution: |
+        redis-cli CONFIG SET notify-keyspace-events Ex
+        (timeout 3 redis-cli SUBSCRIBE __keyevent@0__:expired < /dev/null > ~/lab/exam-kn/expired.out &); until [ "$(redis-cli PUBSUB NUMSUB __keyevent@0__:expired | tail -1)" = 1 ]; do sleep 0.1; done; redis-cli SET exam:t1 x PX 100; redis-cli SET exam:t2 x PX 100; sleep 3
+
+    - id: p-fields
+      title: Fields that changed
+      goal: |
+        Enable field-level notifications on the key-named family for hash events. Then, in one command line, subscribe in the background for 3 seconds to that family's channel for `exam:profile`, writing to `/home/learner/lab/exam-kn/fields.out`; wait until subscribed; set the fields `email` and `phone` of `exam:profile`, and give `phone` a 100 ms TTL; and wait for the subscriber.
+      hints:
+        - "`redis-cli CONFIG SET notify-keyspace-events Sh`"
+        - "`(timeout 3 redis-cli SUBSCRIBE __subkeyspace@0__:exam:profile < /dev/null > ~/lab/exam-kn/fields.out &)`"
+      folder: /home/learner/lab/exam-kn
+      setup: |
+        mkdir -p /home/learner/lab/exam-kn
+        rm -f /home/learner/lab/exam-kn/fields.out
+        redis-cli DEL exam:profile >/dev/null
+        redis-cli CONFIG SET notify-keyspace-events '' >/dev/null
+      checks:
+        - name: the HSET named both fields
+          run: grep -c -x 'hset|5:email,5:phone' /home/learner/lab/exam-kn/fields.out
+          expect: "1"
+        - name: phone's expiry was announced
+          run: grep -c -x 'hexpired|5:phone' /home/learner/lab/exam-kn/fields.out
+          expect: "1"
+      solution: |
+        redis-cli CONFIG SET notify-keyspace-events Sh
+        (timeout 3 redis-cli SUBSCRIBE __subkeyspace@0__:exam:profile < /dev/null > ~/lab/exam-kn/fields.out &); until [ "$(redis-cli PUBSUB NUMSUB __subkeyspace@0__:exam:profile | tail -1)" = 1 ]; do sleep 0.1; done; redis-cli HSET exam:profile email a@example.com phone 555; redis-cli HPEXPIRE exam:profile 100 FIELDS 1 phone; sleep 3

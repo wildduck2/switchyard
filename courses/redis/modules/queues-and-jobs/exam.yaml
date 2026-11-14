@@ -1,0 +1,407 @@
+id: queues-and-jobs-exam
+title: "[[queues-and-jobs]] exam: Queues and jobs"
+intro: |
+  The practical part asks you to write a reliable list worker, promote delayed jobs atomically, and dead-letter a job that keeps failing.
+passPercent: 80
+minutes: 35
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'Why move slow work such as image resizing into a job queue?'
+    options:
+      - 'Redis runs it faster'
+      - text: 'The web request returns at once while separate workers do the work'
+        correct: true
+      - 'To avoid a database'
+      - 'Queues compress images'
+    explain: 'Producers and workers are decoupled.'
+
+  - id: e-brpop
+    question: 'What is the risk of taking jobs with BRPOP?'
+    options:
+      - 'It is slow'
+      - text: 'A worker that crashes after the pop loses the job'
+        correct: true
+      - 'It returns jobs twice'
+      - 'It cannot block'
+    explain: 'Nothing in Redis remembers the job any more.'
+
+  - id: e-blmove
+    question: 'What does BLMOVE jobs:queue jobs:processing:w1 RIGHT LEFT 0 do?'
+    options:
+      - 'Copies a job'
+      - text: 'Waits for a job and atomically moves it from the queue to w1''s processing list'
+        correct: true
+      - 'Deletes a job'
+      - 'Moves a job back to the queue'
+    explain: 'The job is never in neither place.'
+
+  - id: e-done
+    question: 'How does the worker mark a job finished?'
+    options:
+      - 'RPOP from the queue'
+      - text: 'LREM the job from its processing list'
+        correct: true
+      - 'DEL the queue'
+      - 'Nothing'
+    explain: 'In a transaction with the done counter.'
+
+  - id: e-recover
+    question: 'When does the lesson''s worker recover jobs from its processing list?'
+    options:
+      - 'Never'
+      - text: 'At start-up, moving them back to the queue'
+        correct: true
+      - 'After every job'
+      - 'When the queue is empty'
+    explain: 'Those are jobs it was doing when it last died.'
+
+  - id: e-dead-worker
+    question: 'A worker''s machine is gone for good. How are its jobs saved?'
+    options:
+      - 'They are lost'
+      - text: 'A supervisor sees its heartbeat key has expired and moves its processing list back with LMOVE'
+        correct: true
+      - 'Redis moves them automatically'
+      - 'BLMOVE times out'
+    explain: 'Lists need this done by hand; streams have XAUTOCLAIM.'
+
+  - id: e-at-least-once
+    question: 'Which delivery guarantee do these queues give?'
+    options:
+      - 'At most once'
+      - text: 'At least once'
+        correct: true
+      - 'Exactly once'
+      - 'None'
+    explain: 'Recovered jobs run again.'
+
+  - id: e-idempotent
+    question: 'Why must jobs be idempotent?'
+    options:
+      - 'For speed'
+      - text: 'A job can run twice after a crash or a timeout'
+        correct: true
+      - 'Lists require it'
+      - 'For priorities'
+    explain: 'Charging a card twice is the classic failure.'
+
+  - id: e-conn
+    question: 'Why does each worker need its own connection?'
+    options:
+      - 'For authentication'
+      - text: 'A blocking pop holds its connection until a job arrives'
+        correct: true
+      - 'For RESP3'
+      - 'For pipelining'
+    explain: 'Separate processes have separate connections.'
+
+  - id: e-timeout-zero
+    question: 'What does a BLMOVE timeout of 0 mean?'
+    options:
+      - 'Do not block'
+      - text: 'Block until a job arrives, however long'
+        correct: true
+      - 'Block for one second'
+      - 'An error'
+    explain: 'A real worker waits forever.'
+
+  - id: e-delayed
+    question: 'How are delayed jobs stored?'
+    options:
+      - 'In the queue with a TTL'
+      - text: 'In a sorted set scored by the time they are due'
+        correct: true
+      - 'In a hash'
+      - 'In the worker'
+    explain: 'ZRANGE BYSCORE finds due jobs.'
+
+  - id: e-promote
+    question: 'Why does the promoter run as a script?'
+    options:
+      - 'Scripts are faster'
+      - text: 'So two promoters cannot both move the same due job'
+        correct: true
+      - 'ZREM needs a script'
+      - 'For TIME'
+    explain: 'Read, remove and push happen as one.'
+
+  - id: e-limit
+    question: 'Why LIMIT 0 100 in the promoter''s ZRANGE?'
+    options:
+      - 'Redis allows only 100'
+      - text: 'To bound each run''s work, so the script stays short when many jobs fall due at once'
+        correct: true
+      - 'To skip old jobs'
+      - 'For sorting'
+    explain: 'The next run takes the rest.'
+
+  - id: e-blmpop
+    question: 'BLMPOP 0 2 q:high q:low LEFT. q:high is empty and q:low has jobs. What happens?'
+    options:
+      - 'It waits for q:high'
+      - text: 'It takes from q:low'
+        correct: true
+      - 'It errors'
+      - 'It takes from both'
+    explain: 'The first non-empty list wins.'
+
+  - id: e-starve
+    question: 'What is the risk of strict priority?'
+    options:
+      - 'High jobs run twice'
+      - text: 'Low-priority jobs can starve while high ones keep coming'
+        correct: true
+      - 'Jobs are lost'
+      - 'BLMPOP blocks forever'
+    explain: 'Check the low list now and then anyway.'
+
+  - id: e-stream-why
+    question: 'What does a consumer group give a job system that lists do not?'
+    options:
+      - 'Faster pushes'
+      - text: 'Pending tracking, delivery counts, and claiming of stuck entries, built in'
+        correct: true
+      - 'Priorities'
+      - 'Delayed jobs'
+    explain: 'The list version builds these by hand.'
+
+  - id: e-pending
+    question: 'When is a stream entry pending?'
+    options:
+      - 'Before it is added'
+      - text: 'After it is delivered to a consumer and before it is acknowledged'
+        correct: true
+      - 'After XACK'
+      - 'When the stream is trimmed'
+    explain: 'XPENDING lists pending entries.'
+
+  - id: e-visibility
+    question: 'Which command implements the visibility timeout?'
+    options:
+      - 'XREADGROUP BLOCK'
+      - text: 'XAUTOCLAIM with a min-idle-time'
+        correct: true
+      - 'XTRIM'
+      - 'XACK'
+    explain: 'Entries idle that long are taken over.'
+
+  - id: e-claim-counts
+    question: 'Does XAUTOCLAIM increase an entry''s delivery counter?'
+    options:
+      - 'No'
+      - text: 'Yes, a claim counts as a delivery'
+        correct: true
+      - 'Only with JUSTID'
+      - 'Only on the first claim'
+    explain: 'JUSTID claims without counting.'
+
+  - id: e-retry
+    question: 'How does the stream worker retry a failed email?'
+    options:
+      - 'It XADDs it again'
+      - text: 'It does not acknowledge it, so XAUTOCLAIM delivers it again after the timeout'
+        correct: true
+      - 'It sleeps and resends at once'
+      - 'XREADGROUP returns it again with >'
+    explain: 'The retry delay is the visibility timeout.'
+
+  - id: e-dead
+    question: 'When does the worker dead-letter a job?'
+    options:
+      - 'On the first failure'
+      - text: 'When XPENDING shows it has been delivered MAX_DELIVERIES times and it fails again'
+        correct: true
+      - 'When the stream is full'
+      - 'Never'
+    explain: 'Copied to the dead stream with the error, removed from the work stream.'
+
+  - id: e-dead-multi
+    question: 'Why do the dead-letter XADD and the XACKDEL run in one transaction?'
+    options:
+      - 'XADD needs MULTI'
+      - text: 'So a job is never both lost and unrecorded, or recorded twice'
+        correct: true
+      - 'For speed'
+      - 'To trim the stream'
+    explain: 'Both or neither.'
+
+  - id: e-ackdel
+    question: 'What does XACKDEL do?'
+    options:
+      - 'Acknowledges only'
+      - text: 'Acknowledges the entry and deletes it from the stream'
+        correct: true
+      - 'Deletes the group'
+      - 'Claims and deletes'
+    explain: 'Added in 8.2.'
+
+  - id: e-short-timeout
+    question: 'What goes wrong with a visibility timeout shorter than a normal job?'
+    options:
+      - 'Nothing'
+      - text: 'Healthy workers lose jobs to others and jobs run twice'
+        correct: true
+      - 'Jobs are dead-lettered at once'
+      - 'XAUTOCLAIM errors'
+    explain: 'Choose it above the normal job time.'
+
+  - id: e-maxlen
+    question: 'Why does the producer add MAXLEN ~ 100000?'
+    options:
+      - 'To limit consumers'
+      - text: 'To cap the stream if consumers fall far behind'
+        correct: true
+      - 'To set a TTL'
+      - 'XADD requires it'
+    explain: '~ trims in whole blocks.'
+
+  - id: e-lag
+    question: 'What does a group''s lag in XINFO GROUPS show?'
+    options:
+      - 'Network latency'
+      - text: 'How many entries in the stream the group has not read yet'
+        correct: true
+      - 'Pending entries'
+      - 'Consumer count'
+    explain: 'Zero means it has caught up.'
+
+  - id: e-cmd-blmove
+    kind: command
+    question: 'As worker `w2`, wait up to 5 seconds for a job from the right of `jobs:queue`, moving it to the left of `jobs:processing:w2`.'
+    accept:
+      - BLMOVE jobs:queue jobs:processing:w2 RIGHT LEFT 5
+    pattern: '^(?i:blmove) jobs:queue jobs:processing:w2 (?i:right left) 5$'
+    explain: 'The reliable pop.'
+
+  - id: e-cmd-lrem
+    kind: command
+    question: 'Remove one copy of the job `{"id":7}` from `jobs:processing:w2`.'
+    accept:
+      - LREM jobs:processing:w2 1 '{"id":7}'
+    pattern: '^(?i:lrem) jobs:processing:w2 1 ''\{"id":7\}''$'
+    explain: 'Marks it finished.'
+
+  - id: e-cmd-autoclaim
+    kind: command
+    question: 'As consumer `m2` in group `mailers`, claim up to 10 entries of `jobs:email` idle for at least 30000 ms, starting from the beginning.'
+    accept:
+      - XAUTOCLAIM jobs:email mailers m2 30000 0-0 COUNT 10
+    pattern: '^(?i:xautoclaim) jobs:email mailers m2 30000 0(-0)? (?i:count) 10$'
+    explain: 'The reply starts with the cursor for the next call.'
+
+  - id: e-cmd-pending
+    kind: command
+    question: 'Show the summary of pending entries for group `mailers` on `jobs:email`.'
+    accept:
+      - XPENDING jobs:email mailers
+    pattern: '^(?i:xpending) jobs:email mailers$'
+    explain: 'Count, first and last id, and per-consumer counts.'
+
+practical:
+  tasks:
+    - id: p-worker
+      title: A reliable worker
+      goal: |
+        The queue `exam:q` holds 5 jobs. In `/home/learner/app/exam-jobs`, write `worker.ts`: as worker `x1`, it moves jobs one at a time from the right of `exam:q` to the left of `exam:processing:x1` with `blMove` (timeout 1 second), appends each job to the list `exam:results`, then removes it from its processing list, and stops when the queue stays empty for a second. Afterwards `exam:results` must hold the 5 jobs and `exam:processing:x1` must be empty.
+      hints:
+        - "`const job = await redis.blMove('exam:q', 'exam:processing:x1', 'RIGHT', 'LEFT', 1)`; `null` means nothing came within a second."
+        - "`await redis.multi().rPush('exam:results', job).lRem('exam:processing:x1', 1, job).exec()`"
+      folder: /home/learner/app/exam-jobs
+      setup: |
+        rm -rf /home/learner/app/exam-jobs
+        mkdir -p /home/learner/app/exam-jobs
+        cd /home/learner/app/exam-jobs
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL exam:q exam:results exam:processing:x1 >/dev/null
+        redis-cli LPUSH exam:q j1 j2 j3 j4 j5 >/dev/null
+      checks:
+        - name: every job processed in order
+          run: cd /home/learner/app/exam-jobs && redis-cli DEL exam:q exam:results exam:processing:x1 > /dev/null && redis-cli LPUSH exam:q j1 j2 j3 j4 j5 > /dev/null && node worker.ts > /dev/null && redis-cli LRANGE exam:results 0 -1
+          expect: |
+            j1
+            j2
+            j3
+            j4
+            j5
+        - name: the processing list is empty
+          run: redis-cli LLEN exam:processing:x1
+          expect: "0"
+        - name: it type-checks
+          run: cd /home/learner/app/exam-jobs && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-jobs
+        cat > worker.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        while (true) {
+          const job = await redis.blMove('exam:q', 'exam:processing:x1', 'RIGHT', 'LEFT', 1)
+          if (job === null) break
+          await redis.multi().rPush('exam:results', job).lRem('exam:processing:x1', 1, job).exec()
+        }
+        await redis.close()
+        EOF
+        node worker.ts
+
+    - id: p-promote
+      title: Promote due jobs
+      goal: |
+        The sorted set `exam:delayed` holds four jobs scored by when they are due, in milliseconds: two are due already and two are due far in the future. With one `redis-cli EVAL` of a script, move every job with a score at or below the current time from `exam:delayed` to the list `exam:ready`, atomically. Afterwards `exam:ready` must hold the two due jobs and `exam:delayed` the two others.
+      hints:
+        - "Pass the current time in milliseconds as an argument: `$(date +%s%3N)`."
+        - "In the script: `ZRANGE KEYS[1] -inf ARGV[1] BYSCORE`, then `ZREM` and `LPUSH` each."
+      setup: |
+        redis-cli DEL exam:delayed exam:ready >/dev/null
+        redis-cli ZADD exam:delayed 1000 job-a 2000 job-b 9999999999999 job-c 9999999999998 job-d >/dev/null
+      checks:
+        - name: the due jobs are ready
+          run: redis-cli LRANGE exam:ready 0 -1 | sort
+          expect: |
+            job-a
+            job-b
+        - name: the others still wait
+          run: redis-cli ZRANGE exam:delayed 0 -1
+          expect: |
+            job-d
+            job-c
+      solution: |
+        redis-cli EVAL "local due = redis.call('ZRANGE', KEYS[1], '-inf', ARGV[1], 'BYSCORE') for _, j in ipairs(due) do redis.call('ZREM', KEYS[1], j) redis.call('LPUSH', KEYS[2], j) end return #due" 2 exam:delayed exam:ready $(date +%s%3N)
+
+    - id: p-dead
+      title: Dead-letter a poison job
+      goal: |
+        In the stream `exam:jobs` with the group `g`, one entry has been delivered 3 times and keeps failing. Copy its fields to the stream `exam:jobs:dead` with an extra field `error` set to `poison`, and acknowledge and delete it from `exam:jobs`, both in one `MULTI`. Afterwards `exam:jobs` must be empty, nothing pending, and `exam:jobs:dead` must hold one entry with the fields `task`, `resize`, `error`, `poison`.
+      hints:
+        - "`redis-cli XPENDING exam:jobs g - + 1 | head -1` gives the entry id."
+        - "`printf 'MULTI\\nXADD exam:jobs:dead * task resize error poison\\nXACKDEL exam:jobs g IDS 1 %s\\nEXEC\\n' $id | redis-cli`"
+      setup: |
+        redis-cli DEL exam:jobs exam:jobs:dead >/dev/null
+        redis-cli XGROUP CREATE exam:jobs g 0 MKSTREAM >/dev/null
+        redis-cli XADD exam:jobs '*' task resize >/dev/null
+        redis-cli XREADGROUP GROUP g c1 COUNT 1 STREAMS exam:jobs '>' >/dev/null
+        id=$(redis-cli XPENDING exam:jobs g - + 1 | head -1)
+        redis-cli XCLAIM exam:jobs g c1 0 $id >/dev/null
+        redis-cli XCLAIM exam:jobs g c1 0 $id >/dev/null
+      checks:
+        - name: the work stream is empty
+          run: redis-cli XLEN exam:jobs; redis-cli XPENDING exam:jobs g | head -1
+          expect: |
+            0
+            0
+        - name: the dead letter holds the job and the error
+          run: redis-cli XRANGE exam:jobs:dead - + | tail -4
+          expect: |
+            task
+            resize
+            error
+            poison
+      solution: |
+        id=$(redis-cli XPENDING exam:jobs g - + 1 | head -1)
+        printf 'MULTI\nXADD exam:jobs:dead * task resize error poison\nXACKDEL exam:jobs g IDS 1 %s\nEXEC\n' $id | redis-cli

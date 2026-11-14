@@ -1,0 +1,47 @@
+name: typescript-redis
+title: Redis for applications
+description: >-
+  What the Redis course's application lessons add on top of the TypeScript add-on: node-redis 6.3.1,
+  the official Node.js client, importable as `redis` from any file in the learner's home, and
+  `embed`, which turns a sentence into the same 384-number vector the lab's articles carry, with
+  the all-MiniLM-L6-v2 model and transformers.js 4.3.2, offline. About 90 MB on disk.
+files: files/
+install: |
+  # node and npm come from the TypeScript add-on, which installs first: add-ons go on in name order
+  command -v node >/dev/null || { echo "typescript-redis needs the typescript add-on first: there is no node" >&2; exit 1; }
+  d=/usr/local/lib/redis-apps
+  echo "Installing node-redis 6.3.1 and transformers.js 4.3.2"
+  ( cd $d && { [ -f package.json ] || npm init -y >/dev/null; } && npm install --no-fund --no-audit redis@6.3.1 @huggingface/transformers@4.3.2 )
+  # transformers.js runs here on onnxruntime-node; the browser runtime and the other platforms'
+  # native libraries are never loaded, and are most of the download
+  rm -rf $d/node_modules/onnxruntime-web
+  case $(uname -m) in aarch64) keep=arm64 ;; x86_64) keep=x64 ;; *) keep=none ;; esac
+  for b in $d/node_modules/onnxruntime-node/bin/napi-v*; do
+    for p in "$b"/*; do [ "${p##*/}" = linux ] || rm -rf "$p"; done
+    for p in "$b"/linux/*; do [ "${p##*/}" = "$keep" ] || rm -rf "$p"; done
+  done
+  # the model, at a pinned revision, each file checked against its SHA-256
+  echo "Fetching the all-MiniLM-L6-v2 model"
+  m=$d/models/Xenova/all-MiniLM-L6-v2
+  u=https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9
+  install -d $m/onnx
+  cp "$(get $u/config.json 7135149f7cffa1a573466c6e4d8423ed73b62fd2332c575bf738a0d033f70df7 minilm-config.json)" $m/config.json
+  cp "$(get $u/special_tokens_map.json b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3 minilm-special_tokens_map.json)" $m/special_tokens_map.json
+  cp "$(get $u/tokenizer.json da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0 minilm-tokenizer.json)" $m/tokenizer.json
+  cp "$(get $u/tokenizer_config.json 9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3 minilm-tokenizer_config.json)" $m/tokenizer_config.json
+  cp "$(get $u/onnx/model_quantized.onnx afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1 minilm-model_quantized.onnx)" $m/onnx/model_quantized.onnx
+  chmod -R a+rX $d
+  # `import { createClient } from "redis"` from any file under the learner's home, the way the
+  # TypeScript add-on makes its own libraries importable: links in ~/node_modules, each package's
+  # dependencies found through its real path here
+  install -d -o learner -g learner /home/learner/node_modules
+  ln -sfn $d/node_modules/redis /home/learner/node_modules/redis
+  ln -sfn $d/node_modules/@redis /home/learner/node_modules/@redis
+  chown -h learner:learner /home/learner/node_modules/redis /home/learner/node_modules/@redis
+remove: |
+  rm -f /home/learner/node_modules/redis /home/learner/node_modules/@redis
+  rm -rf /usr/local/lib/redis-apps
+ready:
+  # through the learner's link, so a missing or dangling one fails; prints node-redis's version
+  run: node -p "require(process.argv[1]).version" /home/learner/node_modules/redis/package.json
+  timeout: 60

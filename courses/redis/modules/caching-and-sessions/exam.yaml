@@ -1,0 +1,531 @@
+id: caching-and-sessions-exam
+title: "[[caching-and-sessions]] exam: Caching and sessions"
+intro: |
+  The practical part asks you to build a cache-aside price cache that stays correct on writes, a sliding session refresh, and a one-time code check.
+passPercent: 80
+minutes: 35
+draw: 15
+
+questions:
+  - id: e-aside
+    question: 'In cache-aside, what happens on a cache miss?'
+    options:
+      - 'Redis queries the database'
+      - text: 'The application queries the database, stores the result with a TTL, and returns it'
+        correct: true
+      - 'The request fails'
+      - 'A background job loads it later'
+    explain: 'The application manages both stores.'
+
+  - id: e-truth
+    question: 'In cache-aside, which store is the source of truth?'
+    options:
+      - 'Redis'
+      - text: 'The database'
+        correct: true
+      - 'Whichever was written last'
+      - 'Both equally'
+    explain: 'Redis holds copies of recently read rows.'
+
+  - id: e-ttl-why
+    question: 'Why keep a TTL on cache-aside entries even with invalidation on writes?'
+    options:
+      - 'Redis requires it'
+      - text: 'It bounds how long a missed or raced invalidation can leave stale data'
+        correct: true
+      - 'To make reads faster'
+      - 'To save CPU'
+    explain: 'A safety net.'
+
+  - id: e-jitter
+    question: 'Entries loaded together after a deploy all have TTL 300. What happens 300 s later?'
+    options:
+      - 'Nothing'
+      - text: 'They expire together and a burst of misses hits the database'
+        correct: true
+      - 'Redis refreshes them'
+      - 'They are written back'
+    explain: 'Random jitter spreads the expiries.'
+
+  - id: e-negative
+    question: 'What is negative caching?'
+    options:
+      - 'Caching negative numbers'
+      - text: 'Caching "not found" for a short time, so repeated lookups of missing rows skip the database'
+        correct: true
+      - 'Deleting keys on reads'
+      - 'Caching errors forever'
+    explain: 'A short TTL lets new rows appear soon.'
+
+  - id: e-delete-vs-set
+    question: 'Why do cache-aside writes delete the key rather than set the new value?'
+    options:
+      - 'Delete is faster'
+      - text: 'Concurrent writers setting values can leave the older one cached; a delete makes the next read load the current row'
+        correct: true
+      - 'SET cannot hold JSON'
+      - 'To reset the TTL'
+    explain: 'Delete is idempotent.'
+
+  - id: e-order
+    question: 'Which order is right for an update with cache-aside?'
+    options:
+      - 'Delete the key, then write the database'
+      - text: 'Write the database, then delete the key'
+        correct: true
+      - 'Either'
+      - 'Write the cache, then the database'
+    explain: 'Deleting first lets a reader cache the old row again.'
+
+  - id: e-stampede
+    question: 'What is a cache stampede?'
+    options:
+      - 'Too many keys'
+      - text: 'Many requests miss the same expired key at once and all query the database'
+        correct: true
+      - 'Redis running out of memory'
+      - 'A replica falling behind'
+    explain: 'Popular keys make it worse.'
+
+  - id: e-lock
+    question: 'In the stampede fix, why does the lock key have a PX expiry?'
+    options:
+      - 'To make it faster'
+      - text: 'So the lock frees itself if its holder crashes before deleting it'
+        correct: true
+      - 'Redis requires it'
+      - 'To count waiters'
+    explain: 'Waiters would otherwise wait forever.'
+
+  - id: e-lock-scope
+    question: 'Why use a Redis lock for the stampede rather than an in-process flag?'
+    options:
+      - 'It is simpler'
+      - text: 'It works across every application server, not just one process'
+        correct: true
+      - 'In-process flags are slower'
+      - 'Node has no flags'
+    explain: 'One rebuild for the whole fleet.'
+
+  - id: e-stampede-other
+    question: 'Which of these is another fix for a stampede?'
+    options:
+      - 'Shorter TTLs'
+      - text: 'Refreshing hot keys shortly before they expire'
+        correct: true
+      - 'Removing TTLs from every key'
+      - 'More database replicas only'
+    explain: 'Or serve the stale value while one caller reloads.'
+
+  - id: e-prefetch
+    question: 'What is a prefetch cache?'
+    options:
+      - 'Cache-aside with longer TTLs'
+      - text: 'A complete copy of a dataset loaded into Redis in advance and kept in step, so reads never miss'
+        correct: true
+      - 'A client-side cache'
+      - 'A replica'
+    explain: 'It must be updated on every change.'
+
+  - id: e-prefetch-ttl
+    question: 'Why do prefetched entries carry no TTL?'
+    options:
+      - 'TTLs are slow'
+      - text: 'They are a full copy; expiring them would create misses the pattern is meant to avoid'
+        correct: true
+      - 'Hashes cannot expire'
+      - 'To save memory'
+    explain: 'A periodic re-prefetch repairs drift instead.'
+
+  - id: e-prefetch-pipeline
+    question: 'Why did prefetching 1,000 products with Promise.all take about a tenth of a second?'
+    options:
+      - 'HSET is batched by the server'
+      - text: 'node-redis pipelined the 1,000 HSETs instead of waiting for each reply'
+        correct: true
+      - 'It used MULTI'
+      - 'It used one HSET'
+    explain: 'Automatic pipelining.'
+
+  - id: e-through
+    question: 'What does write-through do on an update?'
+    options:
+      - 'Deletes the cache key'
+      - text: 'Writes the new value to the database and to Redis in the same request'
+        correct: true
+      - 'Writes only Redis'
+      - 'Writes only the database'
+    explain: 'Reads right after a write hit the cache.'
+
+  - id: e-through-race
+    question: 'How can concurrent write-through writers be kept from leaving an older value cached?'
+    options:
+      - 'Longer TTLs'
+      - text: 'Serialise writes per key, or update the cache only with a newer version'
+        correct: true
+      - 'Use DEL'
+      - 'Use KEYS'
+    explain: 'A version compare fits in a script.'
+
+  - id: e-behind
+    question: 'In write-behind, when does the database get the change?'
+    options:
+      - 'Before Redis'
+      - text: 'Later, when a worker flushes queued changes in batches'
+        correct: true
+      - 'Never'
+      - 'At the same time as Redis'
+    explain: 'Writes run at Redis speed.'
+
+  - id: e-behind-queue
+    question: 'Why does the write-behind example queue changes in a stream with a consumer group?'
+    options:
+      - 'Streams are faster than lists'
+      - text: 'Unacknowledged entries are delivered again, so a crashed flush does not lose changes'
+        correct: true
+      - 'To sort the changes'
+      - 'To expire them'
+    explain: 'XACK only after the database commits.'
+
+  - id: e-behind-multi
+    question: 'Why do the cache update and the XADD go in one MULTI?'
+    options:
+      - 'For speed'
+      - text: 'So the cache never changes without the change also being queued for the database'
+        correct: true
+      - 'XADD needs MULTI'
+      - 'To set a TTL'
+    explain: 'Both or neither.'
+
+  - id: e-behind-cost
+    question: 'What is the main cost of write-behind?'
+    options:
+      - 'Slow writes'
+      - text: 'The database lags, and data not yet flushed depends on Redis''s durability'
+        correct: true
+      - 'Slow reads'
+      - 'More database queries'
+    explain: 'Run Redis with persistence.'
+
+  - id: e-sessions-why
+    question: 'Why do multi-server web applications keep sessions in Redis?'
+    options:
+      - 'Cookies cannot hold data'
+      - text: 'Any server must be able to read the session, quickly, and TTLs end idle sessions by themselves'
+        correct: true
+      - 'Databases cannot store sessions'
+      - 'For full-text search'
+    explain: 'A request may land on any server.'
+
+  - id: e-token
+    question: 'What makes a good session token?'
+    options:
+      - 'The user id'
+      - 'A timestamp'
+      - text: 'At least 128 random bits, such as 32 bytes from randomBytes'
+        correct: true
+      - 'A hash of the user name'
+    explain: 'It must be unguessable.'
+
+  - id: e-sliding
+    question: 'How does the session module keep active users logged in?'
+    options:
+      - 'A TTL set once at login'
+      - text: 'Each getSession refreshes the TTL with EXPIRE, a sliding expiry'
+        correct: true
+      - 'No TTL'
+      - 'Field TTLs on every field'
+    explain: 'Sessions end after 30 idle minutes.'
+
+  - id: e-expire-missing
+    question: 'getSession runs EXPIRE on a token that has already expired. What happens?'
+    options:
+      - 'The session comes back'
+      - text: 'Nothing; EXPIRE on a missing key returns 0'
+        correct: true
+      - 'An error'
+      - 'An empty session is created'
+    explain: 'An expired session stays gone.'
+
+  - id: e-everywhere
+    question: 'What lets the module end all sessions of one user?'
+    options:
+      - 'SCAN over session:*'
+      - text: 'A set user:<id>:sessions holding that user''s tokens'
+        correct: true
+      - 'A search index'
+      - 'FLUSHDB'
+    explain: 'An index from user to tokens.'
+
+  - id: e-fixation
+    question: 'Why issue a new session token at login?'
+    options:
+      - 'To save memory'
+      - text: 'To defeat session fixation, where an attacker plants a known token before the victim logs in'
+        correct: true
+      - 'Redis requires it'
+      - 'To reset the TTL'
+    explain: 'The old token becomes useless.'
+
+  - id: e-hsetex
+    question: 'What does HSETEX session:t EX 300 FIELDS 1 otp 482913 do?'
+    options:
+      - 'Sets the whole session to expire in 300 s'
+      - text: 'Sets the otp field with its own 300-second TTL, leaving the key''s TTL alone'
+        correct: true
+      - 'Sets otp only if missing'
+      - 'Deletes otp after reading'
+    explain: 'Field expiry is independent of the key TTL.'
+
+  - id: e-hgetdel
+    question: 'Why check a one-time code with HGETDEL?'
+    options:
+      - 'It is the only way to read a field with a TTL'
+      - text: 'It reads and deletes in one atomic step, so the code works only once even under races'
+        correct: true
+      - 'It refreshes the TTL'
+      - 'It is faster than HGET'
+    explain: 'A second call returns nil.'
+
+  - id: e-httl
+    question: 'Which command reads a hash field''s remaining TTL?'
+    options:
+      - 'TTL'
+      - text: 'HTTL'
+        correct: true
+      - 'HGET'
+      - 'OBJECT'
+    explain: 'HTTL key FIELDS 1 field.'
+
+  - id: e-small
+    question: 'Why keep session hashes small?'
+    options:
+      - 'Hashes have a size limit of 1 KB'
+      - text: 'The whole session is read on every request'
+        correct: true
+      - 'TTLs fail on large hashes'
+      - 'For replication'
+    explain: 'Keep large data in its own keys.'
+
+  - id: e-cmd-setex
+    kind: command
+    question: 'Cache the string `{"id":3}` at `cache:product:3` for 300 seconds, in one command.'
+    accept:
+      - SET cache:product:3 '{"id":3}' EX 300
+    pattern: '^(?i:set) cache:product:3 ''\{"id":3\}'' (?i:ex) 300$'
+    explain: 'Or SETEX, the older form.'
+
+  - id: e-cmd-lock
+    kind: command
+    question: 'Take the lock `lock:cache:product:3` for 2000 milliseconds only if nobody holds it, with the value `1`.'
+    accept:
+      - SET lock:cache:product:3 1 NX PX 2000
+    pattern: '^(?i:set) lock:cache:product:3 1 (?i:(nx px 2000|px 2000 nx))$'
+    explain: 'OK means the lock is yours; nil means someone else holds it.'
+
+  - id: e-cmd-expire
+    kind: command
+    question: 'Push the expiry of `session:abc` back to 1800 seconds.'
+    accept:
+      - EXPIRE session:abc 1800
+    pattern: '^(?i:expire) session:abc 1800$'
+    explain: 'The sliding refresh.'
+
+  - id: e-cmd-hgetdel
+    kind: command
+    question: 'Read and delete the field `otp` of `session:abc` in one command.'
+    accept:
+      - HGETDEL session:abc FIELDS 1 otp
+    pattern: '^(?i:hgetdel) session:abc (?i:fields) 1 otp$'
+    explain: 'Atomic, so a code works once.'
+
+practical:
+  tasks:
+    - id: p-price
+      title: A price cache that stays correct
+      goal: |
+        `/home/learner/app/exam-cache` holds the shop's `db.ts`. Write `price-cache.ts` there. It exports the connected client as `redis`, and two functions. `getPrice(id: number): Promise<number | null>` uses cache-aside on the key `exam:price:<id>` with a TTL, calling `findProduct`. `setPrice(id: number, price: number): Promise<void>` saves with `savePrice` and then invalidates the cached price. The provided `drive.ts` must print `6.11 6.11 42.5 3`: the first read misses, the second hits, and the read after `setPrice` sees the new price.
+      hints:
+        - "`getProduct` from the lesson, with the price instead of the whole product."
+        - "`setPrice`: `await savePrice(id, price); await redis.del(`exam:price:${id}`)`"
+      folder: /home/learner/app/exam-cache
+      setup: |
+        rm -rf /home/learner/app/exam-cache
+        mkdir -p /home/learner/app/exam-cache
+        cd /home/learner/app/exam-cache
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        cat > db.ts <<'EOF'
+        import { DatabaseSync } from 'node:sqlite'
+
+        export type Product = { id: number, name: string, price: number, stock: number }
+
+        const db = new DatabaseSync(new URL('./shop.db', import.meta.url).pathname)
+        db.exec('CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY, name TEXT NOT NULL, price REAL NOT NULL, stock INTEGER NOT NULL)')
+        const { n } = db.prepare('SELECT COUNT(*) AS n FROM products').get() as { n: number }
+        if (n === 0) {
+          const insert = db.prepare('INSERT INTO products VALUES (?, ?, ?, ?)')
+          const kinds = ['lamp', 'desk', 'chair', 'mug', 'pen', 'shelf', 'rug', 'clock']
+          db.exec('BEGIN')
+          for (let id = 1; id <= 1000; id++) insert.run(id, `${kinds[id % kinds.length]} ${id}`, ((id * 37) % 9000) / 100 + 5, (id * 13) % 50)
+          db.exec('COMMIT')
+        }
+
+        export const stats = { queries: 0 }
+        const latency = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+        export async function findProduct(id: number): Promise<Product | undefined> {
+          stats.queries++
+          await latency()
+          const row = db.prepare('SELECT id, name, price, stock FROM products WHERE id = ?').get(id)
+          return row ? ({ ...row } as Product) : undefined
+        }
+
+        export async function savePrice(id: number, price: number): Promise<void> {
+          stats.queries++
+          await latency()
+          db.prepare('UPDATE products SET price = ? WHERE id = ?').run(price, id)
+        }
+
+        export async function allProducts(): Promise<Product[]> {
+          stats.queries++
+          await latency()
+          return db.prepare('SELECT id, name, price, stock FROM products ORDER BY id').all().map((row) => ({ ...row }) as Product)
+        }
+
+        export async function savePrices(changes: Array<{ id: number, price: number }>): Promise<void> {
+          stats.queries++
+          await latency()
+          const update = db.prepare('UPDATE products SET price = ? WHERE id = ?')
+          db.exec('BEGIN')
+          for (const { id, price } of changes) update.run(price, id)
+          db.exec('COMMIT')
+        }
+        EOF
+        cat > drive.ts <<'EOF'
+        import { stats } from './db.ts'
+        import { getPrice, setPrice, redis } from './price-cache.ts'
+
+        await redis.del('exam:price:3')
+        const first = await getPrice(3)
+        const second = await getPrice(3)
+        await setPrice(3, 42.5)
+        const third = await getPrice(3)
+        console.log(first, second, third, stats.queries)
+        await redis.close()
+        EOF
+        chown -R learner:learner /home/learner/app
+      checks:
+        - name: the cache hits and stays correct after a write
+          run: cd /home/learner/app/exam-cache && rm -f shop.db && node drive.ts
+          expect: 6.11 6.11 42.5 3
+        - name: the cached price has a TTL
+          run: t=$(redis-cli TTL exam:price:3); [ "$t" -gt 0 ] && echo ok
+          expect: ok
+        - name: it type-checks
+          run: cd /home/learner/app/exam-cache && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-cache
+        cat > price-cache.ts <<'EOF'
+        import { createClient } from 'redis'
+        import { findProduct, savePrice } from './db.ts'
+
+        export const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+
+        export async function getPrice(id: number): Promise<number | null> {
+          const key = `exam:price:${id}`
+          const cached = await redis.get(key)
+          if (cached !== null) return cached === 'null' ? null : Number(cached)
+          const price = (await findProduct(id))?.price ?? null
+          await redis.set(key, String(price), { expiration: { type: 'EX', value: 300 + Math.floor(Math.random() * 60) } })
+          return price
+        }
+
+        export async function setPrice(id: number, price: number): Promise<void> {
+          await savePrice(id, price)
+          await redis.del(`exam:price:${id}`)
+        }
+        EOF
+        node drive.ts
+
+    - id: p-slide
+      title: Slide a session
+      goal: |
+        The session `session:exam-token` exists with a TTL of 60 seconds. In `/home/learner/app/exam-cache`, write `touch.ts`: it reads the session's `user` field and, in the same round trip, pushes the session's expiry back to 1800 seconds, then prints the user. It must print `12`, and afterwards the session's TTL must be over 1700.
+      hints:
+        - "`const [user] = await Promise.all([redis.hGet('session:exam-token', 'user'), redis.expire('session:exam-token', 1800)])`"
+      folder: /home/learner/app/exam-cache
+      setup: |
+        mkdir -p /home/learner/app/exam-cache
+        cd /home/learner/app/exam-cache
+        echo '{ "type": "module" }' > package.json
+        rm -f touch.ts
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL session:exam-token >/dev/null
+        redis-cli HSET session:exam-token user 12 >/dev/null
+        redis-cli EXPIRE session:exam-token 60 >/dev/null
+      checks:
+        - name: it prints the user
+          run: cd /home/learner/app/exam-cache && redis-cli EXPIRE session:exam-token 60 > /dev/null && node touch.ts
+          expect: "12"
+        - name: the expiry slid to 1800
+          run: t=$(redis-cli TTL session:exam-token); [ "$t" -gt 1700 ] && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-cache
+        cat > touch.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const [user] = await Promise.all([redis.hGet('session:exam-token', 'user'), redis.expire('session:exam-token', 1800)])
+        console.log(user)
+        await redis.close()
+        EOF
+        node touch.ts
+
+    - id: p-otp
+      title: A one-time code
+      goal: |
+        The session `session:exam-otp` holds a field `otp` with the value `771204`. In `/home/learner/app/exam-cache`, write `verify.ts`: it takes a code as its first command-line argument and prints `accepted` if it matches the stored code, or `rejected` otherwise, consuming the stored code atomically so it can be used only once. Run with `771204` twice, it must print `accepted` and then `rejected`.
+      hints:
+        - "`const [stored] = await redis.hGetDel('session:exam-otp', 'otp')`"
+      folder: /home/learner/app/exam-cache
+      setup: |
+        mkdir -p /home/learner/app/exam-cache
+        cd /home/learner/app/exam-cache
+        echo '{ "type": "module" }' > package.json
+        rm -f verify.ts
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL session:exam-otp >/dev/null
+        redis-cli HSET session:exam-otp user 5 >/dev/null
+        redis-cli HSETEX session:exam-otp EX 300 FIELDS 1 otp 771204 >/dev/null
+      checks:
+        - name: the code works once
+          run: cd /home/learner/app/exam-cache && redis-cli HSETEX session:exam-otp EX 300 FIELDS 1 otp 771204 > /dev/null && node verify.ts 771204 && node verify.ts 771204
+          expect: |
+            accepted
+            rejected
+        - name: a wrong code is rejected
+          run: cd /home/learner/app/exam-cache && redis-cli HSETEX session:exam-otp EX 300 FIELDS 1 otp 771204 > /dev/null && node verify.ts 111111
+          expect: rejected
+        - name: it consumes atomically
+          run: grep -c -i 'hGetDel' /home/learner/app/exam-cache/verify.ts
+          expect: "1"
+      solution: |
+        cd ~/app/exam-cache
+        cat > verify.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const [stored] = await redis.hGetDel('session:exam-otp', 'otp')
+        console.log(stored !== null && stored === process.argv[2] ? 'accepted' : 'rejected')
+        await redis.close()
+        EOF
+        node verify.ts 771204

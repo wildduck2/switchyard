@@ -1,0 +1,26 @@
+{
+  "name": "@switchyard/course-redis",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test",
+    "check": "bun ../../packages/kit/cli/switchyard.ts check .",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "@switchyard/diagrams": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
+  },
+  "devDependencies": {
+    "@switchyard/kit": "workspace:*",
+    "@switchyard/tsconfig": "workspace:*",
+    "@types/bun": "^1.3.10",
+    "@types/react": "^19.3.0",
+    "react": "^19.3.0",
+    "typescript": "~5.9.3"
+  }
+}

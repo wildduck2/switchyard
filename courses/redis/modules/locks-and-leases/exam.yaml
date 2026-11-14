@@ -1,0 +1,408 @@
+id: locks-and-leases-exam
+title: "[[locks-and-leases]] exam: Locks and leases"
+intro: |
+  The practical part asks you to release a lock safely, extend a lease you still hold, and run a lease pool of two.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What does a Redis lock coordinate?'
+    options:
+      - 'Threads inside one process'
+      - text: 'Processes, possibly on different servers, that must not run some work at the same time'
+        correct: true
+      - 'Redis commands'
+      - 'Replicas'
+    explain: 'The key is a shared place to agree who goes.'
+
+  - id: e-nx
+    question: 'What does NX in SET lock t NX PX 5000 do?'
+    options:
+      - 'Sets an expiry'
+      - text: 'Sets the key only if it does not exist, so only one racer gets OK'
+        correct: true
+      - 'Returns the old value'
+      - 'Makes the key unique'
+    explain: 'The others get nil.'
+
+  - id: e-px
+    question: 'What does PX in SET lock t NX PX 5000 protect against?'
+    options:
+      - 'Two holders'
+      - text: 'A holder that crashes and never releases'
+        correct: true
+      - 'Slow networks'
+      - 'Failover'
+    explain: 'The lock frees itself after 5 s.'
+
+  - id: e-lease
+    question: 'Why call a lock with an expiry a lease?'
+    options:
+      - 'It is rented from Redis'
+      - text: 'It is held for a bounded time, not owned until released'
+        correct: true
+      - 'It costs memory'
+      - 'It can be renewed only once'
+    explain: 'Extend it to keep it.'
+
+  - id: e-setnx-expire
+    question: 'Why not SETNX then EXPIRE?'
+    options:
+      - 'SETNX is removed'
+      - text: 'A crash between the two leaves a lock with no expiry'
+        correct: true
+      - 'EXPIRE cannot follow SETNX'
+      - 'It is slower'
+    explain: 'SET with NX and PX is one atomic command.'
+
+  - id: e-token
+    question: 'Why does each holder store a random token in the lock?'
+    options:
+      - 'NX needs a value'
+      - text: 'To prove later, on release or extension, that the lock is still its own'
+        correct: true
+      - 'For logging'
+      - 'To pick the next holder'
+    explain: 'A shared value would let anyone release it.'
+
+  - id: e-del
+    question: 'Why is releasing with DEL unsafe?'
+    options:
+      - 'DEL is slow'
+      - text: 'A holder past its lease can delete the next holder''s lock'
+        correct: true
+      - 'DEL does not remove expiries'
+      - 'DEL is not atomic'
+    explain: 'Compare the token first.'
+
+  - id: e-delex
+    question: 'What does DELEX lock IFEQ token do?'
+    options:
+      - 'Always deletes'
+      - text: 'Deletes the key only if its value equals token'
+        correct: true
+      - 'Deletes after a delay'
+      - 'Returns the value'
+    explain: 'Returns 1 if it deleted, 0 if not.'
+
+  - id: e-delex-version
+    question: 'Since which version are DELEX and SET IFEQ available?'
+    options:
+      - '6.2'
+      - '7.0'
+      - text: '8.4'
+        correct: true
+      - '8.8'
+    explain: 'Older servers use a script or function.'
+
+  - id: e-extend
+    question: 'How does a holder extend its lease only if it still holds the lock?'
+    options:
+      - 'PEXPIRE lock 30000'
+      - text: 'SET lock token IFEQ token PX 30000'
+        correct: true
+      - 'SET lock token NX PX 30000'
+      - 'EXPIRE lock 30 NX'
+    explain: 'Nil means the lock is no longer yours.'
+
+  - id: e-extend-nil
+    question: 'A lease extension returns nil. What must the holder do?'
+    options:
+      - 'Retry'
+      - text: 'Stop its work: it has lost the lock'
+        correct: true
+      - 'DEL and retake'
+      - 'Ignore it'
+    explain: 'Another holder may already be working.'
+
+  - id: e-extend-when
+    question: 'How often does a holder typically extend its lease?'
+    options:
+      - 'Once, at the start'
+      - text: 'Every third of the lease, from a timer'
+        correct: true
+      - 'After the lease expires'
+      - 'Never'
+    explain: 'Leaving margin for a slow extension.'
+
+  - id: e-function-unlock
+    question: 'On a server before 8.4, why must compare-and-delete be a script or function?'
+    options:
+      - 'GET cannot compare'
+      - text: 'So no other client can change the key between the GET and the DEL'
+        correct: true
+      - 'Functions are faster'
+      - 'To use TIME'
+    explain: 'Atomicity.'
+
+  - id: e-skip
+    question: 'A nightly job finds the lock held. What is usually right?'
+    options:
+      - 'Wait forever'
+      - text: 'Skip the run, since another process is doing it'
+        correct: true
+      - 'Delete the lock'
+      - 'Run anyway'
+    explain: 'Work that must happen eventually retries after a randomised wait.'
+
+  - id: e-gap
+    question: 'What can a holder still do after its lease expired during a pause?'
+    options:
+      - 'Nothing'
+      - text: 'Write to the protected resource, over the next holder''s work'
+        correct: true
+      - 'Delete the next holder''s lock with DELEX IFEQ'
+      - 'Extend the lease'
+    explain: 'Unless the resource rejects it.'
+
+  - id: e-check-first
+    question: 'Why does checking the lock just before writing not close the gap?'
+    options:
+      - 'GET is slow'
+      - text: 'The holder can pause between the check and the write'
+        correct: true
+      - 'The check is not atomic with the lock'
+      - 'It does close it'
+    explain: 'The resource must check instead.'
+
+  - id: e-fence
+    question: 'What is a fencing token?'
+    options:
+      - 'The lock''s random value'
+      - text: 'A number from INCR, larger for every acquisition, that the resource checks on each write'
+        correct: true
+      - 'A TTL'
+      - 'A password'
+    explain: 'Stale numbers are rejected.'
+
+  - id: e-fence-store
+    question: 'What does the fenced store do with a write carrying fence 4 after accepting fence 6?'
+    options:
+      - 'Accepts it'
+      - text: 'Rejects it'
+        correct: true
+      - 'Queues it'
+      - 'Merges it'
+    explain: 'Lower than the highest seen.'
+
+  - id: e-fence-db
+    question: 'How can a SQL database enforce a fencing token?'
+    options:
+      - 'It cannot'
+      - text: 'With a conditional update, such as ... WHERE fence <= :token'
+        correct: true
+      - 'With a trigger on SELECT'
+      - 'With a unique index'
+    explain: 'The update affects no row for a stale token.'
+
+  - id: e-fence-api
+    question: 'When can fencing not protect a resource?'
+    options:
+      - 'When it is in Redis'
+      - text: 'When the resource cannot check a token on each write'
+        correct: true
+      - 'When locks expire'
+      - 'When INCR overflows'
+    explain: 'Fencing needs the resource''s cooperation.'
+
+  - id: e-pool
+    question: 'How does the lease pool keep at most N holders?'
+    options:
+      - 'A counter with INCR and DECR'
+      - text: 'A sorted set of leases scored by expiry; acquire drops expired ones and adds only if fewer than N remain'
+        correct: true
+      - 'N separate locks'
+      - 'A list of tokens'
+    explain: 'All in one script.'
+
+  - id: e-pool-crash
+    question: 'Why not use INCR and DECR as the semaphore?'
+    options:
+      - 'They are slow'
+      - text: 'A holder that crashes before DECR loses its slot forever'
+        correct: true
+      - 'They cannot go negative'
+      - 'They need a script'
+    explain: 'Leases scored by expiry free themselves.'
+
+  - id: e-pool-time
+    question: 'Why does the pool''s script read TIME?'
+    options:
+      - 'For logging'
+      - text: 'So every client judges expiry by the same clock'
+        correct: true
+      - 'ZADD needs it'
+      - 'To create the token'
+    explain: 'Application clocks drift.'
+
+  - id: e-failover
+    question: 'How can a single Redis lock be held twice after a failover?'
+    options:
+      - 'NX is ignored on replicas'
+      - text: 'The primary granted it and failed before replicating; the promoted replica lacks the key'
+        correct: true
+      - 'Expiries reset'
+      - 'Tokens collide'
+    explain: 'Replication is asynchronous.'
+
+  - id: e-wait
+    question: 'What does WAIT 1 100 after taking a lock do?'
+    options:
+      - 'Waits 100 ms for the lock'
+      - text: 'Waits up to 100 ms until at least one replica has the write'
+        correct: true
+      - 'Makes the lock last 100 ms'
+      - 'Takes the lock on one replica'
+    explain: 'It narrows the failover window.'
+
+  - id: e-redlock
+    question: 'Why is Redlock out of scope in this course?'
+    options:
+      - 'It is not in Redis'
+      - text: 'Its safety rests on disputed timing assumptions, and it still needs fencing'
+        correct: true
+      - 'It is a paid feature'
+      - 'It needs a cluster'
+    explain: 'For correctness, use consensus systems or the database.'
+
+  - id: e-efficiency
+    question: 'Which is an efficiency lock?'
+    options:
+      - 'Transferring money'
+      - text: 'Preventing two servers from rebuilding the same cache entry'
+        correct: true
+      - 'Selling the last seat'
+      - 'Writing a ledger entry'
+    explain: 'A rare double run costs little.'
+
+  - id: e-correctness
+    question: 'For a correctness lock, what does the lesson recommend?'
+    options:
+      - 'A longer PX'
+      - text: 'Fencing checked by the resource, with the lock from a consensus system or the database''s own locks'
+        correct: true
+      - 'Redlock'
+      - 'SET NX without PX'
+    explain: 'etcd, ZooKeeper, or row locks and transactions.'
+
+  - id: e-cmd-lock
+    kind: command
+    question: 'Take `lock:sync` with the token `t1` for 15 seconds, only if free.'
+    accept:
+      - SET lock:sync t1 NX PX 15000
+    pattern: '^(?i:set) lock:sync t1 (?i:(nx px 15000|px 15000 nx|nx ex 15|ex 15 nx))$'
+    explain: 'EX 15 works too.'
+
+  - id: e-cmd-release
+    kind: command
+    question: 'Release `lock:sync` only if it still holds `t1`.'
+    accept:
+      - DELEX lock:sync IFEQ t1
+    pattern: '^(?i:delex) lock:sync (?i:ifeq) t1$'
+    explain: '1 if released.'
+
+  - id: e-cmd-extend
+    kind: command
+    question: 'Extend `lock:sync` to 15 seconds, only if it still holds `t1`.'
+    accept:
+      - SET lock:sync t1 IFEQ t1 PX 15000
+    pattern: '^(?i:set) lock:sync t1 (?i:ifeq) t1 (?i:(px 15000|ex 15))$'
+    explain: 'Nil means lost.'
+
+  - id: e-cmd-fence
+    kind: command
+    question: 'Take the next fencing token from `fence:sync`.'
+    accept:
+      - INCR fence:sync
+    pattern: '^(?i:incr) fence:sync$'
+    explain: 'Strictly increasing.'
+
+practical:
+  tasks:
+    - id: p-release
+      title: Release only your own lock
+      goal: |
+        `lock:exam` is held by another process with the token `theirs`, and `lock:mine` is held by you with the token `t-7`. With `redis-cli`, release `lock:mine` safely, and attempt to release `lock:exam` with your token `t-7`, which must leave it untouched.
+      hints:
+        - "`redis-cli DELEX lock:mine IFEQ t-7`"
+      setup: |
+        redis-cli SET lock:exam theirs PX 60000 >/dev/null
+        redis-cli SET lock:mine t-7 PX 60000 >/dev/null
+      checks:
+        - name: your lock is released
+          run: redis-cli EXISTS lock:mine
+          expect: "0"
+        - name: theirs is untouched
+          run: redis-cli GET lock:exam
+          expect: theirs
+      solution: |
+        redis-cli DELEX lock:mine IFEQ t-7
+        redis-cli DELEX lock:exam IFEQ t-7
+
+    - id: p-extend
+      title: Extend your lease
+      goal: |
+        You hold `lock:job` with the token `w-3`; its lease has under 5 seconds left. Extend it to 60 seconds with one command that succeeds only while the lock holds your token.
+      hints:
+        - "`redis-cli SET lock:job w-3 IFEQ w-3 PX 60000`"
+      setup: |
+        redis-cli SET lock:job w-3 PX 5000 >/dev/null
+      checks:
+        - name: the lease is about 60 seconds
+          run: t=$(redis-cli PTTL lock:job); [ "$t" -gt 50000 ] && [ "$t" -le 60000 ] && redis-cli GET lock:job
+          expect: w-3
+      solution: |
+        redis-cli SET lock:job w-3 IFEQ w-3 PX 60000
+
+    - id: p-pool
+      title: A pool of two
+      goal: |
+        In `/home/learner/app/exam-locks`, write `pool2.ts`: it tries to take 3 leases from a pool `pool:exam` that allows at most 2 holders, using a sorted set scored by lease expiry (10 seconds) in one atomic script that drops expired leases first. It prints `1` or `0` for each attempt on one line, separated by spaces. It must print `1 1 0`, and `pool:exam` must then hold 2 leases.
+      hints:
+        - "The `ACQUIRE` script from the lesson, called with a limit of 2."
+      folder: /home/learner/app/exam-locks
+      setup: |
+        rm -rf /home/learner/app/exam-locks
+        mkdir -p /home/learner/app/exam-locks
+        cd /home/learner/app/exam-locks
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL pool:exam >/dev/null
+      checks:
+        - name: two leases granted, one refused
+          run: cd /home/learner/app/exam-locks && redis-cli DEL pool:exam > /dev/null && node pool2.ts
+          expect: 1 1 0
+        - name: the pool holds two leases
+          run: redis-cli ZCARD pool:exam
+          expect: "2"
+        - name: it type-checks
+          run: cd /home/learner/app/exam-locks && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-locks
+        cat > pool2.ts <<'EOF'
+        import { createClient } from 'redis'
+        import { randomBytes } from 'node:crypto'
+
+        const ACQUIRE = `
+          local t = redis.call('TIME')
+          local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+          redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+          if redis.call('ZCARD', KEYS[1]) < tonumber(ARGV[1]) then
+            redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[3])
+            return 1
+          end
+          return 0`
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const out: unknown[] = []
+        for (let i = 0; i < 3; i++) out.push(await redis.eval(ACQUIRE, { keys: ['pool:exam'], arguments: ['2', '10000', randomBytes(8).toString('hex')] }))
+        console.log(out.join(' '))
+        await redis.close()
+        EOF
+        node pool2.ts

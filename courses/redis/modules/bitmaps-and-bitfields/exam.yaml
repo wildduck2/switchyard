@@ -1,0 +1,432 @@
+id: bitmaps-and-bitfields-exam
+title: "[[bitmaps-and-bitfields]] exam: Bitmaps and bitfields"
+intro: |
+  The practical part asks you to record activity in bitmaps and count it, combine daily bitmaps into retention answers, and keep packed counters that stop at their maximum.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-type
+    question: 'What does TYPE say for a bitmap?'
+    options:
+      - 'bitmap'
+      - text: 'string'
+        correct: true
+      - 'set'
+      - 'hash'
+    explain: 'A bitmap is a string read bit by bit.'
+
+  - id: e-setbit-reply
+    question: 'What does SETBIT return?'
+    options:
+      - 'OK'
+      - text: 'The bit''s old value'
+        correct: true
+      - 'The new length'
+      - 'The offset'
+    explain: '0 or 1, before the change.'
+
+  - id: e-getbit-past
+    question: 'What does GETBIT return for an offset past the end of the string?'
+    options:
+      - 'nil'
+      - 'An error'
+      - text: '0'
+        correct: true
+      - '1'
+    explain: 'Missing bits read as 0.'
+
+  - id: e-order
+    question: 'Which bit of the first byte is offset 0?'
+    options:
+      - 'The least significant'
+      - text: 'The most significant'
+        correct: true
+      - 'It depends on the CPU'
+      - 'The middle one'
+    explain: 'SETBIT k 0 1 makes the byte \x80.'
+
+  - id: e-grow
+    question: 'An empty key gets SETBIT k 799 1. How long is the string?'
+    options:
+      - '1 byte'
+      - text: '100 bytes'
+        correct: true
+      - '800 bytes'
+      - '799 bytes'
+    explain: 'Offset 799 is the last bit of byte 99.'
+
+  - id: e-huge-offset
+    question: 'Why is SETBIT at an offset near 2^32 risky?'
+    options:
+      - 'It fails'
+      - text: 'It allocates a 512 MB string at once, blocking the server'
+        correct: true
+      - 'It wraps to 0'
+      - 'It creates a new key'
+    explain: 'Grow large bitmaps gradually.'
+
+  - id: e-sparse
+    question: 'Why are bitmaps a poor fit for user IDs that are random 64-bit numbers?'
+    options:
+      - 'Bitmaps hold only 32 users'
+      - text: 'The string grows to the largest offset, so sparse huge IDs waste memory'
+        correct: true
+      - 'Bitmaps cannot be counted'
+      - 'Offsets must be even'
+    explain: 'Map IDs to a dense sequence, or use a set or HyperLogLog.'
+
+  - id: e-million
+    question: 'How big is a bitmap with one bit for each of a million users?'
+    options:
+      - '1 MB'
+      - text: 'About 125 KB'
+        correct: true
+      - '8 MB'
+      - '12 KB'
+    explain: 'A million bits is 125,000 bytes.'
+
+  - id: e-bitcount-units
+    question: 'What range does `BITCOUNT k 0 3` cover?'
+    options:
+      - 'Bits 0 to 3'
+      - text: 'Bytes 0 to 3, bits 0 to 31'
+        correct: true
+      - 'The first 3 set bits'
+      - 'The whole string'
+    explain: 'Ranges are bytes unless BIT is given.'
+
+  - id: e-bit-option
+    question: 'Which option makes BITCOUNT and BITPOS ranges count bits?'
+    options:
+      - 'BYTE'
+      - text: 'BIT'
+        correct: true
+      - 'BITS'
+      - 'RAW'
+    explain: 'Added in 7.0; BYTE is the default.'
+
+  - id: e-bitpos-none
+    question: 'What does BITPOS return when no bit in the given range matches?'
+    options:
+      - '0'
+      - text: '-1'
+        correct: true
+      - 'nil'
+      - 'An error'
+    explain: '-1 means no match.'
+
+  - id: e-bitpos-free
+    question: 'Bits 0 to 9 are set. What does BITPOS k 0 return?'
+    options:
+      - '-1'
+      - text: '10'
+        correct: true
+      - '0'
+      - '9'
+    explain: 'The first clear bit; with no end, the string is treated as followed by zeros.'
+
+  - id: e-and
+    question: 'Daily active bitmaps for three days. Which BITOP gives users active on all three?'
+    options:
+      - 'OR'
+      - text: 'AND'
+        correct: true
+      - 'XOR'
+      - 'ONE'
+    explain: 'AND keeps bits set in every input.'
+
+  - id: e-or
+    question: 'Which BITOP gives users active on any day?'
+    options:
+      - text: 'OR'
+        correct: true
+      - 'AND'
+      - 'DIFF'
+      - 'NOT'
+    explain: 'OR keeps bits set in any input.'
+
+  - id: e-not
+    question: 'How many keys does BITOP NOT take?'
+    options:
+      - 'Any number'
+      - text: 'Exactly one'
+        correct: true
+      - 'Two'
+      - 'None'
+    explain: 'It flips every bit of one key.'
+
+  - id: e-diff
+    question: 'What does BITOP DIFF d x y z compute?'
+    options:
+      - text: 'Bits in x and in none of y and z'
+        correct: true
+      - 'Bits in y or z but not x'
+      - 'Bits in exactly one key'
+      - 'Bits in x and any of y, z'
+    explain: 'DIFF arrived in 8.2.'
+
+  - id: e-diff1
+    question: 'Which operator gives bits in at least one of the later keys but not in the first?'
+    options:
+      - 'DIFF'
+      - text: 'DIFF1'
+        correct: true
+      - 'ANDOR'
+      - 'XOR'
+    explain: 'Users who appeared after day 1, for example.'
+
+  - id: e-andor
+    question: 'Which operator gives day-1 users who came back on any later day?'
+    options:
+      - 'AND'
+      - 'DIFF'
+      - text: 'ANDOR'
+        correct: true
+      - 'ONE'
+    explain: 'Bits in the first key and in at least one other.'
+
+  - id: e-one
+    question: 'What does BITOP ONE compute?'
+    options:
+      - 'Bits set in all keys'
+      - text: 'Bits set in exactly one of the keys'
+        correct: true
+      - 'Bits set in the first key only'
+      - 'The first set bit'
+    explain: 'XOR is bits set in an odd number of keys.'
+
+  - id: e-lengths
+    question: 'BITOP combines a 2-byte and a 10-byte string. How long is the result?'
+    options:
+      - '2 bytes'
+      - text: '10 bytes'
+        correct: true
+      - '12 bytes'
+      - 'It fails'
+    explain: 'Shorter inputs are padded with zero bytes.'
+
+  - id: e-bitop-reply
+    question: 'What does BITOP return?'
+    options:
+      - 'OK'
+      - text: 'The length in bytes of the result'
+        correct: true
+      - 'The number of set bits'
+      - 'The result'
+    explain: 'Use BITCOUNT to count the bits.'
+
+  - id: e-bitfield-types
+    question: 'What does `u5` mean in BITFIELD?'
+    options:
+      - 'A 5-byte unsigned integer'
+      - text: 'A 5-bit unsigned integer'
+        correct: true
+      - 'The fifth field'
+      - 'Five unsigned fields'
+    explain: 'u is unsigned, i signed, and the number is the width in bits.'
+
+  - id: e-u64
+    question: 'What is the widest unsigned type BITFIELD accepts?'
+    options:
+      - 'u64'
+      - text: 'u63'
+        correct: true
+      - 'u32'
+      - 'u128'
+    explain: 'Signed fields go to i64.'
+
+  - id: e-hash-index
+    question: 'With u16, which bit offset does `#4` mean?'
+    options:
+      - '4'
+      - '16'
+      - text: '64'
+        correct: true
+      - '20'
+    explain: '# multiplies the index by the width.'
+
+  - id: e-wrap
+    question: 'A u8 field holds 255. INCRBY u8 0 1 with the default overflow gives what?'
+    options:
+      - '256'
+      - '255'
+      - text: '0'
+        correct: true
+      - 'nil'
+    explain: 'WRAP is the default.'
+
+  - id: e-sat
+    question: 'With OVERFLOW SAT, a u8 field at 250 gets INCRBY 10. What is it?'
+    options:
+      - '4'
+      - text: '255'
+        correct: true
+      - '260'
+      - 'nil'
+    explain: 'SAT clamps at the maximum.'
+
+  - id: e-fail
+    question: 'With OVERFLOW FAIL, what does an overflowing INCRBY return?'
+    options:
+      - 'The wrapped value'
+      - text: 'nil, and the field is unchanged'
+        correct: true
+      - 'An error for the whole command'
+      - 'The maximum'
+    explain: 'Only that operation is refused.'
+
+  - id: e-overflow-scope
+    question: 'Which operations does an OVERFLOW clause apply to?'
+    options:
+      - 'The one before it'
+      - text: 'The operations after it in the same call'
+        correct: true
+      - 'Every later BITFIELD call'
+      - 'Only GET'
+    explain: 'Put it before the INCRBY it governs.'
+
+  - id: e-ro
+    question: 'Why use BITFIELD_RO on a replica?'
+    options:
+      - 'It is faster'
+      - text: 'BITFIELD is a write command and a read-only replica refuses it; BITFIELD_RO accepts only GET'
+        correct: true
+      - 'BITFIELD cannot GET'
+      - 'Replicas have no strings'
+    explain: 'Added in 6.0.'
+
+  - id: e-cmd-setbit
+    kind: command
+    question: 'Set bit 42 of `active` to 1.'
+    accept:
+      - redis-cli SETBIT active 42 1
+    pattern: '^(redis-cli )?(?i:setbit) active 42 1$'
+    explain: 'Key, offset, value.'
+
+  - id: e-cmd-getbit
+    kind: command
+    question: 'Read bit 42 of `active`.'
+    accept:
+      - redis-cli GETBIT active 42
+    pattern: '^(redis-cli )?(?i:getbit) active 42$'
+    explain: 'It returns 0 or 1.'
+
+  - id: e-cmd-bitcount
+    kind: command
+    question: 'Count the set bits in `active`.'
+    accept:
+      - redis-cli BITCOUNT active
+    pattern: '^(redis-cli )?(?i:bitcount) active$'
+    explain: 'With no range it counts the whole string.'
+
+  - id: e-cmd-bitpos
+    kind: command
+    question: 'Find the first clear bit in `slots`.'
+    accept:
+      - redis-cli BITPOS slots 0
+    pattern: '^(redis-cli )?(?i:bitpos) slots 0$'
+    explain: 'The first free slot.'
+
+  - id: e-cmd-bitop-and
+    kind: command
+    question: 'Store in `both` the bits set in both `d1` and `d2`.'
+    accept:
+      - redis-cli BITOP AND both d1 d2
+    pattern: '^(redis-cli )?(?i:bitop) (?i:and) both d1 d2$'
+    explain: 'The destination comes after the operator.'
+
+  - id: e-cmd-bitop-or
+    kind: command
+    question: 'Store in `either` the bits set in `d1` or `d2`.'
+    accept:
+      - redis-cli BITOP OR either d1 d2
+    pattern: '^(redis-cli )?(?i:bitop) (?i:or) either d1 d2$'
+    explain: 'OR keeps bits set in any input.'
+
+  - id: e-cmd-bitfield-get
+    kind: command
+    question: 'Read the 8-bit unsigned field at index 3 of `arr`.'
+    accept:
+      - redis-cli BITFIELD arr GET u8 '#3'
+    pattern: '^(redis-cli )?(?i:bitfield(_ro)?) arr (?i:get) u8 (''#3''|"#3"|\\#3|24)$'
+    explain: 'Index 3 of u8 is bit offset 24.'
+
+  - id: e-cmd-bitfield-incr
+    kind: command
+    question: 'Add 1 to the 4-bit unsigned field at index 0 of `c`, stopping at its maximum.'
+    accept:
+      - redis-cli BITFIELD c OVERFLOW SAT INCRBY u4 '#0' 1
+    pattern: '^(redis-cli )?(?i:bitfield) c (?i:overflow) (?i:sat) (?i:incrby) u4 (''#0''|"#0"|\\#0|0) 1$'
+    explain: 'OVERFLOW SAT before the INCRBY.'
+
+  - id: e-cmd-strlen
+    kind: command
+    question: 'Read how many bytes the bitmap `active` takes as a string.'
+    accept:
+      - redis-cli STRLEN active
+    pattern: '^(redis-cli )?(?i:strlen) active$'
+    explain: 'A bitmap is a string.'
+
+practical:
+  tasks:
+    - id: p-active
+      title: Daily actives
+      goal: |
+        Mark users 0, 3, 8 and 9 as active in `exam:dau`, then write the number of active users and the lowest inactive user ID, on two lines, to `/home/learner/lab/exam-bits/dau.txt`.
+      hints:
+        - '`SETBIT`, then `BITCOUNT` and `BITPOS exam:dau 0`.'
+      folder: /home/learner/lab/exam-bits
+      setup: |
+        mkdir -p /home/learner/lab/exam-bits
+        redis-cli DEL exam:dau >/dev/null
+      checks:
+        - name: dau.txt says 4 then 1
+          run: cat /home/learner/lab/exam-bits/dau.txt
+          expect: |
+            4
+            1
+      solution: |
+        for u in 0 3 8 9; do redis-cli SETBIT exam:dau $u 1; done
+        redis-cli --raw BITCOUNT exam:dau > ~/lab/exam-bits/dau.txt
+        redis-cli --raw BITPOS exam:dau 0 >> ~/lab/exam-bits/dau.txt
+
+    - id: p-retention
+      title: Retention
+      goal: |
+        `exam:d1`, `exam:d2` and `exam:d3` are daily bitmaps. Store in `exam:only-d1` the users active on day 1 and on no other day, and in `exam:once` the users active on exactly one day.
+      hints:
+        - '`BITOP DIFF` and `BITOP ONE`.'
+      setup: |
+        redis-cli DEL exam:d1 exam:d2 exam:d3 exam:only-d1 exam:once >/dev/null
+        for u in 1 2 3; do redis-cli SETBIT exam:d1 $u 1 >/dev/null; done
+        for u in 2 4; do redis-cli SETBIT exam:d2 $u 1 >/dev/null; done
+        for u in 3 4 5; do redis-cli SETBIT exam:d3 $u 1 >/dev/null; done
+      checks:
+        - name: only-d1 is user 1
+          run: for u in 1 2 3 4 5; do redis-cli --raw GETBIT exam:only-d1 $u; done | tr '\n' ' '
+          expect: 1 0 0 0 0
+        - name: once is users 1 and 5
+          run: for u in 1 2 3 4 5; do redis-cli --raw GETBIT exam:once $u; done | tr '\n' ' '
+          expect: 1 0 0 0 1
+      solution: |
+        redis-cli BITOP DIFF exam:only-d1 exam:d1 exam:d2 exam:d3
+        redis-cli BITOP ONE exam:once exam:d1 exam:d2 exam:d3
+
+    - id: p-packed
+      title: Packed counters
+      goal: |
+        `exam:hits` holds one 8-bit unsigned counter per page, by index. Add 100 hits to page 0 and 300 hits to page 1 in one command, so each counter stops at its maximum instead of wrapping.
+      hints:
+        - "`BITFIELD exam:hits OVERFLOW SAT INCRBY u8 '#0' 100 INCRBY u8 '#1' 300`"
+      setup: |
+        redis-cli DEL exam:hits >/dev/null
+      checks:
+        - name: page 0 has 100 and page 1 has 255
+          run: redis-cli --raw BITFIELD_RO exam:hits GET u8 '#0' GET u8 '#1'
+          expect: |
+            100
+            255
+      solution: |
+        redis-cli BITFIELD exam:hits OVERFLOW SAT INCRBY u8 '#0' 100 INCRBY u8 '#1' 300

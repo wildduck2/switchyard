@@ -1,0 +1,435 @@
+id: arrays-exam
+title: "[[arrays]] exam: Arrays"
+intro: |
+  The practical part asks you to fill and read an array by index, keep a ring of recent values, and search and aggregate an array on the server.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-since
+    question: 'Which release added the Array type?'
+    options:
+      - '7.4'
+      - '8.0'
+      - text: '8.8'
+        correct: true
+      - '8.10'
+    explain: 'It is still a preview in 8.10.'
+
+  - id: e-preview
+    question: 'What does "preview" mean for arrays?'
+    options:
+      - 'It needs a module'
+      - text: 'Its commands may still change in later releases'
+        correct: true
+      - 'It is read-only'
+      - 'It is a paid feature'
+    explain: 'Check the release notes before relying on details.'
+
+  - id: e-type
+    question: 'What does TYPE return for an array?'
+    options:
+      - 'list'
+      - text: 'array'
+        correct: true
+      - 'hash'
+      - 'string'
+    explain: 'A core type of its own.'
+
+  - id: e-arget-cost
+    question: 'What does ARGET cost?'
+    options:
+      - text: 'O(1)'
+        correct: true
+      - 'O(N)'
+      - 'O(log N)'
+      - 'It depends on the index'
+    explain: 'Directory entry, then slice position.'
+
+  - id: e-list-vs-array
+    question: 'Why is ARGET a 500000 faster than LINDEX l 500000?'
+    options:
+      - 'Arrays are compressed'
+      - text: 'An array looks the index up; a list walks from the nearer end'
+        correct: true
+      - 'Lists are on disk'
+      - 'They are the same'
+    explain: 'Lists are fast only at the ends.'
+
+  - id: e-len-count
+    question: 'An array has values at 0, 1 and 49. What are ARLEN and ARCOUNT?'
+    options:
+      - '3 and 3'
+      - text: '50 and 3'
+        correct: true
+      - '49 and 3'
+      - '50 and 50'
+    explain: 'ARLEN is the highest index plus one.'
+
+  - id: e-arget-empty
+    question: 'What does ARGET return for an empty index?'
+    options:
+      - '0'
+      - text: 'nil'
+        correct: true
+      - 'An error'
+      - 'An empty string'
+    explain: 'Empty positions read as nil.'
+
+  - id: e-armget
+    question: 'What does ARMGET return?'
+    options:
+      - 'The values in index order'
+      - text: 'One reply per index asked, in the order asked, nil for empty ones'
+        correct: true
+      - 'Only the non-empty values'
+      - 'Index-value pairs'
+    explain: 'ARSCAN returns pairs.'
+
+  - id: e-getrange-scan
+    question: 'Which returns only positions that hold values, as index-value pairs?'
+    options:
+      - 'ARGETRANGE'
+      - text: 'ARSCAN'
+        correct: true
+      - 'ARMGET'
+      - 'ARLASTITEMS'
+    explain: 'ARGETRANGE returns nil for each empty position.'
+
+  - id: e-scan-cost
+    question: 'Why use ARSCAN rather than ARGETRANGE over a wide, sparse range?'
+    options:
+      - 'ARGETRANGE is deprecated'
+      - text: 'ARSCAN''s cost follows the values present; ARGETRANGE returns every position'
+        correct: true
+      - 'ARSCAN sorts the values'
+      - 'ARGETRANGE needs a cursor'
+    explain: 'A huge range of nils is wasted work.'
+
+  - id: e-cursor-start
+    question: 'A new array gets ARSET a 0 x y. What does ARNEXT return?'
+    options:
+      - '2'
+      - text: '0'
+        correct: true
+      - '1'
+      - 'nil'
+    explain: 'ARSET does not move the insertion cursor.'
+
+  - id: e-arinsert
+    question: 'Where does ARINSERT write?'
+    options:
+      - 'At the end of the array'
+      - text: 'At the insertion cursor, moving it on'
+        correct: true
+      - 'At index 0'
+      - 'At a random index'
+    explain: 'It overwrites whatever is at those positions.'
+
+  - id: e-arseek
+    question: 'What does ARSEEK do?'
+    options:
+      - 'Finds a value'
+      - text: 'Moves the insertion cursor to an index'
+        correct: true
+      - 'Reads an index'
+      - 'Scans the array'
+    explain: 'ARNEXT reads it.'
+
+  - id: e-arring
+    question: 'ARRING r 3 a b c d. Which values does r hold?'
+    options:
+      - 'a b c'
+      - text: 'b c d'
+        correct: true
+      - 'a b c d'
+      - 'd only'
+    explain: 'The ring has three slots; d overwrote a.'
+
+  - id: e-lastitems
+    question: 'What does ARLASTITEMS return?'
+    options:
+      - 'The values at the highest indexes'
+      - text: 'The most recently inserted values, ending at the insertion cursor'
+        correct: true
+      - 'The last values written by ARSET'
+      - 'The values deleted last'
+    explain: 'REV returns them newest first.'
+
+  - id: e-capped-log
+    question: 'Why is ARRING simpler than LPUSH plus LTRIM for a capped log?'
+    options:
+      - 'It is a list'
+      - text: 'It overwrites the oldest slot itself, with no trimming command'
+        correct: true
+      - 'It compresses'
+      - 'It is not'
+    explain: 'One command per insert.'
+
+  - id: e-ardel-shift
+    question: 'a holds x, y, z at 0, 1, 2. After ARDEL a 1, what is at index 2?'
+    options:
+      - 'Nothing'
+      - text: 'z'
+        correct: true
+      - 'y'
+      - 'x'
+    explain: 'Deleting never shifts values.'
+
+  - id: e-ardelrange-cost
+    question: 'What decides ARDELRANGE''s cost?'
+    options:
+      - 'The width of the range'
+      - text: 'The values and slices it touches, not the numeric span'
+        correct: true
+      - 'The array length'
+      - 'It is O(1)'
+    explain: 'Clearing a wide, sparse range is cheap.'
+
+  - id: e-armset
+    question: 'Which command writes values at scattered indexes in one call?'
+    options:
+      - 'ARSET'
+      - text: 'ARMSET'
+        correct: true
+      - 'ARINSERT'
+      - 'ARRING'
+    explain: 'ARSET writes a run from one index.'
+
+  - id: e-arop-sum
+    question: 'A range holds 10, 20 and abc. What does AROP SUM return?'
+    options:
+      - 'An error'
+      - text: '30'
+        correct: true
+      - '0'
+      - 'nil'
+    explain: 'Values that are not numbers are skipped.'
+
+  - id: e-arop-used
+    question: 'What does AROP ... USED return?'
+    options:
+      - 'Memory used'
+      - text: 'How many positions in the range hold values'
+        correct: true
+      - 'The highest index'
+      - 'The sum'
+    explain: 'The range''s own count.'
+
+  - id: e-argrep-exact
+    question: 'Which ARGREP predicate requires the whole value to equal a string?'
+    options:
+      - 'MATCH'
+      - text: 'EXACT'
+        correct: true
+      - 'GLOB'
+      - 'RE'
+    explain: 'MATCH means contains.'
+
+  - id: e-argrep-match
+    question: 'What does ARGREP ... MATCH "/home" find?'
+    options:
+      - 'Values equal to /home'
+      - text: 'Values that contain /home'
+        correct: true
+      - 'Values starting with /home'
+      - 'Keys named /home'
+    explain: 'Use GLOB or RE for anchors.'
+
+  - id: e-argrep-and
+    question: 'How do two ARGREP predicates combine by default?'
+    options:
+      - 'AND'
+      - text: 'OR'
+        correct: true
+      - 'XOR'
+      - 'They cannot be combined'
+    explain: 'Add AND to require both.'
+
+  - id: e-encoding
+    question: 'What encoding does OBJECT ENCODING report for an array?'
+    options:
+      - 'listpack'
+      - text: 'sliced-array'
+        correct: true
+      - 'quicklist'
+      - 'hashtable'
+    explain: 'A directory of fixed-size slices.'
+
+  - id: e-slice-size
+    question: 'How many positions does a slice hold by default?'
+    options:
+      - '128'
+      - '1024'
+      - text: '4096'
+        correct: true
+      - '65536'
+    explain: 'array-slice-size.'
+
+  - id: e-sparse-slices
+    question: 'How does a slice with very few values store them?'
+    options:
+      - 'As a full array of positions'
+      - text: 'Sparsely, as index-value pairs'
+        correct: true
+      - 'Compressed with LZF'
+      - 'In a separate key'
+    explain: 'array-sparse-kmin and kmax choose the form.'
+
+  - id: e-cmd-arset
+    kind: command
+    question: 'Write `a`, `b` and `c` at indexes 0, 1 and 2 of `arr`.'
+    accept:
+      - redis-cli ARSET arr 0 a b c
+    pattern: '^(redis-cli )?(?i:arset) arr 0 a b c$'
+    explain: 'ARSET writes a run from an index.'
+
+  - id: e-cmd-arget
+    kind: command
+    question: 'Read index 7 of `arr`.'
+    accept:
+      - redis-cli ARGET arr 7
+    pattern: '^(redis-cli )?(?i:arget) arr 7$'
+    explain: 'O(1).'
+
+  - id: e-cmd-arscan
+    kind: command
+    question: 'List the values in indexes 0 to 100 of `arr`, skipping empty ones.'
+    accept:
+      - redis-cli ARSCAN arr 0 100
+    pattern: '^(redis-cli )?(?i:arscan) arr 0 100( (?i:limit) [0-9]+)?$'
+    explain: 'Index-value pairs.'
+
+  - id: e-cmd-arring
+    kind: command
+    question: 'Insert `v` into `log` as a ring of 10 slots.'
+    accept:
+      - redis-cli ARRING log 10 v
+    pattern: '^(redis-cli )?(?i:arring) log 10 v$'
+    explain: 'Size comes before the values.'
+
+  - id: e-cmd-arlast
+    kind: command
+    question: 'Read the 5 most recently inserted values of `log`, newest first.'
+    accept:
+      - redis-cli ARLASTITEMS log 5 REV
+    pattern: '^(redis-cli )?(?i:arlastitems) log 5 (?i:rev)$'
+    explain: 'REV reverses to newest first.'
+
+  - id: e-cmd-arlen
+    kind: command
+    question: 'Read the length of `arr`.'
+    accept:
+      - redis-cli ARLEN arr
+    pattern: '^(redis-cli )?(?i:arlen) arr$'
+    explain: 'Highest index plus one.'
+
+  - id: e-cmd-arcount
+    kind: command
+    question: 'Count the values stored in `arr`.'
+    accept:
+      - redis-cli ARCOUNT arr
+    pattern: '^(redis-cli )?(?i:arcount) arr$'
+    explain: 'O(1).'
+
+  - id: e-cmd-arop
+    kind: command
+    question: 'Sum the numbers in indexes 0 to 23 of `sales`.'
+    accept:
+      - redis-cli AROP sales 0 23 SUM
+    pattern: '^(redis-cli )?(?i:arop) sales 0 23 (?i:sum)$'
+    explain: 'Computed on the server.'
+
+  - id: e-cmd-arinfo
+    kind: command
+    question: 'Show the layout of `arr`, with its dense and sparse slice counts.'
+    accept:
+      - redis-cli ARINFO arr FULL
+    pattern: '^(redis-cli )?(?i:arinfo) arr (?i:full)$'
+    explain: 'FULL walks the slices.'
+
+  - id: e-cmd-ardel
+    kind: command
+    question: 'Empty index 3 of `arr`.'
+    accept:
+      - redis-cli ARDEL arr 3
+    pattern: '^(redis-cli )?(?i:ardel) arr 3$'
+    explain: 'Later values do not shift.'
+
+  - id: e-cmd-arnext
+    kind: command
+    question: 'Read where ARINSERT would write next in `arr`.'
+    accept:
+      - redis-cli ARNEXT arr
+    pattern: '^(redis-cli )?(?i:arnext) arr$'
+    explain: 'The insertion cursor.'
+
+practical:
+  tasks:
+    - id: p-fill
+      title: Fill and read
+      goal: |
+        Write `mon`, `tue` and `wed` at indexes 0 to 2 of `exam:days` in one command, and `sun` at index 6. Then write the values at indexes 2, 3 and 6, one per line, to `/home/learner/lab/exam-arr/days.txt`, with an empty line for the empty index.
+      hints:
+        - '`ARSET`, then `ARMGET exam:days 2 3 6`.'
+      folder: /home/learner/lab/exam-arr
+      setup: |
+        mkdir -p /home/learner/lab/exam-arr
+        redis-cli DEL exam:days >/dev/null
+      checks:
+        - name: days.txt has wed, an empty line and sun
+          run: sed -n l /home/learner/lab/exam-arr/days.txt
+          expect: |
+            wed$
+            $
+            sun$
+        - name: ARCOUNT is 4
+          run: redis-cli --raw ARCOUNT exam:days
+          expect: "4"
+      solution: |
+        redis-cli ARSET exam:days 0 mon tue wed
+        redis-cli ARSET exam:days 6 sun
+        redis-cli --raw ARMGET exam:days 2 3 6 > ~/lab/exam-arr/days.txt
+
+    - id: p-ring
+      title: The last three
+      goal: |
+        Insert the values `e1` to `e5`, in order, into `exam:ring` as a ring of 3 slots, so that it keeps the last three.
+      hints:
+        - '`ARRING exam:ring 3 e1 e2 e3 e4 e5`'
+      setup: |
+        redis-cli DEL exam:ring >/dev/null
+      checks:
+        - name: the last three are e3, e4, e5
+          run: redis-cli --raw ARLASTITEMS exam:ring 3 | tr '\n' ' '
+          expect: e3 e4 e5
+        - name: the array holds three values
+          run: redis-cli --raw ARCOUNT exam:ring
+          expect: "3"
+      solution: |
+        redis-cli ARRING exam:ring 3 e1 e2 e3 e4 e5
+
+    - id: p-search
+      title: Search and sum
+      goal: |
+        `exam:orders` holds order totals as numbers, and the word `void` for cancelled orders, at indexes 0 to 9. Write the indexes of the void orders, one per line, to `/home/learner/lab/exam-arr2/void.txt`, and the sum of the totals to `/home/learner/lab/exam-arr2/sum.txt`, both computed on the server.
+      hints:
+        - '`ARGREP exam:orders 0 9 EXACT void` and `AROP exam:orders 0 9 SUM`.'
+      folder: /home/learner/lab/exam-arr2
+      setup: |
+        mkdir -p /home/learner/lab/exam-arr2
+        redis-cli DEL exam:orders >/dev/null
+        redis-cli ARSET exam:orders 0 10 void 25 5 void 60 >/dev/null
+      checks:
+        - name: void.txt has 1 and 4
+          run: cat /home/learner/lab/exam-arr2/void.txt
+          expect: |
+            1
+            4
+        - name: sum.txt says 100
+          run: cat /home/learner/lab/exam-arr2/sum.txt
+          expect: "100"
+      solution: |
+        redis-cli --raw ARGREP exam:orders 0 9 EXACT void > ~/lab/exam-arr2/void.txt
+        redis-cli --raw AROP exam:orders 0 9 SUM > ~/lab/exam-arr2/sum.txt

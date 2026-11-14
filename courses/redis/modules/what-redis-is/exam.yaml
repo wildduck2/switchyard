@@ -1,0 +1,458 @@
+id: what-redis-is-exam
+title: "[[what-redis-is]] exam: What Redis is"
+intro: |
+  The practical part asks you to fix a key that holds the wrong type, record facts the server reports about itself, and read a command's documentation from the server.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-redis-is
+    question: 'Which sentence describes Redis best?'
+    options:
+      - 'A relational database with an in-memory cache in front of it'
+      - text: 'A server that keeps typed data structures at keys, serves them from memory and runs commands one at a time'
+        correct: true
+      - 'A file store that keeps every value as a string on disk'
+      - 'A message broker that cannot store data'
+    explain: 'Redis is a data structure server: each key holds a value of one type, the data is served from RAM, and commands run one after another.'
+
+  - id: e-atomic-incr
+    question: 'counter is 41. Two clients send `INCR counter` at the same moment. What is counter afterwards?'
+    options:
+      - '42, because both read 41'
+      - text: '43'
+        correct: true
+      - 'It depends on network timing'
+      - 'An error for the second client'
+    explain: 'Commands run one at a time to completion, so the second INCR starts only after the first has written 42.'
+
+  - id: e-slow-command
+    question: 'Why can one slow command hurt every client of a Redis server?'
+    options:
+      - 'It fills the network buffer of the other clients'
+      - text: 'The server runs commands one at a time, so every other command waits until it finishes'
+        correct: true
+      - 'It forces the server to restart'
+      - 'It turns off persistence until it ends'
+    explain: 'Commands execute on one thread. While an O(N) command walks a large key, no other command runs.'
+
+  - id: e-memory-restart
+    question: 'Redis serves data from memory. What happens to the data when a server configured with snapshots restarts?'
+    options:
+      - 'It is always lost'
+      - text: 'The server loads the last snapshot from disk when it starts'
+        correct: true
+      - 'The client has to send it again'
+      - 'It is read from the replicas only'
+    explain: 'RDB snapshots and the AOF are loaded at start-up. How much is lost in a crash depends on how often they are written.'
+
+  - id: e-vm-removed
+    question: 'Why was Redis''s old virtual memory feature, which swapped values to disk, removed?'
+    options:
+      - 'Disks became too small'
+      - text: 'A server that sometimes waits on a disk loses the speed that is the point of Redis'
+        correct: true
+      - 'It was replaced by Redis Cluster'
+      - 'It broke replication'
+    explain: 'The docs record virtual memory as deprecated and removed in 2.6: serving from RAM is the design.'
+
+  - id: e-type-zset
+    question: '`TYPE leaderboard:global` answers `zset`. What is it?'
+    options:
+      - 'A compressed string'
+      - text: 'A sorted set'
+        correct: true
+      - 'A list kept in order'
+      - 'A set of size zero'
+    explain: 'zset is the internal name for the sorted set type.'
+
+  - id: e-type-json
+    question: 'What does `TYPE` answer for a key holding a JSON document?'
+    options:
+      - '`json`'
+      - '`string`'
+      - text: '`ReJSON-RL`'
+        correct: true
+      - '`hash`'
+    explain: 'The JSON type keeps the name it had as the RedisJSON module, ReJSON-RL.'
+
+  - id: e-type-geo
+    question: 'What does `TYPE geo:cities` answer for a key made with `GEOADD`?'
+    options:
+      - '`geo`'
+      - text: '`zset`'
+        correct: true
+      - '`hash`'
+      - '`string`'
+    explain: 'Geospatial data is stored in a sorted set, with each place''s geohash as its score.'
+
+  - id: e-type-hll
+    question: 'A key holds a HyperLogLog made with `PFADD`. What does `TYPE` say?'
+    options:
+      - '`hyperloglog`'
+      - text: '`string`'
+        correct: true
+      - '`set`'
+      - '`MBbloom--`'
+    explain: 'A HyperLogLog is a string with a special encoding, which the PF commands read and write.'
+
+  - id: e-wrongtype
+    question: '`colours` is a list. What does `GET colours` do?'
+    options:
+      - 'Returns the elements joined by spaces'
+      - 'Returns `(nil)`'
+      - text: 'Fails with a WRONGTYPE error and leaves the key as it was'
+        correct: true
+      - 'Converts the list to a string'
+    explain: 'A command used on a key of another type is refused with WRONGTYPE.'
+
+  - id: e-change-type
+    question: '`todo` holds a string, and you want it to be a list. What do you do?'
+    options:
+      - '`RPUSH todo a b`, which converts it'
+      - text: 'Delete the key, then write it with a list command'
+        correct: true
+      - '`TYPE todo list`'
+      - '`SET todo` with the TYPE option'
+    explain: 'A key keeps its type until it is deleted. DEL todo, then RPUSH todo a b.'
+
+  - id: e-empty-list
+    question: 'A list''s only element is popped. What does `EXISTS` return for the key afterwards?'
+    options:
+      - text: '0'
+        correct: true
+      - '1'
+      - 'An error'
+      - 'The list length'
+    explain: 'Redis deletes a collection key when its last element goes.'
+
+  - id: e-colons
+    question: 'What is the colon in a key such as `user:42`?'
+    options:
+      - 'A separator the server uses to make folders'
+      - 'A field selector, like a hash field'
+      - text: 'Part of the key''s name, a convention for grouping keys'
+        correct: true
+      - 'A database number'
+    explain: 'Redis sees user:42 as one binary-safe string. The colon only helps people and tools.'
+
+  - id: e-key-size
+    question: 'How large can a key be?'
+    options:
+      - '64 bytes'
+      - '1 KB'
+      - text: '512 MB, though real keys are a few dozen bytes'
+        correct: true
+      - 'Unlimited'
+    explain: 'Keys are binary-safe strings with the same 512 MB limit as string values.'
+
+  - id: e-choose-hash
+    question: 'You store user profiles and often change one field, such as the last login time. Which type fits?'
+    options:
+      - 'A string holding the profile as JSON, rewritten each time'
+      - text: 'A hash, one field per attribute'
+        correct: true
+      - 'A set of attribute values'
+      - 'A list of fields in a fixed order'
+    explain: 'A hash reads and writes single fields in place. A JSON string would have to be read and rewritten whole.'
+
+  - id: e-choose-set
+    question: 'You need to ask "has this user already voted?" for millions of users. Which type answers exactly?'
+    options:
+      - 'A list'
+      - text: 'A set'
+        correct: true
+      - 'A sorted set by vote time'
+      - 'A string per vote'
+    explain: 'SISMEMBER tests membership in O(1). A Bloom filter would be smaller but can give false positives.'
+
+  - id: e-ping-arg
+    question: 'What does `PING "hello"` return?'
+    options:
+      - '`PONG`'
+      - text: '`"hello"`'
+        correct: true
+      - '`PONG hello`'
+      - 'An error: PING takes no argument'
+    explain: 'With an argument, PING returns that argument, which helps a client match a reply to its request.'
+
+  - id: e-ping-vs-echo
+    question: 'Why do clients use `PING` rather than `ECHO` to check a connection?'
+    options:
+      - 'ECHO is slower'
+      - text: 'PING also works on a connection that is subscribed to channels, where most commands are refused'
+        correct: true
+      - 'ECHO was removed in Redis 8'
+      - 'ECHO needs authentication'
+    explain: 'A subscribed connection accepts only the subscribe commands, PING, RESET and QUIT.'
+
+  - id: e-time
+    question: 'What does `TIME` return?'
+    options:
+      - 'The server''s uptime'
+      - text: 'The server''s clock, as seconds since 1970 and microseconds'
+        correct: true
+      - 'The time of the last save'
+      - 'The client''s clock'
+    explain: 'TIME gives two numbers: Unix seconds and the microseconds within that second.'
+
+  - id: e-redis-mode
+    question: '`INFO server` shows `redis_mode:standalone`. What does that tell you?'
+    options:
+      - 'Persistence is off'
+      - text: 'The server runs on its own, not as part of a cluster or as a Sentinel'
+        correct: true
+      - 'It has no clients'
+      - 'It is a replica'
+    explain: 'redis_mode is standalone, cluster or sentinel.'
+
+  - id: e-run-id
+    question: 'What is the `run_id` in `INFO server`?'
+    options:
+      - 'The process ID of the server'
+      - text: 'A random name the server picks each time it starts'
+        correct: true
+      - 'The version of the configuration file'
+      - 'The ID of the last command run'
+    explain: 'Replicas use it to know whether they are still talking to the same running primary.'
+
+  - id: e-maxmemory-zero
+    question: '`maxmemory_human` is `0B`. What does that mean?'
+    options:
+      - 'The server has no memory left'
+      - text: 'No limit is set: the server can grow until the machine runs out'
+        correct: true
+      - 'Eviction is on'
+      - 'The data is on disk'
+    explain: 'A maxmemory of 0 means no limit. Caches set one and an eviction policy.'
+
+  - id: e-noeviction
+    question: 'With a memory limit set and `maxmemory-policy noeviction`, what happens when the limit is reached?'
+    options:
+      - 'The oldest keys are deleted'
+      - text: 'Commands that would add data fail with an error'
+        correct: true
+      - 'The server writes to swap'
+      - 'The server restarts'
+    explain: 'noeviction keeps every key and refuses writes, rather than lose data.'
+
+  - id: e-redis8-folded
+    question: 'What did Redis 8.0 change about the query engine and JSON?'
+    options:
+      - 'It removed them'
+      - text: 'They ship with the server as part of Redis Open Source, with no separate install'
+        correct: true
+      - 'They became paid features'
+      - 'They moved to a separate server'
+    explain: '8.0 folded the former modules into one distribution and renamed Community Edition to Redis Open Source.'
+
+  - id: e-vectorset-path
+    question: 'In `MODULE LIST`, `vectorset` has an empty path. Why?'
+    options:
+      - 'It failed to load'
+      - text: 'It is built into the server binary rather than loaded from a .so file'
+        correct: true
+      - 'It is a paid module'
+      - 'It is loaded from the network'
+    explain: 'The other four are separate .so files the configuration loads; vector sets are compiled in.'
+
+  - id: e-release-array
+    question: 'Which release added the Array type?'
+    options:
+      - '8.0'
+      - '8.4'
+      - text: '8.8'
+        correct: true
+      - '8.10'
+    explain: '8.8 brought the Array type, INCREX, XNACK and hash-field notifications.'
+
+  - id: e-cmd-ping
+    kind: command
+    question: 'Check that the server on this machine is alive.'
+    accept:
+      - redis-cli PING
+    pattern: '^(redis-cli )?(?i:ping)$'
+    explain: 'PING answers PONG from a live server.'
+
+  - id: e-cmd-dbsize
+    kind: command
+    question: 'Count the keys in the current database.'
+    accept:
+      - redis-cli DBSIZE
+    pattern: '^(redis-cli )?(?i:dbsize)$'
+    explain: 'DBSIZE returns the number of keys in the selected database.'
+
+  - id: e-cmd-type
+    kind: command
+    question: 'Find out what type of value the key `user:1` holds.'
+    accept:
+      - redis-cli TYPE user:1
+    pattern: '^(redis-cli )?(?i:type) user:1$'
+    explain: 'TYPE returns the type name, here hash.'
+
+  - id: e-cmd-info-server
+    kind: command
+    question: 'Show the server section of INFO, with the version and the mode.'
+    accept:
+      - redis-cli INFO server
+    pattern: '^(redis-cli )?(?i:info) (?i:server)$'
+    explain: 'INFO takes a section name; server holds the version, mode, process and port.'
+
+  - id: e-cmd-hgetall
+    kind: command
+    question: 'Read every field and value of the hash `user:1`.'
+    accept:
+      - redis-cli HGETALL user:1
+    pattern: '^(redis-cli )?(?i:hgetall) user:1$'
+    explain: 'HGETALL returns field, value, field, value.'
+
+  - id: e-cmd-time
+    kind: command
+    question: 'Ask the server for its clock.'
+    accept:
+      - redis-cli TIME
+    pattern: '^(redis-cli )?(?i:time)$'
+    explain: 'TIME returns seconds and microseconds.'
+
+  - id: e-cmd-ping-msg
+    kind: command
+    question: 'Send a PING that returns the word `ready` instead of PONG.'
+    accept:
+      - redis-cli PING ready
+    pattern: '^(redis-cli )?(?i:ping) ("ready"|''ready''|ready)$'
+    explain: 'PING with an argument returns the argument.'
+
+  - id: e-cmd-module-list
+    kind: command
+    question: 'List the modules the server has loaded.'
+    accept:
+      - redis-cli MODULE LIST
+    pattern: '^(redis-cli )?(?i:module) (?i:list)$'
+    explain: 'MODULE LIST names each module with its version and path.'
+
+  - id: e-cmd-command-docs
+    kind: command
+    question: 'Read the documentation the server holds for `GETEX`, including the version that added it.'
+    accept:
+      - redis-cli COMMAND DOCS GETEX
+    pattern: '^(redis-cli )?(?i:command) (?i:docs) (?i:getex)$'
+    explain: 'COMMAND DOCS returns the summary, since, group, complexity and arguments.'
+
+  - id: e-cmd-command-info
+    kind: command
+    question: 'Show the arity, flags and key positions of `MSET`.'
+    accept:
+      - redis-cli COMMAND INFO MSET
+    pattern: '^(redis-cli )?(?i:command) (?i:info) (?i:mset)$'
+    explain: 'COMMAND INFO returns how the server treats a command: arity, flags, keys, categories and tips.'
+
+  - id: e-cmd-object-help
+    kind: command
+    question: 'List the subcommands of `OBJECT`.'
+    accept:
+      - redis-cli OBJECT HELP
+    pattern: '^(redis-cli )?(?i:object) (?i:help)$'
+    explain: 'Every container command answers HELP with its subcommands.'
+
+  - id: e-cmd-info-memory
+    kind: command
+    question: 'Show the memory section of INFO.'
+    accept:
+      - redis-cli INFO memory
+    pattern: '^(redis-cli )?(?i:info) (?i:memory)$'
+    explain: 'INFO memory includes used_memory, maxmemory and the eviction policy.'
+
+  - id: e-arity-negative
+    question: '`COMMAND INFO` gives a command an arity of `-2`. What does that mean?'
+    options:
+      - 'It is deprecated'
+      - text: 'It takes at least two words, its name included'
+        correct: true
+      - 'It takes exactly two arguments after its name'
+      - 'It takes no arguments'
+    explain: 'A negative arity is a minimum; a positive one is exact, counting the name.'
+
+  - id: e-tips
+    question: 'A command''s tips say `request_policy:all_shards` and `response_policy:agg_sum`. What does a cluster client do?'
+    options:
+      - text: 'Sends it to every shard and adds the answers'
+        correct: true
+      - 'Sends it to one random shard'
+      - 'Refuses to send it'
+      - 'Sends it to the shard owning slot 0'
+    explain: 'DBSIZE is such a command: each shard counts its own keys, and the total is the sum.'
+
+practical:
+  tasks:
+    - id: p-fix-type
+      title: The wrong kind of value
+      goal: |
+        The key `exam:tags` should be a set holding `redis`, `cache` and `fast`, but it holds a string. Make it a set with exactly those three members.
+      hints:
+        - 'A key keeps its type until it is deleted.'
+        - '`SADD key member...` creates a set.'
+      setup: |
+        redis-cli SET exam:tags "redis cache fast" >/dev/null
+      checks:
+        - name: exam:tags is a set
+          run: redis-cli TYPE exam:tags
+          expect: set
+        - name: it holds exactly cache, fast and redis
+          run: redis-cli --raw SMEMBERS exam:tags | sort
+          expect: |
+            cache
+            fast
+            redis
+      solution: |
+        redis-cli DEL exam:tags
+        redis-cli SADD exam:tags redis cache fast
+
+    - id: p-server-facts
+      title: Facts from the server
+      goal: |
+        Write three lines to `/home/learner/lab/exam-facts/facts.txt`, each copied from the server's own answers: the `redis_mode` line of `INFO server`, the `tcp_port` line of `INFO server`, and the number of keys `DBSIZE` reports, as a bare number.
+      hints:
+        - '`INFO` ends its lines with a carriage return. `tr -d "\r"` removes it.'
+        - '`redis-cli --raw DBSIZE` prints the bare number.'
+      folder: /home/learner/lab/exam-facts
+      setup: |
+        mkdir -p /home/learner/lab/exam-facts
+      checks:
+        - name: facts.txt has the mode and the port
+          run: head -n 2 /home/learner/lab/exam-facts/facts.txt
+          expect: |
+            redis_mode:standalone
+            tcp_port:6379
+        - name: its third line is the number of keys DBSIZE reports now
+          run: |
+            f=/home/learner/lab/exam-facts/facts.txt
+            [ "$(wc -l < "$f" 2>/dev/null)" = 3 ] && [ "$(sed -n 3p "$f")" = "$(redis-cli --raw DBSIZE)" ] && echo matches || echo "line 3 is '$(sed -n 3p "$f" 2>/dev/null)' and DBSIZE is $(redis-cli --raw DBSIZE)"
+          expect: matches
+      solution: |
+        cd ~/lab/exam-facts
+        redis-cli INFO server | grep -E '^(redis_mode|tcp_port):' | tr -d '\r' > facts.txt
+        redis-cli --raw DBSIZE >> facts.txt
+        cat facts.txt
+
+    - id: p-command-docs
+      title: Read the documentation from the server
+      goal: |
+        Write two lines to `/home/learner/lab/exam-docs/docs.txt`: the `group` of the command `LMOVE` and then its `since` version, both as `COMMAND DOCS` reports them, one bare value per line.
+      hints:
+        - '`redis-cli --raw COMMAND DOCS LMOVE` prints each field name and then its value on the next line.'
+        - '`grep -A1 -x group | tail -1` prints the value after the line `group`.'
+      folder: /home/learner/lab/exam-docs
+      setup: |
+        mkdir -p /home/learner/lab/exam-docs
+      checks:
+        - name: docs.txt has LMOVE's group and since
+          run: cat /home/learner/lab/exam-docs/docs.txt
+          expect: |
+            list
+            6.2.0
+      solution: |
+        cd ~/lab/exam-docs
+        redis-cli --raw COMMAND DOCS LMOVE | grep -A1 -x group | tail -1 > docs.txt
+        redis-cli --raw COMMAND DOCS LMOVE | grep -A1 -x since | tail -1 >> docs.txt
+        cat docs.txt

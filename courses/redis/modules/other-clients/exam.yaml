@@ -1,0 +1,458 @@
+id: other-clients-exam
+title: "[[other-clients]] exam: Other clients"
+intro: |
+  Questions on reading Redis code in Python, Java, Go, C#, C, PHP, Ruby and Rust. The sandbox has no runtimes for these languages, so the practical part shows you client code and asks you to send the same commands with redis-cli.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-same
+    question: 'What stays the same across every Redis client library?'
+    options:
+      - 'Method names'
+      - text: 'The commands and their semantics on the server'
+        correct: true
+      - 'Connection models'
+      - 'Error classes'
+    explain: 'Only the wrapping changes.'
+
+  - id: e-py-decode
+    question: 'Which redis-py option makes replies str instead of bytes?'
+    options:
+      - 'protocol=3'
+      - text: 'decode_responses=True'
+        correct: true
+      - 'encoding="utf-8" alone'
+      - 'text=True'
+    explain: 'Leave it off for binary values such as vectors.'
+
+  - id: e-py-options
+    question: 'How does redis-py express SET k v EX 60 NX?'
+    options:
+      - 'r.set("k", "v", "EX", 60, "NX")'
+      - text: 'r.set("k", "v", ex=60, nx=True)'
+        correct: true
+      - 'r.setex("k", "v", nx=True)'
+      - 'r.set({"k": "v"}, 60)'
+    explain: 'Keyword arguments.'
+
+  - id: e-py-pipeline
+    question: 'What does redis-py''s r.pipeline() wrap its commands in by default?'
+    options:
+      - 'Nothing'
+      - text: 'MULTI and EXEC'
+        correct: true
+      - 'A Lua script'
+      - 'WATCH'
+    explain: 'transaction=False makes it a plain pipeline.'
+
+  - id: e-py-watch
+    question: 'In redis-py, after pipe.watch(key), when are commands queued instead of run?'
+    options:
+      - 'Immediately'
+      - text: 'After pipe.multi()'
+        correct: true
+      - 'After execute()'
+      - 'Never'
+    explain: 'Reads between watch and multi run at once.'
+
+  - id: e-py-async
+    question: 'Which redis-py module provides the asyncio client?'
+    options:
+      - 'redis.aio'
+      - text: 'redis.asyncio'
+        correct: true
+      - 'aioredis only'
+      - 'redis.async'
+    explain: 'Same API, with await.'
+
+  - id: e-py-scan
+    question: 'What does r.scan_iter(match="user:*") do?'
+    options:
+      - 'Runs KEYS user:*'
+      - text: 'Iterates the matching keys, following the SCAN cursor'
+        correct: true
+      - 'Searches an index'
+      - 'Returns only the first page'
+    explain: 'hscan_iter and friends do the same for collections.'
+
+  - id: e-py-ft
+    question: 'How is an index called app:products searched in redis-py?'
+    options:
+      - 'r.search("app:products", ...)'
+      - text: 'r.ft("app:products").search(Query(...))'
+        correct: true
+      - 'r.json().search(...)'
+      - 'r.index("app:products")'
+    explain: 'r.json(), r.ts() and r.bf() follow the same pattern.'
+
+  - id: e-redisvl
+    question: 'What does RedisVL provide?'
+    options:
+      - 'A new data type'
+      - text: 'A Python layer for vector indexes and queries, with semantic caching and routing'
+        correct: true
+      - 'A replacement server'
+      - 'A Java client'
+    explain: 'It builds on redis-py.'
+
+  - id: e-jedis-model
+    question: 'How does JedisPooled serve many threads?'
+    options:
+      - 'One multiplexed connection'
+      - text: 'Each call borrows a connection from its pool'
+        correct: true
+      - 'A connection per thread forever'
+      - 'It is single-threaded'
+    explain: 'A plain Jedis object is not thread-safe.'
+
+  - id: e-jedis-response
+    question: 'In a Jedis pipeline, what does p.incr("k") return?'
+    options:
+      - 'The new value'
+      - text: 'A Response placeholder, filled after p.sync()'
+        correct: true
+      - 'void'
+      - 'A Future'
+    explain: 'Call get() on it after sync.'
+
+  - id: e-jedis-params
+    question: 'How are SET options given in Jedis?'
+    options:
+      - 'Varargs strings'
+      - text: 'A SetParams object, such as SetParams.setParams().ex(60).nx()'
+        correct: true
+      - 'A Map'
+      - 'Annotations'
+    explain: 'Parameter objects for options.'
+
+  - id: e-lettuce-model
+    question: 'How does Lettuce serve many threads?'
+    options:
+      - 'A pool'
+      - text: 'One thread-safe connection with commands multiplexed on it'
+        correct: true
+      - 'A connection per command'
+      - 'It is single-threaded'
+    explain: 'Like node-redis.'
+
+  - id: e-lettuce-apis
+    question: 'Which APIs does a Lettuce StatefulRedisConnection offer?'
+    options:
+      - text: 'sync(), async() and reactive()'
+        correct: true
+      - 'get(), set() and del()'
+      - 'pooled() and shared()'
+      - 'blocking() only'
+    explain: 'Three views of one connection.'
+
+  - id: e-lettuce-blocking
+    question: 'Why give BLPOP its own connection in Lettuce?'
+    options:
+      - 'Lettuce forbids BLPOP'
+      - text: 'It would block every command multiplexed on the shared connection'
+        correct: true
+      - 'For RESP3'
+      - 'For TLS'
+    explain: 'The same reason as in node-redis.'
+
+  - id: e-lettuce-shutdown
+    question: 'What happens if a Lettuce application never calls client.shutdown()?'
+    options:
+      - 'Nothing'
+      - text: 'Its Netty threads can keep the JVM running'
+        correct: true
+      - 'Data is lost'
+      - 'Redis closes the connection'
+    explain: 'Shut the client down on exit.'
+
+  - id: e-reactive
+    question: 'Which Java client fits a reactive Spring WebFlux service?'
+    options:
+      - 'Jedis'
+      - text: 'Lettuce'
+        correct: true
+      - 'hiredis'
+      - 'Either, equally'
+    explain: 'Jedis calls block the thread.'
+
+  - id: e-go-ctx
+    question: 'What is the first argument of every go-redis command method?'
+    options:
+      - 'The key'
+      - text: 'A context.Context'
+        correct: true
+      - 'The client'
+      - 'A timeout in ms'
+    explain: 'It carries deadlines and cancellation.'
+
+  - id: e-go-nil
+    question: 'What does go-redis return for GET of a missing key?'
+    options:
+      - '"" and nil'
+      - text: '"" and redis.Nil'
+        correct: true
+      - 'A panic'
+      - 'nil and nil'
+    explain: 'Test errors.Is(err, redis.Nil) first.'
+
+  - id: e-go-pipelined
+    question: 'What is the difference between Pipelined and TxPipelined in go-redis?'
+    options:
+      - 'None'
+      - text: 'TxPipelined wraps the queued commands in MULTI and EXEC'
+        correct: true
+      - 'Pipelined is synchronous'
+      - 'TxPipelined uses Lua'
+    explain: 'Both send one round trip.'
+
+  - id: e-go-watch
+    question: 'What does rdb.Watch return when the watched key changed before EXEC?'
+    options:
+      - 'redis.Nil'
+      - text: 'redis.TxFailedErr'
+        correct: true
+      - 'nil'
+      - 'A panic'
+    explain: 'Retry, a bounded number of times.'
+
+  - id: e-go-pool
+    question: 'How does go-redis handle concurrent goroutines?'
+    options:
+      - 'One shared connection only'
+      - text: 'A connection pool, sized with PoolSize'
+        correct: true
+      - 'A connection per call'
+      - 'It is not goroutine-safe'
+    explain: 'The client is safe to share.'
+
+  - id: e-dotnet-muxer
+    question: 'How many ConnectionMultiplexer objects should a .NET application create?'
+    options:
+      - 'One per request'
+      - text: 'One, shared for the application''s lifetime'
+        correct: true
+      - 'One per thread'
+      - 'One per database'
+    explain: 'It is expensive to create and built to be shared.'
+
+  - id: e-dotnet-names
+    question: 'Which StackExchange.Redis method sends HGETALL?'
+    options:
+      - 'HGetAll'
+      - text: 'HashGetAll'
+        correct: true
+      - 'GetHash'
+      - 'Hgetall'
+    explain: 'Names follow the data type.'
+
+  - id: e-dotnet-condition
+    question: 'How does a StackExchange.Redis transaction replace a WATCH loop?'
+    options:
+      - 'It sends WATCH from any call'
+      - text: 'tx.AddCondition(...) declares checks; ExecuteAsync returns false if one fails'
+        correct: true
+      - 'With Lua'
+      - 'It cannot'
+    explain: 'The multiplexer cannot lend a private connection.'
+
+  - id: e-nredisstack
+    question: 'What does NRedisStack add to StackExchange.Redis?'
+    options:
+      - text: 'The stack module APIs, such as db.JSON() and db.FT()'
+        correct: true
+      - 'Connection pooling'
+      - 'RESP3'
+      - 'Sentinel support'
+    explain: 'The base client covers core commands.'
+
+  - id: e-hiredis-free
+    question: 'What must a hiredis program do with every redisReply?'
+    options:
+      - 'Nothing'
+      - text: 'Pass it to freeReplyObject'
+        correct: true
+      - 'Call redisFree on it'
+      - 'Copy it'
+    explain: 'Otherwise it leaks.'
+
+  - id: e-hiredis-b
+    question: 'Why use %b rather than %s in a hiredis format?'
+    options:
+      - 'It is faster'
+      - text: 'It sends a binary buffer with an explicit length, so NUL bytes survive'
+        correct: true
+      - 'It base64-encodes'
+      - 'It is required for keys'
+    explain: '%s stops at the first NUL.'
+
+  - id: e-hiredis-pipe
+    question: 'How does hiredis pipeline two commands?'
+    options:
+      - 'redisCommand twice'
+      - text: 'redisAppendCommand twice, then redisGetReply twice'
+        correct: true
+      - 'MULTI and EXEC'
+      - 'redisPipeline()'
+    explain: 'The first redisGetReply flushes both.'
+
+  - id: e-predis
+    question: 'Which PHP client do the Redis docs cover?'
+    options:
+      - 'PhpRedis'
+      - text: 'Predis'
+        correct: true
+      - 'phpredis-cluster'
+      - 'Laravel Redis'
+    explain: 'PhpRedis is a C extension with a similar API.'
+
+  - id: e-ruby-multi
+    question: 'What does redis.multi { |tx| ... } return in redis-rb?'
+    options:
+      - 'OK'
+      - text: 'The replies of the queued commands, in order'
+        correct: true
+      - 'A future'
+      - 'nil'
+    explain: 'pipelined returns them too, without a transaction.'
+
+  - id: e-rust-type
+    question: 'In redis-rs, what decides how a reply is converted?'
+    options:
+      - 'The command'
+      - text: 'The type the receiving variable declares'
+        correct: true
+      - 'A decode flag'
+      - 'RESP3'
+    explain: 'A type that cannot hold the reply is an error.'
+
+  - id: e-rust-atomic
+    question: 'What does .atomic() do on a redis::pipe()?'
+    options:
+      - 'Nothing'
+      - text: 'Wraps the pipeline in MULTI and EXEC'
+        correct: true
+      - 'Retries on failure'
+      - 'Uses Lua'
+    explain: 'Without it, it is a plain pipeline.'
+
+  - id: e-om
+    question: 'What do the Redis OM libraries generate from a class definition?'
+    options:
+      - 'A Lua script'
+      - text: 'The storage mapping and the search index, and queries from method calls'
+        correct: true
+      - 'A cluster layout'
+      - 'Client-side caching rules'
+    explain: 'An ORM-like layer on JSON or hashes plus search.'
+
+  - id: e-sch
+    question: 'What protocol do smart client handoffs need?'
+    options:
+      - 'RESP2'
+      - text: 'RESP3, since the notifications are push messages'
+        correct: true
+      - 'HTTP'
+      - 'Any'
+    explain: 'The client reacts before the endpoint goes away.'
+
+  - id: e-version
+    question: 'Where do the docs say which version of each client supports a feature such as client-side caching?'
+    options:
+      - 'In each command page'
+      - text: 'The client feature support page'
+        correct: true
+      - 'In INFO'
+      - 'Nowhere'
+    explain: 'Check it before relying on a feature.'
+
+practical:
+  tasks:
+    - id: p-py
+      title: What redis-py sends
+      goal: |
+        A Python service runs this. Do the same with `redis-cli`:
+
+        ```python
+        r.hset("exam:user:9", mapping={"name": "Rui", "country": "BR"})
+        r.expire("exam:user:9", 300)
+        r.sadd("exam:countries", "BR")
+        ```
+      hints:
+        - "`redis-cli HSET exam:user:9 name Rui country BR`, then `EXPIRE` and `SADD`."
+      setup: |
+        redis-cli DEL exam:user:9 exam:countries >/dev/null
+      checks:
+        - name: the hash is set
+          run: redis-cli HMGET exam:user:9 name country
+          expect: |
+            Rui
+            BR
+        - name: it expires within 300 seconds
+          run: t=$(redis-cli TTL exam:user:9); [ "$t" -gt 0 ] && [ "$t" -le 300 ] && echo ok
+          expect: ok
+        - name: the set holds BR
+          run: redis-cli SMEMBERS exam:countries
+          expect: BR
+      solution: |
+        redis-cli HSET exam:user:9 name Rui country BR
+        redis-cli EXPIRE exam:user:9 300
+        redis-cli SADD exam:countries BR
+
+    - id: p-go
+      title: What go-redis sends
+      goal: |
+        A Go service runs this transaction. Run the same transaction in one `redis-cli` session:
+
+        ```go
+        rdb.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+            pipe.DecrBy(ctx, "exam:stock:cup", 2)
+            pipe.LPush(ctx, "exam:orders", "cup:2")
+            pipe.Incr(ctx, "exam:ordercount")
+            return nil
+        })
+        ```
+      hints:
+        - "`printf 'MULTI\\nDECRBY exam:stock:cup 2\\nLPUSH exam:orders cup:2\\nINCR exam:ordercount\\nEXEC\\n' | redis-cli`"
+      setup: |
+        redis-cli SET exam:stock:cup 10 >/dev/null
+        redis-cli DEL exam:orders exam:ordercount >/dev/null
+      checks:
+        - name: the stock went down by 2
+          run: redis-cli GET exam:stock:cup
+          expect: "8"
+        - name: the order was pushed and counted
+          run: redis-cli LRANGE exam:orders 0 -1; redis-cli GET exam:ordercount
+          expect: |
+            cup:2
+            1
+      solution: |
+        printf 'MULTI\nDECRBY exam:stock:cup 2\nLPUSH exam:orders cup:2\nINCR exam:ordercount\nEXEC\n' | redis-cli
+
+    - id: p-dotnet
+      title: What a .NET condition does
+      goal: |
+        A C# service runs this. The condition holds, so the transaction commits. Do the same with `redis-cli`, so that `exam:user:10` gets the name `Lia` and `exam:users` is incremented:
+
+        ```csharp
+        var tx = db.CreateTransaction();
+        tx.AddCondition(Condition.HashNotExists("exam:user:10", "name"));
+        _ = tx.HashSetAsync("exam:user:10", new HashEntry[] { new("name", "Lia") });
+        _ = tx.StringIncrementAsync("exam:users");
+        await tx.ExecuteAsync();
+        ```
+      hints:
+        - "The condition is a check on `HEXISTS`; the transaction is `MULTI`, `HSET`, `INCR`, `EXEC`."
+      setup: |
+        redis-cli DEL exam:user:10 exam:users >/dev/null
+      checks:
+        - name: the name is set
+          run: redis-cli HGET exam:user:10 name
+          expect: Lia
+        - name: the counter is 1
+          run: redis-cli GET exam:users
+          expect: "1"
+      solution: |
+        redis-cli HEXISTS exam:user:10 name
+        printf 'WATCH exam:user:10\nMULTI\nHSET exam:user:10 name Lia\nINCR exam:users\nEXEC\n' | redis-cli
