@@ -1,0 +1,310 @@
+id: performance-exam
+title: "[[performance]] exam: performance"
+intro: |
+  The practical part asks you to benchmark your own command, replace a blocking delete, and find a large hash's encoding and size.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-defaults
+    question: 'What are redis-benchmark''s defaults for clients and requests?'
+    options:
+      - text: '50 clients, 100000 requests per test'
+        correct: true
+      - '1 client, 1000 requests'
+      - '10 clients, 10000 requests'
+      - '100 clients, no limit'
+    explain: '-c and -n change them.'
+
+  - id: e-t
+    question: 'How do you run only the SET and GET tests?'
+    options:
+      - text: '-t set,get'
+        correct: true
+      - '-q set,get'
+      - '-r set,get'
+      - 'SET GET as arguments'
+    explain: '-q prints one line per test.'
+
+  - id: e-d
+    question: 'What does -d 10000 change?'
+    options:
+      - text: 'The value size of SET and GET, to 10000 bytes'
+        correct: true
+      - 'The number of requests'
+      - 'The database number'
+      - 'The duration'
+    explain: 'Big values cost copying and network.'
+
+  - id: e-rand
+    question: 'What does __rand_int__ in a benchmark argument do?'
+    options:
+      - text: 'It''s replaced with a random number below the -r value, so requests touch different keys'
+        correct: true
+      - 'It''s sent literally'
+      - 'It picks a random command'
+      - 'It sets a random TTL'
+    explain: 'Without -r, it''s always the same key.'
+
+  - id: e-pipeline-gain
+    question: 'Why does pipelining raise throughput?'
+    options:
+      - text: 'The server reads many commands per system call, and round trips are shared'
+        correct: true
+      - 'Commands run in parallel'
+      - 'Replies are compressed'
+      - 'It skips the event loop'
+    explain: 'Each request''s latency grows, since it waits for its batch.'
+
+  - id: e-csv
+    question: 'Which option makes redis-benchmark output easy to load into a spreadsheet?'
+    options:
+      - text: '--csv'
+        correct: true
+      - '-q'
+      - '-l'
+      - '--precision'
+    explain: 'One line per test, with throughput and latencies.'
+
+  - id: e-threads
+    question: 'When do you need redis-benchmark --threads?'
+    options:
+      - text: 'When one benchmark process can''t send fast enough to saturate the server'
+        correct: true
+      - 'To test io-threads'
+      - 'Always'
+      - 'For clusters'
+    explain: 'Otherwise the benchmark measures itself.'
+
+  - id: e-trap-network
+    question: 'Why can a single-machine benchmark mislead?'
+    options:
+      - text: 'Loopback round trips are far shorter than between machines'
+        correct: true
+      - 'Redis runs slower locally'
+      - 'It disables persistence'
+      - 'It can''t use pipelining'
+    explain: 'Benchmark like production: network, workload, persistence.'
+
+  - id: e-trap-workload
+    question: 'What''s wrong with judging a cache by redis-benchmark -t set,get?'
+    options:
+      - text: 'Tiny values on few keys aren''t your workload; benchmark your own commands, sizes and key counts'
+        correct: true
+      - 'Nothing'
+      - 'SET and GET aren''t cached'
+      - 'It needs -P'
+    explain: 'Any command can follow the options.'
+
+  - id: e-p99
+    question: 'A run shows p50 0.14 ms and p99 0.6 ms with 50 clients. What does p99 tell you?'
+    options:
+      - text: 'One request in 100 took 0.6 ms or more'
+        correct: true
+      - 'The average was 0.6 ms'
+      - '99 clients waited'
+      - 'Throughput fell by 99%'
+    explain: 'The tail is what some users feel.'
+
+  - id: e-one-thread
+    question: 'Why does an O(N) command on a big collection slow down every client?'
+    options:
+      - text: 'Commands run one at a time; while it runs, every other client waits'
+        correct: true
+      - 'It locks the key only'
+      - 'It uses the disk'
+      - 'It doesn''t'
+    explain: 'Read big collections a slice at a time.'
+
+  - id: e-hgetall
+    question: 'What''s the safe way to read a hash with a million fields?'
+    options:
+      - text: 'HSCAN, a slice at a time'
+        correct: true
+      - 'HGETALL'
+      - 'HKEYS'
+      - 'DUMP'
+    explain: 'Each call returns a cursor to continue from.'
+
+  - id: e-lrange
+    question: 'Why is LRANGE 0 599 slower than LRANGE 0 99?'
+    options:
+      - text: 'It''s O(S+N): the server builds and sends six times more elements'
+        correct: true
+      - 'It''s not'
+      - 'It reads from disk'
+      - 'Lists are O(1)'
+    explain: 'The suite''s LRANGE_100 and LRANGE_600 tests show it.'
+
+  - id: e-del-big
+    question: 'DEL on a hash of 300000 fields shows 13 ms in the slow log. Why?'
+    options:
+      - text: 'DEL frees every field on the main thread'
+        correct: true
+      - 'The key was on disk'
+      - 'DEL replicates slowly'
+      - 'The slow log is wrong'
+    explain: 'UNLINK frees in the background.'
+
+  - id: e-lazyfree
+    question: 'Which settings make expiry and eviction of big keys free in the background?'
+    options:
+      - text: 'lazyfree-lazy-expire and lazyfree-lazy-eviction'
+        correct: true
+      - 'lazyfree-lazy-user-del'
+      - 'activedefrag'
+      - 'hz'
+    explain: 'lazyfree-lazy-user-del does it for DEL.'
+
+  - id: e-keys
+    question: 'Why is KEYS dangerous on a big server?'
+    options:
+      - text: 'It walks every key in one call, blocking the server for as long as that takes'
+        correct: true
+      - 'It deletes keys'
+      - 'It''s not allowed'
+      - 'It''s O(1)'
+    explain: 'SCAN walks the keyspace in slices.'
+
+  - id: e-latency-cli
+    question: 'What does redis-cli --latency measure?'
+    options:
+      - text: 'Round trips of PING, as a client sees them: min, max, average and samples'
+        correct: true
+      - 'Command execution time only'
+      - 'Disk latency'
+      - 'The slow log'
+    explain: '--latency-history starts a new line every -i seconds.'
+
+  - id: e-intrinsic
+    question: 'What does --intrinsic-latency tell you that --latency can''t?'
+    options:
+      - text: 'How much the machine itself stalls processes, from the kernel or hypervisor'
+        correct: true
+      - 'The network delay'
+      - 'The slowest command'
+      - 'Memory pressure'
+    explain: 'Run it on the server''s machine.'
+
+  - id: e-debug-object
+    question: 'Which command shows a key''s encoding and serialized length?'
+    options:
+      - text: 'DEBUG OBJECT'
+        correct: true
+      - 'TYPE'
+      - 'MEMORY STATS'
+      - 'DEBUG DIGEST'
+    explain: 'OBJECT ENCODING shows the encoding alone.'
+
+  - id: e-digest
+    question: 'What is DEBUG DIGEST for?'
+    options:
+      - text: 'A checksum of the whole dataset: equal digests mean equal data'
+        correct: true
+      - 'Compressing the dataset'
+      - 'Signing replies'
+      - 'Hashing passwords'
+    explain: 'Compare a replica, or a restored backup, with the original.'
+
+  - id: e-debug-danger
+    question: 'Which DEBUG subcommand blocks the server while it saves and reloads everything?'
+    options:
+      - text: 'DEBUG RELOAD'
+        correct: true
+      - 'DEBUG OBJECT'
+      - 'DEBUG DIGEST'
+      - 'DEBUG HTSTATS'
+    explain: 'DEBUG SEGFAULT crashes it on purpose.'
+
+  - id: e-flamegraph
+    question: 'In a flame graph of a busy server, what does a wide bar mean?'
+    options:
+      - text: 'That call stack takes a large share of the CPU time'
+        correct: true
+      - 'A deep call stack'
+      - 'A long-lived key'
+      - 'High memory'
+    explain: 'perf record samples the stacks; perf report and flame graphs show them.'
+
+  - id: e-cmd-bench
+    kind: command
+    question: 'Benchmark GET alone, 50000 requests, pipelining 16, one line of output.'
+    accept:
+      - redis-benchmark -t get -n 50000 -P 16 -q
+    pattern: '^redis-benchmark(?=.* -t get(?: |$))(?=.* -n 50000(?: |$))(?=.* -P 16(?: |$))(?=.* -q(?: |$))( -(t get|n 50000|P 16|q)){4}$'
+    explain: 'The options can come in any order.'
+
+  - id: e-cmd-unlink
+    kind: command
+    question: 'Delete the key report without blocking while its memory is freed.'
+    accept:
+      - UNLINK report
+    pattern: '^(?i:unlink) report$'
+    explain: 'DEL frees on the main thread.'
+
+  - id: e-cmd-latency
+    kind: command
+    question: 'Measure the round-trip latency to the server on port 6400, in a loop, with redis-cli.'
+    accept:
+      - redis-cli -p 6400 --latency
+    pattern: '^redis-cli (-p 6400 --latency|--latency -p 6400)$'
+    explain: 'Stop it with Ctrl-C.'
+
+practical:
+  tasks:
+    - id: p-bench-own
+      title: Benchmark your own command
+      goal: |
+        A server runs on 6400. Benchmark the command `INCR counter:__rand_int__` with keys among 1000, 10000 requests, one line of output, and save the output into `~/incr.txt`.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+        rm -f /home/learner/incr.txt
+      hints:
+        - "`redis-benchmark -p 6400 -q -n 10000 -r 1000 INCR counter:__rand_int__`."
+      checks:
+        - name: the file has the result
+          run: "tr '\\r' '\\n' < ~/incr.txt | grep -c 'INCR counter:__rand_int__: [0-9.]* requests per second'"
+          expect: "1"
+        - name: the increments spread over many keys
+          run: '[ "$(redis-cli -p 6400 DBSIZE)" -gt 500 ] && echo spread'
+          expect: spread
+      solution: |
+        redis-benchmark -p 6400 -q -n 10000 -r 1000 INCR counter:__rand_int__ > ~/incr.txt
+
+    - id: p-lazy-del
+      title: Make DEL lazy
+      goal: |
+        A server runs on 6400, and an application deletes big keys with `DEL`, which you can't change. Make the server free deleted values in the background anyway, then delete the 150000-field hash `cache:all` the way the application does.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+        seq 1 150000 | awk '{ print "HSET cache:all f" $1 " v" }' | redis-cli -p 6400 --pipe > /dev/null
+      hints:
+        - "`lazyfree-lazy-user-del`."
+      checks:
+        - name: DEL is lazy and the key is gone
+          run: "echo \"$(redis-cli -p 6400 CONFIG GET lazyfree-lazy-user-del | tail -1) $(redis-cli -p 6400 EXISTS cache:all)\""
+          expect: yes 0
+      solution: |
+        redis-cli -p 6400 CONFIG SET lazyfree-lazy-user-del yes
+        redis-cli -p 6400 DEL cache:all
+
+    - id: p-encoding
+      title: Encoding and size
+      goal: |
+        A server runs on 6400, with the hash `catalog`. Write into `~/catalog.txt` two lines: its encoding, then its serialized length, both from one `DEBUG` command.
+      setup: |
+        rlab stop > /dev/null 2>&1
+        rlab server 6400 > /dev/null
+        seq 1 1000 | awk '{ print "HSET catalog item" $1 " price" $1 }' | redis-cli -p 6400 --pipe > /dev/null
+        rm -f /home/learner/catalog.txt
+      hints:
+        - "`DEBUG OBJECT catalog` gives `encoding:` and `serializedlength:` fields."
+      checks:
+        - name: the file holds both values
+          run: '[ "$(sed -n 1p ~/catalog.txt)" = "$(redis-cli -p 6400 OBJECT ENCODING catalog)" ] && [ "$(sed -n 2p ~/catalog.txt)" = "$(redis-cli -p 6400 DEBUG OBJECT catalog | tr " " "\n" | sed -n "s/^serializedlength://p")" ] && echo right'
+          expect: right
+      solution: |
+        redis-cli -p 6400 DEBUG OBJECT catalog | tr ' ' '\n' | sed -n 's/^encoding://p; s/^serializedlength://p' > ~/catalog.txt

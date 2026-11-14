@@ -123,7 +123,7 @@ $ redis-cli -p 6400 CONFIG GET busy-reply-threshold
 2) "5000"
 ```
 
-- `io-threads` moves reading and writing sockets to extra threads; commands still run on one. On a server with many clients and several cores, 4 or more threads can multiply throughput, as the performance module, later in this part, measures. It can only be set at startup.
+- `io-threads` moves reading and writing sockets to extra threads; commands still run on one. On a server with many clients and several cores, 4 or more threads can multiply throughput, as the [[performance]] module measures. It can only be set at startup.
 - `hz`, 10, is how many times a second the server runs its background tasks: expiring keys, closing timed-out clients, rehashing. `dynamic-hz` raises it with the number of clients. Raising `hz` makes expiry and timeouts more precise, at a small CPU cost.
 - The `lazyfree-lazy-*` settings make the server free big values in a background thread instead of blocking: on eviction, on expiry, on server-side deletes such as `RENAME` over a key, on `DEL` itself with `lazyfree-lazy-user-del`, and on `FLUSHALL` and `FLUSHDB` with `lazyfree-lazy-user-flush`. With them off, clients can use `UNLINK` and `FLUSHALL ASYNC` themselves.
 - `busy-reply-threshold`, 5000 ms, is how long a script or function may run before the server starts answering other clients with `BUSY`, so `SCRIPT KILL` can reach it, as the [[lua-scripting]] module showed.

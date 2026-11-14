@@ -1045,3 +1045,14 @@ modules:
       - id: command-introspection
         title: "Asking the server about its commands"
         objective: "Count, list and describe commands, find their keys and key flags, and read their docs with COMMAND."
+  - id: performance
+    part: "Operations"
+    title: "Performance"
+    outcome: "Measure a server with redis-benchmark, its options and its traps, see what pipelining buys, and learn what each family of commands costs, how to delete big keys and walk the keyspace without blocking, and how to measure latency and profile CPU."
+    lessons:
+      - id: redis-benchmark
+        title: "redis-benchmark"
+        objective: "Run and size benchmarks, read their reports, measure pipelining, benchmark any command, and avoid the traps."
+      - id: the-cost-of-commands
+        title: "The cost of commands"
+        objective: "Measure the cost of O(N) commands, big deletes and KEYS, measure latency with redis-cli, and use DEBUG and CPU profiling for tuning."
