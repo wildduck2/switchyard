@@ -156,20 +156,19 @@ for p in 0 1; do
 done
 ```
 
+```text
+p0 offset 1 attempt 1 failed: permanent: cannot parse BAD-s2
+p0 offset 1 attempt 2 failed: permanent: cannot parse BAD-s2
+p0 offset 1 attempt 3 failed: permanent: cannot parse BAD-s2
+```
+The script prints only its failures: three for `BAD-s2` at partition 0, offset 1, one per attempt, a second and then two seconds apart. After the third it breaks out of both loops at once (`break 2`), so `s3` and `s4` are never tried, and partition 0 is committed at 1, just past `s1`.
+
 - **`next=$(... awk ...)`**: the group's committed offset for this partition, as in the first lesson.
 - **`kcat ... -o "$next" -e ... > batch-$p.txt`**: the batch: everything from the commit to the end of the partition.
 - **`until ./handle ...; do ... done`**: the bounded retry with backoff from above, three attempts.
 - **`break 2`**: leave both the retry loop and the record loop: this partition stops at the failing record.
 - **`next=$((o+1))`**: after each success, the offset to commit moves past it.
 - **`--to-offset $next --execute`**: commit what was finished, and nothing after the stuck record.
-
-It prints:
-
-```text
-p0 offset 1 attempt 1 failed: permanent: cannot parse BAD-s2
-p0 offset 1 attempt 2 failed: permanent: cannot parse BAD-s2
-p0 offset 1 attempt 3 failed: permanent: cannot parse BAD-s2
-```
 
 And the group shows the result:
 
