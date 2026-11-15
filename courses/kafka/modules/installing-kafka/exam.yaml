@@ -276,7 +276,7 @@ practical:
       folder: /home/learner/lab/exam-fix
       setup: |
         for n in 9 10; do kafka-server-stop.sh --node-id=$n >/dev/null 2>&1 || true; done
-        timeout 60 sh -c 'while pgrep -f "lab/[e]xam-fix/server.properties" >/dev/null; do sleep 1; done' || pkill -KILL -f 'lab/[e]xam-fix/server.properties' || true
+        timeout 60 sh -c 'while pgrep -f "kafka[.]Kafka [^ ]*lab/[e]xam-fix/server[.]properties" >/dev/null; do sleep 1; done' || pkill -KILL -f 'kafka[.]Kafka [^ ]*lab/[e]xam-fix/server[.]properties' || true
         rm -rf /home/learner/lab/exam-fix /var/lib/klab/exam-fix
         mkdir -p /home/learner/lab/exam-fix /var/lib/klab/exam-fix
         cat > /home/learner/lab/exam-fix/server.properties <<'EOF'
