@@ -1,0 +1,398 @@
+id: other-clients-exam
+title: "[[other-clients]] exam: Other clients"
+intro: |
+  The practical part asks you to write and run a Java producer, a Java consumer on the KIP-848 protocol, and a kcat configuration that produces like the Java client. Each Java program is a single file under `~/lab/clients`, compiled with `javac -cp '/opt/kafka/libs/*'`.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-reference
+    question: 'Which Kafka clients does the Apache Kafka project itself maintain?'
+    options:
+      - text: 'Only the Java clients'
+        correct: true
+      - 'The Java clients and librdkafka'
+      - 'Clients for every major language'
+      - 'None; all clients are independent projects'
+    explain: 'The others, librdkafka included, are independent open source projects.'
+
+  - id: e-producer-thread
+    question: 'How many KafkaProducer instances should a multi-threaded service create?'
+    options:
+      - 'One per thread'
+      - 'One per record'
+      - text: 'One, shared by all threads'
+        correct: true
+      - 'One per partition'
+    explain: 'The producer is thread safe, and sharing one batches records from every thread together.'
+
+  - id: e-consumer-thread
+    question: 'Which KafkaConsumer method is safe to call from a thread other than the polling thread?'
+    options:
+      - 'poll()'
+      - 'commitSync()'
+      - text: 'wakeup()'
+        correct: true
+      - 'close()'
+    explain: 'It makes the polling thread''s current or next call throw WakeupException.'
+
+  - id: e-flush
+    question: 'What does producer.flush() do in the Java client?'
+    options:
+      - 'Deletes queued records'
+      - text: 'Sends every queued record and waits until each has been answered'
+        correct: true
+      - 'Closes the producer'
+      - 'Commits offsets'
+    explain: 'When it returns, every callback for records sent before it has run.'
+
+  - id: e-commit
+    question: 'A consumer has processed offsets 0 to 9 of a partition and calls commitSync(). What is committed?'
+    options:
+      - '9'
+      - text: '10'
+        correct: true
+      - '0'
+      - 'The log end offset'
+    explain: 'The committed offset is the next record to read.'
+
+  - id: e-reset
+    question: 'When does auto.offset.reset apply?'
+    options:
+      - 'Every time the consumer starts'
+      - text: 'Only when the group has no committed offset for a partition, or it is out of range'
+        correct: true
+      - 'After every rebalance'
+      - 'Only with group.protocol=consumer'
+    explain: 'A group that committed resumes at its committed position.'
+
+  - id: e-hook
+    question: 'In the wakeup pattern, why does the shutdown hook call join() on the main thread?'
+    options:
+      - 'To restart the consumer'
+      - text: 'So the JVM does not exit before the main thread has closed the consumer'
+        correct: true
+      - 'To commit offsets itself'
+      - 'Because wakeup() needs it'
+    explain: 'The JVM halts once its shutdown hooks finish; without the join it could exit before close() has left the group.'
+
+  - id: e-admin-error
+    question: 'createTopics(...).all().get() fails because the topic exists. How does the error reach the program?'
+    options:
+      - text: 'As an ExecutionException whose cause is a TopicExistsException'
+        correct: true
+      - 'As a TopicExistsException thrown by createTopics()'
+      - 'As a null result'
+      - 'It is ignored'
+    explain: 'Admin calls return KafkaFutures; failures come wrapped from get().'
+
+  - id: e-typo
+    question: 'A Java consumer is given the setting max.poll.recrods=10, misspelt. What happens?'
+    options:
+      - 'It refuses to start'
+      - text: 'It starts with max.poll.records at its default and logs the unused key at INFO'
+        correct: true
+      - 'It sets max.poll.records to 10'
+      - 'The broker rejects the consumer'
+    explain: 'Using the ConsumerConfig constants turns such typos into compile errors.'
+
+  - id: e-848-refused
+    question: 'A Java consumer sets group.protocol=consumer and session.timeout.ms=30000. What happens?'
+    options:
+      - 'session.timeout.ms is used as the group''s timeout'
+      - text: 'The consumer throws a ConfigException: the setting cannot be set with that protocol'
+        correct: true
+      - 'The setting is silently ignored'
+      - 'The broker falls back to the classic protocol'
+    explain: 'Session and heartbeat timing are broker settings under KIP-848.'
+
+  - id: e-type
+    question: 'kafka-groups.sh --list shows a group with TYPE Consumer. What is it?'
+    options:
+      - 'A consumer group on the classic protocol'
+      - text: 'A consumer group on the KIP-848 protocol'
+        correct: true
+      - 'A share group'
+      - 'A Streams group'
+    explain: 'Classic groups show TYPE Classic; both show PROTOCOL consumer.'
+
+  - id: e-alias
+    question: 'kcat -X linger.ms=20 -X dump prints queue.buffering.max.ms = 20. Why?'
+    options:
+      - text: 'linger.ms is an alias for librdkafka''s property queue.buffering.max.ms'
+        correct: true
+      - 'kcat ignores linger.ms'
+      - 'The broker changed the value'
+      - 'They are two settings that happen to match'
+    explain: 'The dump shows canonical names.'
+
+  - id: e-idempotence
+    question: 'Which client has the idempotent producer off by default?'
+    options:
+      - 'The Java client since 3.0'
+      - text: 'librdkafka and the clients built on it'
+        correct: true
+      - 'Both'
+      - 'Neither'
+    explain: 'librdkafka''s enable.idempotence defaults to false; write it out.'
+
+  - id: e-partitioner
+    question: 'Which librdkafka partitioner places keyed records where the Java client does, and spreads null keys randomly?'
+    options:
+      - 'consistent_random'
+      - 'fnv1a_random'
+      - text: 'murmur2_random'
+        correct: true
+      - 'random'
+    explain: 'The default, consistent_random, is a CRC32 hash.'
+
+  - id: e-poll
+    question: 'Why must a confluent-kafka-python producer call poll() regularly?'
+    options:
+      - 'To fetch records'
+      - text: 'Delivery and statistics callbacks run only inside poll() and flush(), on the calling thread'
+        correct: true
+      - 'To keep the connection alive'
+      - 'To commit offsets'
+    explain: 'Without it the program never learns which messages failed.'
+
+  - id: e-stats
+    question: 'What does statistics.interval.ms do in librdkafka?'
+    options:
+      - 'Sets the JMX reporting interval'
+      - text: 'Calls a registered statistics callback at that interval with a JSON object of metrics'
+        correct: true
+      - 'Logs a summary line'
+      - 'Sends metrics to the broker'
+    explain: 'It is 0, off, by default, and needs a callback such as stats_cb in Python.'
+
+  - id: e-go
+    question: 'Which Go client hashes keys exactly as the Java client does by default?'
+    options:
+      - 'confluent-kafka-go'
+      - 'IBM/sarama'
+      - 'segmentio/kafka-go'
+      - text: 'franz-go'
+        correct: true
+    explain: 'confluent-kafka-go uses CRC32, Sarama FNV-1a, kafka-go round robin by default.'
+
+  - id: e-kip896
+    question: 'What happens to a Kafka 2.0 Java client after the brokers move to 4.0?'
+    options:
+      - 'It works, with a warning'
+      - text: 'It fails: 4.0 removed the old protocol versions it needs (KIP-896)'
+        correct: true
+      - 'The broker upgrades it'
+      - 'Only its admin calls fail'
+    explain: 'Clients must be on 2.1 or later before upgrading to 4.0.'
+
+  - id: e-kafkajs
+    question: 'What is KafkaJS''s status?'
+    options:
+      - 'Deprecated and removed from npm'
+      - 'Actively developed, with KIP-848'
+      - text: 'Last released as 2.2.4 in February 2023, little activity since, not deprecated'
+        correct: true
+      - 'Part of the Apache Kafka project'
+    explain: 'The usual migration is @confluentinc/kafka-javascript and its KafkaJS-compatible API.'
+
+  - id: e-redpanda-clients
+    question: 'What clients does an application use with Redpanda?'
+    options:
+      - 'Redpanda''s own SDKs'
+      - text: 'Ordinary Kafka clients'
+        correct: true
+      - 'AMQP 1.0 clients'
+      - 'The NATS clients'
+    explain: 'Redpanda speaks the Kafka protocol and validates a list of Kafka clients.'
+
+  - id: e-cmd-compile
+    kind: command
+    question: 'Compile `~/lab/clients/App.java` against every jar in `/opt/kafka/libs`, writing classes to `~/lab/clients/out`.'
+    accept:
+      - "javac -cp '/opt/kafka/libs/*' -d ~/lab/clients/out ~/lab/clients/App.java"
+      - 'javac -cp "/opt/kafka/libs/*" -d ~/lab/clients/out ~/lab/clients/App.java'
+    pattern: '^javac (-cp|-classpath|--class-path) [''"]/opt/kafka/libs/\*[''"] -d ~/lab/clients/out ~/lab/clients/App\.java$'
+    placeholder: javac …
+
+  - id: e-cmd-apiversions
+    kind: command
+    question: 'Show the API version ranges of every broker reachable at `localhost:9092`, with the 4.4 tool that is not deprecated.'
+    accept:
+      - 'kafka-cluster.sh api-versions --bootstrap-server localhost:9092'
+      - 'kafka-cluster.sh api-versions -b localhost:9092'
+    pattern: '^kafka-cluster\.sh api-versions (--bootstrap-server|-b) localhost:9092$'
+    placeholder: kafka-cluster.sh …
+
+practical:
+  intro: |
+    Write each Java program in `~/lab/clients`, compile it with `javac -cp '/opt/kafka/libs/*' -d ~/lab/clients/out`, and run it with `java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/clients/out" <Class>`. Every program must end on its own. The setup of each task creates its topics and fills the inputs.
+  setup: |
+    mkdir -p /home/learner/lab/clients
+  tasks:
+    - id: p-audit
+      title: A Java producer
+      goal: |
+        Write and run a Java producer `Audit` (`~/lab/clients/Audit.java`) that sends three records to the topic `audit` (three partitions): keys `u1`, `u2` and `u3`, each with the value `login`. Use `acks=all` and `enable.idempotence=true`, report each record's partition and offset from its callback, then flush and close.
+      folder: /home/learner/lab/clients
+      setup: |
+        @include shared/clients.sh
+        fresh_topic audit 3
+        mkdir -p /home/learner/lab/clients
+        rm -f /home/learner/lab/clients/out/Audit.class
+      hints:
+        - "`producer.send(new ProducerRecord<>(\"audit\", key, \"login\"), (metadata, exception) -> { ... })`"
+        - "Call `producer.flush()` before the try-with-resources block closes the producer."
+      checks:
+        - name: Audit.class was compiled
+          run: test -f /home/learner/lab/clients/out/Audit.class && echo yes
+          expect: "yes"
+        - name: audit holds u1, u2 and u3, each login
+          run: kcat -b localhost:9092 -C -t audit -o beginning -e -q -f '%k=%s\n' 2>/dev/null | sort
+          expect: |
+            u1=login
+            u2=login
+            u3=login
+          within: 20
+      solution: |
+        mkdir -p ~/lab/clients
+        cat > ~/lab/clients/Audit.java <<'EOF'
+        import java.util.Properties;
+        import org.apache.kafka.clients.producer.KafkaProducer;
+        import org.apache.kafka.clients.producer.ProducerConfig;
+        import org.apache.kafka.clients.producer.ProducerRecord;
+        import org.apache.kafka.common.serialization.StringSerializer;
+
+        public class Audit {
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+                props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+                props.put(ProducerConfig.ACKS_CONFIG, "all");
+                props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+                try (KafkaProducer<String, String> producer = new KafkaProducer<>(props)) {
+                    for (String key : new String[] {"u1", "u2", "u3"}) {
+                        producer.send(new ProducerRecord<>("audit", key, "login"), (metadata, exception) -> {
+                            if (exception != null) {
+                                System.err.println("failed " + key + ": " + exception);
+                            } else {
+                                System.out.printf("%s to %d at %d%n", key, metadata.partition(), metadata.offset());
+                            }
+                        });
+                    }
+                    producer.flush();
+                }
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/clients/out ~/lab/clients/Audit.java
+        java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/clients/out" Audit
+
+    - id: p-drain
+      title: A consumer on the new protocol
+      goal: |
+        The topic `jobs` (two partitions) holds four records, written by the setup. Write and run a Java consumer `Drain` (`~/lab/clients/Drain.java`) in the group `drain` that uses the KIP-848 consumer protocol, reads the four records from the beginning with auto-commit off, commits them with `commitSync()`, stops after four records or 20 seconds, and closes.
+      folder: /home/learner/lab/clients
+      setup: |
+        @include shared/clients.sh
+        drop_group drain
+        fresh_topic jobs 2
+        printf 'j1:a\nj2:b\nj3:c\nj4:d\n' | kcat -b localhost:9092 -P -t jobs -K: -X partitioner=murmur2_random
+        wait_end_offset jobs 4
+        mkdir -p /home/learner/lab/clients
+      hints:
+        - "`props.put(ConsumerConfig.GROUP_PROTOCOL_CONFIG, \"consumer\")`, `AUTO_OFFSET_RESET_CONFIG` `earliest`, `ENABLE_AUTO_COMMIT_CONFIG` `false`."
+        - "Loop `while (seen < 4 && System.currentTimeMillis() < deadline)`, and call `commitSync()` after a poll that returned records."
+      checks:
+        - name: drain is a Consumer (KIP-848) group
+          run: kafka-groups.sh --bootstrap-server localhost:9092 --list 2>/dev/null | awk '$1 == "drain" {print $2}'
+          expect: "Consumer"
+          within: 30
+        - name: the group drain committed all four records
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group drain 2>/dev/null | awk '$2 == "jobs" {s += $4} END {print s + 0}'
+          expect: "4"
+          within: 30
+      solution: |
+        mkdir -p ~/lab/clients
+        cat > ~/lab/clients/Drain.java <<'EOF'
+        import java.time.Duration;
+        import java.util.List;
+        import java.util.Properties;
+        import org.apache.kafka.clients.consumer.ConsumerConfig;
+        import org.apache.kafka.clients.consumer.ConsumerRecords;
+        import org.apache.kafka.clients.consumer.KafkaConsumer;
+        import org.apache.kafka.common.serialization.StringDeserializer;
+
+        public class Drain {
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(ConsumerConfig.GROUP_ID_CONFIG, "drain");
+                props.put(ConsumerConfig.GROUP_PROTOCOL_CONFIG, "consumer");
+                props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+                props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+                props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+                props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
+                long deadline = System.currentTimeMillis() + 20000;
+                int seen = 0;
+                try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(props)) {
+                    consumer.subscribe(List.of("jobs"));
+                    while (seen < 4 && System.currentTimeMillis() < deadline) {
+                        ConsumerRecords<String, String> records = consumer.poll(Duration.ofMillis(500));
+                        seen += records.count();
+                        if (records.count() > 0) {
+                            consumer.commitSync();
+                        }
+                    }
+                }
+                System.out.println("drained " + seen);
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/clients/out ~/lab/clients/Drain.java
+        java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/clients/out" Drain
+
+    - id: p-kcat
+      title: kcat that produces like Java
+      goal: |
+        The topic `exam-java` (three partitions) holds the keys `k1` to `k5`, written by the Java console producer. Write a kcat config file `~/lab/clients/exam.conf` with `bootstrap.servers=localhost:9092`, `enable.idempotence=true` and the partitioner that matches the Java client. Then, using that file, write the same five keys, each with the value `v`, to the topic `exam-kcat` (three partitions), so that every key lands in the same partition number as in `exam-java` and every batch comes from an idempotent producer.
+      folder: /home/learner/lab/clients
+      setup: |
+        @include shared/clients.sh
+        fresh_topic exam-java 3
+        fresh_topic exam-kcat 3
+        printf 'k1:v\nk2:v\nk3:v\nk4:v\nk5:v\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-java --property parse.key=true --property key.separator=: >/dev/null 2>&1
+        wait_end_offset exam-java 5
+        mkdir -p /home/learner/lab/clients
+        rm -f /home/learner/lab/clients/exam.conf
+      hints:
+        - "librdkafka's Java-compatible hash is `partitioner=murmur2_random`."
+        - "`printf 'k1:v\\nk2:v\\n...' | kcat -F ~/lab/clients/exam.conf -P -t exam-kcat -K:`"
+      checks:
+        - name: exam.conf has the three settings
+          run: grep -cxE 'bootstrap\.servers=localhost:9092|enable\.idempotence=true|partitioner=murmur2_random' /home/learner/lab/clients/exam.conf
+          expect: "3"
+        - name: exam-kcat holds k1 to k5 once each
+          run: kcat -b localhost:9092 -C -t exam-kcat -o beginning -e -q -f '%k\n' 2>/dev/null | sort | paste -sd' '
+          expect: "k1 k2 k3 k4 k5"
+          within: 20
+        - name: every key is in the same partition as in exam-java
+          run: |
+            kcat -b localhost:9092 -C -t exam-java -o beginning -e -q -f '%k %p\n' 2>/dev/null | sort > /tmp/ex-java.txt
+            kcat -b localhost:9092 -C -t exam-kcat -o beginning -e -q -f '%k %p\n' 2>/dev/null | sort > /tmp/ex-kcat.txt
+            diff /tmp/ex-java.txt /tmp/ex-kcat.txt >/dev/null && echo same || echo different
+          expect: "same"
+          within: 20
+        - name: no batch in exam-kcat lacks a producer id
+          run: |
+            for p in 0 1 2; do kafka-dump-log.sh --files /var/lib/kafka/data/exam-kcat-$p/00000000000000000000.log 2>/dev/null | grep '^baseOffset'; done > /tmp/ex-batches.txt
+            grep -c '^baseOffset' /tmp/ex-batches.txt | sed 's/^[1-9][0-9]*$/some/'
+            grep -c 'producerId: -1 ' /tmp/ex-batches.txt
+          match: 'some\n0'
+          within: 20
+      solution: |
+        mkdir -p ~/lab/clients
+        printf 'bootstrap.servers=localhost:9092\nenable.idempotence=true\npartitioner=murmur2_random\n' > ~/lab/clients/exam.conf
+        printf 'k1:v\nk2:v\nk3:v\nk4:v\nk5:v\n' | kcat -F ~/lab/clients/exam.conf -P -t exam-kcat -K:
