@@ -1,0 +1,317 @@
+id: compaction-and-tables-exam
+title: "[[compaction-and-tables]] exam: Compaction and tables"
+intro: |
+  The practical part asks you to make a compacted topic and let the cleaner compact it, delete a key with a tombstone on a live topic, and rebuild the table a compacted topic describes.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What does log compaction guarantee to keep in each partition?'
+    options:
+      - 'Every record for the last seven days'
+      - text: 'At least the latest record for each key'
+        correct: true
+      - 'Exactly one record per key at all times'
+      - 'The first record for each key'
+    explain: 'The head may still hold older values until the cleaner runs.'
+
+  - id: e-policy
+    question: 'Which `cleanup.policy` removes segments by `retention.ms` and compacts the segments that remain?'
+    options:
+      - '`compact`'
+      - '`delete`'
+      - text: '`compact,delete`'
+        correct: true
+      - 'An empty list'
+    explain: 'An empty list removes nothing; `compact` alone ignores retention.'
+
+  - id: e-offsets
+    question: 'Compaction removed offsets 0 to 3 of a partition. What is the offset of the record that was at offset 4?'
+    options:
+      - '0'
+      - text: '4'
+        correct: true
+      - 'It depends on the segment'
+      - '1'
+    explain: 'Offsets never change; compaction leaves gaps.'
+
+  - id: e-gap
+    question: 'A consumer asks to start at offset 2, which was compacted away. The next offset that exists is 5. What does it get?'
+    options:
+      - 'An `OFFSET_OUT_OF_RANGE` error'
+      - text: 'The record at offset 5'
+        correct: true
+      - 'Nothing'
+      - 'An empty record at offset 2'
+    explain: 'A compacted-away offset is the same position as the next one present.'
+
+  - id: e-order
+    question: 'What does compaction do to the order of the records it keeps?'
+    options:
+      - 'Sorts them by key'
+      - 'Sorts them by timestamp'
+      - text: 'Nothing; it only removes records'
+        correct: true
+      - 'Reverses it'
+    explain: '"Compaction will never re-order messages, just remove some."'
+
+  - id: e-active
+    question: 'Why can a record written a minute ago to a compacted topic with default settings not be compacted yet?'
+    options:
+      - 'Compaction runs once a day'
+      - text: 'It is in the active segment, which the cleaner never cleans'
+        correct: true
+      - '`delete.retention.ms` has not passed'
+      - 'No consumer has read it'
+    explain: 'Records become cleanable only when their segment rolls.'
+
+  - id: e-nokey
+    question: 'A producer sends a record with a null key to a compacted topic. What happens?'
+    options:
+      - 'It is kept for ever'
+      - text: 'The broker rejects it with `INVALID_RECORD`'
+        correct: true
+      - 'It is compacted with the other null-key records'
+      - 'The broker gives it a key'
+    explain: '"Compacted topic cannot accept message without key".'
+
+  - id: e-ratio
+    question: 'A log has a 200 MB clean tail and 200 MB of closed dirty segments; `min.cleanable.dirty.ratio` is 0.6 and no lag is set. Is it cleanable?'
+    options:
+      - 'Yes; it has dirty segments'
+      - text: 'No; its dirty ratio is 0.5, below 0.6'
+        correct: true
+      - 'Yes; its dirty ratio is 1.0'
+      - 'Only after `max.compaction.lag.ms`'
+    explain: '200 / (200 + 200) = 0.5.'
+
+  - id: e-maxlag
+    question: 'What does `max.compaction.lag.ms` do on a compacted topic?'
+    options:
+      - text: 'Makes dirty records cleanable after that long even below the dirty ratio'
+        correct: true
+      - text: 'Lowers the time-based roll threshold to the smaller of it and `segment.ms`'
+        correct: true
+      - 'Keeps records uncompacted at least that long'
+      - 'Sets how long tombstones are kept'
+    explain: 'The minimum lag keeps records in the head; tombstones follow `delete.retention.ms`.'
+
+  - id: e-bounds
+    question: 'Which of these does the cleaner never clean past?'
+    options:
+      - text: 'The base offset of the active segment'
+        correct: true
+      - text: 'The last stable offset'
+        correct: true
+      - 'The committed offset of the slowest consumer group'
+      - 'The log start offset'
+    explain: 'With `min.compaction.lag.ms` set, young segments are a third bound.'
+
+  - id: e-map
+    question: 'What does the cleaner''s offset map hold?'
+    options:
+      - 'Every record of the head'
+      - text: 'For each key in the head, a hash of its bytes and the offset of its latest record'
+        correct: true
+      - 'The consumer groups'' positions'
+      - 'The tombstones'' deadlines'
+    explain: '24 bytes per entry: a 16-byte hash and an 8-byte offset.'
+
+  - id: e-checkpoint
+    question: 'What does the line `stock 0 9` in `cleaner-offset-checkpoint` mean?'
+    options:
+      - text: 'Partition 0 of `stock` is clean below offset 9; the next pass starts its map at 9'
+        correct: true
+      - 'Nine records were removed'
+      - 'The partition holds nine records'
+      - 'The cleaner failed nine times'
+    explain: 'It is the first dirty offset.'
+
+  - id: e-backoff-cmd
+    kind: command
+    question: 'Set the cleaner''s idle sleep, `log.cleaner.backoff.ms`, to 5000 for every broker in the cluster at once, without a restart, against localhost:9092.'
+    accept:
+      - 'kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --add-config log.cleaner.backoff.ms=5000'
+    pattern: '^kafka-configs\.sh (--bootstrap-server localhost:9092 --entity-type brokers --entity-default|--bootstrap-server localhost:9092 --entity-default --entity-type brokers|--entity-type brokers --entity-default --bootstrap-server localhost:9092) --alter --add-config log\.cleaner\.backoff\.ms=5000$'
+    placeholder: 'kafka-configs.sh …'
+
+  - id: e-tombstone
+    question: 'Which record deletes key `k` from a compacted topic?'
+    options:
+      - 'Key `k`, value `""`'
+      - text: 'Key `k`, a null value'
+        correct: true
+      - 'Key `k`, value `DELETE`'
+      - 'A null key, value `k`'
+    explain: 'Only a null value is a tombstone.'
+
+  - id: e-tomb-cmd
+    kind: command
+    question: 'With kcat, write a tombstone for the key `u7` to the topic `users` on localhost:9092, splitting the key at `:`.'
+    accept:
+      - "printf 'u7:\\n' | kcat -b localhost:9092 -P -t users -K: -Z"
+      - "echo u7: | kcat -b localhost:9092 -P -t users -K: -Z"
+      - "echo 'u7:' | kcat -b localhost:9092 -P -t users -K: -Z"
+    pattern: "^(printf 'u7:\\\\n'|echo 'u7:'|echo u7:) \\| kcat -b localhost:9092 -P -t users (-K: -Z|-Z -K:)$"
+    placeholder: "printf 'u7:\\n' | kcat …"
+
+  - id: e-horizon
+    question: 'When does the cleaner remove a tombstone?'
+    options:
+      - 'At its first pass after the tombstone''s segment rolls'
+      - text: 'At a pass after the delete horizon it stamped on the batch at the first pass, `delete.retention.ms` later'
+        correct: true
+      - 'Exactly `delete.retention.ms` after it was written'
+      - 'When every consumer group has read it'
+    explain: 'The first pass removes the older values and stamps `deleteHorizonMs`; a later pass removes the tombstone.'
+
+  - id: e-lag-consumer
+    question: 'Why should `delete.retention.ms` be longer than the time a consumer needs to rebuild its state from offset 0?'
+    options:
+      - 'Otherwise the consumer gets an error'
+      - text: 'Otherwise a tombstone can be removed before the consumer reaches it, and the consumer keeps a deleted key'
+        correct: true
+      - 'Otherwise the cleaner stops'
+      - 'It has no effect on consumers'
+    explain: 'Removal of delete markers happens concurrently with reads.'
+
+  - id: e-internal
+    question: 'Which of these are compacted topics Kafka or its frameworks rely on?'
+    options:
+      - text: '`__consumer_offsets`'
+        correct: true
+      - text: '`__transaction_state`'
+        correct: true
+      - text: 'A Kafka Streams key-value store''s `-changelog` topic'
+        correct: true
+      - 'A Kafka Streams `-repartition` topic'
+    explain: 'Repartition topics use `delete`; Streams purges what it has read.'
+
+  - id: e-connect
+    question: 'What `cleanup.policy` must Kafka Connect''s `offset.storage.topic` have?'
+    options:
+      - '`delete` with infinite retention'
+      - '`compact,delete`'
+      - text: 'Exactly `compact`; the worker refuses anything else'
+        correct: true
+      - 'Any; Connect sets it itself'
+    explain: 'Retention would eventually lose connector offsets.'
+
+  - id: e-key-bytes
+    question: 'Two services write the same entity to a compacted topic with keys that differ only in JSON field order. What happens?'
+    options:
+      - 'The broker normalizes them'
+      - text: 'They are two keys, and both latest values survive'
+        correct: true
+      - 'The second overwrites the first'
+      - 'The broker rejects the second'
+    explain: 'The cleaner compares a hash of the key bytes.'
+
+  - id: e-aborted
+    question: 'What does the cleaner do with an aborted transaction''s records in a compacted topic?'
+    options:
+      - 'Keeps them if they are the latest for their keys'
+      - text: 'Removes them, without letting them override earlier committed values'
+        correct: true
+      - 'Commits them'
+      - 'Leaves them until `delete.retention.ms`'
+    explain: 'Aborted batches are not mapped and are dropped; the ABORT marker stays until they are gone, then for delete.retention.ms.'
+
+  - id: e-others
+    question: 'Which statement about other systems is right?'
+    options:
+      - 'RabbitMQ streams compact by key'
+      - 'Kinesis Data Streams keeps the latest record per partition key'
+      - text: 'A Pulsar reader sees the compacted view only with `readCompacted` enabled'
+        correct: true
+      - 'Azure Event Hubs compacts on every tier'
+    explain: 'RabbitMQ streams and Kinesis keep by age and size only; Event Hubs has no compaction on Basic.'
+
+practical:
+  intro: |
+    Three tasks on the lab's node. The cleaner looks for work every 15 seconds, so each check waits up to two minutes for it.
+  tasks:
+    - id: p-compact
+      title: A compacted topic of settings
+      goal: |
+        Create the topic `exam-settings` with one partition, compacted, with `segment.ms` = 100 and `min.cleanable.dirty.ratio` = 0.01. Write `theme:dark`, `lang:en`, `theme:light`, `lang:fr` in one kcat command, then, a second or more later, `tz:utc`, and let the cleaner compact the first segment.
+      setup: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-settings >/dev/null 2>&1
+        timeout 60 sh -c "while kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx exam-settings; do sleep 1; done"
+      hints:
+        - '`--config cleanup.policy=compact --config segment.ms=100 --config min.cleanable.dirty.ratio=0.01` at creation.'
+        - "`printf 'theme:dark\\nlang:en\\ntheme:light\\nlang:fr\\n' | kcat -b localhost:9092 -P -t exam-settings -K:`, then `sleep 1` and `tz:utc`."
+      checks:
+        - name: exam-settings is compacted
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-settings --describe 2>/dev/null | grep -o 'DYNAMIC_TOPIC_CONFIG:cleanup\.policy=[a-z,]*[a-z]'
+          expect: "DYNAMIC_TOPIC_CONFIG:cleanup.policy=compact"
+        - name: the latest value of each key remains, at its original offset
+          run: kcat -b localhost:9092 -C -t exam-settings -o beginning -e -q -f '%o %k=%s\n' 2>/dev/null
+          expect: |
+            2 theme=light
+            3 lang=fr
+            4 tz=utc
+          within: 120
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-settings --partitions 1 --config cleanup.policy=compact --config segment.ms=100 --config min.cleanable.dirty.ratio=0.01
+        printf 'theme:dark\nlang:en\ntheme:light\nlang:fr\n' | kcat -b localhost:9092 -P -t exam-settings -K:
+        sleep 1
+        echo tz:utc | kcat -b localhost:9092 -P -t exam-settings -K:
+
+    - id: p-tombstone
+      title: Delete a device
+      goal: |
+        The topic `exam-devices` is compacted with the default `segment.ms` and `min.cleanable.dirty.ratio`, and holds `d1:on`, `d2:off`, `d3:on`. Without recreating it, set `segment.ms` = 100 and `min.cleanable.dirty.ratio` = 0.01, delete `d1` with a tombstone written by kcat, then, a second or more later, write `d4:off`, and let the cleaner remove `d1:on`. The tombstone stays.
+      setup: |
+        t=exam-devices
+        opts="--partitions 1 --config cleanup.policy=compact"
+        @include shared/fresh-topic.sh
+        printf 'd1:on\nd2:off\nd3:on\n' | kcat -b localhost:9092 -P -t exam-devices -K: 2>/dev/null
+      hints:
+        - '`kafka-configs.sh ... --entity-name exam-devices --alter --add-config segment.ms=100,min.cleanable.dirty.ratio=0.01`'
+        - "`printf 'd1:\\n' | kcat -b localhost:9092 -P -t exam-devices -K: -Z`"
+        - "`%S` in a kcat format prints -1 for a null value."
+      checks:
+        - name: d1's value is gone and its tombstone remains, offsets unchanged
+          run: kcat -b localhost:9092 -C -t exam-devices -o beginning -e -q -f '%o %k %S\n' 2>/dev/null
+          expect: |
+            1 d2 3
+            2 d3 2
+            3 d1 -1
+            4 d4 3
+          within: 120
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-devices --alter --add-config segment.ms=100,min.cleanable.dirty.ratio=0.01
+        printf 'd1:\n' | kcat -b localhost:9092 -P -t exam-devices -K: -Z
+        sleep 1
+        echo d4:off | kcat -b localhost:9092 -P -t exam-devices -K:
+
+    - id: p-table
+      title: The table of prices
+      goal: |
+        The topic `exam-prices` has two partitions and a history of prices, some items deleted by tombstones. Write the current table, one `item=price` line per item still present, sorted by item, to `/home/learner/lab/compaction/exam-prices.txt`.
+      folder: /home/learner/lab/compaction
+      setup: |
+        mkdir -p /home/learner/lab/compaction
+        rm -f /home/learner/lab/compaction/exam-prices.txt
+        t=exam-prices
+        opts="--partitions 2 --config cleanup.policy=compact"
+        @include shared/fresh-topic.sh
+        printf 'bread:3\nrice:2\njam:4\nbread:4\noil:7\nrice:3\n' | kcat -b localhost:9092 -P -t exam-prices -K: 2>/dev/null
+        printf 'jam:\n' | kcat -b localhost:9092 -P -t exam-prices -K: -Z 2>/dev/null
+        printf 'salt:1\noil:8\n' | kcat -b localhost:9092 -P -t exam-prices -K: 2>/dev/null
+      hints:
+        - "`kcat -b localhost:9092 -C -t exam-prices -o beginning -e -q -K: -Z` prints a tombstone as `item:NULL`."
+        - 'Apply the records in order per key: a value sets the item, `NULL` deletes it.'
+      checks:
+        - name: exam-prices.txt is the current table
+          run: cat /home/learner/lab/compaction/exam-prices.txt
+          expect: |
+            bread=4
+            oil=8
+            rice=3
+            salt=1
+      solution: |
+        kcat -b localhost:9092 -C -t exam-prices -o beginning -e -q -K: -Z 2>/dev/null | awk -F: '{ if ($2 == "NULL") delete t[$1]; else t[$1] = $2 } END { for (k in t) print k "=" t[k] }' | sort > ~/lab/compaction/exam-prices.txt
