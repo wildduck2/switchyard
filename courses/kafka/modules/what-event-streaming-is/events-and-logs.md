@@ -242,7 +242,7 @@ checks:
     run: /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic signups --time -1 2>/dev/null
     expect: "signups:0:3"
   - name: the events are u7 basic, u8 pro, u7 pro, in that order
-    run: /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic signups --from-beginning --max-messages 3 --timeout-ms 20000 --formatter-property print.key=true --formatter-property key.separator=':' 2>/dev/null
+    run: /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic signups --from-beginning --max-messages 3 --timeout-ms 8000 --formatter-property print.key=true --formatter-property key.separator=':' 2>/dev/null
     expect: |
       u7:basic
       u8:pro

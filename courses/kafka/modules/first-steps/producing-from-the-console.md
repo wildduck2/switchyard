@@ -268,7 +268,7 @@ hints:
   - "The line is `source:cli,actor:ops|u7:deleted` with `key.separator=:`."
 checks:
   - name: audit holds one record with both headers, key u7 and value deleted
-    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic audit --partition 0 --offset earliest --max-messages 2 --timeout-ms 10000 --formatter-property print.headers=true --formatter-property print.key=true --formatter-property key.separator='|' 2>/dev/null
+    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic audit --partition 0 --offset earliest --max-messages 2 --timeout-ms 8000 --formatter-property print.headers=true --formatter-property print.key=true --formatter-property key.separator='|' 2>/dev/null
     expect: "source:cli,actor:ops|u7|deleted"
     within: 20
 solution: |

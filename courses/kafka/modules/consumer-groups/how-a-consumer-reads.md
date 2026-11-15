@@ -287,7 +287,7 @@ checks:
       l4
       l5
   - name: the group committed nothing, so the same file reads all five again
-    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ledger --command-config /home/learner/lab/consumer-groups/audit.properties --timeout-ms 10000 2>/dev/null | wc -l
+    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ledger --command-config /home/learner/lab/consumer-groups/audit.properties --timeout-ms 8000 2>/dev/null | wc -l
     expect: "5"
 solution: |
   printf 'group.id=auditors\nenable.auto.commit=false\nauto.offset.reset=earliest\nclient.id=auditor\n' > ~/lab/consumer-groups/audit.properties

@@ -295,7 +295,7 @@ checks:
     expect: "4 seven"
     within: 20
   - name: IntegerDeserializer reads it as 7
-    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic scores --from-beginning --max-messages 1 --timeout-ms 10000 --key-deserializer org.apache.kafka.common.serialization.IntegerDeserializer --formatter-property print.key=true --formatter-property key.separator=' ' 2>/dev/null
+    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic scores --from-beginning --max-messages 1 --timeout-ms 8000 --key-deserializer org.apache.kafka.common.serialization.IntegerDeserializer --formatter-property print.key=true --formatter-property key.separator=' ' 2>/dev/null
     expect: "7 seven"
 solution: |
   printf '\000\000\000\007:seven\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic scores --reader-property parse.key=true --reader-property key.separator=:

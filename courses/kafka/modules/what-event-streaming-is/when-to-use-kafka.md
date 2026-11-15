@@ -198,7 +198,7 @@ checks:
     run: /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic reports --time -1 2>/dev/null
     expect: "reports:0:1"
   - name: the event is report-7 with the file's path
-    run: /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic reports --from-beginning --max-messages 1 --timeout-ms 20000 --formatter-property print.key=true --formatter-property key.separator=' => ' 2>/dev/null
+    run: /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic reports --from-beginning --max-messages 1 --timeout-ms 8000 --formatter-property print.key=true --formatter-property key.separator=' => ' 2>/dev/null
     expect: "report-7 => /home/learner/lab/claim/report-7.bin"
   - name: the file is still 2,000,000 bytes
     run: wc -c < /home/learner/lab/claim/report-7.bin | tr -d ' '
