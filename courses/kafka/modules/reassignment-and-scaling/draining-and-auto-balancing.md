@@ -69,7 +69,7 @@ $ kafka-topics.sh --bootstrap-server localhost:9092 --create --topic clicks --re
 Created topic clicks.
 
 $ kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic shop --num-records 3000 --record-size 200 --throughput -1 --command-property acks=all | tail -1
-3000 records sent, 3033.367037 records/sec (0.58 MB/sec), 629.31 ms avg latency, 895.00 ms max latency, 663 ms 50th, 712 ms 95th, 715 ms 99th, 715 ms 99.9th.
+3000 records sent, 2177.068215 records/sec (0.42 MB/sec), 527.54 ms avg latency, 1016.00 ms max latency, 565 ms 50th, 637 ms 95th, 656 ms 99th, 657 ms 99.9th.
 ```
 
 Node 3 holds four replicas and is the preferred leader of two partitions.
