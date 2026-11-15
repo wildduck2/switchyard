@@ -1,0 +1,344 @@
+id: configuration-and-tuning-exam
+title: "[[configuration-and-tuning]] exam: Configuration and tuning"
+intro: |
+  The theory part asks where settings live and which value wins, what the broker, client and quota settings do, and how the OS and JVM are set up for a broker. The practical part asks you to untangle a broker setting set at several levels, set quotas for a batch client, and change one read-only and one dynamic broker setting each the way it allows.
+passPercent: 80
+minutes: 25
+draw: 16
+
+questions:
+  - id: e-static-dynamic
+    question: 'When does a change to a broker''s server.properties take effect?'
+    options:
+      - 'At once, the broker watches the file'
+      - text: 'At the broker''s next start'
+        correct: true
+      - 'When kafka-configs.sh --alter is run'
+      - 'At the next metadata snapshot'
+    explain: 'The file is read once at start. Dynamic settings live in the metadata log and apply at once.'
+
+  - id: e-precedence
+    question: 'Which order of precedence, highest first, does Kafka use for a topic''s effective value?'
+    options:
+      - text: 'DYNAMIC_TOPIC_CONFIG, DYNAMIC_BROKER_CONFIG, DYNAMIC_DEFAULT_BROKER_CONFIG, STATIC_BROKER_CONFIG, DEFAULT_CONFIG'
+        correct: true
+      - 'STATIC_BROKER_CONFIG, DYNAMIC_DEFAULT_BROKER_CONFIG, DYNAMIC_BROKER_CONFIG, DYNAMIC_TOPIC_CONFIG, DEFAULT_CONFIG'
+      - 'DYNAMIC_TOPIC_CONFIG, STATIC_BROKER_CONFIG, DYNAMIC_BROKER_CONFIG, DYNAMIC_DEFAULT_BROKER_CONFIG, DEFAULT_CONFIG'
+      - 'DEFAULT_CONFIG first, then each override in the order it was set'
+    explain: 'The synonyms list is printed in this order, and the first entry is the value in effect.'
+
+  - id: e-synonyms-read
+    question: '`synonyms={DYNAMIC_DEFAULT_BROKER_CONFIG:log.retention.ms=259200000, STATIC_BROKER_CONFIG:log.retention.hours=24, DEFAULT_CONFIG:log.retention.hours=168}`. How long do topics without an override keep data?'
+    options:
+      - 'One day, from the file'
+      - text: 'Three days, from the cluster-wide dynamic default'
+        correct: true
+      - 'Seven days'
+      - 'The shortest of the three'
+    explain: 'The first synonym wins; the file''s value is hidden by the dynamic default.'
+
+  - id: e-modes
+    question: 'What does the update mode `cluster-wide` mean for a broker setting?'
+    options:
+      - 'It can only be set in server.properties, and must be the same on every broker'
+      - text: 'It may be updated dynamically as a cluster-wide default, and also per broker for testing'
+        correct: true
+      - 'It can be updated per broker only'
+      - 'It applies to controllers only'
+    explain: 'The other modes are read-only (restart needed) and per-broker (dynamic, per broker only).'
+
+  - id: e-read-only
+    question: 'Which of these broker settings are read-only, so that only a restart applies them? Choose all that apply.'
+    options:
+      - text: '`num.partitions`'
+        correct: true
+      - text: '`log.dirs`'
+        correct: true
+      - text: '`auto.create.topics.enable`'
+        correct: true
+      - '`num.io.threads`'
+      - '`message.max.bytes`'
+    explain: 'num.io.threads and message.max.bytes are cluster-wide and dynamic.'
+
+  - id: e-loggers
+    question: 'What does `kafka-configs.sh --entity-type broker-loggers --entity-name 1 --alter --add-config kafka.request.logger=DEBUG` change, and for how long?'
+    options:
+      - 'The log level on every broker, stored in the metadata log'
+      - text: 'The level of that logger in broker 1''s running process, until it restarts'
+        correct: true
+      - 'log4j2.yaml on broker 1'
+      - 'The level for clients that connect to broker 1'
+    explain: 'Broker logger changes are made in the process and not stored anywhere.'
+
+  - id: e-provider-syntax
+    question: 'A client''s properties declare a FileConfigProvider under the alias `secrets`. Which value reads the key `password` from `/etc/app/db.properties`?'
+    options:
+      - '`${file:/etc/app/db.properties:password}`'
+      - text: '`${secrets:/etc/app/db.properties:password}`'
+        correct: true
+      - '`${secrets:password}`'
+      - '`$secrets(/etc/app/db.properties, password)`'
+    explain: 'A reference starts with the alias chosen in config.providers, then the path, then the key.'
+
+  - id: e-provider-connect
+    question: 'Why do connector configurations reference secrets through a config provider?'
+    options:
+      - 'Connectors cannot read plain values'
+      - text: 'The Connect REST API returns the configuration as submitted, so the reference is shown instead of the secret'
+        correct: true
+      - 'Providers encrypt values on disk'
+      - 'Providers make connectors restart faster'
+    explain: 'The running task receives the resolved value; anyone reading the config through the API sees only the reference.'
+
+  - id: e-provider-refused
+    question: 'A reference points outside the provider''s `allowed.paths`. What does the client get?'
+    options:
+      - 'An exception at start'
+      - 'The file''s content anyway'
+      - text: 'A warning in its log, and the reference left in the setting as literal text'
+        correct: true
+      - 'An empty value and no warning'
+    explain: 'The client starts with a wrong value, so check its log for the provider''s warning.'
+
+  - id: e-threads-step
+    question: 'A broker runs 6 network threads per listener. Which dynamic update of `num.network.threads` is refused?'
+    options:
+      - '3'
+      - '12'
+      - text: '24'
+        correct: true
+      - '8'
+    explain: 'Each update must stay between half and double the current size, here 3 to 12.'
+
+  - id: e-idle
+    question: '`RequestHandlerAvgIdlePercent` is 0.9 and `NetworkProcessorAvgIdlePercent` is 0.1. Which pool is short of threads?'
+    options:
+      - 'The I/O threads'
+      - text: 'The network threads'
+        correct: true
+      - 'Both'
+      - 'Neither; low idle is good'
+    explain: 'The network processors are idle 10% of the time; the monitoring page wants both above 0.3.'
+
+  - id: e-flush
+    question: 'Why do the Kafka docs recommend leaving `log.flush.interval.messages` and `flush.messages` at their defaults?'
+    options:
+      - 'The broker fsyncs after every batch anyway'
+      - text: 'Durability comes from replication, and forced fsyncs cost latency and stop the kernel from ordering writes'
+        correct: true
+      - 'Setting them is not supported in KRaft'
+      - 'They only apply to compacted topics'
+    explain: 'A failed broker recovers from its replicas; the page cache is written out in the background.'
+
+  - id: e-default-rf
+    question: 'A three-broker cluster still has `default.replication.factor=1`. What is the risk?'
+    options:
+      - 'Producers with acks=all are refused'
+      - text: 'Every auto-created topic and Kafka Streams internal topic has a single copy'
+        correct: true
+      - 'The cluster cannot elect a controller'
+      - 'Explicitly created topics get one replica too'
+    explain: 'The default fills in only when a creation does not give a replication factor.'
+
+  - id: e-linger
+    question: 'A producer uses linger.ms=50 and batch.size=262144 on a topic that receives 20 small records a second. What does it get?'
+    options:
+      - 'Higher throughput and lower latency'
+      - text: 'Records waiting around 50 ms each, since batches never fill'
+        correct: true
+      - 'Batches of 256 KiB'
+      - 'Errors, because the batch is never full'
+    explain: 'Linger trades latency for throughput only when there is load to batch.'
+
+  - id: e-poll
+    question: 'Which consumer setting changes how much work the application gets between polls, without changing what the consumer fetches?'
+    options:
+      - 'fetch.min.bytes'
+      - 'max.partition.fetch.bytes'
+      - text: 'max.poll.records'
+        correct: true
+      - 'fetch.max.wait.ms'
+    explain: 'The consumer caches fetched records and hands out at most max.poll.records per poll.'
+
+  - id: e-perf
+    question: 'Two perf-test runs on a shared laptop report 18 MB/sec and 31 MB/sec for two producer profiles. What is a fair conclusion?'
+    options:
+      - 'Kafka''s throughput is 31 MB/s'
+      - text: 'On this machine and payload, run together, the second profile moved more; rerun before trusting the size of the gap'
+        correct: true
+      - 'The second profile is 72% better everywhere'
+      - 'The first run was broken'
+    explain: 'Compare runs made together and read directions, not absolute figures.'
+
+  - id: e-quota-per-broker
+    question: 'A client-id has `consumer_byte_rate=10485760` (10 MiB/s) and reads partitions led by three brokers evenly. About how fast can it read in all?'
+    options:
+      - '10 MiB/s'
+      - text: 'About 30 MiB/s'
+        correct: true
+      - 'About 3.3 MiB/s'
+      - 'Unlimited, since fetch quotas apply to followers only'
+    explain: 'Byte-rate quotas are enforced by each broker separately.'
+
+  - id: e-quota-order
+    question: 'Quotas exist for the default user, for the client-id `etl`, and for the pair (user `ana`, default client-id). A client authenticated as `ana` with client.id `etl` connects. Which applies?'
+    options:
+      - 'The client-id `etl` quota'
+      - 'The default user quota'
+      - text: 'The (user `ana`, default client-id) quota'
+        correct: true
+      - 'All three, added together'
+    explain: 'Matching user and default client-id (step 2) comes before default user (step 6) and matching client-id (step 7).'
+
+  - id: e-throttle
+    question: 'How does a broker enforce a byte-rate quota?'
+    options:
+      - 'It rejects requests over the limit with an error'
+      - 'It drops records over the limit'
+      - text: 'It computes a delay, returns it in the response, and mutes the client''s channel until the delay is over'
+        correct: true
+      - 'It closes the connection'
+    explain: 'Clients are slowed, never refused; the throttle-time metrics show it.'
+
+  - id: e-mutation
+    question: 'What does `controller_mutation_rate` limit?'
+    options:
+      - 'Records per second sent to the controller'
+      - text: 'Partitions created or deleted per second by CreateTopics, CreatePartitions and DeleteTopics'
+        correct: true
+      - 'Config changes per second'
+      - 'Metadata fetches per second'
+    explain: 'KIP-599. Requests past the burst are refused with THROTTLING_QUOTA_EXCEEDED; the Java admin client retries them by default, while kafka-topics.sh reports the error.'
+
+  - id: e-heap
+    question: 'Following the Java version page, roughly what heap does a busy production broker need?'
+    options:
+      - 'Most of the machine''s memory'
+      - text: 'A few gigabytes, such as -Xmx6g -Xms6g, with the rest of memory left to the page cache'
+        correct: true
+      - '256 MB, as in the lab'
+      - 'As much as the largest topic'
+    explain: 'LinkedIn''s 60-broker example ran on 6 GB heaps.'
+
+  - id: e-max-map
+    question: 'A broker on a stock Linux host is about to hold 40,000 partitions. Which setting must be raised first?'
+    options:
+      - 'vm.swappiness'
+      - text: 'vm.max_map_count, since each segment''s two indexes are memory-mapped'
+        correct: true
+      - 'num.io.threads'
+      - 'socket.receive.buffer.bytes'
+    explain: '40,000 partitions with one segment each need 80,000 maps, above the default 65530.'
+
+  - id: e-cmd-describe-all
+    kind: command
+    question: 'Show every setting of broker 1, static and default ones included, with their synonyms, on the cluster at localhost:9092.'
+    accept:
+      - kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-name 1 --describe --all
+      - kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-name 1 --all --describe
+      - kafka-configs.sh --bootstrap-server localhost:9092 --describe --all --entity-type brokers --entity-name 1
+    placeholder: kafka-configs.sh …
+
+  - id: e-cmd-quota
+    kind: command
+    question: 'Give the client-id `nightly` a produce quota of 2097152 bytes per second, on the cluster at localhost:9092.'
+    accept:
+      - kafka-configs.sh --bootstrap-server localhost:9092 --entity-type clients --entity-name nightly --alter --add-config producer_byte_rate=2097152
+      - kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type clients --entity-name nightly --add-config producer_byte_rate=2097152
+      - kafka-configs.sh --bootstrap-server localhost:9092 --alter --add-config producer_byte_rate=2097152 --entity-type clients --entity-name nightly
+    placeholder: kafka-configs.sh …
+
+practical:
+  intro: |
+    Three tasks on the course's node at localhost:9092. Each one prepares its own starting state.
+  tasks:
+    - id: p-untangle
+      title: Untangle a batch size limit
+      goal: |
+        Someone tested a limit on broker 1 and left it there: broker 1 has a per-broker `message.max.bytes`. Remove that leftover, give the whole cluster a default of 3 MiB (`message.max.bytes` = 3145728), and let the topic `exam-media` accept 6 MiB (`max.message.bytes` = 6291456) on the topic itself.
+      setup: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --delete-config message.max.bytes >/dev/null 2>&1 || true
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-name 1 --alter --add-config message.max.bytes=1500000 >/dev/null
+        t=exam-media
+        opts="--partitions 1"
+        @include shared/fresh-topic.sh
+      hints:
+        - "`--entity-name 1 --alter --delete-config message.max.bytes` removes the per-broker value."
+        - "The cluster default is `--entity-default`; the topic's name for the setting is `max.message.bytes`."
+      checks:
+        - name: broker 1 has no per-broker message.max.bytes
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-name 1 --describe 2>/dev/null | grep -c 'DYNAMIC_BROKER_CONFIG:message\.max\.bytes'
+          expect: "0"
+        - name: the cluster default is 3 MiB
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --describe 2>/dev/null | grep -o 'DYNAMIC_DEFAULT_BROKER_CONFIG:message\.max\.bytes=[0-9]*'
+          expect: "DYNAMIC_DEFAULT_BROKER_CONFIG:message.max.bytes=3145728"
+        - name: exam-media takes 6 MiB from its own override, then the cluster default
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-media --describe --all 2>/dev/null | grep -E '^ *max\.message\.bytes=' | grep -o 'synonyms={[A-Z_]*:[a-z.]*=[0-9]*, [A-Z_]*:[a-z.]*=[0-9]*'
+          expect: "synonyms={DYNAMIC_TOPIC_CONFIG:max.message.bytes=6291456, DYNAMIC_DEFAULT_BROKER_CONFIG:message.max.bytes=3145728"
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-name 1 --alter --delete-config message.max.bytes
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --add-config message.max.bytes=3145728
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-media --alter --add-config max.message.bytes=6291456
+
+    - id: p-batch-quotas
+      title: Quotas for a batch client
+      goal: |
+        The client-id `exam-batch` may produce at most 1 MiB a second (`producer_byte_rate` = 1048576) and fetch at most 2 MiB a second (`consumer_byte_rate` = 2097152). Then send 20000 records of 1000 bytes to the topic `exam-batch-out` as `exam-batch` with `kafka-producer-perf-test.sh`, flat out, with `--print-metrics`, and save all its output in `~/lab/exam-batch.txt`. The run must be throttled.
+      setup: |
+        mkdir -p /home/learner/lab
+        rm -f /home/learner/lab/exam-batch.txt
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type clients --entity-name exam-batch --alter --delete-config producer_byte_rate,consumer_byte_rate >/dev/null 2>&1 || true
+        t=exam-batch-out
+        opts="--partitions 1"
+        @include shared/fresh-topic.sh
+      hints:
+        - "Both quotas in one command: `--entity-type clients --entity-name exam-batch --alter --add-config producer_byte_rate=1048576,consumer_byte_rate=2097152`."
+        - "`--command-property client.id=exam-batch` makes the perf test's producer that client."
+      checks:
+        - name: the produce quota is 1 MiB/s
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type clients --entity-name exam-batch --describe 2>/dev/null | grep -o 'producer_byte_rate=[0-9.E]*'
+          match: 'producer_byte_rate=(1048576(\.0)?|1\.048576E6)'
+        - name: the fetch quota is 2 MiB/s
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type clients --entity-name exam-batch --describe 2>/dev/null | grep -o 'consumer_byte_rate=[0-9.E]*'
+          match: 'consumer_byte_rate=(2097152(\.0)?|2\.097152E6)'
+        - name: the run finished 20000 records as exam-batch
+          run: grep -c '^producer-metrics:produce-throttle-time-max:{client-id=exam-batch}' /home/learner/lab/exam-batch.txt; grep -o '^20000 records sent' /home/learner/lab/exam-batch.txt | tail -1
+          expect: |
+            1
+            20000 records sent
+        - name: the producer was throttled
+          run: "grep '^producer-metrics:produce-throttle-time-max:{client-id=exam-batch}' /home/learner/lab/exam-batch.txt | awk '{print ($NF > 0) ? \"throttled\" : \"not throttled\"}'"
+          expect: throttled
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type clients --entity-name exam-batch --alter --add-config producer_byte_rate=1048576,consumer_byte_rate=2097152
+        kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic exam-batch-out --num-records 20000 --record-size 1000 --throughput -1 --command-property client.id=exam-batch --print-metrics > ~/lab/exam-batch.txt
+
+    - id: p-two-modes
+      title: One setting by restart, one live
+      goal: |
+        Set two broker settings, each the way its update mode allows: `num.network.threads` = 6 for the whole cluster without a restart, and `queued.max.requests` = 1000, which is read-only, in `/etc/kafka/server.properties` with a restart of the node. Leave the node answering on localhost:9092.
+      setup: |
+        @include shared/setprop.sh
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --delete-config num.network.threads >/dev/null 2>&1 || true
+        if grep -q '^queued\.max\.requests=' /etc/kafka/server.properties; then
+          sed -i '/^queued\.max\.requests=/d' /etc/kafka/server.properties
+          @include shared/restart.sh
+        fi
+      hints:
+        - "`num.network.threads` is cluster-wide: `kafka-configs.sh ... --entity-type brokers --entity-default --alter --add-config num.network.threads=6`."
+        - "`queued.max.requests` is read-only: append `queued.max.requests=1000` to the file, then stop the node with `pkill -f 'kafka\\.Kafka /etc/kafka/server.properties'`, wait until it is gone, and run `/usr/local/lib/sandbox/start.d/kafka`."
+      checks:
+        - name: num.network.threads is 6 as a cluster-wide dynamic value
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --describe 2>/dev/null | grep -o 'DYNAMIC_DEFAULT_BROKER_CONFIG:num\.network\.threads=[0-9]*'
+          expect: "DYNAMIC_DEFAULT_BROKER_CONFIG:num.network.threads=6"
+          within: 60
+        - name: the running broker reads queued.max.requests=1000 from its file
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-name 1 --describe --all 2>/dev/null | grep -E '^ *queued\.max\.requests=' | grep -o 'synonyms={[A-Z_]*:queued\.max\.requests=[0-9]*'
+          expect: "synonyms={STATIC_BROKER_CONFIG:queued.max.requests=1000"
+          within: 60
+      solution: |
+        echo 'queued.max.requests=1000' >> /etc/kafka/server.properties
+        pkill -f 'kafka\.Kafka /etc/kafka/server.properties'
+        i=0; while pgrep -f 'kafka\.Kafka /etc/kafka/server.properties' >/dev/null && [ $i -lt 60 ]; do i=$((i + 1)); sleep 1; done
+        /usr/local/lib/sandbox/start.d/kafka
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --add-config num.network.threads=6
