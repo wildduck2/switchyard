@@ -304,7 +304,7 @@ hints:
   - "`forceTerminateTransaction --transactionalId ID` ends it through the coordinator; `describe-producers` and `abort --start-offset` end it on the partition."
 checks:
   - name: a read_committed reader gets pay-1 and refund-7
-    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic op-payments --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null
+    run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic op-payments --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null
     expect: |
       pay-1
       refund-7

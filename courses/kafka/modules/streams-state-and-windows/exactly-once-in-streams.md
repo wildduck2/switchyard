@@ -359,7 +359,7 @@ hints:
 checks:
   - name: a read_committed reader sees the final count of every word
     run: |
-      kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic eos-word-counts --from-beginning --isolation-level read_committed --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (w in c) print w "=" c[w]}' | sort
+      kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic eos-word-counts --from-beginning --isolation-level read_committed --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (w in c) print w "=" c[w]}' | sort
     expect: |
       be=2
       not=1
@@ -373,7 +373,7 @@ checks:
     within: 30
   - name: eos-word-counts holds transaction markers after its records
     run: |
-      n=$(kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic eos-word-counts --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null | wc -l)
+      n=$(kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic eos-word-counts --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null | wc -l)
       e=$(kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic eos-word-counts 2>/dev/null | awk -F: '{s += $3} END {print s + 0}')
       [ "$n" -gt 0 ] && [ "$e" -gt "$n" ] && echo markers || echo none
     expect: markers

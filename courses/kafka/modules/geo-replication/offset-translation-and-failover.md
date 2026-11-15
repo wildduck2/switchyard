@@ -406,7 +406,7 @@ hints:
   - "`kafka-consumer-groups.sh --bootstrap-server localhost:9392 --group returns --topic primary.refunds:0 --reset-offsets --to-offset 8 --execute`"
 checks:
   - name: the secondary has a checkpoint for returns at 8
-    run: kafka-console-consumer.sh --bootstrap-server localhost:9392 --topic primary.checkpoints.internal --from-beginning --timeout-ms 8000 --formatter org.apache.kafka.connect.mirror.formatters.CheckpointFormatter 2>/dev/null | grep -c 'consumerGroupId=returns, topicPartition=primary.refunds-0, upstreamOffset=8, downstreamOffset=8'
+    run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9392 --topic primary.checkpoints.internal --from-beginning --timeout-ms 8000 --formatter org.apache.kafka.connect.mirror.formatters.CheckpointFormatter 2>/dev/null | grep -c 'consumerGroupId=returns, topicPartition=primary.refunds-0, upstreamOffset=8, downstreamOffset=8'
     match: '[1-9][0-9]*'
   - name: returns stands at 8 on primary.refunds, on the secondary
     run: kafka-consumer-groups.sh --bootstrap-server localhost:9392 --describe --group returns 2>/dev/null | awk '$2 == "primary.refunds" {print $3, $4}'

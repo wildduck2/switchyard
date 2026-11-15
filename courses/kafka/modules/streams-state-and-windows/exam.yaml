@@ -256,7 +256,7 @@ practical:
       checks:
         - name: exam-session-counts, read as a table, holds the three sessions
           run: |
-            kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-session-counts --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) if (c[k] != "null") print k "=" c[k]}' | sort
+            kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-session-counts --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) if (c[k] != "null") print k "=" c[k]}' | sort
           expect: |
             u1 08:00:00-08:00:20=2
             u1 08:01:30-08:01:30=1
@@ -264,7 +264,7 @@ practical:
           within: 90
         - name: the merged session's first version was deleted with a tombstone
           run: |
-            kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-session-counts --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '$1 == "u1 08:00:00-08:00:00" && $2 == "null"' | wc -l
+            kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-session-counts --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '$1 == "u1 08:00:00-08:00:00" && $2 == "null"' | wc -l
           expect: "1"
       solution: |
         cat > ~/lab/streams/ExamSessions.java <<'EOF'
@@ -347,7 +347,7 @@ practical:
       checks:
         - name: exam-staff-named, read as a table, has both d1 employees in research
           run: |
-            kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-staff-named --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) print k "=" c[k]}' | sort
+            kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-staff-named --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) print k "=" c[k]}' | sort
           expect: |
             e1=ana in research
             e2=ben in ops
@@ -414,7 +414,7 @@ practical:
       checks:
         - name: a read_committed reader sees the final counts x 3, y 2, z 1
           run: |
-            kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-event-counts --from-beginning --isolation-level read_committed --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) print k "=" c[k]}' | sort
+            kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-event-counts --from-beginning --isolation-level read_committed --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) print k "=" c[k]}' | sort
           expect: |
             x=3
             y=2

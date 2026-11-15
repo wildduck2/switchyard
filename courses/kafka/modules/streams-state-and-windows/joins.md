@@ -403,7 +403,7 @@ hints:
 checks:
   - name: payments-named holds every payment with its owner, or unknown
     run: |
-      kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic payments-named --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | sort
+      kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic payments-named --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | sort
     expect: |
       a1	15 ana
       a2	9 ben

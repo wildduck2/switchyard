@@ -229,7 +229,7 @@ practical:
           expect: "40"
           within: 30
         - name: a read_committed reader sees 40 records in exam-out, each once
-          run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-out --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null | sort | uniq -c | awk '{print $1}' | sort | uniq -c | awk '{print $2 "x" $1}'
+          run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-out --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null | sort | uniq -c | awk '{print $1}' | sort | uniq -c | awk '{print $2 "x" $1}'
           expect: "1x40"
         - name: exam-out was written in transactions
           run: |
@@ -254,7 +254,7 @@ practical:
           expect: CompleteCommit 30000
           within: 30
         - name: a read_committed reader sees t1, t2, t3
-          run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-txn --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null
+          run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-txn --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null
           expect: |
             t1
             t2

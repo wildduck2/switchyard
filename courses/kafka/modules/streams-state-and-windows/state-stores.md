@@ -439,7 +439,7 @@ hints:
 checks:
   - name: stock-levels, read as a table, holds apple 9 and pear 4
     run: |
-      kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic stock-levels --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) print k "=" c[k]}' | sort
+      kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic stock-levels --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) print k "=" c[k]}' | sort
     expect: |
       apple=9
       pear=4

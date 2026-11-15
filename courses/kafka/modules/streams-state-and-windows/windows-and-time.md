@@ -516,7 +516,7 @@ hints:
 checks:
   - name: views-final holds exactly the three closed windows, each once, with their final counts
     run: |
-      kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic views-final --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | sort
+      kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic views-final --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | sort
     expect: |
       cart 09:00:00-09:01:00	2
       home 09:00:00-09:01:00	2

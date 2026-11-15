@@ -295,7 +295,7 @@ checks:
       endTxnMarker: COMMIT
     within: 30
   - name: a read_committed reader sees only r1
-    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic fe-ledger --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null
+    run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic fe-ledger --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null
     expect: r1
   - name: the coordinator has no open transaction for fe-app
     run: kafka-transactions.sh --bootstrap-server localhost:9092 describe --transactional-id fe-app 2>/dev/null | awk 'NR == 2 {print $5}'

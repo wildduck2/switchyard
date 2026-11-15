@@ -434,7 +434,7 @@ checks:
       payload: x1
       payload: x2
   - name: a read_committed consumer sees only c1, c2, c3
-    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic tp-pay --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null
+    run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic tp-pay --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null
     expect: |
       c1
       c2
@@ -464,7 +464,7 @@ checks:
     expect: "20"
     within: 30
   - name: tp-orders-copy has 20 orders for a read_committed reader, each once
-    run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic tp-orders-copy --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null | sort | uniq -c | awk '{print $1}' | sort | uniq -c | awk '{print $2 "x" $1}'
+    run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic tp-orders-copy --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null | sort | uniq -c | awk '{print $1}' | sort | uniq -c | awk '{print $2 "x" $1}'
     expect: "1x20"
   - name: tp-orders-copy holds commit markers
     run: |
