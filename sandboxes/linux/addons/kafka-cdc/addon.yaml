@@ -15,6 +15,11 @@ install: |
   c=/etc/postgresql/18/main/conf.d/kafka-cdc.conf
   printf '%s\n' '# the Kafka course: logical decoding for Debezium' 'wal_level = logical' \
     'max_replication_slots = 4' 'max_wal_senders = 4' >$c
+  # psql pages a result taller than the terminal through less, which waits for a key: a lesson's
+  # command or a typed solution would hang there. \setenv in the system-wide psqlrc changes nothing
+  # psql prints, unlike \pset pager off, which announces itself on every start
+  printf '%s\n' '-- the Kafka course: results go straight to the terminal, never through a pager that waits' \
+    '\setenv PSQL_PAGER cat' >/etc/postgresql-common/psqlrc
   /usr/local/lib/sandbox/start.d/kafka-cdc
   runuser -u postgres -- psql -q -c "create role learner login replication password 'learner'" 2>/dev/null ||
     runuser -u postgres -- psql -q -c "alter role learner login replication password 'learner'"
@@ -28,6 +33,7 @@ remove: |
   rm -rf /opt/kafka-plugins/debezium-connector-postgres
   rmdir /opt/kafka-plugins 2>/dev/null || true
   rm -f /etc/postgresql/18/main/conf.d/kafka-cdc.conf
+  rm -f /etc/postgresql-common/psqlrc
   packages remove postgresql-18
 ready: { run: "runuser -u learner -- psql -d shop -Atc 'show wal_level' | grep -qx logical && ls /opt/kafka-plugins/debezium-connector-postgres/debezium-connector-postgres-3.7.1.Final.jar >/dev/null && echo 3.7.1", timeout: 120 }
 reset: |
