@@ -348,13 +348,13 @@ modules:
         objective: "Move a partition's log start offset with kafka-delete-records.sh and an offsets JSON, use -1 for the high watermark, read its errors, follow when the bytes leave the disk, see what a consumer group behind the new start does, and choose between deleting records, tombstones and other ways to erase personal data."
       - id: how-tiered-storage-works
         title: "How tiered storage works"
-        objective: "Explain KIP-405's two tiers, the RemoteLogManager, the RemoteStorageManager and RemoteLogMetadataManager plugins and __remote_log_metadata, the life of an uploaded segment, local against total retention, reads from the remote tier, the tiered offsets -4, -5 and -6, and the limits, fixes and KIPs since 3.9."
+        objective: "Explain KIP-405's two tiers, the RemoteLogManager, RemoteStorageManager and RemoteLogMetadataManager, and Kafka's test plugin LocalTieredStorage; turn tiering on, watch a segment upload and its local copy go, read offset 0 back from the remote tier, read local against total retention and the tiered offsets -4, -5 and -6, and list the limits, fixes and KIPs since 3.9."
       - id: configuring-tiered-storage
         title: "Configuring tiered storage"
-        objective: "Read the broker's tiered-storage settings, see the broker refuse a tiered topic, write the broker and topic configuration of Kafka's LocalTieredStorage quick start line by line, follow what it uploads and deletes, switch tiering off per topic with KIP-950's two modes, and delay uploads with remote.copy.lag.*."
+        objective: "Switch on the broker's tiered-storage settings line by line with LocalTieredStorage, see what the broker creates at start, explain a tiered topic's settings and the rules the broker enforces, read the upload events in __remote_log_metadata, switch tiering off per topic with KIP-950's read-only and delete modes, and delay uploads with remote.copy.lag.*."
       - id: tiered-storage-in-production
         title: "Tiered storage in production"
-        objective: "Install and configure Aiven's open-source RemoteStorageManager for S3, GCS or Azure, size local retention, cap uploads and remote reads with KIP-956's quotas, watch the remote-storage metrics, and compare how other systems keep, delete and offload old data."
+        objective: "Say what a production RemoteStorageManager such as Aiven's does that LocalTieredStorage does not, watch a tiered topic through the remote-storage metrics, size local retention, cap uploads and remote reads with KIP-956's quotas, and compare how other systems keep, delete and offload old data."
   - id: topic-design
     part: "Data"
     title: "Topic design"
@@ -408,7 +408,7 @@ modules:
         objective: "Time a controlled shutdown and a crash leaving the ISR, explain replica.lag.time.max.ms and broker fencing, watch a replica rejoin, and find partitions with the under-replicated, under-min-ISR, at-min-ISR and unavailable filters."
       - id: high-watermark-and-leader-epochs
         title: "The high watermark and leader epochs"
-        objective: "Hold the high watermark still and read it and the log end with kafka-get-offsets.sh, kafka-log-dirs.sh and the checkpoint files, watch the leader epoch change in leader-epoch-checkpoint and the batches, and explain KIP-101 truncation."
+        objective: "Hold the high watermark still and read it and the log end with kafka-get-offsets.sh, kafka-dump-log.sh and the checkpoint files, watch the leader epoch change in leader-epoch-checkpoint and the batches, and explain KIP-101 truncation."
       - id: eligible-leader-replicas
         title: "Eligible leader replicas"
         objective: "Read eligible.leader.replicas.version with kafka-features.sh, watch a replica enter the ELR, read the clean-shutdown marker, see a min.insync.replicas change clear the ELR, and turn the feature off and on."
