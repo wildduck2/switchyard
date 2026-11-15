@@ -28,9 +28,11 @@ wait_for() {
     sleep 0.5
   done
 }
-# a node's log has a "started" line after line N (the log's length before this start)
-started() { [ -f "$1" ] && tail -n +"$(($2 + 1))" "$1" | grep -q 'Kafka Server started'; }
-lines() { if [ -f "$1" ]; then wc -l <"$1"; else echo 0; fi; }
+# how many "started" lines a node's logs hold, counted over server.log and the files Kafka rolls it
+# into every hour, so a start that crosses the hour is still seen
+starts() { cat "$1" "$1".* 2>/dev/null | grep -c 'Kafka Server started'; }
+# the node has logged a start since it held N of them
+started() { [ "$(starts "$1")" -gt "$2" ]; }
 running() { pgrep -f "$1" >/dev/null; }
 gone() { ! pgrep -f "$1" >/dev/null; }
 
@@ -68,7 +70,7 @@ EOF
 }
 start_node() {
   d=$1
-  n0=$(lines "$d/logs/server.log")
+  n0=$(starts "$d/logs/server.log")
   LOG_DIR="$d/logs" KAFKA_HEAP_OPTS="$HEAP" "$K/bin/kafka-server-start.sh" -daemon "$d/server.properties"
   wait_for "the node in $d" started "$d/logs/server.log" "$n0"
 }
