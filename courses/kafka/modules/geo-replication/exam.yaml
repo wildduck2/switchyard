@@ -1,0 +1,395 @@
+id: geo-replication-exam
+title: "[[geo-replication]] exam: Geo-replication"
+intro: |
+  The theory part asks why clusters are replicated, how MirrorMaker 2 is built and configured, what a flow copies, how offsets are translated and groups failed over, which topologies the naming policy allows, and how other tools and systems replicate between regions. The practical part runs MirrorMaker 2 between the default node and the second cluster: a filtered flow, a group failover, and a migration that keeps topic names.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-intra
+    question: 'Which of these does replication inside one cluster protect against?'
+    options:
+      - 'The loss of the region the cluster runs in'
+      - 'A topic deleted by mistake'
+      - text: 'One broker''s disk failing'
+        correct: true
+      - 'The loss of a majority of the KRaft controllers'
+    explain: 'The other three take the whole cluster, or every replica, with them.'
+
+  - id: e-rpo
+    question: 'Replication between two clusters is asynchronous. What does that mean for disaster recovery?'
+    options:
+      - 'The RTO is zero'
+      - text: 'Writes acknowledged by the primary but not yet copied are lost with it: the RPO is the replication lag'
+        correct: true
+      - 'Consumers never re-read records after a failover'
+      - 'Producers wait for the second cluster'
+    explain: 'Asynchronous copies always trail the source.'
+
+  - id: e-source
+    question: 'Which MirrorMaker 2 connector copies the records of the replicated topics?'
+    options:
+      - text: 'MirrorSourceConnector'
+        correct: true
+      - 'MirrorCheckpointConnector'
+      - 'MirrorHeartbeatConnector'
+      - 'MirrorSinkConnector'
+    explain: 'It also syncs configs, partitions and ACLs and writes the offset syncs. MirrorSinkConnector never shipped.'
+
+  - id: e-heartbeats
+    question: 'The secondary has a topic primary.heartbeats with fresh records. What does that show?'
+    options:
+      - 'That the secondary''s brokers are alive'
+      - text: 'That MirrorMaker is running and records from the primary reach the secondary'
+        correct: true
+      - 'That every consumer group has a checkpoint'
+      - 'That the flow secondary->primary is enabled'
+    explain: 'Heartbeats written into the primary are replicated like any topic.'
+
+  - id: e-name
+    question: 'With DefaultReplicationPolicy, what is the topic clicks from the cluster aliased eu called on the target?'
+    options:
+      - 'clicks'
+      - text: 'eu.clicks'
+        correct: true
+      - 'clicks.eu'
+      - 'eu-clicks'
+    explain: '{source}.{topic}, with replication.policy.separator, default ".".'
+
+  - id: e-enabled
+    question: 'A file defines two clusters and their bootstrap servers, and nothing else. What does MirrorMaker replicate?'
+    options:
+      - 'Every topic in both directions'
+      - text: 'No topics: flows are disabled until {source}->{target}.enabled = true'
+        correct: true
+      - 'Every topic from the first cluster listed to the second'
+      - 'Only the heartbeats topics, in both directions'
+    explain: 'It still writes heartbeats into each cluster, which are on by default, but with no flow enabled nothing is copied between them.'
+
+  - id: e-rf
+    question: 'MirrorMaker fails to create remote topics on a one-broker target. Which setting is the usual cause?'
+    options:
+      - 'refresh.topics.interval.seconds'
+      - text: 'replication.factor, whose default is 2'
+        correct: true
+      - 'tasks.max'
+      - 'offset.lag.max'
+    explain: 'The internal topics default to 3, and Connect''s three topics need their factors set too.'
+
+  - id: e-syncs
+    question: 'Where does MirrorMaker keep the offset syncs of the flow primary->secondary by default?'
+    options:
+      - text: 'On the primary, in mm2-offset-syncs.secondary.internal'
+        correct: true
+      - 'On the secondary, in primary.checkpoints.internal'
+      - 'In mm2-offsets.primary.internal'
+      - 'In memory only'
+    explain: 'offset-syncs.topic.location defaults to source.'
+
+  - id: e-console-groups
+    question: 'A test reads a topic with the console consumer and no --group. Why does its group never get a checkpoint?'
+    options:
+      - 'The console consumer does not commit'
+      - text: 'groups.exclude drops console-consumer-.* by default'
+        correct: true
+      - 'Checkpoints are only for groups with members'
+      - 'Groups are only checkpointed when sync.group.offsets.enabled is true'
+    explain: 'Give the console consumer a --group name.'
+
+  - id: e-config-exclude
+    question: 'A source topic sets retention.ms and min.insync.replicas. What does the remote topic get?'
+    options:
+      - 'Both'
+      - text: 'retention.ms only'
+        correct: true
+      - 'Neither'
+      - 'min.insync.replicas only'
+    explain: 'config.properties.exclude keeps throttles, timestamp settings, unclean.leader.election.enable and min.insync.replicas back.'
+
+  - id: e-refresh
+    question: 'With default settings, a new topic matching a running flow is created on the target within about how long?'
+    options:
+      - 'A second'
+      - '60 seconds'
+      - text: '10 minutes'
+        correct: true
+      - 'Never; MirrorMaker must be restarted'
+    explain: 'refresh.topics.interval.seconds defaults to 600.'
+
+  - id: e-acl
+    question: 'Which source ACL is never copied to the remote topic?'
+    options:
+      - 'ALLOW READ'
+      - text: 'ALLOW WRITE'
+        correct: true
+      - 'DENY READ'
+      - 'ALLOW DESCRIBE'
+    explain: 'Only MirrorMaker writes remote topics. ALLOW ALL is copied as ALLOW READ.'
+
+  - id: e-translate
+    question: 'The latest offset sync at or before a group''s offset 35 is 30 → 10. What is the group''s checkpoint?'
+    options:
+      - '15'
+      - '10'
+      - text: '11'
+        correct: true
+      - '35'
+    explain: 'Ahead of a sync, a group is translated to one past its downstream offset, so it may re-read records but never skips one.'
+
+  - id: e-active
+    question: 'sync.group.offsets.enabled is true, but the target''s group reports keeps its old offsets. What is the likely reason?'
+    options:
+      - 'The flow has no checkpoints topic'
+      - text: 'reports has active members on the target, and sync skips groups in use'
+        correct: true
+      - 'sync only works with IdentityReplicationPolicy'
+      - 'The group''s offsets are ahead of the source'
+    explain: 'It syncs groups that are empty or absent on the target, and only moves them forward.'
+
+  - id: e-lagmax
+    question: 'What does offset.lag.max = 0 do?'
+    options:
+      - 'Turns off offset syncs'
+      - text: 'Writes an offset sync for every replicated record, for the most precise checkpoints'
+        correct: true
+      - 'Makes MirrorMaker replicate with no lag'
+      - 'Emits checkpoints continuously'
+    explain: 'At a cost in the syncs topic on busy topics; the default is 100.'
+
+  - id: e-cycle
+    question: 'Both flows primary->secondary and secondary->primary replicate every topic. Which topic can appear on the primary?'
+    options:
+      - 'primary.secondary.orders'
+      - 'primary.orders'
+      - text: 'secondary.orders'
+        correct: true
+      - 'secondary.primary.orders'
+    explain: 'The same alias never appears twice in a name, and nothing is sent back to the cluster its name says it came from.'
+
+  - id: e-identity
+    question: 'Why is IdentityReplicationPolicy unsafe with flows in both directions?'
+    options:
+      - 'It drops heartbeats'
+      - text: 'A copy has the same name as its original, so MirrorMaker cannot tell it came from the target, and records loop'
+        correct: true
+      - 'It cannot create topics'
+      - 'It disables checkpoints'
+    explain: 'It suits migrations and one-way flows.'
+
+  - id: e-order
+    question: 'Two regions write orders for the same customer, and replicate active-active. What ordering can a consumer rely on?'
+    options:
+      - 'A global order by timestamp'
+      - text: 'Order within each partition only; local and remote topics interleave differently in each region'
+        correct: true
+      - 'The order of the region that wrote first'
+      - 'The same order in both regions'
+    explain: 'Give each key a home region to keep its writes in one partition.'
+
+  - id: e-linking
+    question: 'What lets a consumer move to a Cluster Linking mirror topic without offset translation?'
+    options:
+      - 'Mirror topics accept writes from every region'
+      - text: 'Mirror topics are byte-for-byte copies that keep the source''s offsets'
+        correct: true
+      - 'It runs MirrorMaker 2 underneath'
+      - 'It renames topics with the source alias'
+    explain: 'They are read-only until promoted or failed over (Confluent, vendor documentation).'
+
+  - id: e-eventhubs
+    question: 'An Event Hubs namespace uses geo-disaster recovery. What happens to the events after a failover?'
+    options:
+      - 'They are on the secondary, at the same offsets'
+      - text: 'They are not on the secondary; geo-disaster recovery copies metadata only'
+        correct: true
+      - 'They are merged into the secondary''s event hubs'
+      - 'They are copied once, at failover'
+    explain: 'Geo-replication, on Premium and Dedicated, copies the data.'
+
+  - id: e-cmd-start
+    kind: command
+    question: 'Start MirrorMaker 2 in the background with the file ~/lab/mm2/mm2.properties (the environment variables are already set).'
+    accept:
+      - connect-mirror-maker.sh -daemon ~/lab/mm2/mm2.properties
+    pattern: '^connect-mirror-maker\.sh -daemon (~|/home/learner)/lab/mm2/mm2\.properties$'
+    explain: '-daemon comes before the file; the console output goes to mirrorMaker.out in LOG_DIR.'
+
+  - id: e-cmd-reset
+    kind: command
+    question: 'On the cluster at localhost:9392, set the group billing to offset 4 on partition 0 of primary.orders, and apply it.'
+    accept:
+      - kafka-consumer-groups.sh --bootstrap-server localhost:9392 --group billing --topic primary.orders:0 --reset-offsets --to-offset 4 --execute
+    pattern: '^kafka-consumer-groups\.sh (?=.*--bootstrap-server localhost:9392)(?=.*--group billing)(?=.*--topic primary\.orders:0)(?=.*--reset-offsets)(?=.*--to-offset 4)(?=.*--execute)(?:--bootstrap-server localhost:9392|--group billing|--topic primary\.orders:0|--reset-offsets|--to-offset 4|--execute| )+$'
+    explain: 'Without --execute the tool only plans. The offset comes from the group''s checkpoint.'
+
+practical:
+  intro: |
+    Each task starts a fresh second cluster on localhost:9392 and removes what an earlier MirrorMaker left on the primary. Use the aliases `primary` (localhost:9092) and `secondary` (localhost:9392), keep the properties file at `~/lab/mm2/mm2.properties`, give MirrorMaker a heap of at most 192 MB, and stop it before you finish.
+  tasks:
+    - id: p-flow
+      title: The invoice topics
+      goal: |
+        The primary has `inv-eu` (with `retention.ms` set), `inv-us`, `inv-draft` and `audit`. Replicate every topic whose name starts with `inv-` except `inv-draft` to the secondary, wait until the copies hold every record, and stop MirrorMaker.
+      setup: |
+        @include shared/mm2.sh
+        mm2_fresh
+        ptopic inv-eu --config retention.ms=259200000
+        ptopic inv-us --partitions 2
+        ptopic inv-draft
+        ptopic audit
+        seq 1 4 | sed 's/^/eu-/' | kcat -b $P -P -t inv-eu
+        seq 1 3 | sed 's/^/us-/' | kcat -b $P -P -t inv-us -p 0
+        seq 1 2 | sed 's/^/us-/' | kcat -b $P -P -t inv-us -p 1
+        seq 1 2 | sed 's/^/draft-/' | kcat -b $P -P -t inv-draft
+        rm -rf /home/learner/lab/mm2
+        labdir mm2
+      hints:
+        - "`primary->secondary.topics = inv-.*` and `primary->secondary.topics.exclude = inv-draft`, plus the seven replication factors set to 1."
+        - "Wait until `kafka-get-offsets.sh --bootstrap-server localhost:9392 --topic 'primary\\.inv-.*'` shows `primary.inv-eu:0:4`, `primary.inv-us:0:3` and `primary.inv-us:1:2`, with `timeout ... sh -c 'until ...; do sleep 2; done'`."
+      checks:
+        - name: only the two invoice topics were replicated
+          run: kafka-topics.sh --bootstrap-server localhost:9392 --list 2>/dev/null | grep -E '^primary\.(inv|audit)' | sort
+          expect: |
+            primary.inv-eu
+            primary.inv-us
+        - name: every record arrived, partition by partition
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9392 --topic 'primary\.inv-.*' 2>/dev/null | sort
+          expect: |
+            primary.inv-eu:0:4
+            primary.inv-us:0:3
+            primary.inv-us:1:2
+        - name: primary.inv-eu kept its retention
+          run: kafka-topics.sh --bootstrap-server localhost:9392 --describe --topic primary.inv-eu 2>/dev/null | head -1 | grep -o 'retention.ms=[0-9]*'
+          expect: retention.ms=259200000
+        - name: MirrorMaker has stopped
+          run: pgrep -fc '[M]irrorMaker /home/learner/lab/'
+          expect: "0"
+          within: 60
+      solution: |
+        cat > ~/lab/mm2/mm2.properties <<'EOF'
+        clusters = primary, secondary
+        primary.bootstrap.servers = localhost:9092
+        secondary.bootstrap.servers = localhost:9392
+        primary->secondary.enabled = true
+        primary->secondary.topics = inv-.*
+        primary->secondary.topics.exclude = inv-draft
+        replication.factor = 1
+        checkpoints.topic.replication.factor = 1
+        heartbeats.topic.replication.factor = 1
+        offset-syncs.topic.replication.factor = 1
+        offset.storage.replication.factor = 1
+        status.storage.replication.factor = 1
+        config.storage.replication.factor = 1
+        EOF
+        LOG_DIR=$HOME/lab/mm2/logs KAFKA_HEAP_OPTS="-Xmx192m -Xms192m" connect-mirror-maker.sh -daemon ~/lab/mm2/mm2.properties
+        timeout 180 sh -c 'until [ "$(kafka-get-offsets.sh --bootstrap-server localhost:9392 --topic "primary\.inv-.*" 2>/dev/null | grep -cxE "primary\.inv-(eu:0:4|us:0:3|us:1:2)")" = 3 ]; do sleep 2; done'
+        pkill -f 'MirrorMaker /home/learner/lab/mm2'
+        timeout 60 sh -c 'while pgrep -f "[M]irrorMaker /home/learner/lab/mm2" >/dev/null; do sleep 1; done'
+
+    - id: p-failover
+      title: Fail the shipping group over
+      goal: |
+        The primary's topic `shipments` has 15 records, and the group `dispatch` has read them all. Replicate `shipments` to the secondary so that the secondary's group `dispatch` is set, by MirrorMaker, to exactly the end of `primary.shipments`. Stop MirrorMaker. Then, as the failed-over consumer, read with the group `dispatch` on the secondary and write what it gets (nothing, if the translation was exact) to `/home/learner/lab/exam-dr/after.txt`.
+      setup: |
+        @include shared/mm2.sh
+        mm2_fresh
+        ptopic shipments
+        seq 1 15 | sed 's/^/ship-/' | kcat -b $P -P -t shipments
+        pread dispatch shipments 15
+        rm -rf /home/learner/lab/mm2 /home/learner/lab/exam-dr
+        labdir mm2
+        labdir exam-dr
+      hints:
+        - "`primary->secondary.sync.group.offsets.enabled = true`, `offset.lag.max = 0`, and short `emit.checkpoints.interval.seconds` and `sync.group.offsets.interval.seconds`."
+        - "Wait until `kafka-consumer-groups.sh --bootstrap-server localhost:9392 --describe --group dispatch` shows 15 for `primary.shipments`."
+        - "`kafka-console-consumer.sh --bootstrap-server localhost:9392 --topic primary.shipments --group dispatch --timeout-ms 10000 2>/dev/null > ~/lab/exam-dr/after.txt`"
+      checks:
+        - name: dispatch stands at the end of primary.shipments on the secondary
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9392 --describe --group dispatch 2>/dev/null | awk '$2 == "primary.shipments" {print $3, $4, $5}'
+          expect: "0 15 15"
+        - name: after.txt exists and is empty
+          run: test -f /home/learner/lab/exam-dr/after.txt && wc -l < /home/learner/lab/exam-dr/after.txt | tr -d ' '
+          expect: "0"
+        - name: MirrorMaker has stopped
+          run: pgrep -fc '[M]irrorMaker /home/learner/lab/'
+          expect: "0"
+          within: 60
+      solution: |
+        cat > ~/lab/mm2/mm2.properties <<'EOF'
+        clusters = primary, secondary
+        primary.bootstrap.servers = localhost:9092
+        secondary.bootstrap.servers = localhost:9392
+        primary->secondary.enabled = true
+        primary->secondary.topics = shipments
+        primary->secondary.sync.group.offsets.enabled = true
+        offset.lag.max = 0
+        replication.factor = 1
+        checkpoints.topic.replication.factor = 1
+        heartbeats.topic.replication.factor = 1
+        offset-syncs.topic.replication.factor = 1
+        offset.storage.replication.factor = 1
+        status.storage.replication.factor = 1
+        config.storage.replication.factor = 1
+        emit.checkpoints.interval.seconds = 5
+        sync.group.offsets.interval.seconds = 5
+        EOF
+        LOG_DIR=$HOME/lab/mm2/logs KAFKA_HEAP_OPTS="-Xmx192m -Xms192m" connect-mirror-maker.sh -daemon ~/lab/mm2/mm2.properties
+        timeout 240 sh -c 'until kafka-consumer-groups.sh --bootstrap-server localhost:9392 --describe --group dispatch 2>/dev/null | grep -Eq "^dispatch +primary.shipments +0 +15 "; do sleep 3; done'
+        pkill -f 'MirrorMaker /home/learner/lab/mm2'
+        timeout 60 sh -c 'while pgrep -f "[M]irrorMaker /home/learner/lab/mm2" >/dev/null; do sleep 1; done'
+        kafka-console-consumer.sh --bootstrap-server localhost:9392 --topic primary.shipments --group dispatch --timeout-ms 10000 2>/dev/null > ~/lab/exam-dr/after.txt
+
+    - id: p-migrate
+      title: Migrate a topic and its readers
+      goal: |
+        Move `ledger` and the group `books`, which has read all ten of its records, to the secondary. Clients must keep the topic name `ledger`, and `books` must stand at the end of `ledger` on the secondary, set by MirrorMaker. Stop MirrorMaker when both are there.
+      setup: |
+        @include shared/mm2.sh
+        mm2_fresh
+        ptopic ledger
+        seq 1 10 | sed 's/^/entry-/' | kcat -b $P -P -t ledger
+        pread books ledger 10
+        rm -rf /home/learner/lab/mm2
+        labdir mm2
+      hints:
+        - "`replication.policy.class = org.apache.kafka.connect.mirror.IdentityReplicationPolicy` keeps the name."
+        - "Group sync and exact translation as in the previous task: `sync.group.offsets.enabled`, `offset.lag.max = 0`, short intervals."
+      checks:
+        - name: ledger on the secondary holds the ten records
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9392 --topic ledger 2>/dev/null
+          expect: "ledger:0:10"
+        - name: no prefixed copy was made
+          run: kafka-topics.sh --bootstrap-server localhost:9392 --list 2>/dev/null | grep -cx primary.ledger
+          expect: "0"
+        - name: books stands at 10 on ledger, on the secondary
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9392 --describe --group books 2>/dev/null | awk '$2 == "ledger" {print $3, $4}'
+          expect: "0 10"
+        - name: MirrorMaker has stopped
+          run: pgrep -fc '[M]irrorMaker /home/learner/lab/'
+          expect: "0"
+          within: 60
+      solution: |
+        cat > ~/lab/mm2/mm2.properties <<'EOF'
+        clusters = primary, secondary
+        primary.bootstrap.servers = localhost:9092
+        secondary.bootstrap.servers = localhost:9392
+        primary->secondary.enabled = true
+        primary->secondary.topics = ledger
+        primary->secondary.sync.group.offsets.enabled = true
+        replication.policy.class = org.apache.kafka.connect.mirror.IdentityReplicationPolicy
+        offset.lag.max = 0
+        replication.factor = 1
+        checkpoints.topic.replication.factor = 1
+        heartbeats.topic.replication.factor = 1
+        offset-syncs.topic.replication.factor = 1
+        offset.storage.replication.factor = 1
+        status.storage.replication.factor = 1
+        config.storage.replication.factor = 1
+        emit.checkpoints.interval.seconds = 5
+        sync.group.offsets.interval.seconds = 5
+        EOF
+        LOG_DIR=$HOME/lab/mm2/logs KAFKA_HEAP_OPTS="-Xmx192m -Xms192m" connect-mirror-maker.sh -daemon ~/lab/mm2/mm2.properties
+        timeout 240 sh -c 'until kafka-consumer-groups.sh --bootstrap-server localhost:9392 --describe --group books 2>/dev/null | grep -Eq "^books +ledger +0 +10 "; do sleep 3; done'
+        pkill -f 'MirrorMaker /home/learner/lab/mm2'
+        timeout 60 sh -c 'while pgrep -f "[M]irrorMaker /home/learner/lab/mm2" >/dev/null; do sleep 1; done'
