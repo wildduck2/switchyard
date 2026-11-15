@@ -21,9 +21,9 @@ install: |
   install -m 644 /etc/redpanda/redpanda.course.yaml /etc/redpanda/redpanda.yaml
   /usr/local/lib/sandbox/start.d/redpanda
 remove: |
-  pkill -x redpanda 2>/dev/null || true
+  pkill -x -u redpanda redpanda 2>/dev/null || true
   i=0
-  while pgrep -x redpanda >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  while pgrep -x -u redpanda redpanda >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
   apt-mark unhold redpanda redpanda-rpk redpanda-tuner >/dev/null 2>&1 || true
   packages remove redpanda redpanda-rpk redpanda-tuner
   rm -f /etc/apt/keyrings/redpanda.asc /etc/apt/sources.list.d/redpanda.sources
@@ -31,10 +31,10 @@ remove: |
 ready: { run: "rpk cluster health | grep -q 'Healthy:.*true' && rpk version | head -1", timeout: 120 }
 reset: |
   # a lesson's topics, groups and schemas live in Redpanda's data directory, outside ~/lab
-  pkill -x redpanda 2>/dev/null || true
+  pkill -x -u redpanda redpanda 2>/dev/null || true
   i=0
-  while pgrep -x redpanda >/dev/null && [ $i -lt 200 ]; do i=$((i + 1)); sleep 0.1; done
-  pkill -9 -x redpanda 2>/dev/null || true
+  while pgrep -x -u redpanda redpanda >/dev/null && [ $i -lt 200 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -x -u redpanda redpanda 2>/dev/null || true
   rm -rf /var/lib/redpanda/data
   install -m 644 /etc/redpanda/redpanda.course.yaml /etc/redpanda/redpanda.yaml
   find /var/log/redpanda -mindepth 1 -delete 2>/dev/null || true
