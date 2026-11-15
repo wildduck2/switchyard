@@ -1,0 +1,311 @@
+id: change-data-capture-exam
+title: "[[change-data-capture]] exam: Change data capture"
+intro: |
+  The practical part asks you to capture a table with Debezium's PostgreSQL connector, clean up the slot and publication a retired connector left behind, and publish an event through a transactional outbox.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-dual-write
+    question: 'Why can a handler that commits to PostgreSQL and then produces to Kafka not be made safe with retries?'
+    options:
+      - 'Kafka producers cannot retry'
+      - text: 'No transaction spans the two systems, so a crash between them leaves one write without the other'
+        correct: true
+      - 'PostgreSQL commits are asynchronous'
+      - 'Retries reorder the records in Kafka'
+    explain: 'Log-based CDC or an outbox removes the second write from the handler.'
+
+  - id: e-polling
+    question: 'Which of these does log-based CDC see that polling with an updated_at column misses? Choose all that apply.'
+    options:
+      - text: 'Hard deletes'
+        correct: true
+      - text: 'Every intermediate state of a row'
+        correct: true
+      - text: 'A transaction that commits after a poll it started before'
+        correct: true
+      - 'A transaction that rolled back'
+    explain: 'Nobody should see a rolled-back transaction, and CDC does not.'
+
+  - id: e-wal-level
+    question: 'Which PostgreSQL setting must be logical for logical decoding?'
+    options:
+      - 'max_wal_senders'
+      - text: 'wal_level'
+        correct: true
+      - 'max_replication_slots'
+      - 'wal_keep_size'
+    explain: 'It needs a server restart; the default, replica, is not enough.'
+
+  - id: e-slot
+    question: 'What is a logical replication slot?'
+    options:
+      - 'A connection slot reserved for a replication client'
+      - text: 'A named, crash-safe position in the change stream for one consumer, which keeps the WAL that consumer still needs'
+        correct: true
+      - 'A table holding decoded changes'
+      - 'A publication with a plugin attached'
+    explain: 'Only one receiver may read a slot at a time.'
+
+  - id: e-peek
+    question: 'What is the difference between pg_logical_slot_peek_changes and pg_logical_slot_get_changes?'
+    options:
+      - 'peek returns only the first change'
+      - text: 'peek leaves the changes in the slot; get consumes them and moves the slot forward'
+        correct: true
+      - 'get works only with pgoutput'
+      - 'There is none'
+    explain: 'A second get returns only changes made since.'
+
+  - id: e-rollback
+    question: 'A transaction inserts two rows and rolls back. What does a test_decoding slot show for it?'
+    options:
+      - 'BEGIN, two INSERTs, ROLLBACK'
+      - 'BEGIN and COMMIT with nothing between'
+      - text: 'Nothing'
+        correct: true
+      - 'The two INSERTs, flagged aborted'
+    explain: 'Only committed transactions are decoded.'
+
+  - id: e-all-tables
+    question: 'Debezium connects as a role that is not a superuser. Why does it fail with the default publication.autocreate.mode?'
+    options:
+      - 'The default is disabled, and no publication exists'
+      - text: 'The default, all_tables, creates a FOR ALL TABLES publication, which needs a superuser'
+        correct: true
+      - 'Publications need the REPLICATION attribute'
+      - 'pgoutput refuses non-superusers'
+    explain: 'filtered creates a publication of the included tables, which their owner may do.'
+
+  - id: e-plugin
+    question: 'A Debezium PostgreSQL connector is registered without plugin.name on a stock PostgreSQL. What happens?'
+    options:
+      - 'It uses pgoutput, the built-in plugin'
+      - text: 'It tries decoderbufs, the default, which is not installed, and fails'
+        correct: true
+      - 'It uses test_decoding'
+      - 'It polls the tables instead'
+    explain: 'Set plugin.name=pgoutput.'
+
+  - id: e-topic
+    question: 'With topic.prefix=shop, where do changes to public.customers go?'
+    options:
+      - 'customers'
+      - 'shop.customers'
+      - text: 'shop.public.customers'
+        correct: true
+      - 'public.customers'
+    explain: 'topicPrefix.schemaName.tableName.'
+
+  - id: e-envelope
+    question: 'In a Debezium update event for a table with REPLICA IDENTITY DEFAULT, what are before and after?'
+    options:
+      - 'Both the whole row'
+      - text: 'before is null, after is the new row'
+        correct: true
+      - 'before is the primary key, after is null'
+      - 'before is the old row, after the changed columns only'
+    explain: 'REPLICA IDENTITY FULL puts the whole old row in before.'
+
+  - id: e-ops
+    question: 'Which op values can a Debezium PostgreSQL event carry? Choose all that apply.'
+    options:
+      - text: 'c, u and d'
+        correct: true
+      - text: 'r, for snapshot reads'
+        correct: true
+      - text: 't, for truncates'
+        correct: true
+      - 'x, for rolled-back transactions'
+    explain: 'm is a logical decoding message; truncates are skipped by default (skipped.operations=t).'
+
+  - id: e-tombstone
+    question: 'What follows a d event in a Debezium topic by default, and what is it for?'
+    options:
+      - 'A heartbeat, to advance the slot'
+      - text: 'A tombstone, the same key with a null value, so log compaction can remove the row'
+        correct: true
+      - 'A copy of the d event, for at-least-once delivery'
+      - 'Nothing'
+    explain: 'tombstones.on.delete is true by default.'
+
+  - id: e-down
+    question: 'Connect is down for hours. What happens in PostgreSQL, and when Connect returns?'
+    options:
+      - 'Changes are dropped; the connector takes a new snapshot'
+      - text: 'The slot keeps the WAL; the connector resumes from its offsets and sends every change, without a new snapshot'
+        correct: true
+      - 'PostgreSQL blocks writes until the slot is read'
+      - 'The publication buffers the changes'
+    explain: 'Unless max_slot_wal_keep_size or idle_replication_slot_timeout invalidated the slot meanwhile.'
+
+  - id: e-at-least-once
+    question: 'Why can a Debezium consumer see the same change twice?'
+    options:
+      - 'pgoutput sends every change twice'
+      - text: 'Connect commits source offsets on an interval, so after a crash the events since the last commit are sent again'
+        correct: true
+      - 'Tombstones duplicate deletes'
+      - 'The snapshot repeats on every restart'
+    explain: 'Debezium is at-least-once; consumers deduplicate or upsert by key.'
+
+  - id: e-retire
+    question: 'A Debezium connector is deleted through the REST API. What must still be cleaned up?'
+    options:
+      - 'Nothing'
+      - text: 'Its replication slot and publication in PostgreSQL, and its offsets if the name will be reused'
+        correct: true
+      - 'Only its topics'
+      - 'Only its consumer group'
+    explain: 'An abandoned slot holds WAL until the disk fills.'
+
+  - id: e-outbox
+    question: 'What makes the transactional outbox atomic?'
+    options:
+      - 'A Kafka transaction around the database write'
+      - text: 'The business row and the outbox row are written in one database transaction, and CDC publishes only committed inserts'
+        correct: true
+      - 'The outbox router retries until both succeed'
+      - 'Two-phase commit between PostgreSQL and Kafka'
+    explain: 'The event exists if and only if the state change committed.'
+
+  - id: e-router
+    question: 'With the outbox event router''s defaults, which column picks the topic and which becomes the key?'
+    options:
+      - 'type picks the topic, id is the key'
+      - text: 'aggregatetype picks the topic, aggregateid is the key'
+        correct: true
+      - 'aggregateid picks the topic, aggregatetype is the key'
+      - 'payload picks the topic, id is the key'
+    explain: 'The topic is outbox.event.<aggregatetype>; the id goes in a header.'
+
+  - id: e-compact
+    question: 'A consumer rebuilds a table from the beginning of a CDC topic with the default delete policy and 7-day retention. What goes wrong?'
+    options:
+      - 'Nothing'
+      - text: 'Rows that have not changed in seven days are missing, because their events have expired'
+        correct: true
+      - 'Deleted rows come back'
+      - 'The snapshot is replayed'
+    explain: 'A compacted topic keeps the latest event per key, and tombstones remove deleted rows.'
+
+  - id: e-exclude
+    kind: command
+    question: 'Give the Debezium connector property that leaves the column public.users.password_hash out of every event (the property name only).'
+    accept: [column.exclude.list]
+    pattern: '^column\.exclude\.list$'
+    placeholder: column.…
+
+  - id: e-drop-slot
+    kind: command
+    question: 'In SQL, drop the replication slot named old_orders.'
+    accept:
+      - "select pg_drop_replication_slot('old_orders')"
+      - "select pg_drop_replication_slot('old_orders');"
+      - "SELECT pg_drop_replication_slot('old_orders');"
+      - "SELECT pg_drop_replication_slot('old_orders')"
+    pattern: "^(select|SELECT) pg_drop_replication_slot\\('old_orders'\\);?$"
+    placeholder: select …
+
+practical:
+  intro: |
+    PostgreSQL's `shop` database and klab's Connect are yours. Each task prepares its own tables and worker.
+  tasks:
+    - id: p-capture
+      title: Capture the inventory table
+      goal: |
+        `shop` has a table `inventory (sku text primary key, qty int)` with three rows, and klab's standalone Connect is running. Register a Debezium PostgreSQL connector named `exam-cdc` that captures only `public.inventory`, with the topic prefix `exam`, through `pgoutput`, with a slot and a publication named `exam_inventory`, and plain JSON keys and values. When the snapshot is in the topic, add the row `('s-4', 10)`.
+      setup: |
+        @include shared/cdc.sh
+        fresh_connect standalone
+        drop_slot exam_inventory
+        sql 'drop publication if exists exam_inventory'
+        drop_topic exam.public.inventory
+        sql 'drop table if exists inventory'
+        sql "create table inventory (sku text primary key, qty int); insert into inventory values ('s-1', 5), ('s-2', 0), ('s-3', 12)"
+        mkdir -p /home/learner/lab/cdc
+      hints:
+        - "The role cannot create a FOR ALL TABLES publication: `publication.autocreate.mode` must be `filtered`."
+        - "Turn schemas off per connector: `key.converter.schemas.enable` and `value.converter.schemas.enable`."
+      checks:
+        - name: The connector and its task are running
+          run: curl -s localhost:8083/connectors/exam-cdc/status | jq -r '.connector.state, .tasks[].state'
+          expect: |
+            RUNNING
+            RUNNING
+          within: 60
+        - name: The topic holds three snapshot reads, then the create of s-4
+          run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam.public.inventory --from-beginning --max-messages 4 --timeout-ms 8000 2>/dev/null | jq -r '"\(.op) \(.after.sku)"' | paste -sd' ' -
+          match: 'r s-[123] r s-[123] r s-[123] c s-4'
+          within: 60
+        - name: The keys are plain JSON
+          run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam.public.inventory --from-beginning --max-messages 4 --timeout-ms 8000 --formatter-property print.key=true --formatter-property print.value=false 2>/dev/null | tail -n 1
+          expect: '{"sku":"s-4"}'
+          within: 60
+      solution: |
+        curl -s -X PUT -H 'Content-Type: application/json' localhost:8083/connectors/exam-cdc/config --data '{"connector.class":"io.debezium.connector.postgresql.PostgresConnector","database.hostname":"localhost","database.port":"5432","database.user":"learner","database.password":"learner","database.dbname":"shop","topic.prefix":"exam","plugin.name":"pgoutput","slot.name":"exam_inventory","publication.name":"exam_inventory","publication.autocreate.mode":"filtered","table.include.list":"public.inventory","key.converter":"org.apache.kafka.connect.json.JsonConverter","key.converter.schemas.enable":"false","value.converter":"org.apache.kafka.connect.json.JsonConverter","value.converter.schemas.enable":"false"}' >/dev/null
+        i=0; until [ "$(kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam.public.inventory 2>/dev/null | cut -d: -f3)" = 3 ] || [ $i -ge 60 ]; do i=$((i+1)); sleep 1; done
+        psql -d shop -c "insert into inventory values ('s-4', 10)"
+
+    - id: p-retire
+      title: Clean up after a retired connector
+      goal: |
+        A connector was deleted from Connect, but its slot and publication are still in `shop`, holding WAL. Both names start with `old_`. Drop that slot and that publication, and leave everything else as it is.
+      setup: |
+        @include shared/cdc.sh
+        drop_slot old_shipments
+        drop_slot live_billing
+        sql 'drop publication if exists old_shipments'
+        sql 'drop publication if exists live_billing'
+        sql 'drop table if exists shipments'
+        sql 'drop table if exists bills'
+        sql 'create table shipments (id int primary key, v text); create table bills (id int primary key, v text)'
+        sql 'create publication old_shipments for table shipments; create publication live_billing for table bills'
+        sql "select pg_create_logical_replication_slot('old_shipments', 'pgoutput')"
+        sql "select pg_create_logical_replication_slot('live_billing', 'pgoutput')"
+        sql "insert into shipments select g, 'x' from generate_series(1, 1000) g"
+      hints:
+        - "`select slot_name from pg_replication_slots` and `select pubname from pg_publication` list them."
+      checks:
+        - name: No slot or publication starting with old_ is left
+          run: psql -d shop -Atc "select (select count(*) from pg_replication_slots where slot_name like 'old\_%') + (select count(*) from pg_publication where pubname like 'old\_%')"
+          expect: "0"
+        - name: live_billing's slot and publication remain
+          run: psql -d shop -Atc "select (select count(*) from pg_replication_slots where slot_name = 'live_billing') || ' ' || (select count(*) from pg_publication where pubname = 'live_billing')"
+          expect: 1 1
+      solution: |
+        psql -d shop -c "select pg_drop_replication_slot('old_shipments')" -c 'drop publication old_shipments'
+
+    - id: p-outbox
+      title: Place an order through the outbox
+      goal: |
+        `shop` has the tables `orders (id text primary key, customer text, total_cents int)` and `outbox` (the router's default columns), and the connector `outbox` publishes the outbox's inserts with the outbox event router's default topic names, string keys and the payload as JSON. Place the order `o-77` for the customer `ada`, total 990 cents, so that the order row and an event of aggregate type `order`, aggregate id `o-77`, type `OrderPlaced` and payload `{"order": "o-77", "total_cents": 990}` are committed together.
+      setup: |
+        @include shared/cdc.sh
+        fresh_connect standalone
+        drop_slot exam_outbox
+        sql 'drop publication if exists exam_outbox'
+        drop_topic outbox.event.order
+        sql 'drop table if exists orders'
+        sql 'drop table if exists outbox'
+        sql 'create table orders (id text primary key, customer text, total_cents int)'
+        sql 'create table outbox (id uuid primary key default gen_random_uuid(), aggregatetype text not null, aggregateid text not null, type text not null, payload jsonb)'
+        put_connector outbox '{"connector.class":"io.debezium.connector.postgresql.PostgresConnector","database.hostname":"localhost","database.port":"5432","database.user":"learner","database.password":"learner","database.dbname":"shop","topic.prefix":"shop","plugin.name":"pgoutput","slot.name":"exam_outbox","publication.name":"exam_outbox","publication.autocreate.mode":"filtered","table.include.list":"public.outbox","tombstones.on.delete":"false","transforms":"outbox","transforms.outbox.type":"io.debezium.transforms.outbox.EventRouter","transforms.outbox.table.expand.json.payload":"true","key.converter":"org.apache.kafka.connect.storage.StringConverter","value.converter":"org.apache.kafka.connect.json.JsonConverter","value.converter.schemas.enable":"false"}'
+        wait_running outbox
+      hints:
+        - "`psql -d shop <<'SQL'` with `begin;`, both inserts and `commit;`."
+        - "The topic is `outbox.event.order`."
+      checks:
+        - name: The order row exists
+          run: psql -d shop -Atc "select customer, total_cents from orders where id = 'o-77'"
+          expect: ada|990
+        - name: outbox.event.order holds the event, keyed o-77
+          run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic outbox.event.order --from-beginning --max-messages 1 --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{print $1}'; kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic outbox.event.order --from-beginning --max-messages 1 --timeout-ms 8000 2>/dev/null | jq -c '{order, total_cents}'
+          expect: |
+            o-77
+            {"order":"o-77","total_cents":990}
+          within: 60
+      solution: |
+        psql -d shop -c "begin" -c "insert into orders values ('o-77', 'ada', 990)" -c "insert into outbox (aggregatetype, aggregateid, type, payload) values ('order', 'o-77', 'OrderPlaced', '{\"order\": \"o-77\", \"total_cents\": 990}')" -c "commit"
