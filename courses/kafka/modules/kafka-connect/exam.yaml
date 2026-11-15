@@ -1,0 +1,348 @@
+id: kafka-connect-exam
+title: "[[kafka-connect]] exam: Kafka Connect"
+intro: |
+  The theory part asks about Connect's parts and plugins, standalone and distributed workers, the REST API and the offsets endpoints, converters, transforms and predicates, error handling, exactly-once sources, and the integration tools of other platforms. The practical part runs on klab's distributed worker: build a source and sink pipeline through the API, replay part of a file by moving a source's offset, and keep a sink running past a bad record.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-task
+    question: 'In Kafka Connect, what does a connector do, as opposed to its tasks?'
+    options:
+      - 'It copies the records; tasks only report status'
+      - text: 'It decides how to split the job and generates up to tasks.max task configurations; the tasks copy the data'
+        correct: true
+      - 'It converts records to bytes'
+      - 'It runs the REST API'
+    explain: 'A connector is a plugin plus a configuration; the tasks do the copying.'
+
+  - id: e-sink-group
+    question: 'Where does the sink connector warehouse-out keep its position?'
+    options:
+      - 'In the offsets file or offsets topic'
+      - text: 'In the consumer group connect-warehouse-out'
+        correct: true
+      - 'In the status topic'
+      - 'In the destination system only'
+    explain: 'Sinks use an ordinary consumer group named connect-<name>; the offsets store is for sources.'
+
+  - id: e-filestream
+    question: 'Why must a worker list connect-file-4.4.0.jar in plugin.path to run FileStreamSource?'
+    options:
+      - 'The jar is not shipped with Kafka'
+      - text: 'kafka-run-class.sh leaves connect-file jars off the classpath on purpose'
+        correct: true
+      - 'FileStream connectors need class loader isolation to start'
+      - 'plugin.path is required for every connector'
+    explain: 'The MirrorMaker 2 connectors, on the classpath, load without plugin.path.'
+
+  - id: e-isolation
+    question: 'How do you give two plugins separate class loaders under plugin.path=/opt/connectors?'
+    options:
+      - text: 'Put each in its own direct child of /opt/connectors'
+        correct: true
+      - 'Put both jars directly in /opt/connectors/lib'
+      - 'List each jar on the classpath'
+      - 'Set plugin.discovery=service_load'
+    explain: 'Plugins under the same direct child share one class loader.'
+
+  - id: e-plugin-path-tool
+    question: 'What does connect-plugin-path.sh list report in the column hasManifest?'
+    options:
+      - 'Whether the jar is signed'
+      - text: 'Whether the plugin is listed in a ServiceLoader manifest, so plugin.discovery=service_load can find it'
+        correct: true
+      - 'Whether the plugin has a licence file'
+      - 'Whether the plugin is on the classpath'
+    explain: 'sync-manifests adds the missing manifests.'
+
+  - id: e-standalone-forgets
+    question: 'A standalone worker restarts with only its worker file. What survives from before?'
+    options:
+      - 'The connectors created through REST'
+      - text: 'Only the source offsets in offset.storage.file.filename (and sinks'' consumer groups)'
+        correct: true
+      - 'Everything; standalone keeps a config file'
+      - 'Nothing at all'
+    explain: 'Standalone keeps connector configurations in memory; give them on the command line.'
+
+  - id: e-crash
+    question: 'Why does a worker killed with kill -9 usually write some records twice after its restart?'
+    options:
+      - text: 'Offsets are committed every offset.flush.interval.ms and at a clean stop, so records read since the last commit are read again'
+        correct: true
+      - 'kill -9 deletes the offsets file'
+      - 'Connect always replays the last batch on start'
+      - 'Sink consumer groups are deleted on a crash'
+    explain: 'Connect is at-least-once by default.'
+
+  - id: e-put
+    question: 'A FileStreamSink connector''s config sets connector.class, topics, file and tasks.max=2. You send PUT /connectors/c/config with connector.class, topics and file only. What happens to tasks.max?'
+    options:
+      - 'It is kept at 2; PUT changes only the keys it is given'
+      - text: 'It is removed, since PUT replaces the whole config, so the default of 1 applies'
+        correct: true
+      - 'The request is refused with 409'
+      - 'The connector is paused'
+    explain: 'PUT stores the body as the whole config (after validating it: a body without connector.class is refused with 400). Use PATCH /connectors/c/config to merge, with null to remove a key.'
+
+  - id: e-409
+    question: 'POST /connectors answers 409. What is the most likely reason?'
+    options:
+      - text: 'A connector with that name already exists'
+        correct: true
+      - 'The JSON is malformed'
+      - 'The plugin is missing'
+      - 'The worker is in standalone mode'
+    explain: '409 is also the answer to a change during a rebalance in distributed mode.'
+
+  - id: e-stopped
+    question: 'How does PUT /connectors/c/stop differ from PUT /connectors/c/pause?'
+    options:
+      - 'Stop deletes the connector''s config'
+      - text: 'Stop shuts the tasks down and releases their resources; pause leaves them allocated and idle'
+        correct: true
+      - 'Pause works only on sinks'
+      - 'There is no difference'
+    explain: 'Only a STOPPED connector''s offsets can be altered or reset.'
+
+  - id: e-offsets-shape
+    question: 'What does GET /connectors/c/offsets return for a sink connector?'
+    options:
+      - text: 'Entries with a partition of kafka_topic and kafka_partition, and an offset of kafka_offset'
+        correct: true
+      - 'Entries in the connector''s own format, like a source'
+      - 'The consumer group''s lag'
+      - 'Nothing; only sources have offsets'
+    explain: 'Sink offsets are the same shape for every sink; source offsets are defined by each connector.'
+
+  - id: e-initial-state
+    question: 'Why create a sink connector with "initial_state": "STOPPED"?'
+    options:
+      - 'To make it read faster later'
+      - text: 'To set its offsets with PATCH /offsets before it reads anything'
+        correct: true
+      - 'To create it without a config'
+      - 'To keep it out of rebalances for good'
+    explain: 'Then resume it; it starts at the offsets you set.'
+
+  - id: e-delete-offsets
+    question: 'A source connector is deleted and created again with the same name. Where does it start?'
+    options:
+      - 'At the beginning of its source'
+      - text: 'Where the old one was, because deleting a connector keeps its offsets'
+        correct: true
+      - 'At the end of its source'
+      - 'It cannot be created again'
+    explain: 'Stop it and DELETE /connectors/{name}/offsets first to start clean.'
+
+  - id: e-schemas-enable
+    question: 'A topic holds plain JSON such as {"id":1}. A sink reads it with JsonConverter and its default settings. What happens?'
+    options:
+      - 'The sink reads the records as maps'
+      - text: 'The task fails, because schemas.enable defaults to true and the records have no schema and payload envelope'
+        correct: true
+      - 'The records are read as strings'
+      - 'The converter adds a schema'
+    explain: 'Set value.converter.schemas.enable=false for plain JSON.'
+
+  - id: e-smt-order
+    question: 'In a sink connector, when do transforms run?'
+    options:
+      - 'Before the converter reads the bytes'
+      - text: 'After the converter, before the task''s put()'
+        correct: true
+      - 'After put()'
+      - 'Only when a predicate is set'
+    explain: 'On a source they run after poll() and before the converter.'
+
+  - id: e-filter
+    question: 'What does a Filter transform with no predicate do?'
+    options:
+      - 'Nothing'
+      - text: 'It drops every record'
+        correct: true
+      - 'It drops tombstones'
+      - 'It fails the connector'
+    explain: 'Filter is meant to be used with a predicate such as TopicNameMatches, HasHeaderKey or RecordIsTombstone.'
+
+  - id: e-internal-topics
+    question: 'What does the offset.storage.topic of a distributed Connect cluster hold?'
+    options:
+      - text: 'Source connectors'' offsets, keyed by connector and source partition'
+        correct: true
+      - 'Every consumer group''s offsets'
+      - 'Connector configurations'
+      - 'Failed records'
+    explain: 'Configs are in config.storage.topic, states in status.storage.topic; all three are compacted.'
+
+  - id: e-scheduled-delay
+    question: 'What is scheduled.rebalance.max.delay.ms for?'
+    options:
+      - 'How long a REST request may take'
+      - text: 'How long to wait for a departed worker to return before its connectors and tasks are given to others'
+        correct: true
+      - 'How often the leader rebalances'
+      - 'The heartbeat interval'
+    explain: 'Five minutes by default: a restarted worker gets its own tasks back instead of their moving away and back, at the cost of a pause.'
+
+  - id: e-dlq
+    question: 'A sink sets errors.tolerance=all and errors.deadletterqueue.topic.name=dlq.orders. What is written to dlq.orders for a record its converter cannot read?'
+    options:
+      - 'A JSON description of the error, without the record'
+      - text: 'The original record''s bytes, with __connect.errors.* headers if context headers are enabled'
+        correct: true
+      - 'Nothing, unless errors.log.enable is true'
+      - 'The record, converted to a string'
+    explain: 'The headers give the source topic, partition and offset, the stage, the class and the exception.'
+
+  - id: e-eos
+    question: 'Which is true of exactly-once source connectors (KIP-618)?'
+    options:
+      - 'They work in standalone mode with a transactional offsets file'
+      - text: 'They need distributed mode and exactly.once.source.support=enabled on every worker; each task writes records and offsets in one transaction'
+        correct: true
+      - 'They need consumer.isolation.level=read_committed on the worker'
+      - 'Every connector supports them automatically'
+    explain: 'An existing cluster upgrades in two rolling restarts, preparing then enabled.'
+
+  - id: e-others
+    question: 'Which tool is a RabbitMQ plugin, running inside a RabbitMQ node, that moves messages one way from a source to a destination over AMQP?'
+    options:
+      - 'Redpanda Connect'
+      - text: 'The Shovel plugin'
+        correct: true
+      - 'Pulsar IO'
+      - 'EventBridge Pipes'
+    explain: 'The Shovel moves messages between AMQP 0-9-1 and AMQP 1.0 endpoints. RabbitMQ has no connector framework; to reach a database you need another tool.'
+
+  - id: e-cmd-resume
+    kind: command
+    question: 'With curl, resume the connector orders-in on the worker at localhost:8083.'
+    accept:
+      - curl -X PUT localhost:8083/connectors/orders-in/resume
+      - curl -s -X PUT localhost:8083/connectors/orders-in/resume
+      - curl -X PUT http://localhost:8083/connectors/orders-in/resume
+      - curl -s -X PUT http://localhost:8083/connectors/orders-in/resume
+    pattern: '^curl( -s)? -X PUT (http://)?localhost:8083/connectors/orders-in/resume$'
+    placeholder: curl …
+
+  - id: e-cmd-plugins
+    kind: command
+    question: 'List the plugins in the jar /opt/plugins/jdbc.jar with Kafka''s plugin tool, without starting a worker.'
+    accept:
+      - connect-plugin-path.sh list --plugin-location /opt/plugins/jdbc.jar
+    pattern: '^connect-plugin-path\.sh list --plugin-location /opt/plugins/jdbc\.jar$'
+    placeholder: connect-plugin-path.sh …
+
+practical:
+  intro: |
+    Three tasks on klab's distributed Connect worker, at http://localhost:8083. Starting the practical part starts it, creates the topics and files, and starts the connector `p-replay`.
+  setup: |
+    @include shared/connect.sh
+    fresh_connect distributed
+    mkdir -p /home/learner/lab/exam-connect
+    rm -f /home/learner/lab/exam-connect/orders-copy.txt /home/learner/lab/exam-connect/readings.txt
+    fresh_topic p-orders 1
+    fresh_topic p-replay 1
+    fresh_topic p-readings 1
+    drop_topic dlq.p-readings
+    kafka-consumer-groups.sh --bootstrap-server localhost:9092 --delete --group connect-p-orders-out >/dev/null 2>&1 || true
+    kafka-consumer-groups.sh --bootstrap-server localhost:9092 --delete --group connect-p-readings-out >/dev/null 2>&1 || true
+    printf 'o-1\no-2\no-3\n' > /home/learner/lab/exam-connect/orders.txt
+    printf 'r1\nr2\nr3\nr4\nr5\n' > /home/learner/lab/exam-connect/replay.txt
+    printf '%s\n' '{"t":21}' '{"t":22}' 'oops' '{"t":24}' | kcat -b localhost:9092 -P -t p-readings
+    curl -s -X PUT -H 'Content-Type: application/json' localhost:8083/connectors/p-replay/config --data '{"connector.class":"FileStreamSource","file":"/home/learner/lab/exam-connect/replay.txt","topic":"p-replay","value.converter":"org.apache.kafka.connect.storage.StringConverter"}' >/dev/null
+    wait_running p-replay
+    wait_end_offset p-replay 5
+  tasks:
+    - id: p-pipeline
+      title: A pipeline through the API
+      goal: |
+        Create a source connector `p-orders-in` that reads `/home/learner/lab/exam-connect/orders.txt` into the topic `p-orders` with plain string values (`StringConverter`), and a sink connector `p-orders-out` that writes `p-orders` to `/home/learner/lab/exam-connect/orders-copy.txt`, reading the values with the same converter. Both must be running.
+      folder: /home/learner/lab/exam-connect
+      hints:
+        - "`value.converter` in each connector's config overrides the worker's JsonConverter."
+        - "The source takes `file` and `topic`, the sink `file` and `topics`."
+      checks:
+        - name: Both connectors and their tasks are running
+          run: for c in p-orders-in p-orders-out; do curl -s localhost:8083/connectors/$c/status | jq -r '"\(.name) \(.type) \(.connector.state) \(.tasks[0].state)"'; done
+          expect: |
+            p-orders-in source RUNNING RUNNING
+            p-orders-out sink RUNNING RUNNING
+          within: 60
+        - name: p-orders holds the three orders as plain strings
+          run: kcat -b localhost:9092 -C -t p-orders -e -q -f '%s\n' 2>/dev/null
+          expect: |
+            o-1
+            o-2
+            o-3
+          within: 60
+        - name: orders-copy.txt holds the three orders
+          run: cat /home/learner/lab/exam-connect/orders-copy.txt
+          expect: |
+            o-1
+            o-2
+            o-3
+          within: 60
+      solution: |
+        curl -s -X PUT -H 'Content-Type: application/json' localhost:8083/connectors/p-orders-in/config --data '{"connector.class":"FileStreamSource","file":"/home/learner/lab/exam-connect/orders.txt","topic":"p-orders","value.converter":"org.apache.kafka.connect.storage.StringConverter"}'
+        curl -s -X PUT -H 'Content-Type: application/json' localhost:8083/connectors/p-orders-out/config --data '{"connector.class":"FileStreamSink","file":"/home/learner/lab/exam-connect/orders-copy.txt","topics":"p-orders","value.converter":"org.apache.kafka.connect.storage.StringConverter"}'
+
+    - id: p-rewind
+      title: Replay from a line
+      goal: |
+        The connector `p-replay` has read the five lines of `/home/learner/lab/exam-connect/replay.txt` (`r1` to `r5`, three characters each with the newline) into the topic `p-replay`. Through the API, make it read `r4` and `r5` once more, and leave it running.
+      folder: /home/learner/lab/exam-connect
+      hints:
+        - "Offsets change only on a STOPPED connector."
+        - "`GET /connectors/p-replay/offsets` shows the partition to send back; `r4` starts at position 9."
+        - "A PATCH that answers 400 means the connector is not STOPPED yet: check `/status` and send it again."
+      checks:
+        - name: p-replay holds seven records, the last two r4 and r5
+          run: kcat -b localhost:9092 -C -t p-replay -e -q -f '%s\n' 2>/dev/null | tr '\n' ' '
+          expect: "r1 r2 r3 r4 r5 r4 r5"
+          within: 60
+        - name: p-replay and its task are running
+          run: curl -s localhost:8083/connectors/p-replay/status | jq -r '.connector.state, .tasks[].state'
+          expect: |
+            RUNNING
+            RUNNING
+          within: 60
+      solution: |
+        curl -s -X PUT localhost:8083/connectors/p-replay/stop
+        i=0; until curl -s -X PATCH -H 'Content-Type: application/json' localhost:8083/connectors/p-replay/offsets --data '{"offsets":[{"partition":{"filename":"/home/learner/lab/exam-connect/replay.txt"},"offset":{"position":9}}]}' | grep -q successfully || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done
+        curl -s -X PUT localhost:8083/connectors/p-replay/resume
+
+    - id: p-errors
+      title: Past a bad record
+      goal: |
+        The topic `p-readings` holds four records; the third is not JSON. Create a sink connector `p-readings-out` that writes `p-readings` to `/home/learner/lab/exam-connect/readings.txt`, reading the values as plain JSON (no schema envelope), and that skips what it cannot read, sending it to the dead-letter topic `dlq.p-readings` (replication factor 1) with the error context headers.
+      folder: /home/learner/lab/exam-connect
+      hints:
+        - "`value.converter.schemas.enable=false`"
+        - "The five `errors.*` settings: tolerance, log, DLQ topic name, its replication factor, context headers."
+      checks:
+        - name: p-readings-out and its task are running
+          run: curl -s localhost:8083/connectors/p-readings-out/status | jq -r '.connector.state, .tasks[].state'
+          expect: |
+            RUNNING
+            RUNNING
+          within: 60
+        - name: readings.txt has the three good readings
+          run: grep -o 't=[0-9]*' /home/learner/lab/exam-connect/readings.txt
+          expect: |
+            t=21
+            t=22
+            t=24
+          within: 60
+        - name: dlq.p-readings holds the bad record, from offset 2 of p-readings
+          run: kcat -b localhost:9092 -C -t dlq.p-readings -e -q -f '%s\n' 2>/dev/null; kcat -b localhost:9092 -C -t dlq.p-readings -e -q -f '%h\n' 2>/dev/null | tr ',' '\n' | grep -E '^__connect\.errors\.(topic|offset)=' | sort
+          expect: |
+            oops
+            __connect.errors.offset=2
+            __connect.errors.topic=p-readings
+          within: 60
+      solution: |
+        curl -s -X PUT -H 'Content-Type: application/json' localhost:8083/connectors/p-readings-out/config --data '{"connector.class":"FileStreamSink","file":"/home/learner/lab/exam-connect/readings.txt","topics":"p-readings","value.converter":"org.apache.kafka.connect.json.JsonConverter","value.converter.schemas.enable":"false","errors.tolerance":"all","errors.log.enable":"true","errors.deadletterqueue.topic.name":"dlq.p-readings","errors.deadletterqueue.topic.replication.factor":"1","errors.deadletterqueue.context.headers.enable":"true"}'
