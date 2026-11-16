@@ -1,0 +1,450 @@
+id: pointers-exam
+title: "[[pointers]] exam: Pointers"
+intro: |
+  Trace indirection, pointer arithmetic and the one-past-the-end rule, read const
+  placement and any declaration by the spiral rule, and build three small programs that
+  change a value through a pointer, dispatch through a function pointer, and hand back a
+  pointer to the object you chose.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-pointer-holds
+    question: What does the value of an `int *` hold?
+    options:
+      - text: 'The address in memory where an `int` lives.'
+        correct: true
+      - text: 'A copy of the `int`''s value.'
+        why: 'That is what dereferencing gives; the pointer holds the address.'
+      - text: 'The variable''s name, as text.'
+        why: 'There are no names at run time; a pointer is a numeric address.'
+      - text: 'An index into a runtime table.'
+        why: 'C keeps no such table; the pointer is the machine address.'
+    explain: 'A pointer holds an address; `*` follows it, and the type says how to read what is there.'
+
+  - id: e-trace-write-through
+    question: '`int a = 5; int *p = &a; *p = *p + 3; printf("%d\n", a);`. What prints?'
+    options:
+      - text: '8'
+        correct: true
+      - text: '5'
+        why: 'Writing through `p` changes `a`, because `p` holds `a`''s address.'
+      - text: '3'
+        why: '`*p + 3` is 8; the old value 5 is read before the write.'
+      - text: 'It is undefined behaviour.'
+        why: 'Changing a variable through a valid pointer is well defined.'
+    explain: '`*p` names `a`, so the statement reads 5, adds 3, and stores 8 in `a`.'
+
+  - id: e-pointer-size
+    question: On this x86-64 machine, how does `sizeof(char *)` compare with `sizeof(int *)`?
+    options:
+      - text: 'Equal: both hold an 8-byte address.'
+        correct: true
+      - text: '`char *` is 1 byte and `int *` is 4 bytes.'
+        why: 'That is the pointed-to size; both pointers are 8 bytes.'
+      - text: 'It depends on how many objects each points at.'
+        why: 'A pointer holds one fixed-width address regardless.'
+      - text: '`int *` is larger because an `int` is larger.'
+        why: 'The pointed-to type governs dereferencing, not the pointer''s width.'
+    explain: 'Every object pointer here is an 8-byte address; the type governs dereferencing, not size.'
+
+  - id: e-scaled-step
+    question: '`p` is an `int *` holding `0x1000`. What address is `p + 2`?'
+    options:
+      - text: '`0x1008`, because each step is `sizeof(int)` = 4 bytes.'
+        correct: true
+      - text: '`0x1002`, two bytes along.'
+        why: 'Pointer arithmetic counts elements; two `int`s is 8 bytes.'
+      - text: '`0x1004`, one `int` along.'
+        why: 'That is `p + 1`; `p + 2` advances two `int`s.'
+      - text: 'It is undefined without the array length.'
+        why: 'The address computation is defined; only an out-of-bounds read is not.'
+    explain: '`p + n` moves `n * sizeof(*p)` bytes, so `p + 2` on an `int *` is 8 bytes on.'
+
+  - id: e-one-past-trace
+    question: '`int a[3] = {5,6,7}; int *e = a + 3; printf("%d\n", *e);`. What is the result?'
+    options:
+      - text: 'Undefined behaviour: `a + 3` is one past the end and must not be dereferenced.'
+        correct: true
+      - text: '7, the last element.'
+        why: '`a + 2` is the 7; `a + 3` is past the last element.'
+      - text: '0, because memory past an array is zeroed.'
+        why: 'No such guarantee; the read is undefined.'
+      - text: 'The program always crashes here.'
+        why: 'Undefined behaviour may crash, may print garbage, or may seem to work.'
+    explain: 'A one-past-the-end pointer is valid to hold and compare but never to dereference.'
+
+  - id: e-pointer-diff
+    question: 'For `int *lo` and `int *hi` into one array with `hi = lo + 4`, what is `hi - lo`?'
+    options:
+      - text: '4, an element count of type `ptrdiff_t`.'
+        correct: true
+      - text: '16, the number of bytes.'
+        why: 'Subtraction counts elements; cast to `char *` to count bytes.'
+      - text: 'Undefined, because pointers cannot be subtracted.'
+        why: 'Subtracting two pointers into the same array is defined.'
+      - text: 'A `size_t`, which is unsigned.'
+        why: 'A pointer difference is signed `ptrdiff_t`.'
+    explain: '`hi - lo` is 4 elements, typed `ptrdiff_t`; for bytes, subtract `char *` casts.'
+
+  - id: e-const-target
+    question: 'Given `const int *p;`, which assignment does the compiler reject?'
+    options:
+      - text: '`*p = 5;`, because the pointed-to int is const through `p`.'
+        correct: true
+      - text: '`p = &other;`, because the pointer is const.'
+        why: 'That is `int *const p`; here the pointer may move.'
+      - text: 'Both assignments are rejected.'
+        why: 'Only the write through `*p` is; moving `p` is allowed.'
+      - text: 'Neither; `const` on a pointer is only a hint.'
+        why: '`const` is enforced; writing `*p` fails to compile.'
+    explain: '`const int *p` makes the target read-only through `p`, so `*p = 5` is illegal.'
+
+  - id: e-read-rtl
+    question: How do you read `int *const q = &n;`?
+    options:
+      - text: '`q` is a const pointer to int: `q` cannot be re-pointed, but `*q` is writable.'
+        correct: true
+      - text: '`q` is a pointer to const int: `*q` cannot be written.'
+        why: 'That is `const int *q`; the `const` here is right of the `*`.'
+      - text: 'Both `q` and `*q` are read-only.'
+        why: 'That needs `const int *const q`.'
+      - text: 'It is a syntax error.'
+        why: 'It is a valid const-pointer declaration.'
+    explain: 'Read right to left: `q` is a const pointer to int; the pointer is fixed, its target writable.'
+
+  - id: e-void-cast
+    question: Which conversion involving `void *` needs an explicit cast in C?
+    options:
+      - text: 'Converting a `void *` back to `int *` before dereferencing it.'
+        correct: true
+      - text: 'Assigning an `int *` to a `void *`.'
+        why: 'An object pointer converts to `void *` implicitly.'
+      - text: 'Comparing a `void *` with `nullptr`.'
+        why: 'That comparison needs no cast.'
+      - text: 'Passing an `int *` to a function taking `void *`.'
+        why: 'That conversion is implicit.'
+    explain: 'An object pointer becomes `void *` implicitly, but going back to a typed pointer to dereference needs a cast.'
+
+  - id: e-null-trace
+    question: '`int *p = nullptr; int x = *p;`. What happens at run time?'
+    options:
+      - text: 'Undefined behaviour; on this system a segmentation fault.'
+        correct: true
+      - text: '`x` becomes 0, since null is address zero.'
+        why: 'The zero address does not make the read defined.'
+      - text: 'The compiler rejects it.'
+        why: 'It compiles; the fault is at run time.'
+      - text: '`x` gets garbage but the program continues.'
+        why: 'The access faults rather than returning garbage here.'
+    explain: 'Dereferencing `nullptr` is undefined; here it faults. Guard with `if (p != nullptr)` first.'
+
+  - id: e-why-void-noderef
+    question: Why does `*p` fail to compile when `p` is a `void *`?
+    options:
+      - text: 'A `void *` has no target type, so `*` cannot know what or how much to read.'
+        correct: true
+      - text: 'Because a `void *` is always null.'
+        why: 'A `void *` can hold any valid address.'
+      - text: 'Because a `void *` is smaller than other pointers.'
+        why: 'It is the same width; the issue is the missing type.'
+      - text: 'It does compile and yields a `void` value.'
+        why: 'It is rejected; there is no `void` object to produce.'
+    explain: 'With no target type, `*` has no size or interpretation; cast to a concrete pointer first.'
+
+  - id: e-levels
+    question: 'If `int v = 9; int *p = &v; int **pp = &p;`, what is `**pp`?'
+    options:
+      - text: '9, the `int` two levels down.'
+        correct: true
+      - text: 'The address of `v`.'
+        why: 'That is `*pp` (which equals `p`), after one dereference.'
+      - text: 'The address of `p`.'
+        why: 'That is `pp` itself, before any dereference.'
+      - text: 'Undefined; you cannot chain dereferences.'
+        why: 'Chaining is defined: each `*` follows one level.'
+    explain: '`pp` points at `p`, which points at `v`; `**pp` is 9.'
+
+  - id: e-why-double-star
+    question: Why must a function take `int **` to change which object the caller''s `int *` points at?
+    options:
+      - text: 'Arguments are passed by value, so only the pointer''s address lets the function reach the caller''s pointer.'
+        correct: true
+      - text: 'Because `int *` cannot be a parameter type.'
+        why: 'It can; it just cannot re-point the caller''s pointer.'
+      - text: 'Because `**` is faster than `*`.'
+        why: 'Speed is irrelevant; it is about reaching the caller''s pointer.'
+      - text: 'It does not; assigning to an `int *` parameter changes the caller''s pointer.'
+        why: 'That assigns only the local copy the caller never sees.'
+    explain: 'C passes copies; to modify the caller''s pointer, pass its address as `int **` and assign through it.'
+
+  - id: e-fp-decl
+    question: Which declares `f` as a pointer to a function taking two `int`s and returning `int`?
+    options:
+      - text: '`int (*f)(int, int);`'
+        correct: true
+      - text: '`int *f(int, int);`'
+        why: 'That is a function returning `int *`.'
+      - text: '`int f(int, int)*;`'
+        why: 'Not valid declaration syntax.'
+      - text: '`int (*f)(int, int)*;`'
+        why: 'The trailing `*` is a syntax error.'
+    explain: 'The parentheses around `*f` bind the pointer to the function type.'
+
+  - id: e-callback-trace
+    question: 'With `int mul(int a,int b){return a*b;}` and `int run(int (*op)(int,int),int x,int y){return op(x,y);}`, what does `run(mul, 4, 5)` return?'
+    options:
+      - text: '20'
+        correct: true
+      - text: '9'
+        why: 'That is addition; the callback passed is `mul`.'
+      - text: 'The address of `mul`.'
+        why: '`run` calls through the pointer and returns the result.'
+      - text: 'Undefined, because you cannot pass a function.'
+        why: 'Passing a function to a function-pointer parameter is defined.'
+    explain: '`run` invokes `op` (which is `mul`), computing `4 * 5` = 20.'
+
+  - id: e-array-vs-pointer
+    question: How do `int *a[4]` and `int (*b)[4]` differ?
+    options:
+      - text: '`a` is an array of 4 pointers to int; `b` is a pointer to an array of 4 int.'
+        correct: true
+      - text: 'They are two spellings of the same type.'
+        why: 'The parentheses change which of `*` and `[]` binds first.'
+      - text: '`a` is a pointer to an array; `b` is an array of pointers.'
+        why: 'It is the other way around.'
+      - text: 'Both are arrays of pointers.'
+        why: 'Only `a` is; `b` is a single pointer to an array.'
+    explain: '`int *a[4]` reads `[]` first (array of pointers); `int (*b)[4]` reads `*` first (pointer to array).'
+
+  - id: e-missing-parens
+    question: 'You wrote `int *make(void)` meaning a pointer to a function. What did you declare?'
+    options:
+      - text: 'A function `make` taking no arguments and returning `int *`.'
+        correct: true
+      - text: 'A pointer to a function returning `int`.'
+        why: 'That needs `int (*make)(void)`.'
+      - text: 'A pointer to an `int`.'
+        why: 'The `(void)` makes it a function.'
+      - text: 'A syntax error.'
+        why: 'It is valid; it declares a function.'
+    explain: 'Without parentheses around `*make`, the `()` binds first, so it is a function returning `int *`.'
+
+  - id: e-cmd-build
+    kind: command
+    question: 'Compile `main.c` into a program named `prog` with gcc, the C23 standard, and `-Wall -Wextra`.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-std=c23` selects the standard and `-Wall -Wextra` turn on the common warnings.'
+
+  - id: e-cmd-clang
+    kind: command
+    question: 'Compile `main.c` into `prog` with clang using the C23 standard.'
+    accept:
+      - clang -std=c23 main.c -o prog
+    pattern: '^(clang|cc) -std=c23 (main\.c -o prog|-o prog main\.c)$'
+    explain: 'Clang takes the same `-std=c23` and `-o` flags as gcc.'
+
+  - id: e-cmd-arraybounds
+    kind: command
+    question: 'Compile `main.c` (gcc, C23, `-Wall -Wextra`) with `-O2` so the optimizer can flag a constant out-of-bounds pointer step.'
+    accept:
+      - gcc -std=c23 -O2 -Wall -Wextra main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -O2 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: 'At `-O2` the compiler tracks constant indices and warns with `-Warray-bounds`.'
+
+  - id: e-cmd-werror
+    kind: command
+    question: 'Compile `main.c` (gcc, C23) so that an array-bounds warning is treated as a hard error.'
+    accept:
+      - gcc -std=c23 -Werror=array-bounds main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Werror=array-bounds (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-Werror=array-bounds` promotes just that one warning to an error.'
+
+  - id: e-cmd-pedantic
+    kind: command
+    question: 'Compile `main.c` into `prog` with gcc, C23, `-Wall -Wextra`, and strict pedantic diagnostics.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra -pedantic main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Wall -Wextra -pedantic (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-pedantic` makes the compiler warn about anything the standard does not sanction.'
+
+  - id: e-cmd-clang-wall
+    kind: command
+    question: 'Compile `main.c` into `prog` with clang, C23, and `-Wall -Wextra`.'
+    accept:
+      - clang -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^(clang|cc) -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: 'Clang reads the same flags as gcc, and its warnings are worth comparing with gcc''s.'
+
+  - id: e-cmd-run
+    kind: command
+    question: 'Run the program `prog` you just built in the current directory.'
+    accept:
+      - ./prog
+    pattern: '^\./prog$'
+    explain: 'The `./` names the file in the current directory, which the shell''s path does not search.'
+
+practical:
+  intro: |
+    Three small programs about reaching an object through a pointer. Each folder starts
+    from a visibly wrong version that ignores the pointer it is handed.
+  tasks:
+    - id: p-bump-through-pointer
+      title: Change a value through a pointer parameter
+      goal: |
+        `~/lab/pointers/exam/bump/main.c` has `int level = 5;` and should raise it to 15
+        by calling a function `void bump(int *p, int by)` that adds `by` to `*p`. Write
+        `bump` and call `bump(&level, 10)`. It must print exactly:
+
+        ```
+        level = 15
+        ```
+      hints:
+        - 'The parameter is `int *p`; inside, `*p += by;` changes the caller''s `level`.'
+        - 'Call it as `bump(&level, 10)`, passing the address of `level`.'
+      folder: /home/learner/lab/pointers/exam/bump
+      setup: |
+        mkdir -p /home/learner/lab/pointers/exam/bump
+        [ -f /home/learner/lab/pointers/exam/bump/main.c ] && exit 0
+        cat > /home/learner/lab/pointers/exam/bump/main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            int level = 5;
+            printf("level = %d\n", level);
+            return 0;
+        }
+        C
+      checks:
+        - name: the value is raised through the pointer
+          run: cy-run /home/learner/lab/pointers/exam/bump
+          expect: "level = 15"
+        - name: the source passes an address to a pointer parameter
+          run: grep -q 'int \*p' /home/learner/lab/pointers/exam/bump/main.c
+      solution: |
+        cd /home/learner/lab/pointers/exam/bump
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        static void bump(int *p, int by) {
+            *p += by;
+        }
+
+        int main(void) {
+            int level = 5;
+            bump(&level, 10);
+            printf("level = %d\n", level);
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o prog
+        ./prog
+
+    - id: p-dispatch
+      title: Dispatch through a function pointer
+      goal: |
+        In `~/lab/pointers/exam/dispatch`, write `main.c` with `int add(int,int)` and
+        `int sub(int,int)`, and a function `int run(int (*op)(int,int), int x, int y)`
+        that returns `op(x, y)`. Print the results of `run(add, 8, 3)` and `run(sub, 8, 3)`
+        on one line, separated by a space, exactly:
+
+        ```
+        11 5
+        ```
+      hints:
+        - 'The callback parameter is `int (*op)(int, int)`; call `op(x, y)` inside `run`.'
+        - 'Pass each function by name: `run(add, 8, 3)` and `run(sub, 8, 3)`.'
+      folder: /home/learner/lab/pointers/exam/dispatch
+      setup: |
+        mkdir -p /home/learner/lab/pointers/exam/dispatch
+        [ -f /home/learner/lab/pointers/exam/dispatch/main.c ] && exit 0
+        cat > /home/learner/lab/pointers/exam/dispatch/main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            printf("0 0\n");
+            return 0;
+        }
+        C
+      checks:
+        - name: both callbacks run through the function pointer
+          run: cy-run /home/learner/lab/pointers/exam/dispatch
+          expect: "11 5"
+        - name: the source takes a function pointer parameter
+          run: grep -q '(\*op)(int, int)' /home/learner/lab/pointers/exam/dispatch/main.c
+      solution: |
+        cd /home/learner/lab/pointers/exam/dispatch
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        static int add(int a, int b) { return a + b; }
+        static int sub(int a, int b) { return a - b; }
+
+        static int run(int (*op)(int, int), int x, int y) {
+            return op(x, y);
+        }
+
+        int main(void) {
+            printf("%d %d\n", run(add, 8, 3), run(sub, 8, 3));
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o prog
+        ./prog
+
+    - id: p-return-pointer
+      title: Return a pointer to the one you chose
+      goal: |
+        In `~/lab/pointers/exam/larger`, write `main.c` with a function
+        `int *larger(int *a, int *b)` that returns the pointer whose target is larger. In
+        `main`, set `int x = 17, y = 42;`, call `larger(&x, &y)`, and print the value it
+        points at, exactly:
+
+        ```
+        larger = 42
+        ```
+      hints:
+        - 'Return `(*a > *b) ? a : b;` so the pointer, not a copy, comes back.'
+        - 'Dereference the returned pointer to print: `printf("larger = %d\n", *big);`.'
+      folder: /home/learner/lab/pointers/exam/larger
+      setup: |
+        mkdir -p /home/learner/lab/pointers/exam/larger
+        [ -f /home/learner/lab/pointers/exam/larger/main.c ] && exit 0
+        cat > /home/learner/lab/pointers/exam/larger/main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            int x = 17, y = 42;
+            (void)x;
+            (void)y;
+            printf("larger = 0\n");
+            return 0;
+        }
+        C
+      checks:
+        - name: the chosen pointer's target is printed
+          run: cy-run /home/learner/lab/pointers/exam/larger
+          expect: "larger = 42"
+        - name: the function returns a pointer
+          run: grep -q 'int \*larger' /home/learner/lab/pointers/exam/larger/main.c
+      solution: |
+        cd /home/learner/lab/pointers/exam/larger
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        static int *larger(int *a, int *b) {
+            return (*a > *b) ? a : b;
+        }
+
+        int main(void) {
+            int x = 17, y = 42;
+            int *big = larger(&x, &y);
+            printf("larger = %d\n", *big);
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o prog
+        ./prog
