@@ -11,6 +11,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/
 
 /** every icon the site can draw; `satisfies` fails the build when the two lists part */
 const ICONS = {
+  c: true,
   docker: true,
   git: true,
   kubernetes: true,

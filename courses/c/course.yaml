@@ -1,0 +1,595 @@
+id: c
+title: C
+icon: c
+status: draft
+order: 11
+tagline: Memory, the toolchain and the machine, through eight giant projects.
+level: Intermediate to expert
+tags: [Memory, Systems, Compilers]
+description: >-
+  A hands-on course for programmers who already code, taught in C23 with GCC and Clang. Every
+  lesson teaches one idea, shows it with the compiler's real output, then checks code you write in
+  a private sandbox: hidden tests, the sanitizers, valgrind, and real tools run against your
+  programs. It goes from pointers and memory to the machine underneath (assembly, linkers,
+  undefined behaviour, caches, atomics), through security, and builds eight large projects: a
+  memory allocator, a job-control shell, a text editor, a Redis-compatible server, a SQL database,
+  a language VM, a self-hosting C compiler and a RISC-V kernel.
+sandbox: { profile: linux, nodes: 1, addons: [c, c-projects] }    # the toolchain and the project checkpoints
+resources:
+  - title: "Modern C, 3rd edition"
+    url: https://gustedt.gitlabpages.inria.fr/modern-c/
+    kind: book
+    note: "The course's main text: C23 from the ground up, by a member of the C standards committee. Free under a Creative Commons licence."
+  - title: "Effective C, 2nd edition"
+    url: https://nostarch.com/effective-c-2nd-edition
+    kind: book
+    note: "Professional, security-minded C23 by the convener of the C standards committee. The second voice of the course."
+  - title: "The C standard (N3220 draft)"
+    url: https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf
+    kind: spec
+    note: "The free working draft closest to C23 (ISO/IEC 9899:2024). The course cites it by clause."
+  - title: "cppreference: C"
+    url: https://en.cppreference.com/w/c
+    kind: reference
+    note: "Every library function and language rule, with examples. The reference to keep open."
+  - title: "Beej's Guide to C Programming"
+    url: https://beej.us/guide/bgc/
+    kind: guide
+    note: "A friendly, free, up-to-date second read for the language part."
+  - title: "The Linux Programming Interface"
+    url: https://man7.org/tlpi/
+    kind: book
+    note: "The reference for Linux system programming: processes, files, signals, threads, terminals and sockets."
+  - title: "Computer Systems: A Programmer's Perspective"
+    url: https://csapp.cs.cmu.edu/
+    kind: book
+    note: "How C maps to the machine: representation, assembly, linking, the memory hierarchy and allocation."
+  - title: "Operating Systems: Three Easy Pieces"
+    url: https://pages.cs.wisc.edu/~remzi/OSTEP/
+    kind: book
+    note: "Free operating-systems text: virtualization, concurrency and persistence. Behind the allocator and kernel projects."
+  - title: "Beej's Guide to Network Programming"
+    url: https://beej.us/guide/bgnet/
+    kind: guide
+    note: "Sockets from the first call to a working server, free."
+  - title: "SEI CERT C Coding Standard"
+    url: https://wiki.sei.cmu.edu/confluence/display/c
+    kind: reference
+    note: "The rules for safe, secure C, with the mistake each one prevents."
+  - title: "GCC documentation"
+    url: https://gcc.gnu.org/onlinedocs/
+    kind: docs
+    note: "Options, warnings, attributes, built-ins and the sanitizers, in full."
+  - title: "Clang documentation"
+    url: https://clang.llvm.org/docs/
+    kind: docs
+    note: "Clang's diagnostics, the sanitizers, libFuzzer and the cross-compilation targets."
+  - title: "chibicc"
+    url: https://github.com/rui314/chibicc
+    kind: lab
+    note: "A small C compiler built one commit at a time (MIT). A model for the compiler project."
+  - title: "Build Your Own Text Editor (kilo)"
+    url: https://viewsourcecode.org/snaptoken/kilo/
+    kind: lab
+    note: "A 1,000-line terminal editor, step by step. A model for the editor project."
+
+modules:
+  # Part 1: Foundations
+  - id: getting-started
+    part: Foundations
+    title: Getting started
+    outcome: Build and run C programs with GCC and Clang, read both compilers' diagnostics, and work in the sandbox editor.
+    lessons:
+      - { id: the-toolchain, title: "The toolchain", objective: "Compile and run a program with gcc and clang, and tell the two apart." }
+      - { id: the-four-stages, title: "The four stages", objective: "Walk a program through preprocess, compile, assemble and link with -E, -S, -c and the linker." }
+      - { id: warnings-and-standards, title: "Warnings and standards", objective: "Build with -std=c23 -Wall -Wextra -pedantic and treat warnings as information." }
+      - { id: reading-diagnostics, title: "Reading a diagnostic", objective: "Read a compiler error part by part, and fix five common ones from the message alone." }
+      - { id: the-editor, title: "The editor", objective: "Use VS Code with clangd in the sandbox: diagnostics, go to definition, rename and format." }
+      - { id: many-files, title: "A program in several files", objective: "Split a program across files and a header, and compile and link them together." }
+      - { id: the-manuals, title: "The manuals", objective: "Read a function's contract in its manual page and find the header and the return value." }
+  - id: types-and-arithmetic
+    part: Foundations
+    title: Types and arithmetic
+    outcome: Use C's integer and floating types correctly, predict conversions and overflow, and use C23's new type features.
+    lessons:
+      - { id: integer-types, title: "The integer types", objective: "Use the integer types and <stdint.h>, and read their ranges from <limits.h>." }
+      - { id: promotions-and-conversions, title: "Promotions and conversions", objective: "Predict the integer promotions and the usual arithmetic conversions in any expression." }
+      - { id: signed-and-unsigned, title: "Signed overflow and unsigned wrap", objective: "Tell undefined signed overflow from defined unsigned wrap, and check with <stdckdint.h>." }
+      - { id: floating-point, title: "Floating point", objective: "Use float and double as IEEE 754, and know where rounding and special values bite." }
+      - { id: characters-and-bools, title: "Characters and booleans", objective: "Use char, the character constants, and C23's bool with true and false as keywords." }
+      - { id: c23-type-features, title: "C23: constexpr, auto, typeof", objective: "Use nullptr, constexpr, auto, typeof and _BitInt, and binary literals with digit separators." }
+      - { id: casts-and-literals, title: "Casts and literal types", objective: "Write literals with the right type and suffix, and cast with care between numeric types." }
+  - id: expressions-control-and-functions
+    part: Foundations
+    title: Expressions, control and functions
+    outcome: Write correct expressions, control flow and functions, including C23 attributes and variadic functions.
+    lessons:
+      - { id: operators-and-precedence, title: "Operators and precedence", objective: "Read any expression by precedence, and the bitwise and shift operators by their result." }
+      - { id: evaluation-order, title: "Evaluation order and sequencing", objective: "Spot unsequenced side effects that make an expression undefined, and fix them." }
+      - { id: control-flow, title: "Control flow", objective: "Use if, switch with the fallthrough attribute, while, for and do, and the short-circuit operators." }
+      - { id: goto-for-cleanup, title: "goto for cleanup", objective: "Use a single-exit goto chain to release resources in reverse order on every path." }
+      - { id: functions-and-prototypes, title: "Functions and prototypes", objective: "Write prototypes, know that () means (void) in C23, and pass arrays as pointers." }
+      - { id: attributes, title: "Function and variable attributes", objective: "Use the nodiscard, maybe_unused, deprecated and noreturn attributes and read their warnings." }
+      - { id: variadic-functions, title: "Variadic functions", objective: "Write a variadic function with <stdarg.h> and know why the count or a sentinel is required." }
+  - id: pointers
+    part: Foundations
+    title: Pointers
+    outcome: "Use pointers fluently: arithmetic, const, void pointers, function pointers, and reading any declaration."
+    lessons:
+      - { id: addresses-and-indirection, title: "Addresses and indirection", objective: "Take an address with & and read through it with *, and picture the address model." }
+      - { id: pointer-arithmetic, title: "Pointer arithmetic", objective: "Move a pointer by elements, and know the one-past-the-end rule and what breaks it." }
+      - { id: const-and-pointers, title: "const and pointers", objective: "Read where const applies in a declaration and keep a pointer or its target read-only." }
+      - { id: void-and-null, title: "void pointers and null", objective: "Use void * for generic data and a null pointer safely, and convert with care." }
+      - { id: pointers-to-pointers, title: "Pointers to pointers", objective: "Use a pointer to a pointer to change a caller's pointer and to build arrays of pointers." }
+      - { id: function-pointers, title: "Function pointers", objective: "Declare, pass and call function pointers, and use them as callbacks." }
+      - { id: reading-declarations, title: "Reading declarations", objective: "Read any declaration by the spiral rule, and write the one you mean." }
+  - id: arrays-and-strings
+    part: Foundations
+    title: Arrays and strings
+    outcome: Use arrays, understand decay, handle C strings and their traps, and prefer pointer-and-length views.
+    lessons:
+      - { id: arrays, title: "Arrays", objective: "Declare and index arrays, and initialize them, including partial and designated initializers." }
+      - { id: decay-and-sizeof, title: "Decay and the sizeof traps", objective: "Know when an array decays to a pointer and why sizeof then changes." }
+      - { id: multidimensional, title: "Multidimensional arrays", objective: "Lay out and index a two-dimensional array, and pass it to a function." }
+      - { id: vlas, title: "Variable-length arrays", objective: "Use a VLA and a variably modified type, and know their costs and dangers." }
+      - { id: c-strings, title: "C strings", objective: "Use NUL-terminated strings and the <string.h> functions, and read their contracts." }
+      - { id: string-traps, title: "String traps and overflows", objective: "Avoid buffer overflows with strcpy and friends, and use bounded copies and memccpy." }
+      - { id: string-views, title: "Pointer-and-length views", objective: "Pass a string as a pointer and a length, and treat text that is not NUL-terminated." }
+  - id: structs-unions-and-enums
+    part: Foundations
+    title: Structs, unions and enums
+    outcome: Model data with structs, unions and enums, and reason about layout, padding and alignment.
+    lessons:
+      - { id: structs, title: "Structs", objective: "Define structs, access members, and use designated initializers and compound literals." }
+      - { id: layout-and-padding, title: "Layout, padding and alignment", objective: "Predict a struct's layout with alignof, alignas and offsetof, and order fields to pack it." }
+      - { id: bit-fields, title: "Bit-fields", objective: "Pack flags and small values into bit-fields, and know what is implementation-defined." }
+      - { id: flexible-array-members, title: "Flexible array members", objective: "Put a variable-length tail on a struct and allocate it in one block." }
+      - { id: unions-and-punning, title: "Unions and type punning", objective: "Use a union to store alternatives and to reinterpret bytes, within the rules." }
+      - { id: enums, title: "Enums", objective: "Define enums, set discriminants, and give an enum a fixed underlying type in C23." }
+      - { id: tagged-unions, title: "Tagged unions", objective: "Model a value that is one of several shapes with a tag and a union, safely." }
+  - id: memory-and-lifetimes
+    part: Foundations
+    title: Memory and lifetimes
+    outcome: Manage heap memory correctly, understand storage durations, and meet the bug classes with the sanitizers.
+    lessons:
+      - { id: storage-durations, title: "Storage durations", objective: "Tell automatic, static, thread and allocated storage apart by where the value lives and how long." }
+      - { id: the-stack-frame, title: "The stack frame", objective: "Picture a call's stack frame and know why a pointer to a local goes stale on return." }
+      - { id: malloc-and-free, title: "malloc, calloc, realloc, free", objective: "Allocate, grow and release heap memory, and check for a failed allocation." }
+      - { id: alignment-and-sizing, title: "Aligned and sized allocation", objective: "Use aligned_alloc and C23's free_sized and free_aligned_sized correctly." }
+      - { id: ownership-conventions, title: "Ownership in an API", objective: "Say in a function's contract who frees what, and follow it across a program." }
+      - { id: the-sanitizers, title: "Meeting the bug classes", objective: "Trigger a leak, a double free, a use after free and an uninitialized read, and read ASan and valgrind." }
+      - { id: arena-first-look, title: "A first arena", objective: "Allocate from a bump arena and free it all at once, and see when that is the right model." }
+  - id: the-preprocessor
+    part: Foundations
+    title: The preprocessor
+    outcome: Use macros well, write hygienic and type-generic ones, and control compilation with the C23 directives.
+    lessons:
+      - { id: macros, title: "Object and function macros", objective: "Define macros, know they are text substitution, and parenthesize to avoid surprises." }
+      - { id: stringize-and-paste, title: "Stringize and token paste", objective: "Use # and ## to build strings and identifiers, and know their one-pass rules." }
+      - { id: variadic-macros, title: "Variadic macros", objective: "Write a variadic macro and use __VA_OPT__ to handle the empty case." }
+      - { id: conditional-compilation, title: "Conditional compilation", objective: "Use #if, #ifdef, C23's #elifdef, __has_include and feature-test macros." }
+      - { id: include-guards, title: "Headers and include guards", objective: "Write a header that is safe to include twice, and know what belongs in one." }
+      - { id: x-macros, title: "X-macros", objective: "Generate parallel tables from one list with an X-macro, and when it earns its keep." }
+      - { id: generic, title: "_Generic and embed", objective: "Dispatch on type with _Generic, and pull a file into a program with #embed." }
+  - id: program-structure-and-linkage
+    part: Foundations
+    title: Program structure and linkage
+    outcome: Organize a program into translation units with clean interfaces, and build static and shared libraries.
+    lessons:
+      - { id: translation-units, title: "Translation units", objective: "Know what one translation unit is and how several become one program." }
+      - { id: declarations-and-definitions, title: "Declarations and definitions", objective: "Tell a declaration from a definition, and obey the one-definition rule across files." }
+      - { id: extern-and-static, title: "extern and static linkage", objective: "Control whether a name is shared or file-local with extern and static." }
+      - { id: headers-as-interfaces, title: "Headers as interfaces", objective: "Put an interface in a header and the implementation in a .c, and hide the rest." }
+      - { id: opaque-types, title: "Opaque types", objective: "Expose a type by an incomplete struct and a set of functions, hiding its fields." }
+      - { id: inline, title: "inline semantics", objective: "Use inline and know C's rule about where the one external definition lives." }
+      - { id: libraries, title: "Static and shared libraries", objective: "Build a static archive and a shared object with -fPIC and -shared, and link against each." }
+  - id: build-systems
+    part: Foundations
+    title: Build systems
+    outcome: Build real projects with Make and CMake, generate compile_commands.json, and manage dependencies.
+    lessons:
+      - { id: make-basics, title: "Make", objective: "Write a Makefile with targets, prerequisites and recipes, and know when a target rebuilds." }
+      - { id: make-in-depth, title: "Make in depth", objective: "Use pattern rules, automatic variables, and -MMD header dependencies, and build in parallel." }
+      - { id: cmake, title: "CMake", objective: "Build a target with CMake, link libraries, and use presets." }
+      - { id: finding-dependencies, title: "Finding dependencies", objective: "Use pkg-config and find_package to compile and link against an installed library." }
+      - { id: compile-commands, title: "compile_commands.json", objective: "Generate a compilation database so clangd sees each file's real flags." }
+  - id: debugging
+    part: Foundations
+    title: Debugging
+    outcome: Debug C with GDB, LLDB and the sanitizers, and read a crash from a core dump.
+    lessons:
+      - { id: gdb-basics, title: "GDB", objective: "Set breakpoints, step, inspect frames and variables, and print expressions in GDB." }
+      - { id: gdb-advanced, title: "Watchpoints and the TUI", objective: "Catch a value changing with a watchpoint, and read code and registers in GDB's TUI." }
+      - { id: core-dumps, title: "Core dumps", objective: "Make a core dump and open it to see where a program crashed." }
+      - { id: lldb, title: "LLDB", objective: "Do the same work in LLDB and map its commands to GDB's." }
+      - { id: strace-ltrace, title: "strace and ltrace", objective: "Watch the system calls and library calls a program makes." }
+      - { id: sanitizers, title: "The sanitizers", objective: "Read ASan, UBSan, LSan, TSan and MSan reports and fix what each one finds." }
+  - id: testing-and-quality
+    part: Foundations
+    title: Testing and quality
+    outcome: Test C code, measure coverage, and keep quality with static analysis and formatting.
+    lessons:
+      - { id: writing-tests, title: "Writing tests", objective: "Write unit tests for C functions and run them as part of the build." }
+      - { id: test-doubles, title: "Test doubles", objective: "Replace a dependency through a link seam or a function pointer to test in isolation." }
+      - { id: coverage, title: "Coverage", objective: "Measure line and branch coverage with gcov and llvm-cov and read the report." }
+      - { id: static-analysis, title: "Static analysis", objective: "Find bugs without running the code using -fanalyzer, clang-tidy, cppcheck and scan-build." }
+      - { id: formatting-and-warnings, title: "Formatting and warnings as policy", objective: "Format with clang-format and make a chosen warning set an error in CI." }
+  - id: io-and-errors
+    part: Foundations
+    title: I/O and errors
+    outcome: Do formatted and binary I/O correctly, and handle errors with the common C patterns.
+    lessons:
+      - { id: streams-and-buffering, title: "Streams and buffering", objective: "Use stdio streams, know the three buffering modes, and flush when it matters." }
+      - { id: formatted-io, title: "Formatted I/O", objective: "Use printf and scanf conversions correctly, and avoid scanf's traps." }
+      - { id: binary-io, title: "Binary files", objective: "Read and write binary data with fread and fwrite, and handle byte order and structs." }
+      - { id: errno, title: "errno and perror", objective: "Check a library call's error through errno and report it with strerror and perror." }
+      - { id: error-patterns, title: "Error-handling patterns", objective: "Return a status, fill an out-parameter, or carry an error struct, and pick one per API." }
+  - id: the-standard-library
+    part: Foundations
+    title: The standard library
+    outcome: "Use the C standard library well: sorting, parsing, time, math, text, and the lesser-known headers."
+    lessons:
+      - { id: sorting-and-searching, title: "qsort and bsearch", objective: "Sort and search with a comparison function, and write one that is correct." }
+      - { id: parsing-numbers, title: "Parsing numbers safely", objective: "Parse integers and floats with the strtol family and detect every error." }
+      - { id: time, title: "Time", objective: "Use <time.h> for wall time, monotonic time and formatting, and know their differences." }
+      - { id: math, title: "Math and the FP environment", objective: "Use <math.h>, check for domain and range errors, and read the floating-point environment." }
+      - { id: text-and-locales, title: "Characters, locales and UTF-8", objective: "Classify characters, understand the locale's reach, and handle UTF-8 with <uchar.h>." }
+      - { id: setjmp, title: "setjmp and longjmp", objective: "Jump out of deep calls with setjmp and longjmp, and know what state is unsafe to touch." }
+      - { id: exit-and-threads, title: "exit, atexit and threads", objective: "Register cleanup with atexit, and use <threads.h> for a portable thread and mutex." }
+  - id: project-containers
+    part: Foundations
+    title: "Project: a container library"
+    outcome: Build a tested, sanitizer-clean container library of your own that the later projects reuse.
+    lessons:
+      - { id: the-plan, title: "The plan and the header", objective: "Write the public header for the library: a vector, a string builder, a hash map, an arena and a list." }
+      - { id: growable-vector, title: "A growable vector", objective: "Implement a dynamic array with amortized growth, and test it." }
+      - { id: string-builder, title: "A string builder", objective: "Build strings without repeated reallocation, and keep them NUL-terminated." }
+      - { id: hash-map-1, title: "A hash map: probing", objective: "Implement an open-addressing hash map with a good hash and linear probing." }
+      - { id: hash-map-2, title: "A hash map: growth and deletion", objective: "Grow the map on load, delete with tombstones, and keep it correct under churn." }
+      - { id: arena-allocator, title: "An arena allocator", objective: "Implement a growable region allocator and hand out aligned blocks." }
+      - { id: intrusive-list, title: "An intrusive list", objective: "Implement a doubly linked list whose links live inside the element with container_of." }
+      - { id: building-and-shipping, title: "Building and shipping", objective: "Build the library static and shared, and give it a Makefile, tests and a README." }
+
+  # Part 2: Systems programming on Linux
+  - id: processes
+    part: Systems programming on Linux
+    title: Processes
+    outcome: Create, run and wait on processes, and understand the process model and the environment.
+    lessons:
+      - { id: the-process-model, title: "The process model", objective: "Describe a process, its address space, and its place in the tree, read from /proc." }
+      - { id: fork, title: "fork", objective: "Create a child with fork and reason about what the two processes share and copy." }
+      - { id: exec, title: "exec", objective: "Replace a process image with execvp and friends, and pass arguments and the environment." }
+      - { id: wait, title: "wait and exit status", objective: "Reap a child with waitpid and read its exit status and signal." }
+      - { id: environment, title: "The environment", objective: "Read and set environment variables, and pass them to a child." }
+      - { id: posix-spawn, title: "posix_spawn", objective: "Launch a process in one call with posix_spawn and file actions, and know when to prefer it." }
+  - id: files-and-descriptors
+    part: Systems programming on Linux
+    title: Files and descriptors
+    outcome: Use the file-descriptor system calls, pipes, memory mapping and directories.
+    lessons:
+      - { id: descriptors, title: "Descriptors vs streams", objective: "Tell a file descriptor from a stdio stream, and move between them with fileno and fdopen." }
+      - { id: open-read-write, title: "open, read, write", objective: "Open a file with the right flags and do raw reads and writes, handling short counts." }
+      - { id: lseek-and-dup, title: "lseek and dup2", objective: "Seek within a file, and redirect a descriptor with dup2." }
+      - { id: pipes, title: "Pipes and FIFOs", objective: "Connect two processes with a pipe, and make a named pipe with mkfifo." }
+      - { id: directories-and-metadata, title: "Directories and metadata", objective: "Read a directory and a file's metadata with stat, and walk a tree." }
+      - { id: mmap, title: "mmap", objective: "Map a file into memory and read and write it as bytes, and know when that helps." }
+      - { id: inotify, title: "File locks and inotify", objective: "Lock a file region, and watch a directory for changes with inotify." }
+  - id: signals
+    part: Systems programming on Linux
+    title: Signals
+    outcome: Handle signals correctly, respecting async-signal safety, and reap children without races.
+    lessons:
+      - { id: signal-basics, title: "Signals and dispositions", objective: "Send a signal and set a disposition, and know the default actions." }
+      - { id: sigaction, title: "sigaction", objective: "Install a handler with sigaction and control its flags and restart behavior." }
+      - { id: async-signal-safety, title: "Async-signal safety", objective: "Call only async-signal-safe functions in a handler, and use a volatile sig_atomic_t flag." }
+      - { id: masks, title: "Masks and sigsuspend", objective: "Block signals around a critical section and wait for one with sigsuspend." }
+      - { id: sigchld, title: "Reaping on SIGCHLD", objective: "Reap children in a SIGCHLD handler without missing any or blocking." }
+      - { id: signalfd, title: "signalfd and the self-pipe", objective: "Turn signals into readable events with signalfd or the self-pipe trick for an event loop." }
+  - id: terminals
+    part: Systems programming on Linux
+    title: Terminals
+    outcome: "Drive the terminal: raw mode, escape sequences, window size and pseudo-terminals."
+    lessons:
+      - { id: termios, title: "termios and raw mode", objective: "Turn off canonical mode and echo to read keystrokes one at a time, and restore on exit." }
+      - { id: escape-sequences, title: "Escape sequences", objective: "Move the cursor, clear the screen and set colors with ANSI escape sequences." }
+      - { id: window-size, title: "Window size", objective: "Read the terminal size with ioctl and react to SIGWINCH when it changes." }
+      - { id: ptys, title: "Pseudo-terminals", objective: "Open a pseudo-terminal with openpty or forkpty and drive a program through it." }
+      - { id: job-control-signals, title: "The controlling terminal", objective: "Understand the controlling terminal, the foreground group, and the job-control signals." }
+  - id: threads-and-synchronization
+    part: Systems programming on Linux
+    title: Threads and synchronization
+    outcome: Write correct multithreaded C with pthreads, locks, condition variables and a thread pool.
+    lessons:
+      - { id: pthreads, title: "pthreads", objective: "Create and join threads and pass data in and out safely." }
+      - { id: mutexes, title: "Mutexes", objective: "Protect shared state with a mutex and keep the critical section small." }
+      - { id: condition-variables, title: "Condition variables", objective: "Wait for a condition with a condition variable and the predicate loop that makes it correct." }
+      - { id: rwlocks-barriers, title: "Read-write locks and barriers", objective: "Use a read-write lock and a barrier, and know when each fits." }
+      - { id: once-and-tls, title: "pthread_once and thread-local storage", objective: "Initialize once across threads, and give each thread its own storage." }
+      - { id: deadlocks, title: "Deadlocks", objective: "Reproduce a deadlock and prevent it with a lock order." }
+      - { id: thread-pool, title: "A thread pool", objective: "Build a work queue and a pool of worker threads that drain it." }
+  - id: sockets
+    part: Systems programming on Linux
+    title: Sockets
+    outcome: Write TCP and UDP programs over IPv4 and IPv6, with correct framing and options.
+    lessons:
+      - { id: tcp-client, title: "A TCP client", objective: "Resolve a name with getaddrinfo and connect a TCP socket." }
+      - { id: tcp-server, title: "A TCP server", objective: "Bind, listen and accept, and serve one client at a time." }
+      - { id: framing, title: "Partial reads and framing", objective: "Handle short reads and writes, and frame messages over a stream." }
+      - { id: udp, title: "UDP", objective: "Send and receive datagrams, and know what UDP does and does not guarantee." }
+      - { id: ipv6-and-byte-order, title: "IPv6 and byte order", objective: "Write address-family-independent code and convert byte order correctly." }
+      - { id: unix-sockets, title: "Unix domain sockets", objective: "Connect processes on one machine with a Unix socket, and pass a descriptor over it." }
+  - id: event-driven-io
+    part: Systems programming on Linux
+    title: Event-driven I/O
+    outcome: Serve many connections in one thread with non-blocking I/O, poll and epoll.
+    lessons:
+      - { id: nonblocking, title: "Non-blocking I/O", objective: "Set a socket non-blocking and handle EAGAIN in a loop." }
+      - { id: poll, title: "poll", objective: "Wait on many descriptors at once with poll and dispatch the ready ones." }
+      - { id: epoll, title: "epoll", objective: "Scale to many connections with epoll, and tell level from edge triggering." }
+      - { id: timers-and-events, title: "timerfd and eventfd", objective: "Turn timers and wakeups into descriptors an event loop can wait on." }
+      - { id: the-reactor, title: "The reactor pattern", objective: "Structure a server as an event loop over a set of handlers." }
+      - { id: io-uring, title: "io_uring", objective: "Submit and reap asynchronous operations with liburing, and compare it to epoll." }
+  - id: project-allocator
+    part: Systems programming on Linux
+    title: "Project: a memory allocator"
+    outcome: Build a malloc that real programs run under, and judge it by deterministic counts and fragmentation.
+    lessons:
+      - { id: the-heap, title: "The heap, sbrk and mmap", objective: "Get memory from the kernel with sbrk and mmap, and lay out a heap." }
+      - { id: implicit-list, title: "An implicit free list", objective: "Track blocks with headers and walk them, allocating first-fit." }
+      - { id: free-and-coalesce, title: "Free and coalesce", objective: "Free a block and merge it with free neighbors using boundary tags." }
+      - { id: explicit-list, title: "An explicit free list", objective: "Link free blocks so allocation does not scan allocated ones." }
+      - { id: segregated-fits, title: "Segregated fits", objective: "Keep free lists by size class for fast, low-fragmentation allocation." }
+      - { id: realloc-and-align, title: "realloc and alignment", objective: "Grow in place when possible, and return correctly aligned blocks." }
+      - { id: big-blocks, title: "Big blocks on mmap", objective: "Serve large requests straight from mmap and return them on free." }
+      - { id: arenas, title: "Per-thread arenas", objective: "Reduce contention with per-thread arenas and a lock per arena." }
+      - { id: ld-preload, title: "LD_PRELOAD into real programs", objective: "Interpose the allocator with LD_PRELOAD and run ls, python3 and sqlite3 under it." }
+      - { id: measuring, title: "Measuring and tuning", objective: "Judge the allocator by instruction counts and fragmentation, not wall time." }
+  - id: project-shell
+    part: Systems programming on Linux
+    title: "Project: a job-control shell"
+    outcome: Build a shell with pipelines, redirections, variables, globbing and job control.
+    lessons:
+      - { id: read-eval-loop, title: "The read-eval loop", objective: "Read a line, run one command with fork and exec, and wait for it." }
+      - { id: lexer, title: "A lexer with quoting", objective: "Tokenize a command line, honoring single quotes, double quotes and escapes." }
+      - { id: parser, title: "Parsing pipelines and lists", objective: "Parse a pipeline, a list with && and ||, and redirections into a tree." }
+      - { id: pipelines, title: "Running pipelines", objective: "Wire commands together with pipes and run them as one pipeline." }
+      - { id: redirections, title: "Redirections", objective: "Apply input, output and append redirections with open and dup2." }
+      - { id: builtins, title: "Builtins", objective: "Implement cd, exit, export and the builtins that must run in the shell itself." }
+      - { id: variables-and-globs, title: "Variables and globbing", objective: "Expand variables and wildcard patterns before running a command." }
+      - { id: job-control, title: "Job control", objective: "Run jobs in the background and foreground with process groups and the terminal group." }
+      - { id: signals-and-stops, title: "Signals and stops", objective: "Handle Ctrl-C and Ctrl-Z, and track stopped and running jobs." }
+      - { id: line-editing, title: "Line editing and history", objective: "Read input in raw mode with a cursor, history and basic editing." }
+      - { id: scripts, title: "Running scripts", objective: "Run a file of commands and a here-document, and set the exit status." }
+  - id: project-editor
+    part: Systems programming on Linux
+    title: "Project: a text editor"
+    outcome: Build a terminal text editor with a buffer model, search, syntax highlighting and undo.
+    lessons:
+      - { id: raw-screen, title: "Raw mode and the screen", objective: "Enter raw mode and draw the screen in one write per frame." }
+      - { id: reading-keys, title: "Reading keys", objective: "Read keystrokes including arrows and control keys, and move a cursor." }
+      - { id: opening-files, title: "Opening and drawing a file", objective: "Load a file, scroll it, and draw the visible rows with a status bar." }
+      - { id: the-buffer, title: "The buffer model", objective: "Store text in a gap buffer or piece table and insert and delete efficiently." }
+      - { id: editing, title: "Editing and saving", objective: "Insert, delete, split and join lines, and save the file." }
+      - { id: search, title: "Search", objective: "Search incrementally and jump between matches." }
+      - { id: highlighting, title: "Syntax highlighting", objective: "Highlight numbers, strings, comments and keywords for a file type." }
+      - { id: undo-redo, title: "Undo and redo", objective: "Record edits as reversible operations and walk them back and forward." }
+      - { id: polishing, title: "Polishing", objective: "Handle the window size, dirty state and prompts, and quit cleanly." }
+  - id: project-server
+    part: Systems programming on Linux
+    title: "Project: a Redis-compatible server"
+    outcome: Build an epoll server that speaks RESP and serves the core Redis data types, checked with real tools.
+    lessons:
+      - { id: resp, title: "The RESP protocol", objective: "Parse and write RESP2, and answer PING from redis-cli." }
+      - { id: event-loop, title: "The event loop", objective: "Accept and serve many clients with epoll and a per-client buffer." }
+      - { id: strings-and-expiry, title: "Strings and expiry", objective: "Implement GET, SET and the key space with lazy and active expiry." }
+      - { id: hashes-and-lists, title: "Hashes and lists", objective: "Implement the hash and list commands on the right internal structures." }
+      - { id: sets, title: "Sets", objective: "Implement the set commands and set operations." }
+      - { id: sorted-sets, title: "Sorted sets", objective: "Implement a sorted set on a skip list with ranking and range queries." }
+      - { id: pubsub, title: "Pub/sub", objective: "Implement SUBSCRIBE and PUBLISH and deliver messages to subscribers." }
+      - { id: snapshot, title: "Persistence by snapshot", objective: "Save and load the dataset by forking a child that writes a snapshot." }
+      - { id: aof, title: "The append-only file", objective: "Log writes to an append-only file and replay it on startup." }
+      - { id: benchmarking, title: "Benchmarking", objective: "Drive the server with redis-benchmark and read its throughput and latency." }
+
+  # Part 3: The machine underneath
+  - id: c-and-assembly
+    part: The machine underneath
+    title: C and assembly
+    outcome: Read the x86-64 assembly the compiler emits and relate C constructs to machine code.
+    lessons:
+      - { id: registers-and-instructions, title: "Registers and instructions", objective: "Read x86-64 registers and the common instructions in compiler output." }
+      - { id: calling-convention, title: "The calling convention", objective: "Follow the System V argument and return registers and the stack across a call." }
+      - { id: compiling-control-flow, title: "How control flow compiles", objective: "See how if, loops and switch become compares, jumps and jump tables." }
+      - { id: compiling-data, title: "How data compiles", objective: "See how struct access and array indexing become address arithmetic." }
+      - { id: optimization-levels, title: "-O0 against -O2", objective: "Compare unoptimized and optimized output for the same function." }
+      - { id: inline-asm, title: "Inline assembly", objective: "Write a small inline asm block with inputs, outputs and clobbers." }
+      - { id: aarch64, title: "AArch64 for comparison", objective: "Read the same function on AArch64 and name what differs from x86-64." }
+  - id: linkers-loaders-and-elf
+    part: The machine underneath
+    title: Linkers, loaders and ELF
+    outcome: Understand ELF, static and dynamic linking, interposition, and plugins with dlopen.
+    lessons:
+      - { id: elf, title: "The ELF file", objective: "Read an ELF file's sections and segments with readelf." }
+      - { id: symbols-and-relocations, title: "Symbols and relocations", objective: "Read a symbol table and the relocations the linker resolves." }
+      - { id: static-linking, title: "Static linking", objective: "Link archives and understand how the linker pulls in objects." }
+      - { id: dynamic-linking, title: "Dynamic linking", objective: "Link against a shared library and watch the loader resolve it at runtime." }
+      - { id: plt-and-got, title: "The PLT and GOT", objective: "Explain lazy binding through the PLT and GOT." }
+      - { id: interposition, title: "Interposition and visibility", objective: "Override a symbol with LD_PRELOAD and control which symbols a library exports." }
+      - { id: dlopen, title: "Plugins with dlopen", objective: "Load a shared object at runtime and call into it, and run a constructor." }
+  - id: undefined-behavior-and-the-optimizer
+    part: The machine underneath
+    title: Undefined behavior and the optimizer
+    outcome: Reason about the abstract machine and see how the optimizer uses undefined behavior.
+    lessons:
+      - { id: the-abstract-machine, title: "The abstract machine", objective: "Explain the as-if rule and what the standard lets a compiler assume." }
+      - { id: kinds-of-behavior, title: "Undefined, unspecified, implementation-defined", objective: "Tell the three apart and know why only one is dangerous." }
+      - { id: strict-aliasing, title: "Strict aliasing and provenance", objective: "See how the type-based aliasing rule lets the optimizer reorder, and how to opt out." }
+      - { id: signed-overflow-ub, title: "Signed overflow at -O2", objective: "Watch the optimizer assume signed overflow cannot happen, and fix the code." }
+      - { id: uninitialized, title: "Uninitialized values", objective: "See why reading an uninitialized value can print different things each run." }
+      - { id: taming-the-optimizer, title: "volatile, restrict and the flags", objective: "Use volatile and restrict correctly, and know what -fwrapv and -fno-strict-aliasing buy." }
+  - id: performance
+    part: The machine underneath
+    title: Performance
+    outcome: Make C fast with cache-friendly layout, inlining, LTO, PGO and SIMD, measured by instruction counts.
+    lessons:
+      - { id: memory-hierarchy, title: "The memory hierarchy", objective: "Explain caches and why locality dominates performance." }
+      - { id: data-layout, title: "Data layout for caches", objective: "Compare array-of-structs and struct-of-arrays by cache behavior and counts." }
+      - { id: branches-and-inlining, title: "Branches and inlining", objective: "See the cost of a mispredicted branch and the effect of inlining." }
+      - { id: lto-and-pgo, title: "LTO and PGO", objective: "Build with link-time optimization and profile-guided optimization and measure the change." }
+      - { id: vectorization, title: "Autovectorization and SIMD", objective: "Get the compiler to vectorize a loop, and write intrinsics when it will not." }
+      - { id: profiling, title: "Profiling", objective: "Profile a program with callgrind, and see where perf fits (shown in the Linux VM)." }
+  - id: atomics-and-lock-free
+    part: The machine underneath
+    title: Atomics and lock-free
+    outcome: Use C11 atomics and memory orders, and build correct lock-free data structures.
+    lessons:
+      - { id: atomics, title: "C11 atomics", objective: "Use atomic types and operations for a correct counter and flag." }
+      - { id: memory-orders, title: "Memory orders", objective: "Choose relaxed, acquire, release and seq_cst, and explain happens-before." }
+      - { id: spinlocks-and-futexes, title: "Spinlocks and futexes", objective: "Build a spinlock from atomics and a blocking lock from a futex." }
+      - { id: lock-free-stack, title: "A lock-free stack", objective: "Build a lock-free stack with compare-and-swap and see the ABA problem." }
+      - { id: spsc-queue, title: "An SPSC queue", objective: "Build a wait-free single-producer single-consumer ring with the right orders." }
+      - { id: reclamation, title: "Memory reclamation", objective: "Free nodes safely in a lock-free structure with epochs or hazard pointers, and avoid false sharing." }
+
+  # Part 4: Security
+  - id: secure-coding
+    part: Security
+    title: Secure coding
+    outcome: Write C that resists the common vulnerability classes, and read a binary's protections.
+    lessons:
+      - { id: cert-rules, title: "The CERT C rules that matter", objective: "Apply the highest-value CERT C rules and know the bug each prevents." }
+      - { id: integer-overflow, title: "Overflow in size computations", objective: "Compute allocation sizes without overflow, and check with the ckd macros." }
+      - { id: format-strings, title: "Format-string bugs", objective: "See how an attacker-controlled format string reads and writes memory, and prevent it." }
+      - { id: toctou, title: "TOCTOU", objective: "Spot a time-of-check-to-time-of-use race on the filesystem and close it." }
+      - { id: hardening-flags, title: "Hardening flags", objective: "Build with _FORTIFY_SOURCE, the stack protector, PIE and RELRO, and know what each stops." }
+      - { id: reading-protections, title: "Reading a binary's protections", objective: "Read which protections a binary was built with and what is missing." }
+  - id: fuzzing
+    part: Security
+    title: Fuzzing
+    outcome: Find bugs by fuzzing with libFuzzer and AFL++, and fuzz the parsers you have built.
+    lessons:
+      - { id: libfuzzer, title: "libFuzzer", objective: "Write a fuzz target and run it under libFuzzer with the sanitizers." }
+      - { id: afl, title: "AFL++", objective: "Fuzz a program with AFL++ using a corpus and instrumentation." }
+      - { id: corpora-and-dictionaries, title: "Corpora and dictionaries", objective: "Seed a fuzzer with a corpus and a dictionary to reach deeper code." }
+      - { id: minimizing, title: "Minimizing a crash", objective: "Reduce a crashing input to the smallest case that still crashes." }
+      - { id: structure-aware, title: "Structure-aware fuzzing", objective: "Fuzz structured input so more cases are valid enough to exercise logic." }
+      - { id: fuzzing-the-projects, title: "Fuzzing your parsers", objective: "Fuzz the shell lexer and the JSON parser and fix what the fuzzer finds." }
+  - id: exploitation-and-mitigations
+    part: Security
+    title: Exploitation and mitigations
+    outcome: Understand how memory bugs become control, and how each mitigation stops the attack. Defensive throughout.
+    lessons:
+      - { id: the-stack, title: "The stack and a buffer overflow", objective: "See how a stack buffer overflow overwrites a saved return address in a lesson binary." }
+      - { id: taking-control, title: "Taking control", objective: "Redirect execution to a chosen function in an unprotected lab binary." }
+      - { id: rop, title: "Return-oriented programming", objective: "Explain how gadgets chain to run code when the stack is not executable." }
+      - { id: heap-corruption, title: "Heap corruption", objective: "Explain how a heap overflow or a use after free corrupts allocator metadata." }
+      - { id: mitigations, title: "The mitigations", objective: "Turn on canaries, NX, ASLR, PIE, shadow stacks and CFI and see each stop the attack." }
+      - { id: fixing-it, title: "Fixing it", objective: "Fix the vulnerable program and confirm the exploit no longer works." }
+
+  # Part 5: Building big things
+  - id: advanced-c-design
+    part: Building big things
+    title: Advanced C design
+    outcome: "Design large C libraries and programs: stable interfaces, error handling, arenas and plugins."
+    lessons:
+      - { id: api-and-abi, title: "API and ABI stability", objective: "Design a header that can change without breaking callers or the ABI." }
+      - { id: opaque-handles, title: "Opaque handles", objective: "Expose state behind a handle and a set of functions, hiding layout and lifetime." }
+      - { id: error-handling-at-scale, title: "Error handling at scale", objective: "Carry and propagate errors through a large API consistently." }
+      - { id: arenas-and-regions, title: "Arenas and regions", objective: "Structure allocation around lifetimes with arenas to simplify freeing." }
+      - { id: intrusive-and-container-of, title: "Intrusive structures", objective: "Use intrusive links and container_of to avoid allocation and indirection." }
+      - { id: generic-code, title: "Type-generic code", objective: "Write container code that works for any element type without losing type safety." }
+      - { id: reading-big-codebases, title: "Reading large codebases", objective: "Navigate a large C project (Redis, SQLite, the kernel's style) and find your way." }
+  - id: parsing
+    part: Building big things
+    title: Parsing
+    outcome: Write lexers and parsers by hand, building ASTs in arenas, on a JSON parser.
+    lessons:
+      - { id: lexing, title: "Lexing", objective: "Write a hand lexer that turns text into a token stream with positions." }
+      - { id: recursive-descent, title: "Recursive descent", objective: "Parse a grammar with one function per rule." }
+      - { id: pratt, title: "Pratt parsing", objective: "Parse expressions with precedence using a Pratt parser." }
+      - { id: asts, title: "ASTs in an arena", objective: "Represent a tree as tagged unions allocated from an arena." }
+      - { id: error-recovery, title: "Error recovery", objective: "Report a syntax error with a position and recover to keep parsing." }
+      - { id: json-parser, title: "A JSON parser", objective: "Build a complete JSON parser and serializer and test it against the spec's edge cases." }
+  - id: project-database
+    part: Building big things
+    title: "Project: a SQL database"
+    outcome: Build a database with a pager, B+tree storage, a SQL subset, a bytecode VM and crash recovery.
+    lessons:
+      - { id: the-repl, title: "The REPL and the plan", objective: "Read commands, and lay out the pieces: pager, tree, compiler, VM." }
+      - { id: pager, title: "The pager", objective: "Read and write fixed-size pages through a cache backed by a file." }
+      - { id: btree-leaf, title: "A B+tree: leaves", objective: "Store rows in sorted leaf pages and look them up by key." }
+      - { id: btree-split, title: "A B+tree: splitting", objective: "Split a full leaf and grow the tree with internal nodes." }
+      - { id: btree-internal, title: "A B+tree: internal nodes", objective: "Search and insert through internal nodes and keep the tree balanced." }
+      - { id: sql-frontend, title: "The SQL frontend", objective: "Parse a subset of SQL into statements." }
+      - { id: bytecode-vm, title: "The bytecode VM", objective: "Compile statements to bytecode and run them over the tree." }
+      - { id: select-and-where, title: "SELECT, WHERE and ORDER BY", objective: "Execute selection, filtering and ordering." }
+      - { id: wal, title: "Write-ahead logging", objective: "Make changes durable by logging them before applying them." }
+      - { id: recovery, title: "Recovery", objective: "Recover a consistent database after a crash mid-write, tested by killing it." }
+      - { id: reading-sqlite, title: "Reading a real SQLite file", objective: "Open a file written by the real sqlite3 and read its header and first page." }
+  - id: project-vm
+    part: Building big things
+    title: "Project: a language VM"
+    outcome: Build a bytecode compiler and stack VM for a small language, with closures and a garbage collector.
+    lessons:
+      - { id: the-language, title: "The language", objective: "Define a small language and its grammar, and set up the project." }
+      - { id: scanner, title: "The scanner", objective: "Turn source into tokens." }
+      - { id: compiler, title: "The compiler", objective: "Compile expressions and statements to bytecode in a single pass." }
+      - { id: the-vm, title: "The stack VM", objective: "Execute bytecode on a stack machine with a dispatch loop." }
+      - { id: values-and-objects, title: "Values and objects", objective: "Represent numbers, booleans, strings and heap objects in one value type." }
+      - { id: strings-and-tables, title: "Strings and hash tables", objective: "Intern strings and store globals and fields in a hash table." }
+      - { id: functions, title: "Functions and calls", objective: "Compile and call functions with their own frames." }
+      - { id: closures, title: "Closures and upvalues", objective: "Capture variables in closures with upvalues." }
+      - { id: gc, title: "A mark-and-sweep GC", objective: "Reclaim unreachable objects with a mark-and-sweep collector." }
+      - { id: fast-dispatch, title: "Fast dispatch", objective: "Speed up the interpreter loop with computed goto." }
+  - id: project-compiler
+    part: Building big things
+    title: "Project: a C compiler"
+    outcome: Build a compiler for a C subset that emits x86-64 assembly, passes a test suite, and compiles itself.
+    lessons:
+      - { id: first-program, title: "The simplest program", objective: "Compile a program that returns a constant to x86-64 assembly, assembled and linked by the system tools." }
+      - { id: expressions, title: "Expressions", objective: "Compile arithmetic and comparison expressions with correct precedence." }
+      - { id: variables, title: "Variables and the stack", objective: "Allocate locals on the stack and compile assignment and reads." }
+      - { id: control-flow-codegen, title: "Control flow", objective: "Compile if, for and while to labels and jumps." }
+      - { id: functions-codegen, title: "Functions", objective: "Compile function definitions and calls following the calling convention." }
+      - { id: pointers-and-arrays, title: "Pointers and arrays", objective: "Compile address-of, dereference and array indexing." }
+      - { id: types-and-structs, title: "Types and structs", objective: "Compile the type system enough for structs, members and sizes." }
+      - { id: the-preprocessor-stage, title: "The preprocessor", objective: "Handle includes and macros, or shell out to the system preprocessor, and decide which." }
+      - { id: test-suite, title: "Passing a test suite", objective: "Pass a suite of C programs that check the compiler's output." }
+      - { id: self-hosting, title: "Self-hosting", objective: "Compile the compiler with itself, and confirm the stage 2 and stage 3 binaries are identical." }
+
+  # Part 6: Down to the metal
+  - id: standards-and-portability
+    part: Down to the metal
+    title: Standards and portability
+    outcome: Know the C standards and write portable C across compilers, libraries and platforms.
+    sandbox: { profile: linux, nodes: 1, addons: [c] }    # reading-heavy; no project checkpoints
+    lessons:
+      - { id: the-standards, title: "C89 to C23", objective: "Trace what each C standard added, and what C2y is bringing." }
+      - { id: reading-the-standard, title: "Reading N3220", objective: "Find and read a clause of the standard and understand its language." }
+      - { id: iso-c-and-posix, title: "ISO C and POSIX", objective: "Tell what the C standard guarantees from what POSIX adds, with feature-test macros." }
+      - { id: implementation-defined, title: "Implementation-defined behavior", objective: "Find where GCC, Clang, glibc and musl differ and write code that does not depend on it." }
+      - { id: cross-compiling, title: "Cross-compiling", objective: "Compile for another architecture and run the result under QEMU." }
+      - { id: c-and-cpp, title: "C and C++ in one header", objective: "Write a header that both C and C++ can include, and know where the languages part." }
+  - id: freestanding-c
+    part: Down to the metal
+    title: Freestanding C
+    outcome: Write C without the standard library, calling the kernel directly, with a mini libc of your own.
+    lessons:
+      - { id: freestanding, title: "Freestanding and nostdlib", objective: "Build with -ffreestanding -nostdlib and provide your own _start." }
+      - { id: syscalls, title: "System calls by hand", objective: "Make a system call with inline assembly and read its result." }
+      - { id: mini-string, title: "A mini string library", objective: "Implement the string functions the program needs from scratch." }
+      - { id: mini-printf, title: "A mini printf", objective: "Implement a small printf that formats integers and strings." }
+      - { id: mini-malloc, title: "A mini malloc", objective: "Implement a small allocator on mmap without the standard library." }
+      - { id: static-musl, title: "Static linking with musl", objective: "Link a tiny static binary with musl and compare its size and start-up." }
+  - id: project-kernel
+    part: Down to the metal
+    title: "Project: a RISC-V kernel"
+    outcome: Build a small kernel that boots on QEMU, handles traps, maps memory, runs processes and a user shell.
+    lessons:
+      - { id: boot, title: "Booting on QEMU", objective: "Boot a bare kernel on QEMU's virt machine and write to the UART." }
+      - { id: uart-console, title: "A UART console", objective: "Read and write the serial port and build a simple console." }
+      - { id: traps, title: "Traps and interrupts", objective: "Set up the trap vector and handle an exception and an interrupt." }
+      - { id: timer, title: "The timer", objective: "Take timer interrupts and keep time." }
+      - { id: physical-memory, title: "Physical memory", objective: "Manage physical page frames with a free list." }
+      - { id: page-tables, title: "Page tables", objective: "Turn on paging with a page table and map the kernel and a user page." }
+      - { id: processes, title: "Processes and context switch", objective: "Represent a process and switch between two with saved registers." }
+      - { id: syscalls-kernel, title: "System calls", objective: "Trap from user mode into the kernel and return a result." }
+      - { id: user-shell, title: "A user shell", objective: "Run a tiny user program that reads commands and runs them, checked through the serial output." }
