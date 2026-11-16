@@ -11,6 +11,8 @@ install: |
   packages install gcc g++ clang lld llvm clang-tools clang-format clang-tidy clangd \
     gdb lldb valgrind strace ltrace make cmake ninja-build pkg-config bear cppcheck \
     libc6-dev musl-tools tmux less
+  # the library and POSIX manual pages, so `man 3 printf` and `man 2 open` work as the lessons show
+  packages install manpages-dev manpages-posix-dev
   # the fuzzers, the two tools the server and database projects are graded with, binutils for ELF,
   # and liburing for the io_uring lesson
   packages install afl++ sqlite3 redis-tools binutils liburing-dev
@@ -36,7 +38,7 @@ install: |
 remove: |
   set -- gcc g++ clang lld llvm clang-tools clang-format clang-tidy clangd \
     gdb lldb valgrind strace ltrace make cmake ninja-build pkg-config bear cppcheck \
-    libc6-dev musl-tools tmux less afl++ sqlite3 redis-tools binutils liburing-dev \
+    libc6-dev musl-tools tmux less manpages-dev manpages-posix-dev afl++ sqlite3 redis-tools binutils liburing-dev \
     qemu-user qemu-user-binfmt qemu-system-riscv
   cv=$(clang --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -1)
   [ -z "$cv" ] || set -- "$@" "libclang-rt-$cv-dev"
