@@ -612,11 +612,49 @@ modules:
   - id: rate-and-connection-limits
     part: "TLS and security"
     title: "Rate and connection limits"
-    lessons: []
+    outcome: "Limit how often, how many at once and how fast clients are served: request rates with limit_req_zone and limit_req, read as the leaky bucket nginx keeps in thousandths of a request and milliseconds; bursts queued, served at once with nodelay or split in two stages with delay (1.15.7); refusals as 429 with limit_req_status and limit_conn_status; keys and zones sized from their states, empty keys that exempt trusted addresses through geo and map, several limits at once, per-server and per-URI keys, and limits behind a proxy; concurrent requests with limit_conn_zone and limit_conn, HTTP/2 streams counted one by one; new limits tried in dry run (1.17.1 and 1.17.6) and measured through $limit_req_status and $limit_conn_status in the access log; bandwidth with limit_rate, limit_rate_after, per-client rates from a map and proxy_limit_rate for back ends; every limit proved with hey, wrk, h2load, ab and the error log's limiting lines; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: request-rate-limits
+        title: "Request rates with limit_req"
+        objective: "Define a zone with limit_req_zone and apply it with limit_req, read the leaky bucket nginx keeps per key in thousandths of a request, write rates in r/s and r/m, answer refusals with 429 through limit_req_status, read the limiting requests line, place the limit in the preaccess phase so a return walks past it, and prove it with curl and hey."
+      - id: bursts-and-delays
+        title: "Bursts, nodelay and delay"
+        objective: "Queue a burst and predict how many requests are served, delayed and refused, serve a burst at once with nodelay and see that it does not raise the rate, split a burst in two stages with delay (1.15.7), set limit_req_log_level knowing that delays log one level lower, and measure a sustained rate with wrk and ab."
+      - id: keys-and-zones
+        title: "Keys, zones and several limits"
+        objective: "Choose $binary_remote_addr over $remote_addr and size a zone from its states, know what a full zone does, keep state across reloads and read the error a changed key gives, exempt trusted addresses with an empty key built by geo and map, stack a per-client and a per-server limit, key by URI, give classes of clients their own rates without the Plus-only rate variable, and keep keys honest behind a proxy."
+      - id: connection-limits
+        title: "Connection limits with limit_conn"
+        objective: "Limit requests in progress with limit_conn_zone and limit_conn, know which connections count, see HTTP/2 streams counted one by one with h2load, set limit_conn_status and limit_conn_log_level, cap a whole server, tell limit_conn from upstream max_conns and worker_connections, and know the stream module's limit_conn and the removed limit_zone."
+      - id: dry-runs-and-logs
+        title: "Dry runs, status variables and logs"
+        objective: "Try a new limit with limit_req_dry_run and limit_conn_dry_run, log $limit_req_status and $limit_conn_status, count PASSED, DELAYED and REJECTED with awk, read the dry-run lines in the error log, choose a rate from real traffic, add Retry-After only to refused requests, and give refusals a JSON body with error_page."
+      - id: bandwidth-limits
+        title: "Bandwidth with limit_rate"
+        objective: "Slow responses with limit_rate and limit_rate_after and predict a download's time, give clients different rates through a variable from a map, know $limit_rate and X-Accel-Limit-Rate, see that the rate is per request and pair it with limit_conn, tell limit_rate from proxy_limit_rate in the log, and compare rate limiting in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: hardening-nginx
     part: "TLS and security"
     title: "Hardening nginx"
-    lessons: []
+    outcome: "Run nginx with least privilege: a root master and workers under `user`, files a worker can read but never change, private keys only root can read, symlinks refused with disable_symlinks, the version kept out of headers and error pages and what server_tokens off still gives away, and nginx without root on unprivileged ports, with capabilities and systemd's sandboxing options named; break and fix the classic misconfigurations on the node (the alias traversal, regex locations without anchors that steal requests from protected prefixes, root only inside locations, exposed dotfiles and backups, autoindex left on, $uri in a redirect splitting the response, a default server that answers any Host, and an open proxy made by a variable in proxy_pass and the resolver behind it), with pointers to the try_files PHP rule, add_header inheritance and merge_slashes; see what nginx refuses to stop request smuggling (Content-Length with Transfer-Encoding, duplicates, unknown codings, bare LF in chunked bodies, HTTP/1.0 with Transfer-Encoding, and since 1.31.0 connection-specific headers in HTTP/2 and HTTP/3), control header names with ignore_invalid_headers and underscores_in_headers, and why the back end must parse the same way; find all of it with gixy-ng, the maintained fork of gixy; read the 2024-2026 security advisories, decide from nginx -V, the package version and the configuration whether a server is affected, and patch held packages; and know what a WAF adds, with ModSecurity v3, the OWASP Core Rule Set 4 and its paranoia levels, anomaly scoring, false positives and DetectionOnly, Coraza, and a virtual patch in plain nginx; with a comparison with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: least-privilege
+        title: "Least privilege: users, files and links"
+        objective: "Show the master running as root and the workers as the `user`, read their IDs and capabilities in /proc, test what a worker can read and write with sudo -u nginx, give configuration, keys, password files, web roots, logs and caches the right owners and modes, refuse symlinks with disable_symlinks on and if_not_owner, say what server_tokens off hides and what it does not, run a private nginx without root and know what unprivileged ports, file capabilities and systemd's sandboxing options change."
+      - id: misconfigured-paths
+        title: "Path mistakes: alias, regex, root and hidden files"
+        objective: "Exploit and fix the alias traversal, see a regular-expression location take requests away from a protected prefix and fix it with ^~, = and anchors, find where a location without root reads from, deny dotfiles and backup files while keeping /.well-known/ open, turn off an autoindex left on, and know where the course already fixed the PHP try_files hole, add_header inheritance and merge_slashes."
+      - id: misconfigured-hosts-and-proxies
+        title: "Header, host and proxy mistakes"
+        objective: "Split a response with $uri in a redirect and fix it with $request_uri, answer unknown names with a catch-all default server that returns 444 and rejects TLS handshakes, keep the client's Host from reaching an application unchecked, turn an image proxy with a variable in proxy_pass into a server-side request forgery and close it with a map to upstream groups, and know what a resolver adds to the risk."
+      - id: request-smuggling
+        title: "Request smuggling and how nginx parses"
+        objective: "Explain CL.TE, TE.CL and their variants, send the requests nginx refuses (both length headers, duplicates, unknown codings, HTTP/1.0 with Transfer-Encoding, a bare LF in a chunked body) and read each status and log line, see nginx re-frame the body it sends to the back end, control header names with ignore_invalid_headers and underscores_in_headers and see why underscores are dangerous, watch nginx refuse connection-specific headers in HTTP/2 since 1.31.0, and say what a back end behind nginx must do to agree with it."
+      - id: gixy
+        title: "Finding mistakes with gixy"
+        objective: "Run gixy-ng, the maintained fork of Yandex's gixy, on the node's configuration, read each part of its report, run chosen checks with --tests and --skips, filter by severity with -l, use its exit codes and JSON output in a script or CI, check a version against known CVEs with --nginx-version, and know what a static analyser cannot see."
+      - id: advisories-patching-and-wafs
+        title: "Advisories, patches and WAFs"
+        objective: "Read nginx.org's security advisories and the 2024-2026 history, decide from nginx -V, the package version and the configuration whether a server is affected, patch nginx and its modules from held packages, and know what a WAF adds: ModSecurity v3 with the ModSecurity-nginx connector and the OWASP Core Rule Set 4, paranoia levels, anomaly scoring, DetectionOnly and false positives, Coraza, and a virtual patch in plain nginx; then compare hardening in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: stream-tcp-and-udp
     part: "Beyond HTTP"
     title: "Stream tcp and udp"

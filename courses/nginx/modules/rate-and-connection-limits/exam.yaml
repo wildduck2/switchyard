@@ -1,0 +1,436 @@
+id: rate-and-connection-limits-exam
+title: "[[rate-and-connection-limits]] exam: rate and connection limits"
+intro: |
+  The practical part asks you to put a request limit with an exemption and a Retry-After header in front of an API, to make a download area fair with connection and bandwidth limits, and to measure a new per-page limit in dry run before it refuses anyone.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-spacing
+    question: 'A location has `limit_req zone=one;` and the zone has `rate=10r/s`. A client sends 10 requests at the same moment. How many are served?'
+    options:
+      - text: '1: with no burst, the rate is a spacing of one request per 100 ms'
+        correct: true
+      - '10: that is exactly the rate'
+      - '5'
+      - '0: the client went over the rate'
+    explain: 'nginx keeps the rate in milliseconds; a burst is what lets requests closer together through.'
+
+  - id: e-per-minute
+    question: 'What does `rate=30r/m` allow, with no burst?'
+    options:
+      - text: 'One request every 2 seconds'
+        correct: true
+      - '30 requests at any time within each minute'
+      - '30 requests at the start of each minute'
+      - 'One request every 30 seconds'
+    explain: 'r/m is turned into the same per-millisecond spacing as r/s.'
+
+  - id: e-burst-queue
+    question: '`rate=1r/s` with `limit_req zone=one burst=5;`. A client sends 10 requests at once. What happens?'
+    options:
+      - text: '1 is served at once, 5 are held and served one a second, 4 are refused'
+        correct: true
+      - '6 are served at once and 4 refused'
+      - 'All 10 are served over 10 seconds'
+      - '5 are served at once and 5 refused'
+    explain: 'Without nodelay, requests within the burst wait for their turn at the rate.'
+
+  - id: e-nodelay
+    question: 'What does `nodelay` change in `limit_req zone=one burst=5 nodelay;`?'
+    options:
+      - text: 'The requests within the burst are served at once instead of being held; the long-term rate is the same'
+        correct: true
+      - 'It turns the limit off for the burst, which then refills at once'
+      - 'Refused requests are no longer delayed'
+      - 'It raises the rate to burst requests a second'
+    explain: 'Each served request still takes its slot, so a client that used the burst waits for slots to drain before more pass.'
+
+  - id: e-delay
+    question: '`rate=1r/s` with `limit_req zone=one burst=8 delay=3;`. A client sends 12 requests at once. What happens?'
+    options:
+      - text: '4 are served at once, 5 are held, 3 are refused'
+        correct: true
+      - '3 are served at once, 5 held, 4 refused'
+      - '9 are served at once, 3 refused'
+      - '1 is served at once, 8 held, 3 refused'
+    explain: 'The first request plus `delay` of the burst go at once; the rest of the burst (8 - 3) is held; past 1 + burst is refused. `delay` is from 1.15.7.'
+
+  - id: e-return
+    question: 'A location has `limit_req zone=one;` and `return 200 "ok";`. Why is it never limited?'
+    options:
+      - text: '`return` answers in the rewrite phase, before the preaccess phase where `limit_req` runs'
+        correct: true
+      - '`return` responses are cached'
+      - '`limit_req` only counts requests that reach a back end'
+      - 'Its 200 is exempt from limits'
+    explain: 'Limit a location that answers from the content phase: a file, a proxy, or try_files to a named location that returns.'
+
+  - id: e-default-status
+    question: 'What does a client refused by `limit_req` or `limit_conn` get when no status is set?'
+    options:
+      - text: '503'
+        correct: true
+      - '429'
+      - '403'
+      - 'The connection is closed'
+    explain: '`limit_req_status 429;` and `limit_conn_status 429;` send the status made for it, from RFC 6585.'
+
+  - id: e-empty-key
+    question: 'A zone is keyed by a variable that a `map` sets to an empty string for trusted addresses. What happens to their requests?'
+    options:
+      - text: 'They are not counted in the zone at all'
+        correct: true
+      - 'They share one budget under the empty key'
+      - 'They are refused'
+      - 'nginx -t refuses an empty key'
+    explain: 'Requests with an empty key value are not accounted, which is how geo and map build an exemption.'
+
+  - id: e-binary
+    question: 'Why key zones by `$binary_remote_addr` rather than `$remote_addr`?'
+    options:
+      - text: 'It is 4 bytes for IPv4 and 16 for IPv6 instead of text up to 15 or 39 characters, so more states fit in a zone'
+        correct: true
+      - 'It includes the port, so clients behind NAT are told apart'
+      - '`$remote_addr` is not allowed in a zone key'
+      - 'It reads X-Forwarded-For'
+    explain: 'Both name the same address; the binary form is smaller and fixed in size.'
+
+  - id: e-zone-full
+    question: 'A `limit_conn_zone` has no room for a new client''s state. What does that client get?'
+    options:
+      - text: 'The refusal status, like a client over its limit'
+        correct: true
+      - 'Served without a limit'
+      - 'The oldest state is freed and the client is counted'
+      - 'nginx stops accepting connections'
+    explain: '"If the zone storage is exhausted, the server will return the error to all further requests." `limit_req` first frees old states and only refuses if that fails.'
+
+  - id: e-reload-key
+    question: 'A running nginx has `limit_req_zone $binary_remote_addr zone=one:10m rate=1r/s;`. You change the key to `$server_name`, keep the name and size, and reload. What happens?'
+    options:
+      - text: '`nginx -t` passes, but the reload fails with `limit_req "one" uses the "$server_name" key while previously it used the "$binary_remote_addr" key`, and the old configuration keeps running'
+        correct: true
+      - 'The zone is emptied and the new key used'
+      - '`nginx -t` reports the change'
+      - 'The old key is kept until the next restart'
+    explain: 'A zone with the same name and size is reused through a reload, so its key cannot change. Rename the zone or change its size to start fresh.'
+
+  - id: e-two-limits
+    question: 'A location has `limit_req zone=perip;` and `limit_req zone=perserver burst=10;`. Which applies?'
+    options:
+      - text: 'Both: a request must pass every limit, and the strictest decides'
+        correct: true
+      - 'Only the last one'
+      - 'Only the first one'
+      - 'nginx -t refuses two limit_req in one location'
+    explain: 'Several limit_req directives in one context all apply (since 1.1.14).'
+
+  - id: e-inherit
+    question: 'The server has `limit_req zone=a;` and `location /api/` has `limit_req zone=b;`. Which limits apply to `/api/`?'
+    options:
+      - text: 'Only b: a level with its own limit_req inherits none from above'
+        correct: true
+      - 'a and b'
+      - 'Only a'
+      - 'Neither'
+    explain: 'limit_req and limit_conn are inherited if and only if the level has none of its own; repeat zone=a in the location to keep it.'
+
+  - id: e-conn-counted
+    question: 'What does `limit_conn perip 2;` count?'
+    options:
+      - text: 'Requests in progress per address, once their whole header has been read; each HTTP/2 stream counts on its own'
+        correct: true
+      - 'Open TCP connections per address, idle ones included'
+      - 'Requests per second per address'
+      - 'Connections to the back end'
+    explain: 'Idle keep-alive connections and connections still sending a header are not counted.'
+
+  - id: e-stream
+    question: 'What happens to a TCP client over `limit_conn addr 1;` in a `stream` server?'
+    options:
+      - text: 'The connection is closed'
+        correct: true
+      - 'It gets 503'
+      - 'It waits for the first connection to close'
+      - 'It gets the status set by limit_conn_status'
+    explain: 'The stream module has no HTTP to answer in; "When this limit is exceeded, the server will close the connection."'
+
+  - id: e-log-level
+    question: 'With `limit_req_log_level warn;`, at what levels are refusals and delays logged?'
+    options:
+      - text: 'Refusals at warn, delays at notice'
+        correct: true
+      - 'Both at warn'
+      - 'Refusals at warn, delays at error'
+      - 'Refusals at error, delays at warn'
+    explain: 'Delays are logged one level below the refusals; with `info`, both are at info.'
+
+  - id: e-dry-run
+    question: 'With `limit_req_dry_run on;`, what happens to a request the limit would refuse?'
+    options:
+      - text: 'It is served, `$limit_req_status` is `REJECTED_DRY_RUN`, and a `limiting requests, dry run` line is logged'
+        correct: true
+      - 'It is refused, but not logged'
+      - 'It is served, and the zone is not updated'
+      - 'It is delayed instead of refused'
+    explain: 'The zone is updated as usual; only the action is skipped. limit_req_dry_run is from 1.17.1, limit_conn_dry_run from 1.17.6.'
+
+  - id: e-status-dash
+    question: 'The access log shows `-` for `$limit_req_status`. What does that mean?'
+    options:
+      - text: '`limit_req` did not decide anything for the request: no limit there, an empty key, or an answer before the preaccess phase'
+        correct: true
+      - 'The request passed'
+      - 'The request was refused'
+      - 'The zone was full'
+    explain: 'The other results are PASSED, DELAYED, REJECTED, DELAYED_DRY_RUN and REJECTED_DRY_RUN.'
+
+  - id: e-retry-after
+    question: 'Which configuration adds `Retry-After: 30` to refused requests only?'
+    options:
+      - text: '`map $limit_req_status $ra { REJECTED 30; default ""; }` and `add_header Retry-After $ra always;`'
+        correct: true
+      - '`add_header Retry-After 30;`'
+      - '`add_header Retry-After 30 always;`'
+      - '`map $limit_req_status $ra { REJECTED 30; default ""; }` and `add_header Retry-After $ra;`'
+    explain: 'An empty value adds no header, and 429 needs `always` because it is not in add_header''s list of codes.'
+
+  - id: e-limit-rate
+    question: 'A location has `limit_rate 100k;`. A client downloads with four connections at once. About what total rate does it get?'
+    options:
+      - text: 'About 400k a second: the limit is per request'
+        correct: true
+      - '100k a second, shared'
+      - '25k a second'
+      - 'Only one connection is served'
+    explain: 'Pair limit_rate with limit_conn to stop parallel downloads.'
+
+  - id: e-limit-rate-after
+    question: '`limit_rate_after 500k; limit_rate 100k;`. Which part of a 2 MB response is slowed?'
+    options:
+      - text: 'What comes after the first 500k and the first second''s 100k'
+        correct: true
+      - 'The first 500k'
+      - 'All of it, after a 500k pause'
+      - 'None of it; the response is over 500k'
+    explain: 'The write filter allows rate times the elapsed whole seconds plus one, plus limit_rate_after, so a second''s worth goes at once too.'
+
+  - id: e-proxy-limit-rate
+    question: 'A proxied location has `limit_rate 50k;` and buffering on. Compared with `proxy_limit_rate 50k;`, what do you see in `$upstream_response_time`?'
+    options:
+      - text: 'With limit_rate it stays short, because nginx reads the back end at once; with proxy_limit_rate it grows with the transfer'
+        correct: true
+      - 'Both make it grow'
+      - 'Neither changes it'
+      - 'limit_rate makes it grow; proxy_limit_rate does not'
+    explain: 'limit_rate slows the client side; proxy_limit_rate slows nginx''s reading from the back end, and only with buffering on.'
+
+  - id: e-cmd-zone
+    kind: command
+    question: 'Write the directive that defines a request-rate zone named `api` of 10 megabytes, keyed by the client address in its binary form, at 5 requests a second.'
+    accept:
+      - limit_req_zone $binary_remote_addr zone=api:10m rate=5r/s;
+      - limit_req_zone $binary_remote_addr zone=api:10m rate=5r/s
+    pattern: '^limit_req_zone\s+\$binary_remote_addr\s+zone=api:10[mM]\s+rate=5r/s;?$'
+    explain: 'The zone goes in the http block; limit_req zone=api; puts it to work.'
+
+  - id: e-cmd-status
+    kind: command
+    question: 'Write the directive that makes refusals by `limit_req` answer 429.'
+    accept:
+      - limit_req_status 429;
+      - limit_req_status 429
+    pattern: '^limit_req_status\s+429;?$'
+    explain: 'limit_conn has its own limit_conn_status.'
+
+practical:
+  intro: |
+    Each task says which files are ready. Write the configuration in the file it names, test it with `sudo nginx -t`, and reload. The checks send requests from many addresses in 127.0.0.0/8, each a new client.
+  tasks:
+    - id: p-api-front-door
+      title: An API front door
+      goal: |
+        The setup started app1 on 127.0.0.1:8081. Write `/etc/nginx/conf.d/api.conf` with a server for `api.example.test` on port 80 that passes every request to app1. Limit each client address to 6 requests a minute, with a burst of 2 served at once. Refuse the rest with 429 and a `Retry-After: 10` header; served responses must not carry `Retry-After`. Requests from 127.0.0.1 are never limited. Reload.
+      hints:
+        - "`geo` sets a flag that is 0 for 127.0.0.1; a `map` turns 0 into an empty key and 1 into `$binary_remote_addr`; the zone uses that key at `rate=6r/m`."
+        - "`limit_req zone=NAME burst=2 nodelay;` and `limit_req_status 429;`"
+        - "A `map` from `$limit_req_status` with `REJECTED 10;` and `default \"\";`, and `add_header Retry-After $VAR always;`"
+      setup: |
+        ss -Hltn '( sport = :8081 )' | grep -q . || nlab backends 1 > /dev/null
+      checks:
+        - name: A new client gets three 200s and then 429s
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            for i in 1 2 3 4 5; do curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --interface $ip http://api.example.test/ 2>&1; done | sort | uniq -c | awk '{print $2"x"$1}' | tr '\n' ' '
+          expect: "200x3 429x2"
+          within: 30
+        - name: 127.0.0.1 is never limited
+          run: |
+            for i in 1 2 3 4 5 6; do curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://api.example.test/ 2>&1; done | sort | uniq -c | awk '{print $2"x"$1}' | tr '\n' ' '
+          expect: "200x6"
+        - name: Retry-After is on the refusal only
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            a=$(curl -sS -m 10 -D - -o /dev/null --interface $ip http://api.example.test/ 2>&1 | grep -c -i '^retry-after')
+            curl -sS -m 10 -o /dev/null --interface $ip http://api.example.test/ 2>&1
+            curl -sS -m 10 -o /dev/null --interface $ip http://api.example.test/ 2>&1
+            b=$(curl -sS -m 10 -D - -o /dev/null --interface $ip http://api.example.test/ 2>&1 | grep -i '^retry-after' | tr -d '\r' | tr 'A-Z' 'a-z')
+            echo "$a $b"
+          expect: "0 retry-after: 10"
+        - name: The answers come from app1
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            curl -sS -m 10 -D - -o /dev/null --interface $ip http://api.example.test/ 2>&1 | grep -i '^x-app' | tr -d '\r'
+          expect: "X-App: app1"
+      solution: |
+        sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+        geo $api_limited {
+            default    1;
+            127.0.0.1  0;
+        }
+
+        map $api_limited $api_limit_key {
+            0  "";
+            1  $binary_remote_addr;
+        }
+
+        limit_req_zone $api_limit_key zone=api_front:10m rate=6r/m;
+
+        map $limit_req_status $api_retry_after {
+            REJECTED  10;
+            default   "";
+        }
+
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            location / {
+                limit_req zone=api_front burst=2 nodelay;
+                limit_req_status 429;
+                add_header Retry-After $api_retry_after always;
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-fair-downloads
+      title: A fair download area
+      goal: |
+        The setup put a 300,000-byte file at `/home/learner/lab/exam-dl/files/big.bin`. Write `/etc/nginx/conf.d/downloads.conf` with a server for `static.example.test` on port 80 serving `/home/learner/lab/exam-dl`. Under `/files/`, send responses at 100k a second, allow each client address one request at a time, and allow at most two at a time for the whole server, whoever they come from. Refuse the rest with 429. Reload.
+      hints:
+        - "Two `limit_conn_zone` lines: one keyed by `$binary_remote_addr`, one by `$server_name`."
+        - "In `location /files/`: two `limit_conn` lines, `limit_conn_status 429;` and `limit_rate 100k;`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-dl/files
+        [ "$(wc -c < /home/learner/lab/exam-dl/files/big.bin 2>/dev/null)" = 300000 ] || head -c 300000 /dev/urandom > /home/learner/lab/exam-dl/files/big.bin
+        printf 'exam downloads\n' > /home/learner/lab/exam-dl/index.html
+      checks:
+        - name: A download is slowed
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            curl -sS -m 10 -o /dev/null -w '%{http_code} %{size_download} %{time_total}' --interface $ip http://static.example.test/files/big.bin 2>&1 | awk '{ print $1, $2, ($3 >= 0.8 ? "slowed" : "fast " $3) }'
+          expect: "200 300000 slowed"
+          within: 30
+        - name: One client, two at once, gets 200 and 429
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            u=http://static.example.test/files/big.bin
+            { curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --interface $ip $u 2>&1 & curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --interface $ip $u 2>&1 & wait; } | sort | tr '\n' ' '
+          expect: "200 429"
+        - name: Three clients at once get two 200s and one 429
+          run: |
+            u=http://static.example.test/files/big.bin
+            a=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            b=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            c=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            { for ip in $a $b $c; do curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --interface $ip $u 2>&1 & done; wait; } | sort | tr '\n' ' '
+          expect: "200 200 429"
+        - name: The home page is not limited
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            for i in 1 2 3; do curl -sS -m 10 --interface $ip http://static.example.test/ 2>&1; done | sort | uniq -c | awk '{print $2" "$3"x"$1}'
+          expect: "exam downloadsx3"
+      solution: |
+        sudo tee /etc/nginx/conf.d/downloads.conf > /dev/null <<'EOF'
+        limit_conn_zone $binary_remote_addr zone=dl_perip:10m;
+        limit_conn_zone $server_name        zone=dl_perserver:10m;
+
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/exam-dl;
+
+            location /files/ {
+                limit_conn        dl_perip 1;
+                limit_conn        dl_perserver 2;
+                limit_conn_status 429;
+                limit_rate        100k;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-shop-dry-run
+      title: Measure before refusing
+      goal: |
+        The setup put a shop in `/home/learner/lab/exam-shop`. Write `/etc/nginx/conf.d/shop.conf` with a server for `shop.example.test` on port 80 serving that directory. Under `/cart/`, try a limit in dry run: each client may ask for each page once a minute, with a burst of 1 served at once, counted separately for every page. Nothing may be refused yet. Log every request of this server to `/var/log/nginx/shop.log`, each line exactly the client address, the status and the limit_req result separated by single spaces, for example `192.0.2.7 200 PASSED`. Reload.
+      hints:
+        - "Key the zone by the address and the URI together: `$binary_remote_addr$uri`."
+        - "`limit_req zone=NAME burst=1 nodelay;` and `limit_req_dry_run on;` in `location /cart/`."
+        - "`log_format NAME '$remote_addr $status $limit_req_status';` and `access_log /var/log/nginx/shop.log NAME;` in the server."
+      setup: |
+        mkdir -p /home/learner/lab/exam-shop/cart
+        printf 'shop home\n' > /home/learner/lab/exam-shop/index.html
+        printf 'cart\n' > /home/learner/lab/exam-shop/cart/index.html
+        printf 'cart items\n' > /home/learner/lab/exam-shop/cart/items.html
+      checks:
+        - name: Nothing is refused
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            for i in 1 2 3 4; do curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --interface $ip http://shop.example.test/cart/ 2>&1; done | sort | uniq -c | awk '{print $2"x"$1}' | tr '\n' ' '
+          expect: "200x4"
+          within: 30
+        - name: The log shows what the limit would do, per page
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            for p in cart/ cart/ cart/ cart/items.html; do curl -sS -m 10 -o /dev/null --interface $ip http://shop.example.test/$p 2>&1; done
+            i=0; while [ "$(grep -c "^$ip " /var/log/nginx/shop.log 2>/dev/null)" != 4 ] && [ $i -lt 40 ]; do i=$((i+1)); sleep 0.25; done
+            grep "^$ip " /var/log/nginx/shop.log 2>&1 | awk '{print $2, $3}' | sort | uniq -c | awk '{print $2"/"$3"x"$1}' | tr '\n' ' '
+          expect: "200/PASSEDx3 200/REJECTED_DRY_RUNx1"
+          within: 30
+        - name: Pages outside /cart/ are not limited
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            curl -sS -m 10 -o /dev/null --interface $ip http://shop.example.test/ 2>&1
+            i=0; while ! grep -q "^$ip " /var/log/nginx/shop.log 2>/dev/null && [ $i -lt 40 ]; do i=$((i+1)); sleep 0.25; done
+            grep "^$ip " /var/log/nginx/shop.log 2>&1 | tail -n 1 | cut -d ' ' -f 2,3
+          expect: "200 -"
+        - name: The error log has the dry-run refusal
+          run: |
+            ip=127.$(od -An -N3 -tu1 /dev/urandom | awk '{printf "%d.%d.%d", $1%254+1, $2%254+1, $3%254+1}')
+            for i in 1 2 3; do curl -sS -m 10 -o /dev/null --interface $ip http://shop.example.test/cart/ 2>&1; done
+            grep -c "limiting requests, dry run, excess: [0-9.]* by zone \"[^\"]*\", client: $ip," /var/log/nginx/error.log
+          expect: "1"
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        limit_req_zone $binary_remote_addr$uri zone=shop_cart:10m rate=1r/m;
+
+        log_format shop '$remote_addr $status $limit_req_status';
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+            root /home/learner/lab/exam-shop;
+            access_log /var/log/nginx/shop.log shop;
+
+            location /cart/ {
+                limit_req zone=shop_cart burst=1 nodelay;
+                limit_req_dry_run on;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
