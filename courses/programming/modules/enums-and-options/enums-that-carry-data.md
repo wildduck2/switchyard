@@ -36,12 +36,8 @@ A variant can hold values inside it, like a small struct that only exists for th
 value of the enum as a box with a label on the front, the **tag**, which says which variant it is, and room
 behind it for exactly the data that variant carries:
 
-```text
-  Departure::OnTime                          [ OnTime ]
-  Departure::Delayed(25)                     [ Delayed        | 25 ]
-  Departure::PlatformChange { from: 2,       [ PlatformChange | from: 2 | to: 5 ]
-                              to: 5 }
-  Departure::Cancelled(String::from(...))    [ Cancelled      | "no driver" ]
+```figure enums-and-options-tagged-values
+All four are values of the one type `Departure`, but each tag is followed by different data: none, one number, two named numbers, or some text.
 ```
 
 A delayed train always has a number of minutes, and an on-time train never has one. There is no way to write

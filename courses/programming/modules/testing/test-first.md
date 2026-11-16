@@ -33,18 +33,8 @@ Until now you have written a function, then tested it. Turn that round. Before y
 
 Working this way is called **test-driven development**, **TDD** for short. It goes round a loop:
 
-```text
-          +-----------------------------------+
-          |                                   |
-          v                                   |
-    +-----------+      +-----------+      +-----------+
-    |    RED    | ---> |   GREEN   | ---> | REFACTOR  |
-    | write one | run  | write the | run  | tidy the  |
-    | test that | it,  | least     | the  | code, the |
-    | fails     | see  | code that | tests| tests stay|
-    |           | it   | passes    |      | green     |
-    |           | fail |           |      |           |
-    +-----------+      +-----------+      +-----------+
+```figure testing-red-green-refactor
+Every step ends with `cargo test`: red is one new test failing, green is every test passing, and refactor keeps them all passing before the loop goes back to red.
 ```
 
 - **Red**: write one test for the next small piece of behaviour, and run it. It fails. Test runners in many tools show failures in red, hence the name.

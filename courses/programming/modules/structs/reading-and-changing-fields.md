@@ -212,13 +212,8 @@ Bo can buy the 50 bike lock
 Rust's own word for lending is **borrowing**, and the lent value, `&savings` or `&mut savings`, is a
 **reference**, because it refers back to a value that lives somewhere else:
 
-```text
-   main's variables                       deposit's parameters
-   +-------------------------------+
-   | savings: Account              | <----  account: &mut Account
-   |   owner:   "Bo"               |        amount:  15
-   |   balance: 20, then 35        |
-   +-------------------------------+
+```figure structs-lending-to-change
+`account` refers back to `main`'s `savings`, so adding 15 through it changes the balance of `savings` itself, from 20 to 35.
 ```
 
 `deposit` holds no account of its own, only a way to reach `savings`, so the change it makes is still there
@@ -337,6 +332,10 @@ moved into `bo`. Line 19 then asks for `ana.city` again: "value borrowed here af
 it would borrow, that is, lend out, text that `ana` no longer holds. The note names the reason: a `String`
 is not copied when it is handed over, as numbers are. `ana.name` is fine, since `bo` got a new name of its
 own; `ana.visits` is fine too, since a `u32` is copied.
+
+```figure structs-update-moves-text
+`..ana` copies `visits` but moves the `city` text into `bo`, so `ana`'s city box is left empty and reading it is E0382.
+```
 
 So give the new value its own text for every `String` field you still need in the old one, or stop using
 the old one's moved fields. [[memory-and-ownership]] explains moves in full.

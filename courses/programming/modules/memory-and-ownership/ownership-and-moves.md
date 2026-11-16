@@ -108,13 +108,8 @@ Read it as in [[errors-and-debugging]], one label at a time:
 
 A picture of line 3:
 
-```text
-before  let on_loan = book;            after
-
- book     | pointer -----> "Dune"       book     | (moved: cannot be used)
-          | length   4                  on_loan  | pointer -----> "Dune"
-          | capacity 4                           | length   4
-                                                 | capacity 4
+```figure memory-and-ownership-move-before-after
+After the move, `book` cannot be used, and `on_loan` points at the same text at the same address.
 ```
 
 Why does Rust not let both names own the text? At the end of `main`, both scopes would end, and both would free the same heap block: a **double free**, one of the classic ways C programs crash or get broken into. Why not copy the text for each name? It could be megabytes, and Rust never makes a costly copy you did not ask for. Moving is cheap: only the 24 bytes in the stack frame change hands, and the text stays exactly where it was:

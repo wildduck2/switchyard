@@ -126,13 +126,8 @@ error: could not compile `postcard` (bin "postcard") due to 1 previous error
 
 The mistake is on line 2, but the error points at line 4. A **string** is a piece of text in double quotes, and "unterminated double quote string" means a string that starts and never ends. To see why line 4, read the code the way the compiler does, pairing each `"` with the next one:
 
-```text
-2 |     println!("Greetings from the seaside!);
-  |              ^ text starts here, and goes on to the next line
-3 |     println!("The weather is lovely.");
-  |              ^ text ends            ^ text starts
-4 |     println!("See you on Sunday.");
-  |              ^ text ends        ^ text starts, and never ends
+```figure what-programming-is-quote-pairs
+Each quote pairs with the next one, so the missing quote on line 2 turns the lines after it inside out, and the last quote on line 4 starts a text that never ends.
 ```
 
 With one quote missing, every quote after it pairs with the wrong partner. The text starts on line 2 and runs on to the first quote on line 3. The words `The weather is lovely.` are read as code, then a new text runs from the end of line 3 to the start of line 4. The last quote on line 4 starts a text that nothing ends, and the line from `4 |` down to `5 |` in the picture shows it running on to the end of the file. That is where the compiler noticed, so that is where it points.

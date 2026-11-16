@@ -177,13 +177,8 @@ $ cargo run -q
 
 22 + 5 is 27, and 27 % 24 is 3: one full day of 24 hours goes away, and 3 is what is left. The parentheses matter: without them, `now + 5 % 24` would work out `5 % 24` first. For the days, numbered 0 to 6 starting with Monday, day 5 is Saturday; 5 + 10 is 15, and 15 % 7 is 1, a Tuesday.
 
-```text
-hours:  20  21  22  23 | 0   1   2   3   4
-                ^        a new day   ^
-              start              5 hours on
-
-22 + 5 is 27, past the end of the day
-27 % 24 is 3, the hour on the clock
+```figure expressions-and-operators-clock-wraps
+Five hours on from 22 runs past 23 into a new day, and % 24 takes the whole day away, so the clock reads 3.
 ```
 
 ## Dividing by zero

@@ -105,14 +105,8 @@ A **heap** is a binary tree with one rule, the **heap property**: every parent i
 children. So the largest item is always at the root, and peek just reads it. A heap is also filled one row at a
 time, left to right, with no gaps, which lets it live in a plain `Vec` in row order:
 
-```text
-  the tree:                          the Vec, row by row:
-
-               9                       index:  0   1   2   3   4   5
-             /   \                            [9,  8,  7,  3,  1,  5]
-            8     7
-           / \   /                   the children of index i are at 2i + 1 and 2i + 2,
-          3   1 5                    and its parent is at (i - 1) / 2
+```figure data-structures-heap-tree-and-vec
+The Vec holds the tree row by row, so the children of the 8 at index 1 sit at indexes 2*1 + 1 = 3 and 2*1 + 2 = 4.
 ```
 
 The children of 8, at index 1, are at indexes 3 and 4: the 3 and the 1. Each parent is at least as large as its

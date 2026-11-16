@@ -238,6 +238,10 @@ Here are the 6 steps for 4 runners traced in a table, one row per turn of the ou
   3    nothing: the range 4..4 is empty                0                   6
 ```
 
+```figure efficiency-pairs-half-square
+The pairs compared fill the squares above the diagonal, about half of the n × n grid, which is where n × (n - 1) / 2 comes from.
+```
+
 The counts are 3 + 2 + 1. For n runners they are (n - 1) + (n - 2) + ... + 1, which adds up to n × (n - 1) / 2: for
 10 runners, 10 × 9 / 2 = 45. Now read the worst-case table: ten times the runners gives about a **hundred** times the
 steps. That is what a loop inside a loop does, and it is why the lesson Common growth rates calls it the one to watch

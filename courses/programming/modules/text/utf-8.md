@@ -213,6 +213,10 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 - `&word[3..5]` is bytes 3 and 4: the two bytes of "é".
 - `&word[0..4]` would end in the middle of `é`, and that is not text. The program builds, because the compiler cannot know what text a variable will hold, but it **panics** when it runs, the way [[errors-and-debugging]] showed: it stops with a message. A **char boundary** is a byte index where a character starts, or the very end of the text, and a slice may only begin and end on one. "not a char boundary" says the cut falls inside a character, and the message names the character and its bytes. (The number after `thread 'main'` changes from run to run.)
 
+```figure text-cafe-char-boundaries
+`&word[0..3]` and `&word[3..5]` start and end where a character starts or at the end, but `&word[0..4]` ends between the two bytes of `é`, so it panics.
+```
+
 A slice by bytes is safe when you know where each character starts, for example in text you know is ASCII, or at a position that a search returned (the Searching and changing text lesson does that). To take characters, walk `chars()`.
 
 ## Asking a character what it is

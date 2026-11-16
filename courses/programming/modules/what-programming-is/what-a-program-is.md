@@ -136,6 +136,10 @@ There is usually more than one algorithm for a problem, and some take far fewer 
 - **Algorithm A**: look at the first name. If it is not "Okafor", look at the next one. Keep going until you find it.
 - **Algorithm B**: look at the name in the middle of the list. If it is "Okafor", stop. If "Okafor" comes before it in the alphabet, throw away the middle name and every name after it; if after, throw away the middle name and every name before it. Do the same with the names that are left.
 
+```figure what-programming-is-two-searches
+With Okafor seventh of ten names in order, A looks at seven names to reach it, while B finds it in four looks by throwing away half of what is left each time.
+```
+
 Both always find the name. But each look in A rules out one name, and each look in B rules out half of the names that are left. In the worst case, when the name is the last one each algorithm gets to:
 
 | Names in the list | Looks for A | Looks for B |

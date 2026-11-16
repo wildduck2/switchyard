@@ -135,6 +135,10 @@ Normally `{}` hides the difference: it prints the shortest number that would be 
 stored tenth that is `0.1`. But when you add two values that are both a little off, the errors add up, and the sum
 lands on a different stored number from the one for `0.3`. That number's shortest form is 0.30000000000000004.
 
+```figure values-and-types-float-near-0-3
+The stored 0.1 and 0.2 are each a tiny bit too big, so their sum lands on the stored number just above 0.3, not on the one that prints as 0.3.
+```
+
 What this means for your programs:
 
 - **Floats are for measurements.** A temperature or a distance was never exact to begin with, and an error in the

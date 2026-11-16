@@ -123,17 +123,8 @@ Something that is always in exactly one of a few states, and moves from one to a
 happens, is called a **state machine**. Each move is a **transition**, and the thing that causes it is an
 **event**. A drawing of a state machine shows the states as boxes and the transitions as arrows:
 
-```text
-                 lend (borrower, due day)
-   +-----------+ ------------------------> +-----------+
-   |  OnShelf  |                           |  OnLoan   |
-   +-----------+ <------------------------ +-----------+
-         ^                give back              |
-         |                                       | report lost
-         |                                       v
-         |                found            +-----------+
-         +-------------------------------- |   Lost    |
-                                           +-----------+
+```figure enums-and-options-book-states
+The book is always in exactly one of the three boxes, and each event moves it along one arrow.
 ```
 
 Any event with no arrow out of the current state, such as "give back" for a book on the shelf, changes

@@ -128,11 +128,8 @@ After the withdrawal: 85
 `balance = balance + 25;` looks wrong if you read `=` as "equals": no number equals itself plus 25. Read it as an
 instruction in two steps:
 
-```text
-balance = balance + 25;
-
-step 1  work out the right side, using what is in the box now:   100 + 25 = 125
-step 2  put the result in the box named on the left:             balance: 125
+```figure variables-and-state-assignment-two-steps
+There is only one box: step 1 reads the 100 out of it, and step 2 writes 125 back into that same box, over the 100.
 ```
 
 The right side is always worked out first, with the old value, and only then does the box get the new one. That is

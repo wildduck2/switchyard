@@ -181,6 +181,10 @@ None
 None
 ```
 
+```figure maps-and-sets-hash-table-chaining
+The hash of "eggs" sends the lookup straight to bucket 6, and only the two keys in that bucket's list are compared.
+```
+
 - `vec![Vec::new(); 8]` is the `vec!` of [[lists]] with a semicolon: `vec![value; count]` makes a vector of `count`
   copies of `value`. Here that is 8 empty vectors, one per bucket, so `table` is a vector of vectors.
 - Each pair goes into the bucket its key's hash picks. Bucket 6 has two pairs, the collision from before.

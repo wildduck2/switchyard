@@ -214,14 +214,8 @@ cannot add up the receipt: invalid digit found in string
 
 Draw the calls as a stack, as in [[functions]], and follow the error up:
 
-```text
-  main            match receipt_total(&bad)     handles it: prints the message
-    ^
-  receipt_total   line_total(...)?              passes it up
-    ^
-  line_total      quantity.parse::<u32>()?      passes it up
-    ^
-  parse           "two" is not a number         the error starts here
+```figure errors-as-values-error-up-the-stack
+The calls go down to `parse`, and the same `Err` comes back up one function at a time until `main` handles it.
 ```
 
 The error is made at the bottom, passed up by each `?`, and handled at the top, by the one function that knows what to do with it. The functions in between stay short.

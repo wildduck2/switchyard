@@ -44,19 +44,8 @@ such as `temperature < 18`.
 The program asks the question, and the answer sends it down one of two paths. Each path is called a
 **branch**, because the program splits like a branch of a tree:
 
-```text
-             let temperature = 15
-                      |
-                      v
-           is temperature < 18 ?
-            /                 \
-         true                 false
-          |                     |
-   print "Too cold:             |
-    heating on."                |
-           \                   /
-            v                 v
-            print "Check done."
+```figure decisions-if-branch
+Only the true path runs the extra step, and both paths then meet again at the same last line.
 ```
 
 When the answer is true, the program runs the extra step on the left. When it is false, it skips that

@@ -40,17 +40,8 @@ The iterators of the last lesson have methods that take a closure, and three of 
 
 Written one after another, they make a **chain**: each step works on what the step before it hands out. Think of an assembly line in a factory. The list's items go in at one end, each station does one job, and the finished items are packed into a box at the other end.
 
-```text
-prices   250   1200   480   99
-           |      |     |    |
-  map      v      v     v    v      add 20% tax
-          300   1440   576  118
-           |      |     |    |
-  filter   v      x     v    v      keep those under 1000
-          300          576  118
-           |            |    |
-  collect  v            v    v
-         [300, 576, 118]             a new Vec
+```figure functions-as-values-chain-assembly-line
+Each price goes through `map`, `filter` and `collect` before the next one starts, and only the prices the test keeps reach the new `Vec`.
 ```
 
 `map` and `filter` are adapters, like the ones in the last lesson. `collect` is different: it is a **consumer**, a method that asks an iterator for all of its items and gives back one result. A `for` loop is a consumer too.

@@ -46,10 +46,8 @@ its type needs. The compiler chooses the places when it builds your program; you
 three variables, a `u16`, a `u32` and a `u8`, in a piece of memory. Each address is shortened to its last three
 hex digits:
 
-```text
-address:   ...96e ...96f ...970 ...971 ...972 ...973 ...974 ...975 ...976 ...977
-byte:         ea     07     e8     03     00     00     fc     7f     00     07
-              └─year──┘     └────────total────────┘                         grade
+```figure how-computers-store-data-memory-row
+Each variable owns a run of boxes as long as its type, and a number bigger than a byte goes in lowest byte first.
 ```
 
 `year` takes two boxes, `total` four and `grade` one. The three bytes between `total` and `grade` belong to no

@@ -104,11 +104,8 @@ The tool has two kinds of work. Counting is pure, as [[functions]] put it: give 
 
 So keep them apart. Put the counting in one function that takes a `&str` and does no I/O at all, the program's **pure core**, and keep all the I/O in `main`, at the **edges** of the program:
 
-```text
-   arguments,                     count(text) -> Counts              standard output,
-   files,           main reads    no I/O: the same text always       standard error,
-   standard input  ===========>   gives the same numbers   ========> exit code
-                                  tested with #[test]                 main writes and decides
+```figure input-and-output-pure-core
+All the I/O is in `main`, at the edges, so the tests hand `count` a plain string and check its `Counts` with no file, keyboard or screen involved.
 ```
 
 `count` never needs to know whether its text came from a file, a pipe or a test. That is what lets the tests below call it with a plain string.

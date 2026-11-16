@@ -240,6 +240,10 @@ $ cargo run
 
 Rounding happens only in what is printed. The value itself does not change.
 
+```figure values-and-types-placeholder-parts
+Each part of the placeholder sets one thing, and the parts always come in this order: fill, alignment, width, precision.
+```
+
 ## Putting it together: a timetable
 
 The pieces combine into one placeholder in this order: fill and alignment, then `0` if you want zeros, then width,

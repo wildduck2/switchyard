@@ -143,11 +143,8 @@ Every program has a third stream besides standard input and standard output. **S
 
 **`eprintln!`**, from the same lesson, works exactly like `println!`, but writes to standard error. Until now you used it for debugging; here it carries the messages a program's users should see.
 
-```text
-                         standard output (1)  ===>  the results: what was asked for
-   standard input  ===>  your program
-                         standard error  (2)  ===>  messages: what went wrong
-                         exit code            --->  0 worked, 1 failed, 2 used wrongly
+```figure input-and-output-three-outputs
+Results and complaints leave by different streams, so a redirect can send one into a file while the other still reaches the screen, and the exit code goes to the shell either way.
 ```
 
 Go back to `~/lab/input-and-output/pancakes`, the recipe from the arguments lesson. This version sends its complaints to standard error and ends with exit code 2 when it was used wrongly:

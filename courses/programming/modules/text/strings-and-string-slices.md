@@ -44,16 +44,8 @@ A **string** is the programmer's word for a piece of text: a run of characters, 
 
 Think of a recipe. The recipe printed in the library's cookbook is something you can read but not write on: that is a `&str`. A copy of it in your own notebook is yours: you can cross out a line, add a note at the bottom, or throw it away. That is a `String`.
 
-```text
- inside the program file                      memory the String owns
- (read only)                                  (room to grow)
-+-------------------------------+            +---+---+---+---+---+---+---+---+---+---+
-| ...  T h e   H o b b i t  ... |            | T | h | e |   | H | o | b | b | i | t |
-+-------------------------------+            +---+---+---+---+---+---+---+---+---+---+
-          ^                                    ^
-          |                                    |
-   title: &str                          copy: String
-   looks at the text                    owns its own copy
+```figure text-string-and-str
+`title` only looks at letters the program file holds, while `copy` owns a separate copy of them that it can change.
 ```
 
 Most programming languages have a single string type and never tell you who owns the text. Rust makes you say it, because knowing who owns each piece of memory is how Rust knows when that memory can be given back. [[memory-and-ownership]] tells that whole story. For this module, the rule is short: own text with `String`, look at text with `&str`.

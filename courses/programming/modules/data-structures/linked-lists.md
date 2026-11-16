@@ -303,13 +303,8 @@ Blackbird -> Clair de Lune -> end
 
 **push_front**, step by step:
 
-```text
-  before:          head --> [Blackbird] --> [Clair de Lune] --> none
-
-  1. take the head:     old_head --> [Blackbird] --> [Clair de Lune] --> none
-                        head is none
-  2. new node:          [Yesterday | next = old_head]
-  3. head = new node:   head --> [Yesterday] --> [Blackbird] --> [Clair de Lune] --> none
+```figure data-structures-push-front-steps
+The link to Blackbird passes from head to old_head to the new node's next, while Blackbird and Clair de Lune stay where they are.
 ```
 
 No node moved and none was copied. Whatever the length of the list, `push_front` does the same three steps: O(1).

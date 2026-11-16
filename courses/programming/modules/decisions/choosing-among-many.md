@@ -36,24 +36,8 @@ to choose one path out of many, and why the order of the questions matters so mu
 Picture the teacher's rule as a ladder. You start at the top and ask one question on each rung. As soon
 as an answer is true you step off with that grade; while the answers are false, you keep going down:
 
-```text
-   score >= 90 ?  --true-->  grade A
-        |
-      false
-        v
-   score >= 80 ?  --true-->  grade B
-        |
-      false
-        v
-   score >= 70 ?  --true-->  grade C
-        |
-      false
-        v
-   score >= 60 ?  --true-->  grade D
-        |
-      false
-        v
-     grade F
+```figure decisions-else-if-ladder
+The first true answer steps off the ladder, and each rung can count on every rung above it having said false.
 ```
 
 Look at the second rung. It only asks "is the score at least 80?", not "is it from 80 to 89?". It does

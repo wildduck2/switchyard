@@ -129,12 +129,8 @@ error: test failed, to rerun pass `--bin readings`
 
 Most functions treat their inputs in a few **groups**: inputs the function handles the same way, so that if it is right for one of them it is very likely right for all. Testers call them equivalence classes. A shop that delivers free on orders of 5000 cents or more has two groups, and one **boundary**, the place where one group ends and the next begins:
 
-```text
- order total (cents):   0 .................. 4999 | 5000 ..................
- delivery costs:                 499              |          0
-                                                  |
- tests:                 0       2500         4999 | 5000       12000
-                       edge    ordinary      edge | edge      ordinary
+```figure testing-delivery-boundary
+4999 and 5000 sit side by side, one on each side of the boundary, so a test on each catches a line drawn one cent off.
 ```
 
 One ordinary value from each group checks the rule; the values on both sides of the boundary check that the line is in the right place. Mistakes such as `>` for `>=` live exactly there, because they move the line by one:

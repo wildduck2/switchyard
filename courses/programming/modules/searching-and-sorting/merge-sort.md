@@ -138,22 +138,8 @@ $ cargo run
 
 Splitting a problem into smaller problems of the same kind, solving each, and combining their answers is called **divide and conquer**. Here is merge sort's whole run on seven marks, first all the splitting, then all the merging:
 
-```text
-split                [38 27 43 3 9 82 10]
-                    /                    \
-            [38 27 43]                  [3 9 82 10]
-            /        \                  /          \
-        [38]      [27 43]           [3 9]        [82 10]
-                  /     \           /    \       /     \
-               [27]    [43]       [3]    [9]  [82]    [10]
-
-merge          [27]    [43]       [3]    [9]  [82]    [10]
-                  \     /           \    /       \     /
-        [38]      [27 43]           [3 9]        [10 82]
-            \        /                  \          /
-            [27 38 43]                  [3 9 10 82]
-                    \                    /
-                 [3 9 10 27 38 43 82]
+```figure searching-and-sorting-merge-sort-tree
+Splitting stops at pieces of one item, which are sorted already, and every merge joins two sorted pieces into one longer sorted piece.
 ```
 
 The computer does not do all the splits first, though. It finishes the left half completely before it starts on the right, the way the call stack of [[functions]] runs one call to its end before the next. This version prints every call, indented by how deep it is. It uses the same `merge`, so keep that above it:

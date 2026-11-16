@@ -31,13 +31,8 @@ A step-counting app shows your whole week, then only the weekend. A game shows t
 
 A **slice** is a view of a run of neighbouring items inside a list. It does not hold items of its own: it remembers where the run starts and how many items it covers, and reads them from the list. Two slices of the same week:
 
-```text
-steps    index:   0      1      2      3      4       5      6
-              +------+------+------+------+------+-------+------+
-              | 4200 | 6100 | 5300 | 7000 | 3900 | 12000 | 9800 |
-              +------+------+------+------+------+-------+------+
-              |<----------- weekdays ----------->|<- weekend -->|
-                 &steps[0..5]: from index 0, 5 items     &steps[5..7]: from 5, 2 items
+```figure lists-slice-window
+Each slice is only a start and a length pointing into `steps`; the numbers stay where they are.
 ```
 
 Making a slice copies nothing, however long the list is: it is a start and a length, two numbers. That is a difference worth knowing when you meet other languages. In Python, for example, `steps[5:7]` makes a new list with copies of the two items; a Rust slice is a window onto the items that are already there. Looking through the window is just as fast as reading the list itself, and a slice of a million items costs no more to make than a slice of two.

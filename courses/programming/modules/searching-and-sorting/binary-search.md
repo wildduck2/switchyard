@@ -41,15 +41,8 @@ The **binary search** keeps a range of the list where the wanted item must be, i
 
 It is called binary, "of two", because each step splits the range in two and keeps one part. Here it looks for card number 34 in a gym's list of members' cards:
 
-```text
-index:   0   1   2   3   4   5   6   7   8   9  10
-cards:   3   8  12  15  21  26  30  34  41  47  52
-
-look 1: [3   8  12  15  21  26  30  34  41  47  52]   middle is index 5: 26 is smaller than 34
-                                                       so 34 can only be right of it
-look 2:                        [30  34  41  47  52]    middle is index 8: 41 is bigger
-                                                       so 34 can only be left of it
-look 3:                        [30  34]                middle is index 7: 34, found
+```figure searching-and-sorting-binary-search-halving
+Each look checks the middle card and throws away the half 34 cannot be in, so the cards in play shrink from 11 to 5 to 2.
 ```
 
 Three looks, where the linear search of the last lesson would take eight. A method that solves a problem by making it smaller at each step and solving the smaller one is called **decrease and conquer**. Binary search makes the problem half as big each time.

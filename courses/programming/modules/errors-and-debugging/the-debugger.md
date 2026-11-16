@@ -125,6 +125,10 @@ Quit anyway? (y or n) y
 - `next` again: `8 > 0` is true, so line 15 is next.
 - **`quit`**, or `q`, leaves gdb. The program is still paused, so gdb asks before stopping it; answer `y`. gdb calls the program it runs the **inferior**.
 
+```figure errors-and-debugging-gdb-paused-line
+The highlighted line has not run yet, which is why `print highest` still shows 0 while gdb is paused at line 15.
+```
+
 `lowest` starts at 0, and no reading is ever below 0, so `temp < lowest` is never true and `lowest` never changes. The debugger did not find the bug for you, but it let you see each step the program took.
 
 ## Seeing everything at once

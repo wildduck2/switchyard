@@ -140,6 +140,10 @@ $ cargo run
 the bits count up from `11111100` to `11111111`, and one more step rolls over to `00000000`, exactly like the
 mileage counter.
 
+```figure how-computers-store-data-number-wheel
+Adding one steps clockwise: from -1, all ones, it rolls over to 0 at the top, and from 127 at the bottom it wraps round to -128.
+```
+
 ### Negating: flip every bit and add one
 
 To find the bits of -5 from the bits of 5, **flip every bit (0 becomes 1, 1 becomes 0), then add one**:

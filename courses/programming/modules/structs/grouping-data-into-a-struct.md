@@ -44,16 +44,8 @@ A **struct**, short for structure, is a type you make yourself by listing its pa
 **definition** is the empty form, saying which boxes exist and what goes in each. A **value** of the struct
 is one filled-in copy of the form, with something in every box:
 
-```text
-   the definition: which boxes exist      one value: every box filled in
-
-   struct Book                            +------------------------------+
-   +------------------+                   | title:  "The Hobbit"         |
-   | title:  String   |      ------>      | author: "J. R. R. Tolkien"   |
-   | author: String   |                   | year:   1937                 |
-   | year:   u32      |                   | copies: 3                    |
-   | copies: u32      |                   +------------------------------+
-   +------------------+
+```figure structs-definition-and-values
+The definition is the empty form, and each value made from it, `hobbit` and `dune`, has the same four boxes with every one filled in.
 ```
 
 From one definition you can make as many values as you like, one per book in the library, and every one of

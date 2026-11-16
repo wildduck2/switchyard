@@ -49,10 +49,8 @@ The Rust Book's rule: "A package can contain as many binary crates as you like, 
 crate." When a package has both `src/main.rs` and `src/lib.rs`, Cargo builds both, and both are named after the
 package. The binary then uses the library the way it would use a crate written by someone else:
 
-```text
-package gradebook                        Cargo.toml
-├── library crate gradebook              src/lib.rs     pub fn average, pub fn letter, pub fn parse_scores, tests
-└── binary crate gradebook               src/main.rs    use gradebook::{...}; read the arguments, call, print
+```figure organizing-code-package-two-crates
+One package holds two crates named `gradebook`: the library keeps the rules and the tests, and the binary only reads, calls the library's `pub` functions and prints.
 ```
 
 The library is the part worth keeping: the rules, the checks, the tests. The binary is the thin layer that connects

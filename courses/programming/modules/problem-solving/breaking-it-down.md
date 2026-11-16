@@ -50,6 +50,10 @@ This is a **problem tree**. Each line is a **piece**, a small problem with its o
 - **A piece used twice.** "The average of their marks" is needed for the report line and for finding the best student. Written once as a function, it is used in both places, and if it has a bug, fixing it fixes both.
 - **Each piece is a small problem of its own**, ready for the last three lessons: you can say what goes in and what comes out, work examples, and plan it in a few steps.
 
+```figure problem-solving-class-report-tree
+Drawn with boxes, the piece used twice is one box with two arrows into it: one `average` function serves both pieces above it.
+```
+
 ## When to stop splitting
 
 A piece is small enough when all of these are true:

@@ -205,10 +205,8 @@ len 10, capacity 16
 
 The first push reserved room for 4. Pushes two to four just filled that room. The fifth found it full, so the vector moved all its items to a new place with room for 8, twice as many, and the ninth did the same again with room for 16:
 
-```text
-len 4, capacity 4:   [ 0 | 3 | 6 | 9 ]                          full
-push 12:             move everything to a new place twice as big
-len 5, capacity 8:   [ 0 | 3 | 6 | 9 | 12 |    |    |    ]      room for three more
+```figure lists-vec-capacity
+Only a push into a full block moves the items, each time to a new block twice as big; `len()` counts the filled boxes, `capacity()` counts all of them.
 ```
 
 Moving is slow, but doubling means it happens rarely, so pushing is fast on average. The exact numbers, 4 to start and twice as many each time, are the standard library's own choice and may change in a later Rust. You never have to manage any of this yourself; it explains how a vector can grow when an array cannot. The vector keeps its items in the **heap**, the part of memory meant for data that changes size, which [[memory-and-ownership]] draws. The `{:2}` from [[values-and-types]] pads each number to two characters so the columns line up.

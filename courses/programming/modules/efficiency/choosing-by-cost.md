@@ -269,6 +269,10 @@ $ cargo run
   two before it: n steps, O(n), with an O(n) table. 80 stairs take 79 additions.
 - `n as usize` turns the `u64` into a `usize`, the type a `Vec` is indexed with, as in [[lists]].
 
+```figure efficiency-stairs-call-tree
+`ways_slow(5)` makes 15 calls to answer only 6 different questions; the table answers each of those 6 once.
+```
+
 That is **dynamic programming**: solve a problem from the answers to smaller ones, and store each smaller answer so it
 is worked out only once. It is another space-time tradeoff: a table of n numbers in exchange for going from exponential
 to linear time.

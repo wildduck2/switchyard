@@ -280,14 +280,8 @@ error: could not compile `changing` (bin "changing") due to 1 previous error
 
 `push` needs a `&mut` borrow of the list, because it changes it, while `first` is still a reader. Why should that matter? Think back to the first lesson of this module: when a `Vec` is full, `push` can move every item to a bigger block and free the old one.
 
-```text
- first --> [ milk ]                     old block, room for 1
-
- list.push("eggs"): the list needs room for 2, so it
-   1. asks for a new block, 2. copies "milk" across, 3. frees the old block
-
- first --> [ freed memory ]             first still points here
- list  --> [ milk | eggs ]              the list's new block
+```figure memory-and-ownership-dangling-reference
+The push moves the list to a new block and frees the old one, so `first` would be left pointing at freed memory.
 ```
 
 After the push, `first` would point at memory that has been freed and may already hold something else. A reference like that is called a **dangling reference**. In C and C++ this program compiles, and may print garbage, crash, or seem to work until the day it does not. Rust does not try to work out whether this particular push would move the items; it refuses any writer while a reader is alive, and the problem cannot happen.

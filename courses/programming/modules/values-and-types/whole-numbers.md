@@ -54,6 +54,10 @@ Each size comes in two kinds:
 The number in the name is the number of bits. So `u8` is "an unsigned integer of 8 bits", and `i64` is "a signed
 integer of 64 bits".
 
+```figure values-and-types-integer-ranges
+Doubling the bits makes room for far more numbers, and a signed type spends half of its numbers below zero, so i8 stops at 127 where u8 reaches 255.
+```
+
 ## Every type's range, printed
 
 The smallest and largest number a type can hold make up its **range**. Rust knows every range, and you can ask for

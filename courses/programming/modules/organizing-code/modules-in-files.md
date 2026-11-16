@@ -39,13 +39,8 @@ a semicolon instead, `mod thermometer;`, and Rust looks for the module's code in
 **module file**. Which file depends on where the `mod` line is. On the right is the crate's **module tree**: how its
 modules sit inside each other, starting from the crate's top:
 
-```text
- files on disk                    the module tree
- src/                             crate               (src/main.rs)
- ├── main.rs     mod recipe;      └── recipe          (src/recipe.rs)
- ├── recipe.rs   pub mod units;       └── units       (src/recipe/units.rs)
- └── recipe/
-     └── units.rs
+```figure organizing-code-files-mirror-modules
+Each `mod` line brings in one file, and that file holds one module of the tree, so `units`, inside `recipe`, lives in the folder `src/recipe/`.
 ```
 
 - `mod recipe;` in `src/main.rs`, the top of the crate, means "the module `recipe` is in `src/recipe.rs`".

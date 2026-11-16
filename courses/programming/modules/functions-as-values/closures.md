@@ -227,12 +227,8 @@ days over 10: 7
 - The second `let limit = 10;` makes a new variable with the same name, the shadowing of [[variables-and-state]], and the second closure captures that one.
 - `count_matching` never sees `limit`. It calls `test` with one temperature, and the closure brings its own `limit` along.
 
-```text
-main's variables                       the closure |t| t > limit
-+--------+-------------------------+
-| temps  | [4, -2, 0, 22, 25, ...] |
-| limit  | 24                      | <---- read each time the closure runs
-+--------+-------------------------+
+```figure functions-as-values-closure-captures
+The closure reaches back to `limit` in `main`, which `count_matching` never sees, and a `fn` cannot reach it at all.
 ```
 
 A function made with `fn` cannot do this, even one written inside `main`:

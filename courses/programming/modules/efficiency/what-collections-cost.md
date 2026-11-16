@@ -126,14 +126,8 @@ n.
 A weather log wants its newest reading first. One way is to put each new reading at the front with `insert(0, r)`.
 Look at what that does to the items already there:
 
-```text
-  insert(0, 9) into   [ 5 | 3 | 8 | 1 ]
-                        |   |   |   |
-                        v   v   v   v
-                [ 9 | 5 | 3 | 8 | 1 ]      every item moved one place to the right
-
-  push(9) onto        [ 5 | 3 | 8 | 1 ]
-                [ 5 | 3 | 8 | 1 | 9 ]      nothing moved
+```figure efficiency-insert-or-push
+Putting 9 at the front moves every item one place to the right; pushing it at the end moves nothing.
 ```
 
 A `Vec` keeps its items side by side in memory, as [[lists]] showed, so the only way to make room at the front is to

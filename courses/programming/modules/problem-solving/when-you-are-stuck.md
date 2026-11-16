@@ -109,6 +109,10 @@ ok     no letters at all is
 - The letter at index `i` pairs with the one at `n - 1 - i`: in `racecar`, index 0 with 6, 1 with 5 and 2 with 4. The loop runs to `n / 2`, the middle, and an odd word's middle letter pairs with itself, so it is skipped.
 - `!is_palindrome("rust")` is `true` when the function says no, so the `check` reads "rust is not" and expects `ok`.
 
+```figure problem-solving-palindrome-pairs
+Each turn of the loop compares one letter with its mirror at the other end, and the loop stops before the middle letter, which has no partner.
+```
+
 This version is not the answer, but it is a working piece of the answer, checked, and the hardest part, comparing the two ends, is done.
 
 ### Add back one rule at a time

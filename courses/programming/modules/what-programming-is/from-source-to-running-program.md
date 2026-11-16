@@ -193,6 +193,10 @@ build  deps  examples  incremental
 
 Not one line of the recipe printed, not even the first two, which were fine. The compiler read the whole program first, found the mistake on line 4, and refused to make a program at all: there is no `tea` in `target/debug`. A mistake found by the compiler before the program runs is a **compile-time error**. The `:::` part points into Rust's own files, where the similar `print!` is defined, and its path differs from one machine to another; the last lesson of this module reads messages like this one piece by piece.
 
+```figure what-programming-is-compiled-vs-interpreted
+Rust's compiler turns the whole program into a file of its own before anything runs, while Python's interpreter runs each line as it reaches it and stops at the first mistake.
+```
+
 | | A compiler (Rust) | An interpreter (Python) |
 | --- | --- | --- |
 | When it reads the code | All of it, before anything runs | One instruction at a time, as it runs |

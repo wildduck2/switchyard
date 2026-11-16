@@ -122,6 +122,10 @@ week 10: put in 50, saved 275
 
 `put_in` is made with `let` inside the loop, so it is a new variable on every turn: it only has to hold this week's amount. `saved` is made before the loop, so the same variable lives through all ten turns and keeps growing. That difference, made inside versus made before, is the whole idea of this lesson.
 
+```figure repetition-accumulator-across-turns
+`saved` is one box that lives through every turn and keeps growing, while `put_in` is a new box on each turn and is gone when the turn ends.
+```
+
 ## Counting only what matches
 
 A counter usually counts only some turns: the ones where an `if` says yes. Here is a thermometer log for one week, the lowest temperature of each day. A `match` from [[decisions]] turns the day's number into its reading; in [[lists]] you will keep readings in a list instead. The program counts the days with frost, below 0 degrees, and adds up all the readings to get an average. In a project `frost`:

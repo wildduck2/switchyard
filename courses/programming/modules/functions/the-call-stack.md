@@ -114,38 +114,8 @@ main gets 18
 Here is the stack at each step, with the top of the stack drawn at the top. A variable that has not been made yet is
 not in its frame:
 
-```text
-  1. main starts                   2. main calls order_total(2, 3)  3. that calls price_of(2, 3)
-
-                                                                    +---------------------------+
-                                                                    | price_of  <- running      |
-                                                                    |   count 2, each 3         |
-                                   +---------------------------+    +---------------------------+
-                                   | order_total               |    | order_total               |
-                                   |   coffees 2, cakes 3      |    |   coffees 2, cakes 3      |
-  +---------------------------+    +---------------------------+    +---------------------------+
-  | main                      |    | main                      |    | main                      |
-  +---------------------------+    +---------------------------+    +---------------------------+
-
-  4. price_of returns 6            5. it calls price_of(3, 4)       6. price_of returns 12
-
-                                   +---------------------------+
-                                   | price_of  <- running      |
-                                   |   count 3, each 4         |
-  +---------------------------+    +---------------------------+    +---------------------------+
-  | order_total               |    | order_total               |    | order_total               |
-  |   coffees 2, cakes 3      |    |   coffees 2, cakes 3      |    |   coffees 2, cakes 3      |
-  |   drinks 6                |    |   drinks 6                |    |   drinks 6, food 12       |
-  +---------------------------+    +---------------------------+    +---------------------------+
-  | main                      |    | main                      |    | main                      |
-  +---------------------------+    +---------------------------+    +---------------------------+
-
-  7. order_total returns 18
-
-  +---------------------------+
-  | main                      |
-  |   bill 18                 |
-  +---------------------------+
+```figure functions-call-stack-steps
+Each call pushes a frame with its own parameters and variables on top, and each return pops it, so only the returned value reaches the frame below.
 ```
 
 - In step 3, three calls have started and not finished, so there are three frames. `main` is waiting on line 3 for

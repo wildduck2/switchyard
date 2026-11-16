@@ -208,11 +208,8 @@ still waiting: Dee
 the queue still has 4 names
 ```
 
-```text
-queue:     Ana    Ben    Cy    Dee
-                          ^
-                          waiting's place after two calls to next;
-                          the for loop starts here
+```figure functions-as-values-iterator-place
+Each `next` moves `waiting` one name along, so the `for` loop gets only Cy and Dee, while `queue` keeps all four names.
 ```
 
 - The two calls to `next` use up Ana and Ben. The `for` loop then asks the same iterator, which goes on from Cy.

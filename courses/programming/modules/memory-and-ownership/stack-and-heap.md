@@ -141,13 +141,8 @@ The text is 3 bytes in one and 31 in the other, but the `String` itself is 24 by
 - the **length**, how many bytes of text there are now, which `len()` gives you;
 - the **capacity**, how many bytes the heap block has room for, which `capacity()` gives you.
 
-```text
-          stack (main's frame)                     heap
-         +--------------------------+
-  short  | pointer  ----------------+------->  +---+---+---+
-         | length   3               |          | t | e | a |
-         | capacity 3               |          +---+---+---+
-         +--------------------------+
+```figure memory-and-ownership-string-stack-heap
+`short` and `long` take the same 24 bytes in `main`'s frame; only their blocks on the heap differ in size.
 ```
 
 A `Vec` is built the same way: a pointer, a length and a capacity on the stack, and the items themselves in a block on the heap.

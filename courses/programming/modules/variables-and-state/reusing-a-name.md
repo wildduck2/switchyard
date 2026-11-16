@@ -183,19 +183,8 @@ In the fridge: 4
 Back in the kitchen: 21
 ```
 
-```text
- main's block
- +-------------------------------------------+
- |  temperature: 21                          |
- |                                           |
- |    inner block                            |
- |   +-----------------------------------+   |
- |   |  temperature: 4                   |   |
- |   |  (hides the 21 until this })      |   |
- |   +-----------------------------------+   |
- |                                           |
- |  temperature: 21 again                    |
- +-------------------------------------------+
+```figure variables-and-state-shadow-in-a-block
+Inside the inner block the name finds the 4, but the 21 is still in main's block, and it is what the name finds again after the `}`.
 ```
 
 The 4 never replaced the 21: it was a second variable, and the first was waiting behind it. A name made only in the

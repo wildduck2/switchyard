@@ -139,6 +139,10 @@ visitors: 4
 
 No panic, and a wrong answer: 250 + 10 gave 4. The number **wrapped around**, like the odometer: after 255 a `u8` starts again at 0, so 256 is 0, 257 is 1, and 260 is 4. The program goes on as if nothing happened, with 4 visitors instead of 260. That is why the checks in a debug build matter: test your programs with plain `cargo run`, and the overflow shows up as a panic before anyone else runs the program.
 
+```figure expressions-and-operators-u8-wraps
+After 255 a u8 has nowhere to go: a debug build stops there with a panic, and a release build carries on from 0, so 250 + 10 lands on 4.
+```
+
 ## Going below zero
 
 An unsigned type has no negative numbers, so taking away more than it holds overflows too. A booking system has 3 free seats and someone books 5:

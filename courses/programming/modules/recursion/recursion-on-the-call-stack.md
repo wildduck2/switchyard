@@ -76,17 +76,8 @@ different `rows`:
 From the start to the end, the stack grows by one frame per call until the base case, then shrinks by one frame per
 return. Here it is at every step, with the top of the stack at the top:
 
-```text
-  step     0       1        2        3        4        5        6        7        8
-
-                                              tins(0)
-                                     tins(1)  tins(1)  tins(1)
-                            tins(2)  tins(2)  tins(2)  tins(2)  tins(2)
-                   tins(3)  tins(3)  tins(3)  tins(3)  tins(3)  tins(3)  tins(3)
-           main    main     main     main     main     main     main     main     main
-
-  popped                                               tins(0)  tins(1)  tins(2)  tins(3)
-  returned                                             0        1        3        6
+```figure recursion-tins-stack-steps
+The stack grows by one frame per call down to the base case, then each return pops the top frame and hands its answer to the frame below.
 ```
 
 - Steps 1 to 4 are the calls going down. Each one pushes a frame, and nothing has been added yet.

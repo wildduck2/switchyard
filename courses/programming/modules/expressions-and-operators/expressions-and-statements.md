@@ -175,6 +175,10 @@ error: could not compile `blocks` (bin "blocks") due to 1 previous error
 
 E0425, "cannot find value `subtotal` in this scope". That is not a nuisance, it is the point: `subtotal` and `delivery` were steps on the way to `total`, and once `total` is known, nothing else can use them by mistake. The rest of `main` only sees the result. [[functions]] has more to say about scope.
 
+```figure expressions-and-operators-block-scope
+Only the block's value, 935, comes out into total; subtotal and delivery end at the closing bracket.
+```
+
 ## The semicolon that changes everything
 
 Put a semicolon after the block's last expression and it becomes an expression statement: worked out and thrown away. The block then has no final expression, and a block like that has the value `()`:

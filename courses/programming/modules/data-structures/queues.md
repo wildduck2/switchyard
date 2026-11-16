@@ -177,20 +177,8 @@ marker one place on, without moving any items. When the back reaches the end of 
 the free boxes at the start, wrapping around as if the block were bent into a circle. A block used this way is
 called a **ring buffer**.
 
-```text
-  a block of 4 boxes, after Ana, Bo, Cy, Dee joined:
-
-    box 0   box 1   box 2   box 3
-  [ Ana   | Bo    | Cy    | Dee   ]
-    ^ front                 ^ back
-
-  Ana and Bo leave (the front marker moves on), then Eve and Fay join (the back wraps round):
-
-    box 0   box 1   box 2   box 3
-  [ Eve   | Fay   | Cy    | Dee   ]
-            ^ back  ^ front
-
-  in queue order: Cy, Dee, Eve, Fay
+```figure data-structures-vecdeque-ring
+Leaving only moves the front marker, and Eve and Fay wrap round into the boxes Ana and Bo freed at the start of the block.
 ```
 
 You can watch it happen. `with_capacity(4)` asks for a block of room for 4 items, as with a `Vec` in

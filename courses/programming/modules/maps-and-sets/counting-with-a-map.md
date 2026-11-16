@@ -185,6 +185,10 @@ Entry(VacantEntry("park"))
 there, and for `Vacant` it inserts the value you gave and hands back that. `entry` needs the map to be `mut` even
 when the key is there, because the map cannot know in advance that it will not have to insert.
 
+```figure maps-and-sets-entry-or-insert
+The same line on two ballots: or_insert(0) fills a Vacant entry with 0 and leaves an Occupied one alone, then += 1 adds to whatever is there.
+```
+
 ## Counting letters
 
 The keys can be any type you can compare, not only text. Here are the letters of a word, counted with `char` keys,

@@ -295,16 +295,8 @@ $ cargo run
 Thirty stairs took more than two and a half million calls. Draw the calls for 4 stairs as a tree, each call with the
 two calls it makes under it:
 
-```text
-ways(4)
-├── ways(3)
-│   ├── ways(2)
-│   │   ├── ways(1)
-│   │   └── ways(0)
-│   └── ways(1)
-└── ways(2)              <- worked out a second time
-    ├── ways(1)
-    └── ways(0)
+```figure recursion-ways-call-tree
+The whole ways(2) part of the tree is worked out twice: the same 3 calls, giving the same answer 2.
 ```
 
 `ways(2)` is worked out twice, and `ways(1)` three times. Every call above the base cases makes two more, so each extra

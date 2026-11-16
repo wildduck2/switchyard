@@ -228,6 +228,10 @@ left: coffee, right: tea
 `held` keeps the tea safe while `left` is overwritten, and gives it to `right` on line 6. The order of the three
 lines matters: save the value that is about to be overwritten, first.
 
+```figure variables-and-state-swap-with-held
+With two cups the first assignment overwrites the tea before anything saves it, while with `held` the tea waits in a third cup until `right` can take it.
+```
+
 ## Copies do not follow
 
 One more thing the table makes plain: `let held = left;` put a copy of the value in `held`. When `left` changed on

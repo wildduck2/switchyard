@@ -211,6 +211,10 @@ WRONG  [4, 0, 0, 0]: got 0, expected 3
 
 A run that lasts to the end of the month is never ended by a wet day, so it is never counted. The first example passed only because it happens to end with a wet day. Tracing the plan on `[4, 0, 0, 0]` with a pencil would have shown the same thing in a minute: the longest column never changes from 0. That is why the last lesson's awkward examples matter here too: a run at the very end is an edge.
 
+```figure problem-solving-dry-run-two-plans
+Both plans count the same current run, but the second only compares it with the longest on a wet day, and none comes after the run of 3.
+```
+
 ## The first one that
 
 Some plans stop early. A station's timetable lists the day's departures in time order, in minutes after midnight, and a passenger wants the next train from now. The plan: look at each departure in order, and the first that leaves at or after now is the answer. If none does, the last train has gone:

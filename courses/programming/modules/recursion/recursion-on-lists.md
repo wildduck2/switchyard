@@ -122,6 +122,10 @@ total([12, 7, 30, 5]) = 12 + total([7, 30, 5])
 
 A list of 4 items makes 5 calls: one for each item, and one more for the empty list at the end.
 
+```figure recursion-list-slice-windows
+Each call's prices is a window onto the same array week, starting one item later than its caller's, until the window is empty.
+```
+
 ## Counting the items that match
 
 How many days of a week of temperatures were above 20 degrees? The recursive case now has two arms, one for a first

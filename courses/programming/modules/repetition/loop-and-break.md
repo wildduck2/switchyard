@@ -180,6 +180,10 @@ The check ran first, found 8 under 10, and left before the body did anything. Th
 - A check at the **top** of the body runs before the work, so the work may happen zero times.
 - A check at the **bottom** runs after the work, as in the kettle, so the work always happens at least once.
 
+```figure repetition-check-top-or-bottom
+With the check at the top the body can be skipped completely; with the check at the bottom it always runs once before anything is checked.
+```
+
 Pick the one that matches the situation. A ball held below 10 cm never bounces at all; a kettle always heats for at least one minute.
 
 ## A loop that never stops

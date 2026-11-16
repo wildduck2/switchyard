@@ -292,6 +292,10 @@ $ cargo run
 - `println!()` comes after the inner loop but inside the outer one, so it ends each row.
 - The inner body ran 5 times for each of the 5 rows: 25 turns, 25 numbers.
 
+```figure repetition-nested-loop-grid
+The inner loop sweeps a whole row, column 1 to 5, before the outer loop moves `row` on to the next one.
+```
+
 To count the turns of nested loops, multiply: the outer loop's turns times the inner loop's.
 
 ## Which loop to use

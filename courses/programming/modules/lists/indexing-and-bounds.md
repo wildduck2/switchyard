@@ -99,6 +99,10 @@ A vector's length is only known when the program runs, and so is an index kept i
 
 A panic is not friendly, but think about the other choice. C and C++, two languages much of the world's software is written in, do not check indexes. Reading past the end of a list there does not stop the program: it hands back whatever bytes come next in memory, which may be other variables, other people's data or passwords. That kind of bug is called an **out-of-bounds read**.
 
+```figure lists-out-of-bounds
+C reads whatever lies past the end of the list, while Rust compares the index with the length first and stops.
+```
+
 In 2014 a bug named Heartbleed was found in OpenSSL, the code many web servers used to keep their traffic secret. A message could ask the server to send back a piece of data and say how long that piece was. The server trusted the length without checking it against the real data, and sent back that many bytes: up to about 64 kilobytes of whatever lay in memory after the data, including passwords and the server's secret keys. Anyone on the internet could ask, again and again.
 
 Written in Rust, the same mistake would have panicked: the server would have stopped instead of leaking. The habit to take from this is a **security mindset**: when a number comes from outside your program (a person typing it, a file, a message from the network), assume it may be wrong, even wrong on purpose, and check it before you use it as an index. [[errors-as-values]] comes back to checking input.

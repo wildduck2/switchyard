@@ -40,13 +40,8 @@ You met this in [[expressions-and-operators]]: a **block** has a value, the valu
 long as that line has no semicolon. An `if` with an `else` runs exactly one of its two blocks, so it has a
 value too: the value of the block that ran. You can put that value straight into a variable:
 
-```text
-  let advice = if temperature >= 20 { "wear a T-shirt" } else { "take a jumper" };
-                                       ----------------          ---------------
-                                       the value when             the value when
-                                       the condition is true      it is false
-
-  advice gets the value of whichever block runs
+```figure decisions-if-value
+With temperature 25 only the true block runs, and its value, "wear a T-shirt", is what advice gets.
 ```
 
 Something that produces a value is called an **expression**, as in [[expressions-and-operators]]. In

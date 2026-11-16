@@ -80,14 +80,8 @@ Neither is a bug in Rust. Both are the program believing what it was told.
 
 The **edge** of a program is where input comes in. Check there, once, and turn the text into a value that can only be valid. Everything inside then uses that value without checking again:
 
-```text
-  outside the program          the edge                  inside the program
-
-  "2"  "-1"  ""  "lots"  -->   parse_quantity(text)  -->  a u32 from 1 to 20,
-  "1000000"  " 3 "  "+5"       gives Ok or Err            and nothing else
-                                  |
-                                  v
-                               Err: tell the person what to fix
+```figure errors-as-values-check-at-the-edge
+Any text can arrive from outside, but only a `u32` from 1 to 20 gets past `parse_quantity`; everything else goes back to the person as an `Err`.
 ```
 
 Checking at the edge keeps the checks in one place, where they are easy to read and to get right. A program that checks a little here and a little there forgets one somewhere.

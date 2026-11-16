@@ -48,15 +48,8 @@ variable, the rule is short:
 Picture each block as a box. Code inside a box can see the names in its own box and in every box around it, but not
 into boxes inside it, and not into boxes beside it:
 
-```text
-  fn main() {                          +-- main's body --------------------------+
-      let outside = 12;                |  outside                                |
-      {                                |  +-- the inner block -----------------+ |
-          let heating = 20 - outside;  |  |  heating    can see: outside too   | |
-          ...                          |  +------------------------------------+ |
-      }                                |  heating is gone; outside is still here |
-      ...                              |                                         |
-  }                                    +-----------------------------------------+
+```figure functions-scope-boxes
+Only the arrow that looks out finds its name; looking into the inner block or across to another function finds nothing.
 ```
 
 Looking out works. Looking in does not.

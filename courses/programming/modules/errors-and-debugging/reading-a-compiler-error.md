@@ -78,12 +78,8 @@ Every rustc error has the same parts, in the same order. Read them top to bottom
 6. **`help:`**, a suggested fix, shown as the changed line. The `+++` under it marks the characters to add: `mut`.
 7. The last two lines: how to read more about the code, and how many errors stopped the build.
 
-```text
- --> src/main.rs:4:9
-     ─────┬───── ┬ ┬
-          │      │ └─ column 9
-          │      └─── line 4
-          └────────── the file
+```figure errors-and-debugging-error-parts
+Each number matches the list above, and the location splits into the file, line 4 and column 9.
 ```
 
 The help is right this time. As [[variables-and-state]] showed, a variable cannot change unless it is declared with `mut`. Add it, and the program builds and runs:

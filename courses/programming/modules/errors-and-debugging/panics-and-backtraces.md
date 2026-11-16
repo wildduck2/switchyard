@@ -227,16 +227,8 @@ A **backtrace** is the call stack from [[functions]] at the moment of the panic:
 
 The book gives the rule: "The key to reading the backtrace is to start from the top and read until you see files you wrote. That's the spot where the problem originated." Then read on down to see who called it.
 
-```text
- the backtrace         the call stack it describes
-
- 3: average  line 2    ┌──────────────────────────┐
- 4: report   line 6    │ average  total 0 count 0 │  <- panicked
- 5: main     line 11   ├──────────────────────────┤
-                       │ report   day 2           │
-                       ├──────────────────────────┤
-                       │ main     at report(2,0,0)│
-                       └──────────────────────────┘
+```figure errors-and-debugging-backtrace-stack
+Skip the standard library's frames 0 to 2: frames 3 to 5 are your own calls, and frame 5 points at line 11, the call `report(2, 0, 0)`.
 ```
 
 `RUST_BACKTRACE=full` prints more frames and more detail; `1` is enough for your own programs.

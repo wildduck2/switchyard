@@ -51,12 +51,8 @@ else, the helpers and details only the module itself needs. In Rust, everything 
 it is **private**, which means only code inside the same module can use it. The word `pub`, short for
 **public**, moves an item to the front.
 
-```text
-crate (src/main.rs)
-├── fn main
-└── mod thermometer
-    ├── pub fn average     front: main may call thermometer::average
-    └── fn total           back: only code inside thermometer may call it
+```figure organizing-code-module-front-back
+`main` reaches `average` through the module's public front, but its call to `total` stops at the back, where only code inside `thermometer` may go.
 ```
 
 The front of a module is called its **interface**: the names other code may use, and what each one promises to

@@ -305,14 +305,8 @@ explain: "A relative path is looked for from the working directory. Start the pr
 
 A **`BufReader`** reads a file a piece at a time instead. It keeps a **buffer**, a small part of memory that it fills with the next big piece of the file, then hands out lines from it, and fills it again when it runs out. Only one piece of the file is ever in memory at once:
 
-```text
-  file on disk:  [ mon 14\ntue 17\nwed 12\n ... thousands more lines ... ]
-                    |
-                    v  one read from the disk fills the buffer
-  BufReader:     [ mon 14\ntue 17\nwed 12\nthu ]
-                    |
-                    v  .lines() hands them out one at a time
-  your loop:     "mon 14", then "tue 17", then "wed 12", ...
+```figure input-and-output-whole-file-or-buffer
+`read_to_string` holds the whole file in memory at once, while a `BufReader` holds only the piece in its buffer and hands your loop one line at a time.
 ```
 
 ```rust
