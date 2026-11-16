@@ -1,0 +1,541 @@
+id: memory-and-lifetimes-exam
+title: "[[memory-and-lifetimes]] exam: Memory and lifetimes"
+intro: |
+  Trace storage durations and the heap bug classes, pick the flag or tool that catches a
+  given bug, and build three programs: one that hands back an owned heap copy, one you fix
+  until valgrind is clean, and one that allocates on a cache-line boundary.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-auto-duration
+    question: A local `int n;` declared inside a function, with no storage-class keyword, has which storage duration?
+    options:
+      - text: 'Automatic: created on entry to its block, destroyed when the block ends.'
+        correct: true
+      - text: 'Static: one copy for the whole run.'
+        why: 'That needs the `static` keyword; a plain local is recreated each call.'
+      - text: 'Allocated: it lives until freed.'
+        why: 'Allocated storage comes from malloc, not from a declaration.'
+      - text: 'Thread: one copy per thread.'
+        why: 'That needs `thread_local`.'
+    explain: 'With no storage-class keyword a block-scope variable is automatic and dies with its block.'
+
+  - id: e-static-trace
+    question: '`int f(void){ static int c = 0; return ++c; }` is called three times. What does it return each time?'
+    options:
+      - text: '1, 2, 3'
+        correct: true
+      - text: '1, 1, 1'
+        why: 'A static local is not recreated per call; only an automatic one would reset.'
+      - text: '0, 1, 2'
+        why: '`++c` increments before returning, so the first call returns 1.'
+      - text: 'Undefined: `c` is read before being set.'
+        why: 'A static object is zero-initialized before the program starts.'
+    explain: 'One static object is shared by every call, so it climbs 1, 2, 3.'
+
+  - id: e-static-init
+    question: 'What is the initial value of an uninitialized `static int s;` versus an uninitialized automatic `int a;`?'
+    options:
+      - text: '`s` is 0; `a` is indeterminate.'
+        correct: true
+      - text: 'Both are 0.'
+        why: 'Only static and thread objects are zero-initialized; an automatic one is not.'
+      - text: 'Both are indeterminate.'
+        why: 'A static object always starts at zero.'
+      - text: '`s` is indeterminate; `a` is 0.'
+        why: 'It is the other way round: static is zeroed, automatic is not.'
+    explain: 'Static and thread objects start zeroed; an automatic object is indeterminate until written.'
+
+  - id: e-dangling-return
+    question: 'A function does `int n = 5; return &n;` and the caller reads `*p` through the result. What happens?'
+    options:
+      - text: 'Undefined behaviour: the pointer dangles into a frame that has returned.'
+        correct: true
+      - text: 'Always 5, since the bytes are not cleared on return.'
+        why: 'The bytes may read anything; undefined behaviour guarantees nothing.'
+      - text: 'Always a crash.'
+        why: 'A crash is only one possible outcome of undefined behaviour.'
+      - text: 'A compile error, because you cannot take a local''s address.'
+        why: 'Taking the address is legal; using it after the frame is gone is the bug.'
+    explain: 'The local''s lifetime ended with the call, so reading through the returned pointer is undefined.'
+
+  - id: e-stack-uar-tool
+    question: 'A function saves `&local` into a global and returns; the bug shows only when a later call reuses the frame. Which tool catches it?'
+    options:
+      - text: 'AddressSanitizer at run time, as stack-use-after-return.'
+        correct: true
+      - text: 'The `-Wreturn-local-addr` warning.'
+        why: 'That warns only on a direct `return &local`; laundering through a global hides it.'
+      - text: 'The linker.'
+        why: 'The linker resolves symbols; it does not reason about lifetimes.'
+      - text: 'Nothing can catch it.'
+        why: 'ASan reports it; build with `-fsanitize=address`.'
+    explain: 'When the address escapes indirectly the compiler goes quiet, and ASan flags the stale access.'
+
+  - id: e-malloc-contents
+    question: 'What is in the memory `malloc(16)` returns?'
+    options:
+      - text: 'Indeterminate bytes; write before you read.'
+        correct: true
+      - text: 'All zero bytes.'
+        why: 'That is `calloc`; plain `malloc` does not initialize.'
+      - text: 'A guaranteed copy of the last freed block there.'
+        why: 'The contents are indeterminate, not a guaranteed copy.'
+      - text: 'A run of `0xFF` bytes.'
+        why: 'No such guarantee; the bytes are simply indeterminate.'
+    explain: '`malloc` gives uninitialized memory; write before reading, or use `calloc`.'
+
+  - id: e-realloc-pattern
+    question: 'Why is `p = realloc(p, bigger);` risky, while `tmp = realloc(p, bigger); if (tmp) p = tmp;` is safe?'
+    options:
+      - text: 'On failure realloc returns null but keeps the old block; the first form overwrites the only pointer to it and leaks it.'
+        correct: true
+      - text: 'realloc cannot take the pointer it returns.'
+        why: 'It can; the issue is losing the old pointer when it returns null.'
+      - text: 'The first form frees the block twice.'
+        why: 'It leaks on failure; it does not double free.'
+      - text: 'They are identical; the second is just longer.'
+        why: 'They differ exactly when realloc fails and returns null.'
+    explain: 'realloc leaves the original block alive on failure, so capture its result in a new pointer first.'
+
+  - id: e-free-count
+    question: 'A block came from one `malloc`. How many times is `free` called on it over the program''s life?'
+    options:
+      - text: 'Exactly once.'
+        correct: true
+      - text: 'Zero; exit frees everything.'
+        why: 'Relying on exit is a leak in any longer-lived program.'
+      - text: 'Once per pointer aimed at it.'
+        why: 'Ownership is per block, not per pointer.'
+      - text: 'Twice: once to mark, once to release.'
+        why: 'A second free on the same block is a double free.'
+    explain: 'Each allocated block is freed exactly once: never is a leak, twice is undefined.'
+
+  - id: e-malloc-align
+    question: 'What alignment does memory from `malloc` guarantee?'
+    options:
+      - text: 'Enough for any ordinary type, that is `alignof(max_align_t)`.'
+        correct: true
+      - text: 'Exactly 8 bytes everywhere.'
+        why: 'It is `alignof(max_align_t)`, 16 on this machine, not a fixed 8.'
+      - text: 'Only 1 byte.'
+        why: '`malloc` already aligns for every ordinary type.'
+      - text: 'Whatever you pass as a second argument.'
+        why: '`malloc` takes only a size; `aligned_alloc` takes an alignment.'
+    explain: '`malloc` aligns for `max_align_t`, so any ordinary object fits; stronger alignment needs `aligned_alloc`.'
+
+  - id: e-aligned-badarg
+    question: 'What does `aligned_alloc(3, 12)` return, where 3 is the alignment?'
+    options:
+      - text: '`nullptr`, because 3 is not a power of two.'
+        correct: true
+      - text: 'A pointer aligned to 3 bytes.'
+        why: 'The alignment must be a supported power of two.'
+      - text: 'A pointer aligned to 4.'
+        why: 'It does not round the alignment up; it rejects the call.'
+      - text: 'A compile error.'
+        why: 'It compiles; the failure is at run time.'
+    explain: '`aligned_alloc` requires a power-of-two alignment the implementation supports, so this returns null.'
+
+  - id: e-which-free
+    question: 'You allocated with `aligned_alloc(64, 256)`. Which release is WRONG for it?'
+    options:
+      - text: 'None of `free`, `free_sized` or `free_aligned_sized`; all three accept an aligned block. The error is sending a plain malloc block to `free_aligned_sized`.'
+        correct: true
+      - text: '`free(p)`'
+        why: 'Plain `free` releases any allocated block.'
+      - text: '`free_aligned_sized(p, 64, 256)`'
+        why: 'That matches the aligned allocation exactly.'
+      - text: '`free_sized(p, 256)`'
+        why: 'That is permitted for an aligned block.'
+    explain: 'An aligned block accepts all three forms; never pass a plain malloc block to `free_aligned_sized`.'
+
+  - id: e-borrowed
+    question: 'A function is documented "returns a pointer into an internal buffer, valid until the next call". What must the caller do?'
+    options:
+      - text: 'Use it before the next call and never free it; it is borrowed.'
+        correct: true
+      - text: 'Free it when done.'
+        why: 'Only owning pointers are freed; this one is borrowed.'
+      - text: 'Reallocate it to keep it.'
+        why: 'There is nothing to free or realloc; copy the data if you must keep it.'
+      - text: 'Store it forever.'
+        why: 'It is valid only until the next call.'
+    explain: 'A borrowed pointer is read, not freed, and only while the contract says it is valid.'
+
+  - id: e-free-borrowed
+    question: '`const char *m` points into a static table, and the caller runs `free((void*)m);`. What is the result?'
+    options:
+      - text: 'Undefined behaviour: `free` was given a pointer that did not come from malloc.'
+        correct: true
+      - text: 'It safely frees the static table.'
+        why: 'Static storage is not heap; `free` must receive only malloc blocks.'
+      - text: 'Nothing; `free` ignores non-heap pointers.'
+        why: '`free` does not check; this is undefined, often an abort.'
+      - text: 'A compile error.'
+        why: 'It compiles; the fault is at run time.'
+    explain: 'Freeing a borrowed pointer into static storage is undefined and usually aborts.'
+
+  - id: e-uninit-tool
+    question: 'A program reads a `malloc`''d array before writing it. Which tool reports the uninitialized read?'
+    options:
+      - text: 'valgrind, which tracks which bytes are defined.'
+        correct: true
+      - text: 'AddressSanitizer, as heap-use-after-free.'
+        why: 'No free is involved; ASan does not track uninitialized reads of valid memory.'
+      - text: 'The compiler, as an error.'
+        why: 'The compiler cannot see a heap element read before being written at run time.'
+      - text: 'The linker.'
+        why: 'Definedness is a run-time property.'
+    explain: 'ASan catches out-of-bounds and use-after-free; valgrind additionally catches uninitialized reads.'
+
+  - id: e-uaf-fix
+    question: 'An ASan report says `heap-use-after-free`: READ at line 8, freed at line 7, allocated at line 5. What is the fix?'
+    options:
+      - text: 'Move the read before the free, or the free after the last use.'
+        correct: true
+      - text: 'Call `free` again after line 8.'
+        why: 'That adds a double free.'
+      - text: 'Change `malloc` to `calloc` at line 5.'
+        why: 'Zeroing does not help; the block is freed before the read either way.'
+      - text: 'Drop the `-fsanitize=address` flag.'
+        why: 'Silencing the tool leaves the bug.'
+    explain: 'A use-after-free is fixed by ordering the use before the free.'
+
+  - id: e-definitely-lost
+    question: 'valgrind''s summary says `definitely lost: 8 bytes in 1 blocks`. What does that mean?'
+    options:
+      - text: 'No pointer to the block survives, so it can never be freed: a true leak.'
+        correct: true
+      - text: 'The block was freed twice.'
+        why: 'That is an invalid free, a different report.'
+      - text: 'The block was read after being freed.'
+        why: 'That is an invalid read.'
+      - text: 'valgrind is unsure it leaked.'
+        why: '"Possibly lost" is the unsure category; "definitely lost" is certain.'
+    explain: '"Definitely lost" means the last pointer was dropped, so the block leaked.'
+
+  - id: e-arena-op
+    question: 'What does a bump arena do on each allocation?'
+    options:
+      - text: 'Rounds its offset up to the alignment, checks for room, returns a pointer there, and advances the offset.'
+        correct: true
+      - text: 'Calls `malloc` for the object and records it in a list.'
+        why: 'An arena hands out slices of one pre-allocated block with no per-object call.'
+      - text: 'Searches a free list for a block of the right size.'
+        why: 'A bump arena keeps no free list.'
+      - text: 'Copies the arena to a bigger block each time.'
+        why: 'It advances an offset within the existing block.'
+    explain: 'A bump arena aligns and advances an offset into one block; each allocation is a few instructions.'
+
+  - id: e-arena-free
+    question: 'You allocated `x` and `s` from an arena, then called `arena_free(&a)`. What is now true?'
+    options:
+      - text: 'Both point into freed memory; using either is a use-after-free.'
+        correct: true
+      - text: '`x` is freed but `s` survives.'
+        why: 'Both are slices of the same block; freeing it invalidates both.'
+      - text: 'Both are still valid; `arena_free` only resets the offset.'
+        why: '`arena_free` calls `free` on the block, so the memory is gone.'
+      - text: 'You must still call `free(x)` and `free(s)`.'
+        why: 'Arena objects are never freed individually.'
+    explain: 'An arena frees everything together; after `arena_free`, every pointer handed out dangles.'
+
+  - id: e-when-arena
+    question: 'Which workload fits a bump arena best?'
+    options:
+      - text: 'Many small objects built for one request and discarded together when it finishes.'
+        correct: true
+      - text: 'A cache whose entries are added and evicted independently over hours.'
+        why: 'Independent lifetimes need independent frees; an arena only resets wholesale.'
+      - text: 'One large buffer that lives for the whole program.'
+        why: 'That is just one malloc; batching buys nothing.'
+      - text: 'Objects each freed as soon as their last reference drops.'
+        why: 'Per-object reclamation is the opposite of the arena model.'
+    explain: 'Arenas shine when a batch of objects shares one lifetime and is thrown away together.'
+
+  - id: e-cmd-asan
+    kind: command
+    question: 'Build `prog.c` into `prog` with gcc, debug info, and both AddressSanitizer and UndefinedBehaviorSanitizer.'
+    accept:
+      - gcc -g -fsanitize=address,undefined prog.c -o prog
+    pattern: '^(gcc|cc|clang) -g -fsanitize=address,undefined (prog\.c -o prog|-o prog prog\.c)$'
+    explain: '`-fsanitize=address,undefined` turns on ASan and UBSan, and `-g` gives line numbers in the report.'
+
+  - id: e-cmd-valgrind-leak
+    kind: command
+    question: 'Run the program `./prog` under valgrind with a full leak check.'
+    accept:
+      - valgrind --leak-check=full ./prog
+    pattern: '^valgrind --leak-check=full \./prog$'
+    explain: '`--leak-check=full` makes valgrind list each leaked block with the stack that allocated it.'
+
+  - id: e-cmd-valgrind-plain
+    kind: command
+    question: 'Run `./prog` under valgrind with default options to check for memory errors.'
+    accept:
+      - valgrind ./prog
+    pattern: '^valgrind \./prog$'
+    explain: 'valgrind''s memcheck runs by default and reports invalid reads, writes and frees.'
+
+  - id: e-cmd-asan-only
+    kind: command
+    question: 'Build `main.c` into `prog` with gcc, debug info, and AddressSanitizer only.'
+    accept:
+      - gcc -g -fsanitize=address main.c -o prog
+    pattern: '^(gcc|cc|clang) -g -fsanitize=address (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-fsanitize=address` instruments the program to catch out-of-bounds and use-after-free.'
+
+  - id: e-cmd-c23-warn
+    kind: command
+    question: 'Compile `main.c` into `prog` with gcc, the C23 standard, and `-Wall -Wextra`.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-std=c23` selects the standard and `-Wall -Wextra` turn on the common warnings.'
+
+  - id: e-cmd-run
+    kind: command
+    question: 'Run the program `prog` you just built in the current directory.'
+    accept:
+      - ./prog
+    pattern: '^\./prog$'
+    explain: 'The `./` names the file in the current directory, which the shell''s path does not search.'
+
+practical:
+  intro: |
+    Three programs. The first returns an owned heap copy, the second is memory-buggy until
+    you fix it, and the third allocates on a 64-byte cache-line boundary. Each folder starts
+    from a wrong or stubbed version.
+  tasks:
+    - id: p-str-dup
+      title: Hand back an owned heap copy
+      goal: |
+        In `~/lab/memory-and-lifetimes/exam/dup`, finish `str_dup()` in `dup.c` so it
+        returns a heap-allocated copy of `s` that the caller owns and frees. It must
+        `malloc` enough room for the string and its terminator, copy the bytes, and return
+        the new pointer (or `nullptr` if the allocation fails). The starter returns nothing.
+        The program should print:
+
+        ```
+        GET /index.html
+        ```
+      hints:
+        - 'The copy needs `strlen(s) + 1` bytes, including the terminating `\0`.'
+        - '`memcpy(out, s, strlen(s) + 1)` copies the string and its terminator in one go.'
+      folder: /home/learner/lab/memory-and-lifetimes/exam/dup
+      setup: |
+        mkdir -p /home/learner/lab/memory-and-lifetimes/exam/dup
+        cd /home/learner/lab/memory-and-lifetimes/exam/dup
+        [ -f dup.h ] || cat > dup.h <<'H'
+        /* str_dup: returns an OWNED heap copy of s. The caller must free it. */
+        char *str_dup(const char *s);
+        H
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include "dup.h"
+        int main(void) {
+            char *c = str_dup("GET /index.html");
+            if (c == nullptr) return 1;
+            printf("%s\n", c);
+            free(c);
+            return 0;
+        }
+        M
+        [ -f dup.c ] || cat > dup.c <<'C'
+        #include <stdlib.h>
+        #include "dup.h"
+
+        char *str_dup(const char *s) {
+            (void)s;
+            return nullptr;   /* TODO: allocate, copy, and return the copy */
+        }
+        C
+      checks:
+        - name: the program prints the copied string
+          run: cy-run /home/learner/lab/memory-and-lifetimes/exam/dup
+          expect: "GET /index.html"
+        - name: the copy is independent and correct
+          run: |
+            cy-test /home/learner/lab/memory-and-lifetimes/exam/dup <<'T'
+            #include <cy/assert.h>
+            #include <stdlib.h>
+            #include "dup.h"
+            CY_TEST(dup) {
+                char *c = str_dup("packet");
+                CY_ASSERT(c != nullptr);
+                CY_ASSERT_STR(c, "packet");
+                c[0] = 'r';
+                CY_ASSERT_STR(c, "racket");
+                free(c);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/memory-and-lifetimes/exam/dup
+        cat > dup.c <<'C'
+        #include <stdlib.h>
+        #include <string.h>
+        #include "dup.h"
+
+        char *str_dup(const char *s) {
+            size_t n = strlen(s) + 1;
+            char *out = malloc(n);
+            if (out == nullptr) return nullptr;
+            memcpy(out, s, n);
+            return out;
+        }
+        C
+        cy-build .
+        ./prog
+
+    - id: p-fix-double-free
+      title: Fix the memory bug until valgrind is clean
+      goal: |
+        In `~/lab/memory-and-lifetimes/exam/ring`, `main.c` sums a heap array but calls
+        `free` inside the loop, so it frees the block on the first pass and then reads and
+        frees it again. Running `cy-mem` reports an invalid free and an invalid read. Move
+        the single `free` to after the loop so the program prints `sum 6` and `cy-mem`
+        reports `ok`.
+      hints:
+        - 'The `free(ring)` is inside the summing loop; the block must stay alive until the loop finishes.'
+        - 'Free the block exactly once, after the last read.'
+      folder: /home/learner/lab/memory-and-lifetimes/exam/ring
+      setup: |
+        mkdir -p /home/learner/lab/memory-and-lifetimes/exam/ring
+        [ -f /home/learner/lab/memory-and-lifetimes/exam/ring/main.c ] && exit 0
+        cat > /home/learner/lab/memory-and-lifetimes/exam/ring/main.c <<'C'
+        #include <stdio.h>
+        #include <stdlib.h>
+
+        int main(void) {
+            size_t n = 3;
+            int *ring = malloc(n * sizeof *ring);
+            if (ring == nullptr) return 1;
+            for (size_t i = 0; i < n; i++) ring[i] = (int)(i + 1);
+            int sum = 0;
+            for (size_t i = 0; i < n; i++) { sum += ring[i]; free(ring); }
+            printf("sum %d\n", sum);
+            return 0;
+        }
+        C
+      checks:
+        - name: the program prints the sum
+          run: cy-run /home/learner/lab/memory-and-lifetimes/exam/ring
+          expect: "sum 6"
+        - name: valgrind reports no error
+          run: cy-mem /home/learner/lab/memory-and-lifetimes/exam/ring
+          expect: ok
+      solution: |
+        cd /home/learner/lab/memory-and-lifetimes/exam/ring
+        cat > main.c <<'C'
+        #include <stdio.h>
+        #include <stdlib.h>
+
+        int main(void) {
+            size_t n = 3;
+            int *ring = malloc(n * sizeof *ring);
+            if (ring == nullptr) return 1;
+            for (size_t i = 0; i < n; i++) ring[i] = (int)(i + 1);
+            int sum = 0;
+            for (size_t i = 0; i < n; i++) sum += ring[i];
+            free(ring);
+            printf("sum %d\n", sum);
+            return 0;
+        }
+        C
+        cy-build .
+        ./prog
+
+    - id: p-cacheline
+      title: Allocate on a cache-line boundary
+      goal: |
+        In `~/lab/memory-and-lifetimes/exam/aligned`, `cacheline_ints()` in `buf.c` should
+        return room for `n` ints aligned to a 64-byte cache line, but it uses plain
+        `malloc`, which only promises `max_align_t` alignment. Rewrite it with
+        `aligned_alloc`, rounding the byte count up to a multiple of 64, so the program
+        prints exactly:
+
+        ```
+        aligned to 64: yes
+        ```
+      hints:
+        - '`malloc` aligns only for `max_align_t` (16 bytes here), not for a 64-byte line.'
+        - 'Round the size up: `(bytes + 63) / 64 * 64`, then `aligned_alloc(64, rounded)`.'
+      folder: /home/learner/lab/memory-and-lifetimes/exam/aligned
+      setup: |
+        mkdir -p /home/learner/lab/memory-and-lifetimes/exam/aligned
+        cd /home/learner/lab/memory-and-lifetimes/exam/aligned
+        [ -f buf.h ] || cat > buf.h <<'H'
+        #include <stddef.h>
+        /* cacheline_ints: room for n ints aligned to a 64-byte cache line, or nullptr. */
+        int *cacheline_ints(size_t n);
+        int is_aligned(const void *p, size_t a);
+        H
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include "buf.h"
+        int main(void) {
+            int *v = cacheline_ints(16);
+            if (v == nullptr) return 1;
+            printf("aligned to 64: %s\n", is_aligned(v, 64) ? "yes" : "no");
+            free_sized(v, 16 * sizeof *v);
+            return 0;
+        }
+        M
+        [ -f buf.c ] || cat > buf.c <<'C'
+        #include <stdlib.h>
+        #include <stdint.h>
+        #include "buf.h"
+
+        int *cacheline_ints(size_t n) {
+            return malloc(n * sizeof(int));   /* TODO: not 64-byte aligned */
+        }
+
+        int is_aligned(const void *p, size_t a) {
+            return (uintptr_t)p % a == 0;
+        }
+        C
+      checks:
+        - name: the buffer is cache-line aligned
+          run: cy-run /home/learner/lab/memory-and-lifetimes/exam/aligned
+          expect: "aligned to 64: yes"
+        - name: the returned pointer meets the alignment
+          run: |
+            cy-test /home/learner/lab/memory-and-lifetimes/exam/aligned <<'T'
+            #include <cy/assert.h>
+            #include <stdlib.h>
+            #include "buf.h"
+            CY_TEST(aligned) {
+                int *v = cacheline_ints(16);
+                CY_ASSERT(v != nullptr);
+                CY_ASSERT(is_aligned(v, 64));
+                v[0] = 7; v[15] = 9;
+                CY_ASSERT_EQ(v[0] + v[15], 16);
+                free(v);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/memory-and-lifetimes/exam/aligned
+        cat > buf.c <<'C'
+        #include <stdlib.h>
+        #include <stdint.h>
+        #include "buf.h"
+
+        int *cacheline_ints(size_t n) {
+            size_t bytes = n * sizeof(int);
+            size_t rounded = (bytes + 63) / 64 * 64;
+            return aligned_alloc(64, rounded);
+        }
+
+        int is_aligned(const void *p, size_t a) {
+            return (uintptr_t)p % a == 0;
+        }
+        C
+        cy-build .
+        ./prog
