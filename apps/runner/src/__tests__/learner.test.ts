@@ -123,6 +123,16 @@ it("empties the learner's lab on a reset, and gives it back to them", () => {
   expect(reset).toContain("install -d -o learner -g learner /home/learner/lab")
 })
 
+it("spares the shell and timeout the runner starts a reset with, so the exec ends only when the reset has", () => {
+  const sweep = text("usr/local/bin/sandbox-reset").match(/awk -v ep="\$\{ep:-0\}" -v self="\$\$" '([\s\S]*?)'/)?.[1]
+  expect(sweep).toBeDefined()
+  // pid ppid: init, the entrypoint (7) and its editor, a lesson's daemon, the reset's exec
+  // (timeout, sh -c, the script, its ps), and a terminal with a command running in it
+  const ps = "1 0\n7 1\n48 7\n200 1\n100 0\n101 100\n102 101\n103 102\n300 0\n301 300\n"
+  const r = Bun.spawnSync(["awk", "-v", "ep=7", "-v", "self=102", sweep ?? ""], { stdin: new TextEncoder().encode(ps) })
+  expect(r.stdout.toString().split("\n").filter(Boolean).sort()).toEqual(["200", "301"])
+})
+
 it("gives daemon.json back to root on a reset, since a copy moved over it with sudo mv stays the learner's", () => {
   const docker = linux().addons.find((a) => a.addon.name === "docker")?.addon
   expect(docker?.reset).toContain("chown root:root /etc/docker/daemon.json")
