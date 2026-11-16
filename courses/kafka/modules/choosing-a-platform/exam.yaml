@@ -1,0 +1,341 @@
+id: choosing-a-platform-exam
+title: "[[choosing-a-platform]] exam: Choosing a platform"
+intro: |
+  The theory part asks the questions that decide, the order of the decision flow and the reasons behind the worked cases. The practical part asks you to place four new cases on the flow, bridge a RabbitMQ exchange into a keyed Kafka topic, and set up a share-group work queue with a dead-letter topic for a team already on Kafka.
+passPercent: 80
+minutes: 25
+draw: 16
+
+questions:
+  - id: e-replay-first
+    question: 'Which answer removes a whole family of products at once?'
+    options:
+      - 'The client language'
+      - text: 'No one needs a message again after it was handled'
+        correct: true
+      - 'The message size is under 1 MB'
+      - 'The team likes a CLI'
+    explain: 'No replay sends the workload to the queue branch; yes sends it to the logs.'
+
+  - id: e-queue-delete
+    question: 'Why did a second consumer of a RabbitMQ queue read nothing in this module, while a second Kafka group read every record?'
+    options:
+      - 'RabbitMQ needs a prefetch of 0'
+      - text: 'Acknowledging deleted the messages from the queue; the topic kept its records, and each group has its own committed offset'
+        correct: true
+      - 'Kafka copies each record per group'
+      - 'The RabbitMQ consumer used the wrong exchange'
+    explain: 'One stored copy in Kafka, read by any number of groups.'
+
+  - id: e-order-unit
+    question: 'Which of these give per-key order with many workers?'
+    options:
+      - text: 'A Kafka topic keyed by entity, read by a consumer group'
+        correct: true
+      - text: 'SQS FIFO message groups'
+        correct: true
+      - text: 'Service Bus sessions'
+        correct: true
+      - 'A Kafka share group'
+    explain: 'Share groups give no order across batches.'
+
+  - id: e-routing
+    question: 'Consumers want thousands of fine-grained slices such as orders.<region>.<customer>, chosen at runtime without touching producers. Which fit best?'
+    options:
+      - text: 'RabbitMQ topic exchanges'
+        correct: true
+      - text: 'NATS subjects with wildcards'
+        correct: true
+      - 'One Kafka topic per slice'
+      - 'A Kafka consumer that reads everything'
+    explain: 'Kafka routes by topic and partition; fine-grained routing on the broker is what exchanges and subjects are for.'
+
+  - id: e-retention-caps
+    question: 'Which pairing of service and longest retention is right, as the cloud module quoted the services'' docs?'
+    options:
+      - text: 'Kinesis 365 days, Event Hubs 90 days (Premium and Dedicated), Pub/Sub 31 days, SQS 14 days'
+        correct: true
+      - 'Kinesis 14 days, Event Hubs 365 days, Pub/Sub 90 days, SQS 31 days'
+      - 'All of them unlimited'
+      - 'Kinesis 7 days, Event Hubs 7 days, Pub/Sub 7 days, SQS 7 days'
+    explain: 'Kafka has no upper bound: retention.ms=-1, and tiered storage for old segments.'
+
+  - id: e-diskless-latency
+    question: 'Produce latency must stay under 20 ms. Which design does that rule out?'
+    options:
+      - 'Classic Kafka on local disks'
+      - text: 'A diskless design on standard object storage, whose produce latency is about half a second to a couple of seconds'
+        correct: true
+      - 'RabbitMQ quorum queues'
+      - 'NATS JetStream'
+    explain: 'KIP-1163 aims for P50 about 500 ms and P99 about 1 to 2 s.'
+
+  - id: e-eos-scope
+    question: 'What does Kafka''s exactly-once cover?'
+    options:
+      - 'Every system a consumer writes to'
+      - text: 'A read-process-write loop on Kafka topics, whose outputs and input offsets commit in one transaction, read with read_committed'
+        correct: true
+      - 'Only producers with acks=all'
+      - 'Any message deduplicated within 5 minutes'
+    explain: 'Writing to an external system needs that system''s cooperation, such as an idempotency key.'
+
+  - id: e-sqs-fifo
+    question: 'Why does SQS FIFO not belong in the exactly-once branch of the flow?'
+    options:
+      - 'It keeps no order'
+      - text: 'It is at-least-once delivery with a 5-minute deduplication window on one queue; nothing commits a step''s outputs with its input position'
+        correct: true
+      - 'It has no dead-letter queue'
+      - 'It needs the Kafka API'
+    explain: 'AWS calls it exactly-once processing; in Kafka''s terms it is deduplication.'
+
+  - id: e-licence
+    question: 'Which product of this part is ruled out by a policy of OSI-approved open-source licences only, as a self-run broker?'
+    options:
+      - 'Apache Kafka'
+      - 'NATS JetStream'
+      - 'RabbitMQ'
+      - text: 'Redpanda Community Edition, under the Business Source License'
+        correct: true
+    explain: 'Kafka and NATS are Apache 2.0, RabbitMQ MPL 2.0, Pulsar Apache 2.0.'
+
+  - id: e-redis-licence
+    question: 'Under which licences is Redis 8 available, by the Redis licenses page?'
+    options:
+      - 'Apache 2.0 only'
+      - text: 'RSALv2, SSPLv1 or AGPLv3, at the user''s choice'
+        correct: true
+      - 'BSD-3-Clause only'
+      - 'The Business Source License'
+    explain: 'AGPLv3 was added with Redis 8.'
+
+  - id: e-share-version
+    question: '`kafka-features.sh describe` shows share.version with FinalizedVersionLevel 2. What does the cluster offer?'
+    options:
+      - 'No share groups'
+      - 'Share groups without dead-letter queues'
+      - text: 'Share groups and their dead-letter queues (Kafka 4.4)'
+        correct: true
+      - 'Only the KIP-848 consumer protocol'
+    explain: 'Level 1 is share groups; level 2 adds DLQs. Only the finalized level counts.'
+
+  - id: e-managed-version
+    question: 'A team plans to use share groups on Amazon MSK Express brokers. What did the cloud module find on MSK''s own pages?'
+    options:
+      - 'Share groups work on every MSK broker type'
+      - text: 'KIP-932 is not supported on Express brokers, and MSK''s versions stop at 4.2'
+        correct: true
+      - 'MSK runs Kafka 4.4 only'
+      - 'MSK does not run Apache Kafka'
+    explain: 'Check the version and the KIPs before choosing managed Kafka for a feature.'
+
+  - id: e-jobs-case
+    question: 'Jobs need routing by pattern, two priority levels, a 10-minute pause before a retry and parking after 5 tries, self-hosted, with AMQP clients in use. Which fits?'
+    options:
+      - 'Kafka share groups'
+      - 'Amazon SQS'
+      - text: 'RabbitMQ, with quorum queues, a delivery limit and a dead-letter exchange'
+        correct: true
+      - 'Kinesis'
+    explain: 'Share groups have no delayed retries or priorities; SQS is not self-hosted.'
+
+  - id: e-delivery-limit
+    question: 'What does a quorum queue do with a message whose redeliveries pass x-delivery-limit, when x-dead-letter-exchange is set?'
+    options:
+      - 'Requeues it for ever'
+      - 'Drops it'
+      - text: 'Dead-letters it to that exchange'
+        correct: true
+      - 'Moves it to a stream'
+    explain: 'Without a DLX it is dropped. The default limit is 20 since 4.0.'
+
+  - id: e-audit-case
+    question: 'An audit log must be kept seven years, the company already runs Kafka and Connect, and only open-source licences are allowed. What fits, and how?'
+    options:
+      - 'Kinesis with extended retention'
+      - 'Redpanda Community Edition with Tiered Storage'
+      - text: 'Kafka with a long retention.ms, cleanup.policy=delete and tiered storage through a RemoteStorageManager plugin'
+        correct: true
+      - 'A compacted Kafka topic'
+    explain: 'Tiered storage does not support compacted topics, and Redpanda''s Tiered Storage needs its enterprise licence.'
+
+  - id: e-edge-case
+    question: 'Turbine boxes have 256 MB of memory and outbound-only links that drop for hours; the control room sends commands to one turbine and expects a reply. What runs on the boxes?'
+    options:
+      - 'A Kafka broker and controller'
+      - text: 'NATS JetStream as a leaf node, keeping readings while offline, with request-reply on per-turbine subjects'
+        correct: true
+      - 'Amazon SQS'
+      - 'Redpanda in production mode'
+    explain: 'A leaf node opens an outbound connection to a remote NATS system; a bridge can feed a central Kafka.'
+
+  - id: e-estate-case
+    question: 'Forty services on RabbitMQ use routing and request-reply; analysts now need 90 days of order events to replay with Connect and Flink. What is the answer?'
+    options:
+      - 'Move all forty services to Kafka'
+      - 'Keep only RabbitMQ with one stream'
+      - text: 'Keep both: commands in RabbitMQ, order events bridged into a keyed Kafka topic'
+        correct: true
+      - 'Move everything to SQS'
+    explain: 'The rabbitmq-compared module''s "Pick both", at the cost of two systems and a bridge.'
+
+  - id: e-bridge-order
+    question: 'Why does the module''s bridge use one consumer on the RabbitMQ queue?'
+    options:
+      - 'RabbitMQ allows only one consumer per queue'
+      - text: 'Several consumers on one queue get messages round-robin, so one order''s events could reach Kafka out of order'
+        correct: true
+      - 'kcat accepts one input only'
+      - 'To save memory'
+    explain: 'Scale a bridge by splitting the queue by key.'
+
+  - id: e-bridge-ack
+    question: 'The shell bridge acknowledges each RabbitMQ message as soon as it prints it. What guarantee does that give?'
+    options:
+      - 'Exactly once'
+      - 'At least once'
+      - text: 'At most once: if the Kafka write fails, the message is already gone'
+        correct: true
+      - 'None of these; RabbitMQ keeps a copy'
+    explain: 'Acknowledging after the producer''s delivery report makes it at least once, with duplicates after a crash.'
+
+  - id: e-connector
+    question: 'What does Confluent''s RabbitMQ Source connector state about delivery?'
+    options:
+      - 'Exactly once'
+      - text: 'At least once, with possible duplicate records after a restart'
+        correct: true
+      - 'At most once'
+      - 'Nothing'
+    explain: 'It is a commercial connector with a 30-day trial, a vendor source.'
+
+  - id: e-cmd-features
+    kind: command
+    question: 'Show every feature level of the cluster at localhost:9092, to check share.version before choosing share groups.'
+    accept:
+      - kafka-features.sh --bootstrap-server localhost:9092 describe
+    pattern: '^kafka-features(\.sh)? --bootstrap-server localhost:9092 describe$'
+    explain: 'Then grep share.version.'
+
+  - id: e-cmd-seven-years
+    kind: command
+    question: 'Print seven years of 365 days in milliseconds with shell arithmetic, multiplying days, hours, seconds and 1000 in that order.'
+    accept:
+      - echo $((7 * 365 * 24 * 3600 * 1000))
+      - echo $((7*365*24*3600*1000))
+    pattern: '^echo \$\(\( ?7 ?\* ?365 ?\* ?24 ?\* ?3600 ?\* ?1000 ?\)\)$'
+    explain: '220752000000, for retention.ms.'
+
+practical:
+  intro: |
+    Each task prepares what it needs. Answer files use the module's product names; the bridge and the work queue are checked on the node.
+  tasks:
+    - id: p-cases
+      title: Four cases on the flow
+      goal: |
+        Write one answer per line to `~/lab/choosing/exam.txt`, as `c1=<product>` to `c4=<product>`, in order, using only `kafka`, `share-groups`, `redpanda`, `diskless`, `rabbitmq`, `nats`, `pulsar`, `redis-streams`, `sqs`, `servicebus`, `pubsub`, `kinesis`, `eventhubs`, `managed-kafka`, `both`.
+
+        - **c1**: a game studio entirely on Google Cloud. Match events are read by five teams, each its own way, and a team must be able to go back up to 7 days after a bad deploy. Nobody runs brokers, and no Kafka client, Connect or Streams is involved.
+        - **c2**: a company running Kafka 4.4 with `share.version` 2 needs a thumbnail job queue for records already in a topic. No order, retries may come at once, failed jobs to a dead-letter topic.
+        - **c3**: a SaaS already runs Redis. Three workers share background jobs with per-job acks and claims, the backlog always fits in memory, and losing the last moment of writes on a failover is acceptable.
+        - **c4**: a platform for 2,000 tenants, each with its own retention and quota policies, consumers that need per-key order wider than the partition count, geo-replication set per namespace, Apache-licensed software only, and a team ready to run brokers, bookies and a metadata store.
+      setup: |
+        mkdir -p /home/learner/lab/choosing
+        rm -f /home/learner/lab/choosing/exam.txt
+      folder: /home/learner/lab/choosing
+      hints:
+        - "c1: managed, Google Cloud, fan-out with a short replay and no Kafka ecosystem: subscriptions with seek."
+        - "c2 is branch Q1; c3 is branch Q5."
+        - "c4: tenants, namespaces, key_shared and geo-replication per namespace."
+      checks:
+        - name: c1 and c2
+          run: sed -n 1,2p /home/learner/lab/choosing/exam.txt
+          expect: |
+            c1=pubsub
+            c2=share-groups
+        - name: c3 and c4
+          run: sed -n 3,4p /home/learner/lab/choosing/exam.txt
+          expect: |
+            c3=redis-streams
+            c4=pulsar
+        - name: four lines
+          run: wc -l < /home/learner/lab/choosing/exam.txt | tr -d ' '
+          expect: "4"
+      solution: |
+        printf 'c1=pubsub\nc2=share-groups\nc3=redis-streams\nc4=pulsar\n' > ~/lab/choosing/exam.txt
+
+    - id: p-bridge
+      title: Bridge the payment events
+      goal: |
+        The setup built a topic exchange `legacy` in RabbitMQ, a queue `bridge` bound to it with `payment.#`, and five payment events in that queue, each body `<account>:<event>`. It also made the Kafka topic `payments` with 3 partitions. Drain `bridge` into `payments` with `~/lab/choosing/amqp.py` and `kcat`, with the account as the Kafka key, so every account's events stay in one partition and in order.
+      folder: /home/learner/lab/choosing
+      setup: |
+        @include shared/choose.sh
+        stop_clients
+        install_amqp
+        drop_queues bridge
+        drop_exchanges legacy
+        fresh_topic payments 3
+        rabbitmqadmin -q declare exchange name=legacy type=topic
+        rabbitmqadmin -q declare queue name=bridge
+        rabbitmqadmin -q declare binding source=legacy destination=bridge routing_key='payment.#'
+        python3 /home/learner/lab/choosing/amqp.py publish legacy payment.authorised acc-1:authorised acc-2:authorised --confirm >/dev/null
+        python3 /home/learner/lab/choosing/amqp.py publish legacy payment.settled acc-1:settled acc-2:settled --confirm >/dev/null
+        python3 /home/learner/lab/choosing/amqp.py publish legacy payment.refunded acc-1:refunded --confirm >/dev/null
+      hints:
+        - "`python3 ~/lab/choosing/amqp.py consume bridge --idle 3 2>/dev/null | sed 's/.* body=//'`"
+        - "`kcat -b localhost:9092 -P -t payments -K:`"
+      checks:
+        - name: payments holds the five events
+          run: |
+            kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic payments 2>/dev/null | awk -F: '{s += $3} END {print s}'
+          expect: "5"
+          within: 20
+        - name: acc-1's events in order
+          run: kcat -b localhost:9092 -C -t payments -e -q -f '%k %s\n' 2>/dev/null | grep '^acc-1 '
+          expect: |
+            acc-1 authorised
+            acc-1 settled
+            acc-1 refunded
+        - name: every key has a single partition
+          run: kcat -b localhost:9092 -C -t payments -e -q -f '%k %p\n' 2>/dev/null | sort -u | cut -d' ' -f1 | uniq -d | wc -l | tr -d ' '
+          expect: "0"
+        - name: bridge is drained
+          run: sudo rabbitmqctl -q list_queues --no-table-headers name messages | awk '$1=="bridge" {print $2}'
+          expect: "0"
+          within: 20
+      solution: |
+        python3 ~/lab/choosing/amqp.py consume bridge --idle 3 2>/dev/null | sed 's/.* body=//' | kcat -b localhost:9092 -P -t payments -K:
+
+    - id: p-share-queue
+      title: A work queue for a Kafka shop
+      goal: |
+        For case c2: create the topic `thumbs` with 1 partition and the dead-letter topic `dlq.thumbs` with 1 partition that accepts share-group dead letters (`errors.deadletterqueue.group.enable=true`). Then configure the share group `thumbers` to start from the earliest offset (`share.auto.offset.reset=earliest`) and to send dead letters to `dlq.thumbs`.
+      setup: |
+        @include shared/choose.sh
+        drop_group thumbers
+        drop_topic thumbs
+        drop_topic dlq.thumbs
+      hints:
+        - "`kafka-topics.sh --bootstrap-server localhost:9092 --create --topic dlq.thumbs --partitions 1 --config errors.deadletterqueue.group.enable=true`"
+        - "`kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name thumbers --alter --add-config share.auto.offset.reset=earliest,errors.deadletterqueue.topic.name=dlq.thumbs`"
+      checks:
+        - name: thumbs and dlq.thumbs exist with one partition each
+          run: for t in thumbs dlq.thumbs; do kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic $t 2>/dev/null | grep -c "^$t:"; done
+          expect: |
+            1
+            1
+          within: 20
+        - name: dlq.thumbs accepts dead letters
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name dlq.thumbs --describe 2>/dev/null | grep -o 'errors.deadletterqueue.group.enable=[a-z]*' | head -n 1
+          expect: errors.deadletterqueue.group.enable=true
+        - name: thumbers sends dead letters to dlq.thumbs and starts at earliest
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name thumbers --describe 2>/dev/null | awk 'NR > 1 {print $1}' | grep -E '^(errors\.deadletterqueue\.topic\.name|share\.auto\.offset\.reset)=' | sort
+          expect: |
+            errors.deadletterqueue.topic.name=dlq.thumbs
+            share.auto.offset.reset=earliest
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic thumbs --partitions 1
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic dlq.thumbs --partitions 1 --config errors.deadletterqueue.group.enable=true
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name thumbers --alter --add-config share.auto.offset.reset=earliest,errors.deadletterqueue.topic.name=dlq.thumbs
