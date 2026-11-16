@@ -1,0 +1,463 @@
+id: health-failover-and-affinity-exam
+title: "[[health-failover-and-affinity]] exam: Health, failover and affinity"
+intro: |
+  The theory part asks how open-source nginx's passive checks mark and bring back a server, what counts as a failure and what is retried, how retries are limited and why POSTs are not sent twice, how the three sticky methods bind clients and what drain does, what NGINX Plus's active checks and its other upstream features add, and how the other load balancers do the same jobs. The practical part asks you to tune passive checks and log the retries, to retry by status with limits and without repeating POSTs, and to drain a server behind a sticky cookie.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-passive
+    question: 'How does open-source nginx find out that a server in an upstream group is down?'
+    options:
+      - 'It sends each server a request to `/` every five seconds'
+      - text: 'Client requests to it fail, and after `max_fails` failures within `fail_timeout` it is skipped'
+        correct: true
+      - 'The server tells nginx through the API'
+      - 'It reads the server''s /health on every reload'
+    explain: 'Passive, in-band checks: only real traffic. Periodic checks are NGINX Plus''s health_check.'
+
+  - id: e-defaults
+    question: 'A `server` line has no parameters. After how many failures is it skipped, and for how long?'
+    options:
+      - 'Three failures, for 30 seconds'
+      - text: 'One failure, for 10 seconds'
+        correct: true
+      - 'One failure, until a reload'
+      - 'Never: it needs max_fails'
+    explain: '`max_fails=1` and `fail_timeout=10s` are the defaults.'
+
+  - id: e-timeout-jobs
+    question: 'What does `fail_timeout=30s` set? Choose all that apply.'
+    options:
+      - text: 'The window in which `max_fails` failures must happen'
+        correct: true
+      - text: 'How long the server is then considered unavailable'
+        correct: true
+      - 'The timeout for connecting to the server'
+      - 'How long nginx waits for an answer'
+    explain: 'One value, two jobs. Connection and read timeouts are proxy_connect_timeout and proxy_read_timeout.'
+
+  - id: e-back
+    question: 'A server was marked failed and its `fail_timeout` has passed. How does it get back into rotation?'
+    options:
+      - 'nginx probes it with a TCP connection'
+      - text: 'The next client request the balancer gives it succeeds, which clears its failure count'
+        correct: true
+      - 'It needs a reload'
+      - 'It is back as soon as fail_timeout ends, whatever happens'
+    explain: 'The guide calls it probing the server with the live client''s requests; a failure takes it out again.'
+
+  - id: e-zero
+    question: 'What does `max_fails=0` do?'
+    options:
+      - 'Takes the server out at the first failure'
+      - text: 'Turns off the accounting: the server is never marked failed'
+        correct: true
+      - 'Disables retries to it'
+      - 'Marks it down'
+    explain: 'Requests can still be retried elsewhere when it fails; it just stays in rotation.'
+
+  - id: e-zone
+    question: 'Why give an upstream group a `zone` when you rely on passive checks?'
+    options:
+      - 'Without it max_fails is ignored'
+      - text: 'So all workers share the failure counts: without it each worker finds and probes a dead server on its own'
+        correct: true
+      - 'So the failures survive a reload'
+      - 'Because sticky requires it'
+    explain: 'The zone holds the group''s run-time state; a reload builds it afresh.'
+
+  - id: e-single
+    question: '`upstream one { server 127.0.0.1:8081; }` and app1 has stopped. What happens to requests?'
+    options:
+      - 'After one failure they get no live upstreams for 10 seconds'
+      - text: 'Each one tries 127.0.0.1:8081 and gets 502; a single server is never considered unavailable'
+        correct: true
+      - 'They are queued'
+      - 'They are retried three times'
+    explain: 'max_fails, fail_timeout and slow_start are ignored for a group of one.'
+
+  - id: e-nolive
+    question: 'An error log says `no live upstreams while connecting to upstream`. What does it mean?'
+    options:
+      - 'The servers are not running'
+      - text: 'Every server of the group was marked failed or down when the request came, so none was tried'
+        correct: true
+      - 'DNS failed'
+      - 'The keepalive cache is empty'
+    explain: 'Since 1.11.5 nginx waits for fail_timeout instead of resetting every server''s failures.'
+
+  - id: e-sick
+    question: 'app3''s `/health` answers 503, and its other answers are fine. Which is true of open-source nginx with default settings?'
+    options:
+      - 'It takes app3 out after one 503 from /health'
+      - text: 'It keeps sending app3 its share, since those requests succeed'
+        correct: true
+      - 'It sends app3 only retries'
+      - 'It marks app3 down'
+    explain: 'Taking out a sick server needs an active check, from NGINX Plus or a script.'
+
+  - id: e-counts
+    question: 'With `proxy_next_upstream error timeout http_503;`, which of these count against `max_fails`? Choose all that apply.'
+    options:
+      - text: 'A refused connection'
+        correct: true
+      - text: 'A read timeout'
+        correct: true
+      - text: 'A 503 answer'
+        correct: true
+      - 'A 500 answer'
+      - 'A 404 answer'
+    explain: 'error, timeout and invalid_header always count; 5xx and 429 only when listed; 403 and 404 never.'
+
+  - id: e-off
+    question: '`proxy_next_upstream off;` in a location. A server times out there. Which is true?'
+    options:
+      - 'The request is retried and the server is marked failed'
+      - text: 'The client gets 504, and the server is still marked failed'
+        correct: true
+      - 'The client gets 504 and nothing is counted'
+      - 'nginx waits for the server'
+    explain: 'Timeouts count even when not listed.'
+
+  - id: e-404
+    question: 'Why might you list `http_404` in proxy_next_upstream?'
+    options:
+      - 'To take out servers that lose files'
+      - text: 'To try the next server for content not every server has, without ever marking a server failed for it'
+        correct: true
+      - 'To hide 404s from clients'
+      - 'To make 404s cacheable'
+    explain: 'http_403 and http_404 can be retried but never count as failures.'
+
+  - id: e-tries
+    question: '`proxy_next_upstream_tries 2;` in a group of four servers. How many servers can one request reach?'
+    options:
+      - 'Three: the first and two retries'
+      - text: 'Two: the number counts every try, the first included'
+        correct: true
+      - 'Four'
+      - 'One'
+    explain: '0, the default, means no limit: every server of the group.'
+
+  - id: e-budget
+    question: 'When is `proxy_next_upstream_timeout` checked?'
+    options:
+      - 'Continuously, cutting a try short'
+      - text: 'When a try fails, before deciding whether to retry'
+        correct: true
+      - 'Only before the first try'
+      - 'After the response is sent'
+    explain: 'So the total time can pass the budget by up to one read timeout.'
+
+  - id: e-post
+    question: 'A POST was sent to a server and timed out. Under the default proxy_next_upstream, what happens?'
+    options:
+      - 'It is passed to the next server'
+      - text: 'It is not passed on: non-idempotent requests are not retried once sent, unless `non_idempotent` is listed'
+        correct: true
+      - 'It is retried on the same server'
+      - 'It is queued'
+    explain: 'Since 1.9.13. A POST whose connection failed reached nobody and is retried.'
+
+  - id: e-partial
+    question: 'A server dies after nginx has sent the client half of its answer. Can nginx retry on another server?'
+    options:
+      - 'Yes, if timeout is listed'
+      - text: 'No: passing to the next server is only possible if nothing has been sent to the client yet'
+        correct: true
+      - 'Yes, with non_idempotent'
+      - 'Only for GET'
+    explain: 'The client gets a truncated answer.'
+
+  - id: e-slow
+    question: 'One slow URL times out on every server and leaves `/` answering 502 for ten seconds. Which change fixes that and keeps passive checks for `/`?'
+    options:
+      - text: 'A second upstream group with the same servers and `max_fails=0`, used only by the slow URL'
+        correct: true
+      - '`proxy_next_upstream off` in the slow URL''s location'
+      - '`max_fails=0` in the main group'
+      - 'A longer fail_timeout'
+    explain: 'Failure state belongs to the group. off still counts the timeout.'
+
+  - id: e-sticky-ver
+    question: 'Since which version does open-source nginx have the `sticky` directive and the `route` and `drain` parameters?'
+    options:
+      - '1.5.7'
+      - '1.27.3'
+      - text: '1.29.6'
+        correct: true
+      - '1.31.0'
+    explain: '1.5.7 is when sticky appeared in NGINX Plus; 1.30 stable has it too.'
+
+  - id: e-cookie-value
+    question: '`server 127.0.0.1:8082 route=b;` and `sticky cookie srv;`. What value does nginx set for a client sent to that server?'
+    options:
+      - 'The MD5 of 127.0.0.1:8082'
+      - text: '`b`'
+        correct: true
+      - 'A random session ID'
+      - '`127.0.0.1:8082`'
+    explain: 'Without route= it would be the MD5 of the address, in hexadecimal.'
+
+  - id: e-learn
+    question: 'What does `sticky learn create=$upstream_cookie_sid lookup=$cookie_sid zone=s:1m;` do?'
+    options:
+      - 'Sets a cookie sid for every client'
+      - text: 'Binds each sid a server sets in its response to that server, and sends requests carrying it there'
+        correct: true
+      - 'Hashes the sid cookie to a server'
+      - 'Shares sessions between nginx instances'
+    explain: 'Sharing between instances is the sync parameter, which is NGINX Plus only.'
+
+  - id: e-drain
+    question: 'A server is marked `drain` in a group with `sticky cookie`. Which requests reach it?'
+    options:
+      - 'None'
+      - text: 'Only those bound to it by their cookie'
+        correct: true
+      - 'Only retries'
+      - 'Half of the new clients'
+    explain: 'Without sticky, nothing is bound, and drain is the same as down.'
+
+  - id: e-plus
+    question: 'Which of these are still NGINX Plus only? Choose all that apply.'
+    options:
+      - text: '`health_check` and `match`'
+        correct: true
+      - text: 'the `slow_start` parameter'
+        correct: true
+      - text: '`queue` and `ntlm`'
+        correct: true
+      - '`sticky cookie` and `drain`'
+      - '`max_fails` and `fail_timeout`'
+    explain: 'sticky, route and drain moved to open source in 1.29.6; passive checks always were.'
+
+  - id: e-others
+    question: 'Which of these is a passive health check in another product? Choose all that apply.'
+    options:
+      - text: 'HAProxy''s `observe layer7` with `error-limit` and `on-error`'
+        correct: true
+      - text: 'Envoy''s outlier detection'
+        correct: true
+      - text: 'Caddy''s `fail_duration` with `max_fails`'
+        correct: true
+      - 'HAProxy''s `check inter 2s fall 3 rise 2`'
+      - 'Apache httpd''s `hcmethod=GET`'
+    explain: 'check and hcmethod send probes of their own: those are active checks.'
+
+  - id: e-cmd-health
+    kind: command
+    question: 'Ask app3''s `/health` on 127.0.0.1:8083 directly with curl, printing only the status code.'
+    accept:
+      - curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8083/health
+    pattern: '^curl( -[sSf]+| -m ?[0-9]+| -o /dev/null| -w ''%\{http_code\}(\\n)?''| -w "%\{http_code\}(\\n)?")+ (http://)?127\.0\.0\.1:8083/health$'
+    explain: '`-o /dev/null` drops the body and `-w` prints the status.'
+
+  - id: e-cmd-disabled
+    kind: command
+    question: 'Count the times nginx has taken an upstream server out, from `/var/log/nginx/error.log`.'
+    accept:
+      - grep -c 'temporarily disabled' /var/log/nginx/error.log
+    pattern: '^grep -c (''upstream server temporarily disabled''|"upstream server temporarily disabled"|''temporarily disabled''|"temporarily disabled") /var/log/nginx/error\.log$'
+    explain: 'nginx logs `upstream server temporarily disabled` at warn each time a server reaches max_fails.'
+
+practical:
+  intro: |
+    Each task starts from the stock configuration and starts the back ends it needs. Write the files the task names in `/etc/nginx/conf.d/`, test with `sudo nginx -t` as often as you like, and reload. labapp's `/count` tells how many requests an app has served, `/status/N` answers status N, and `nlab kill`, `nlab revive`, `nlab sick` and `nlab well` change an app; some checks use them and put the app back.
+  tasks:
+    - id: p-failover
+      title: Two strikes, twenty seconds
+      goal: |
+        `app1`, `app2` and `app3` run on 127.0.0.1:8081 to 8083. Write `/etc/nginx/conf.d/exam-admin.conf`:
+
+        - an upstream group `exam_admin` with the three, its state shared between workers, each server taken out for 20 seconds after 2 failures within 20 seconds;
+        - a server for `admin.example.test` on port 80 that proxies everything to the group;
+        - a log format `exam_tries` whose lines are exactly `$status $upstream_addr $upstream_status`, in which that server logs to `/var/log/nginx/exam-admin.log`.
+
+        Reload. The check stops app3 and starts it again afterwards.
+      setup: |
+        nlab backends 3 > /dev/null
+        nlab well app1 > /dev/null; nlab well app2 > /dev/null; nlab well app3 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/exam-admin.conf /var/log/nginx/exam-admin.log
+        sudo nginx -s reload
+      hints:
+        - '`server 127.0.0.1:8081 max_fails=2 fail_timeout=20s;` and the same for the others.'
+        - '`zone exam_admin 64k;` in the group.'
+      checks:
+        - name: admin.example.test answers from the group
+          run: curl -sS -m 10 http://admin.example.test/ 2>&1 | jq -r .app 2>&1
+          match: 'app[123]'
+          within: 30
+        - name: each server has max_fails=2 and fail_timeout=20s
+          run: |
+            sudo nginx -T 2>/dev/null | awk '/upstream exam_admin[[:space:]]*[{]/,/[}]/' | grep 'max_fails=2' | grep -c 'fail_timeout=20s'
+          expect: "3"
+        - name: with app3 stopped, it is tried twice, retried both times, then left alone
+          run: |
+            f=/var/log/nginx/exam-admin.log
+            s0=$(cat $f 2>/dev/null | wc -l)
+            nlab kill app3 > /dev/null
+            re='^200 127\.0\.0\.1:8083, 127\.0\.0\.1:808[12] 502, 200$'
+            i=0; until [ "$(tail -n +$((s0 + 1)) $f 2>/dev/null | grep -Ec "$re")" -ge 2 ] || [ $i -ge 30 ]; do i=$((i + 1)); curl -sS -m 10 -o /dev/null http://admin.example.test/ 2>/dev/null; sleep 0.2; done
+            for j in 1 2 3 4 5 6; do curl -sS -m 10 -o /dev/null http://admin.example.test/ 2>/dev/null; done
+            n=$(tail -n +$((s0 + 1)) $f 2>/dev/null | grep -Ec "$re"); t=$(tail -n +$((s0 + 1)) $f 2>/dev/null | grep -c 8083)
+            nlab revive app3 > /dev/null
+            echo "app3 tried $t times, $n of them retried"
+          expect: "app3 tried 2 times, 2 of them retried"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-admin.conf > /dev/null <<'EOF'
+        log_format exam_tries '$status $upstream_addr $upstream_status';
+
+        upstream exam_admin {
+            zone exam_admin 64k;
+            server 127.0.0.1:8081 max_fails=2 fail_timeout=20s;
+            server 127.0.0.1:8082 max_fails=2 fail_timeout=20s;
+            server 127.0.0.1:8083 max_fails=2 fail_timeout=20s;
+        }
+
+        server {
+            listen 80;
+            server_name admin.example.test;
+            access_log /var/log/nginx/exam-admin.log exam_tries;
+
+            location / {
+                proxy_pass http://exam_admin;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-retry
+      title: Retry by status, twice at most, never a POST
+      goal: |
+        `app1`, `app2` and `app3` run on 127.0.0.1:8081 to 8083 and restart often, answering 502 or 503 while they do. Write `/etc/nginx/conf.d/exam-retry.conf`, a server for `static.example.test` on port 80 that proxies to a group `exam_retry` of the three, in which:
+
+        - a request whose connection fails, that times out, or that gets 502 or 503 goes to the next server;
+        - a request reaches two servers at most;
+        - a POST that reached a server is never sent to another;
+        - no failure takes a server out of the group (they come back on their own).
+
+        Reload. labapp's `/status/503` answers 503 on every app.
+      setup: |
+        nlab backends 3 > /dev/null
+        nlab well app1 > /dev/null; nlab well app2 > /dev/null; nlab well app3 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/exam-retry.conf
+        sudo nginx -s reload
+      hints:
+        - '`proxy_next_upstream error timeout http_502 http_503;` and `proxy_next_upstream_tries 2;`'
+        - 'POSTs are kept from a second server by default; do not list `non_idempotent`.'
+        - '`max_fails=0` on each server.'
+      checks:
+        - name: static.example.test answers from the group
+          run: curl -sS -m 10 http://static.example.test/ 2>&1 | jq -r .app 2>&1
+          match: 'app[123]'
+          within: 30
+        - name: a GET that gets 503 reaches two servers
+          run: |
+            c() { for p in 8081 8082 8083; do curl -sS -m 5 http://127.0.0.1:$p/count | jq .count; done | awk '{ s += $1 } END { print s }'; }
+            b=$(c); code=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' http://static.example.test/status/503); a=$(c)
+            echo "$code, $((a - b)) server(s)"
+          expect: "503, 2 server(s)"
+        - name: a POST that gets 503 reaches one server
+          run: |
+            c() { for p in 8081 8082 8083; do curl -sS -m 5 http://127.0.0.1:$p/count | jq .count; done | awk '{ s += $1 } END { print s }'; }
+            b=$(c); code=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' -X POST -d 'x=1' http://static.example.test/status/503); a=$(c)
+            echo "$code, $((a - b)) server(s)"
+          expect: "503, 1 server(s)"
+        - name: a GET that gets 500 is not retried
+          run: |
+            c() { for p in 8081 8082 8083; do curl -sS -m 5 http://127.0.0.1:$p/count | jq .count; done | awk '{ s += $1 } END { print s }'; }
+            b=$(c); code=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' http://static.example.test/status/500); a=$(c)
+            echo "$code, $((a - b)) server(s)"
+          expect: "500, 1 server(s)"
+        - name: with app2 stopped, every GET still answers 200
+          run: |
+            nlab kill app2 > /dev/null
+            r=$(for i in 1 2 3 4 5 6 7 8 9; do curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://static.example.test/ 2>&1; done | sort | uniq -c | awk '{ print $2 ": " $1 }')
+            nlab revive app2 > /dev/null
+            echo "$r"
+          expect: "200: 9"
+        - name: no server of the group is ever taken out
+          run: |
+            sudo nginx -T 2>/dev/null | awk '/upstream exam_retry[[:space:]]*[{]/,/[}]/' | grep -c 'max_fails=0'
+          expect: "3"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-retry.conf > /dev/null <<'EOF'
+        upstream exam_retry {
+            zone exam_retry 64k;
+            server 127.0.0.1:8081 max_fails=0;
+            server 127.0.0.1:8082 max_fails=0;
+            server 127.0.0.1:8083 max_fails=0;
+        }
+
+        server {
+            listen 80;
+            server_name static.example.test;
+
+            location / {
+                proxy_next_upstream error timeout http_502 http_503;
+                proxy_next_upstream_tries 2;
+                proxy_pass http://exam_retry;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-drain
+      title: Drain app1 behind a cookie
+      goal: |
+        `app1`, `app2` and `app3` run on 127.0.0.1:8081 to 8083. Write `/etc/nginx/conf.d/exam-shop.conf`, a server for `shop.example.test` on port 80 that proxies to a group `exam_shop` of the three with a sticky cookie named `exam_srv`, `HttpOnly` with the path `/`, valued `a`, `b` and `c` for app1, app2 and app3. app1 is draining: clients holding `exam_srv=a` still reach it, new clients never do. Reload, and leave app1 running.
+      setup: |
+        nlab backends 3 > /dev/null
+        nlab well app1 > /dev/null; nlab well app2 > /dev/null; nlab well app3 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/exam-shop.conf
+        sudo nginx -s reload
+      hints:
+        - '`route=a drain` on app1''s line, `route=b` and `route=c` on the others.'
+        - '`sticky cookie exam_srv path=/ httponly;`'
+      checks:
+        - name: a client holding exam_srv=b reaches app2
+          run: curl -sS -m 10 -b 'exam_srv=b' http://shop.example.test/ 2>&1 | jq -r .app 2>&1
+          expect: app2
+          within: 30
+        - name: a client holding exam_srv=a still reaches app1
+          run: |
+            for i in 1 2 3; do curl -sS -m 10 -b 'exam_srv=a' http://shop.example.test/ 2>&1 | jq -r .app 2>&1; done | sort -u | paste -sd ' ' -
+          expect: app1
+        - name: twelve new clients never reach app1
+          run: |
+            b=$(curl -sS -m 5 http://127.0.0.1:8081/count | jq .count)
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -sS -m 10 -o /dev/null http://shop.example.test/ 2>/dev/null; done
+            a=$(curl -sS -m 5 http://127.0.0.1:8081/count | jq .count)
+            echo "app1 served $((a - b)) new clients"
+          expect: app1 served 0 new clients
+        - name: a new client gets exam_srv=b or c, HttpOnly, with the path /
+          run: |
+            h=$(curl -sS -m 10 -D - -o /dev/null http://shop.example.test/ 2>&1 | tr -d '\r' | grep -i '^set-cookie: exam_srv=')
+            echo "$h" | grep -o 'exam_srv=[^;]*'; echo "$h" | tr 'A-Z' 'a-z' | grep -o -e 'httponly' -e 'path=/' | sort
+          match: 'exam_srv=[bc]\shttponly\spath=/'
+        - name: app1 is still running
+          run: curl -sS -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/health 2>&1
+          expect: "200"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-shop.conf > /dev/null <<'EOF'
+        upstream exam_shop {
+            zone exam_shop 64k;
+            server 127.0.0.1:8081 route=a drain;
+            server 127.0.0.1:8082 route=b;
+            server 127.0.0.1:8083 route=c;
+            sticky cookie exam_srv path=/ httponly;
+        }
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location / {
+                proxy_pass http://exam_shop;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
