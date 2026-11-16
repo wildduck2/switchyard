@@ -407,8 +407,27 @@ modules:
         objective: "Read what NGINX Plus's health_check and match (http and stream), slow_start, queue, ntlm, state and sticky learn sync with the zone_sync module do; build an active check out of a script that asks each /health, marks servers down and reloads; know where drain, Angie and third-party modules fit; and compare health checks, retries and affinity in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers."
   - id: websockets-and-streaming
     part: "Reverse proxy and load balancing"
-    title: "Websockets and streaming"
-    lessons: []
+    title: "WebSockets and streaming"
+    outcome: "Proxy WebSockets by passing Upgrade and Connection with proxy_set_header, read the 101 and the upgraded connection in the logs, and write the map on $http_upgrade so plain requests keep the 1.29.7 upstream keepalive; keep long-lived connections alive with a heartbeat under proxy_read_timeout, count them against worker_connections, spread them with least_conn and a zone, and bound reloads with worker_shutdown_timeout; stream server-sent events with X-Accel-Buffering from the application and proxy_ignore_headers to overrule it, pass Last-Event-ID, and fit long polls inside proxy_read_timeout; copy traffic to a shadow with mirror and $request_uri, without bodies, and with timeouts so a slow shadow cannot hold clients up; run a forward proxy with the 1.31.0 tunnel module, restricted by host and port, pinned to a group, with idle tunnels closed, and know the NGINX Plus-only tunnel_allow_upstream, tunnel_bind_dynamic and denied; require proxy users to sign in with auth_basic's 407, auth_delay and satisfy any, over a proxy on TLS; and compare the same jobs in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers."
+    lessons:
+      - id: websocket-proxying
+        title: "WebSocket proxying"
+        objective: "Read a WebSocket handshake with a small Python client, see a plain proxy_pass turn it into a 426 because Upgrade and Connection are hop-by-hop, pass the switch on with proxy_set_header the way the how-to does, read the upgraded connection's 101 log line, write the map on $http_upgrade with an empty value for plain requests so an upstream group keeps its connections, and know why WebSockets reach nginx over HTTP/1.1 even with http2 on."
+      - id: long-lived-connections
+        title: "Long-lived connections: timeouts, balancing and reloads"
+        objective: "Count the two connections each WebSocket holds against worker_connections, see proxy_read_timeout close a silent WebSocket and traffic or pings in either direction keep one open, choose a heartbeat and a timeout, spread WebSockets with least_conn and a zone where round robin piles them up, and watch a reload leave an old worker holding a WebSocket until worker_shutdown_timeout closes it."
+      - id: server-sent-events-and-long-polling
+        title: "Server-sent events and long polling"
+        objective: "Read the event stream format, let the application switch buffering off per response with X-Accel-Buffering and see nginx hide the header, take the switch away with proxy_ignore_headers, pass Last-Event-ID for reconnections, give streams a heartbeat under proxy_read_timeout and HTTP/2 to the browser, fit a long poll's hold time inside proxy_read_timeout, and choose between polling, long polling, server-sent events and WebSockets."
+      - id: mirroring-requests
+        title: "Mirroring requests"
+        objective: "Copy every request to a shadow back end with mirror, an internal location and $request_uri, see what a mirror subrequest carries and that the shadow's failures stay out of the answer, mirror without bodies with mirror_request_body off, proxy_pass_request_body off and an empty Content-Length, and show a slow shadow delaying the next request on a keep-alive connection until timeouts in the mirror location bound it."
+      - id: the-tunnel-module
+        title: "CONNECT and the tunnel module"
+        objective: "Run a forward proxy with the 1.31.0 tunnel module, tunnel_pass and a resolver, send HTTPS and plain HTTP through it with curl -x and -p, read what nginx can and cannot see of a tunnel, refuse plain-HTTP proxy requests, restrict targets with maps on $host and $request_port, pin tunnels to a group that fails over with tunnel_next_upstream and closes idle tunnels with tunnel_read_timeout, set the other tunnel_ directives, and name the NGINX Plus-only tunnel_allow_upstream, tunnel_bind_dynamic and denied."
+      - id: proxy-authentication
+        title: "Authenticating proxy users"
+        objective: "Require a password for CONNECT with auth_basic and read the 407 and Proxy-Authenticate it has answered since 1.31.0, tell a wrong password from an unknown user in the error log, slow refusals with auth_delay, let a trusted address in with satisfy any, keep Basic credentials off the wire with a proxy on TLS, and compare WebSockets, streaming, mirroring and CONNECT in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers."
   - id: grpc-and-http2-backends
     part: "Reverse proxy and load balancing"
     title: "gRPC and HTTP/2 back ends"

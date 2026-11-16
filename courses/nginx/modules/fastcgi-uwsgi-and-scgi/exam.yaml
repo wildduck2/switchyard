@@ -1,0 +1,325 @@
+id: fastcgi-uwsgi-and-scgi-exam
+title: "[[fastcgi-uwsgi-and-scgi]] exam: FastCGI, uwsgi and SCGI"
+intro: |
+  The theory part draws 15 of a pool of 20 questions on passing to PHP-FPM, uWSGI and SCGI back ends, the PATH_INFO security rule, memcached reads, protected downloads and WebDAV. The practical part asks you to serve PHP-FPM safely, protect a download with X-Accel-Redirect, and stand up a guarded WebDAV store.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-not-http
+    question: "What is different about a FastCGI back end compared with an HTTP back end?"
+    options:
+      - "It is always faster"
+      - text: "nginx sends it named parameters and a body, not an HTTP request, and the script to run is named in a parameter"
+        correct: true
+      - "It must run on a Unix socket"
+      - "It cannot be load balanced"
+    explain: "SCRIPT_FILENAME, REQUEST_METHOD and the rest are parameters; there is no request line with a URI."
+
+  - id: e-http-host
+    question: "How does a FastCGI back end receive the request's `Host` header with the stock config?"
+    options:
+      - "It does not"
+      - text: "As the HTTP_HOST parameter, from the built-in default `$host$is_request_port$request_port`"
+        correct: true
+      - "As SERVER_NAME"
+      - "Only on a POST"
+    explain: "nginx has a built-in fastcgi_param HTTP_HOST default; every header also becomes an HTTP_ parameter."
+
+  - id: e-keep-conn
+    question: "A `keepalive` pool to PHP-FPM reuses no connections. What is missing?"
+    options:
+      - "proxy_http_version 1.1"
+      - text: "fastcgi_keep_conn on"
+        correct: true
+      - "A larger buffer"
+      - "fastcgi_buffering on"
+    explain: "A FastCGI back end closes each connection unless asked to keep it open."
+
+  - id: e-catch-stderr
+    question: "What does `fastcgi_catch_stderr \"PHP Fatal error\";` do?"
+    options:
+      - "Logs the error only"
+      - text: "Treats a response whose stderr contains that string as invalid, so fastcgi_next_upstream can retry"
+        correct: true
+      - "Hides the error from the client"
+      - "Restarts PHP-FPM"
+    explain: "It turns a known fatal string into an invalid_header for failover."
+
+  - id: e-split
+    question: "`fastcgi_split_path_info ^(.+\\.php)(/.*)$;` on `/app.php/users/7`. What is `PATH_INFO` (from $fastcgi_path_info)?"
+    options:
+      - "/app.php"
+      - text: "/users/7"
+        correct: true
+      - "/app.php/users/7"
+      - "empty"
+    explain: "The first capture is the script, the second is the path info."
+
+  - id: e-tryfiles-empty
+    question: "After `try_files $fastcgi_script_name =404;`, why is `$fastcgi_path_info` empty?"
+    options:
+      - "try_files disables FastCGI"
+      - text: "try_files rewrites the URI, and the split recomputes from it, leaving no trailing path"
+        correct: true
+      - "The regex has one capture"
+      - "PHP cleared it"
+    explain: "Save it to a variable with `set $path_info $fastcgi_path_info;` before try_files."
+
+  - id: e-hole
+    question: "Why can `/uploads/avatar.jpg/x.php` run code on a greedy `location ~ \\.php$` without try_files?"
+    options:
+      - "nginx runs the jpg as HTML"
+      - text: "The URL ends in .php so PHP runs, and cgi.fix_pathinfo walks back to the existing avatar.jpg and executes it"
+        correct: true
+      - "The jpg overwrites a script"
+      - "nginx caches it"
+    explain: "Close it with `try_files $uri =404;`, and with cgi.fix_pathinfo=0 and security.limit_extensions on the PHP side."
+
+  - id: e-limit-ext
+    question: "What does PHP-FPM's `security.limit_extensions = .php` protect against?"
+    options:
+      - "Large uploads"
+      - text: "Parsing a main script whose extension is not .php, so a .jpg resolved by the path-info trick is denied"
+        correct: true
+      - "Slow requests"
+      - "Directory traversal in GET"
+    explain: "It is the PHP-FPM side defence that the lab sets."
+
+  - id: e-uwsgi-scheme
+    question: "What does the `suwsgi://` scheme in `uwsgi_pass` mean?"
+    options:
+      - "uwsgi over UDP"
+      - text: "uwsgi over TLS"
+        correct: true
+      - "A Unix socket"
+      - "A synchronous mode"
+    explain: "suwsgi is secured uwsgi, from 1.5.8."
+
+  - id: e-modifier
+    question: "A Python WSGI app behind uWSGI. What should `uwsgi_modifier1` be?"
+    options:
+      - text: "0, the WSGI value and the default"
+        correct: true
+      - "5, PSGI"
+      - "7, Rack"
+      - "14, CGI"
+    explain: "modifier1 selects the application type in the uwsgi packet."
+
+  - id: e-scgi
+    question: "In the SCGI protocol, which header must come first and which fixed one must be present?"
+    options:
+      - "HTTP_HOST first, SERVER_NAME present"
+      - text: "CONTENT_LENGTH first, and SCGI with value 1 present"
+        correct: true
+      - "SCGI first, CONTENT_TYPE present"
+      - "REQUEST_URI first, HTTPS present"
+    explain: "nginx sends CONTENT_LENGTH; scgi_params sets SCGI 1."
+
+  - id: e-memc-miss
+    question: "A memcached lookup misses. What status does the module return, and how do you fall back?"
+    options:
+      - "500, no fallback"
+      - text: "404, caught with `error_page 404 = @name;` that proxies to the back end"
+        correct: true
+      - "An empty 200"
+      - "502, retried"
+    explain: "A miss is a 404; error_page with = makes it an internal redirect, the cache-aside pattern."
+
+  - id: e-memc-notfound
+    question: "How does `memcached_next_upstream` treat `not_found`?"
+    options:
+      - "Marks the node down"
+      - text: "Never counts it as a failed attempt"
+        correct: true
+      - "Retries all servers"
+      - "Returns 502"
+    explain: "error, timeout and invalid_response are the failures; a missing value is not one."
+
+  - id: e-gzip-flag
+    question: "`memcached_gzip_flag 2;` and a value stored with flag 2. What does nginx do?"
+    options:
+      - "Compresses it"
+      - text: "Sets Content-Encoding: gzip and sends the stored bytes unchanged"
+        correct: true
+      - "Decompresses it"
+      - "Rejects it"
+    explain: "The flag only labels; the stored value must already be gzip."
+
+  - id: e-internal
+    question: "What does `internal;` in a location do?"
+    options:
+      - "Speeds it up"
+      - text: "Allows only internal requests (redirects, X-Accel-Redirect, subrequests); a direct request gets 404"
+        correct: true
+      - "Hides it from logs"
+      - "Disables caching"
+    explain: "It keeps the protected files unreachable except through nginx's own redirect."
+
+  - id: e-xaccel-method
+    question: "A client sends `POST /download`; the app returns `X-Accel-Redirect: /files/x`. What does the internal location see?"
+    options:
+      - "POST /download"
+      - text: "GET /files/x"
+        correct: true
+      - "POST /files/x"
+      - "HEAD /files/x"
+    explain: "X-Accel-Redirect changes the method to GET unless it was HEAD."
+
+  - id: e-dav-methods
+    question: "Which methods does nginx's dav module handle?"
+    options:
+      - "PROPFIND, LOCK, UNLOCK"
+      - text: "PUT, DELETE, MKCOL, COPY, MOVE"
+        correct: true
+      - "GET, POST, PATCH"
+      - "Every WebDAV method"
+    explain: "A client needing PROPFIND or LOCK needs Apache's mod_dav."
+
+  - id: e-db-plus
+    question: "What is NGINX Plus's db module, and the open-source way to a similar result?"
+    options:
+      - "A file store; use the dav module"
+      - text: "A keyed read from Redis into the body or a variable; use the memcached module, the stream module, or njs"
+        correct: true
+      - "A load balancer; use upstream"
+      - "A WAF; use ModSecurity"
+    explain: "db_get reads a Redis key; it is Plus only."
+
+  - id: e-cmd-script-filename
+    kind: command
+    question: "Write the `fastcgi_param` line that sets SCRIPT_FILENAME from the location's root and the script name, so PHP runs the right file."
+    accept:
+      - fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    pattern: '^fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;$'
+    placeholder: fastcgi_param SCRIPT_FILENAME …
+
+  - id: e-cmd-memc-key
+    kind: command
+    question: "Write the directive that sets the memcached lookup key to the request path."
+    accept:
+      - set $memcached_key $uri;
+    pattern: '^set \$memcached_key \$uri;$'
+    placeholder: set $memcached_key …
+
+practical:
+  intro: |
+    Each task starts from a reset node with nginx running and an empty `~/lab`. Write the configuration, test it with `sudo nginx -t`, and reload.
+  tasks:
+    - id: p-php-safe
+      title: PHP that never runs an upload
+      goal: |
+        Start PHP-FPM, then write `/etc/nginx/conf.d/site.conf` with a server for `shop.example.test` on port 80, `root /srv/php`, that runs `.php` files through PHP-FPM on `/run/php/php-fpm.sock` but answers 404, without contacting PHP, for a request whose script file does not exist. A request for `/index.php` must answer as `php`; a crafted request for `/uploads/x.jpg/shell.php` must get 404.
+      hints:
+        - "`location ~ \\.php$ { try_files $uri =404; include fastcgi_params; fastcgi_pass unix:/run/php/php-fpm.sock; ... }`"
+        - "`fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;`"
+      setup: |
+        nlab php >/dev/null 2>&1 || true
+      checks:
+        - name: A real script runs as php
+          run: curl -sS -m 10 http://shop.example.test/index.php 2>&1 | jq -r '.app // "none"' 2>&1
+          expect: php
+          within: 30
+        - name: A crafted upload path is 404
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}\n' 'http://shop.example.test/uploads/x.jpg/shell.php' 2>&1
+          expect: "404"
+      solution: |
+        nlab php
+        sudo tee /etc/nginx/conf.d/site.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            root /srv/php;
+
+            location / {
+                try_files $uri $uri/ /index.php;
+            }
+
+            location ~ \.php$ {
+                try_files $uri =404;
+                include fastcgi_params;
+                fastcgi_pass unix:/run/php/php-fpm.sock;
+                fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-protected
+      title: An authorized download
+      goal: |
+        A back end `app1` runs on `127.0.0.1:8081` and `/home/learner/lab/private/report.txt` holds a file (the setup made both). Write `/etc/nginx/conf.d/dl.conf` with a server for `shop.example.test` on port 80 where `/download` is proxied to app1's `/headers?X-Accel-Redirect=/protected/report.txt`, and `/protected/` is an `internal` location serving `/home/learner/lab/private/`. A request for `/download` must return the file; a direct request for `/protected/report.txt` must get 404.
+      hints:
+        - "`proxy_pass http://127.0.0.1:8081/headers?X-Accel-Redirect=/protected/report.txt;`"
+        - "`location /protected/ { internal; alias /home/learner/lab/private/; }`"
+      setup: |
+        nlab backends 1 >/dev/null 2>&1 || true
+        mkdir -p /home/learner/lab/private
+        printf 'the crown jewels\n' > /home/learner/lab/private/report.txt
+      checks:
+        - name: The download returns the file
+          run: curl -sS -m 10 http://shop.example.test/download 2>&1
+          expect: "the crown jewels"
+          within: 30
+        - name: The protected path is not reachable directly
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://shop.example.test/protected/report.txt 2>&1
+          expect: "404"
+      solution: |
+        sudo tee /etc/nginx/conf.d/dl.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location /download {
+                proxy_pass http://127.0.0.1:8081/headers?X-Accel-Redirect=/protected/report.txt;
+            }
+
+            location /protected/ {
+                internal;
+                alias /home/learner/lab/private/;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-dav
+      title: A guarded WebDAV store
+      goal: |
+        The directory `/home/learner/lab/dav` is owned by the `nginx` user (the setup made it). Write `/etc/nginx/conf.d/store.conf` with a server for `static.example.test` on port 80, `root /home/learner/lab/dav`, where a `PUT` writes a file (creating missing parent directories), a `GET` reads it, and a `DELETE` removes it. Only localhost may use the write methods; anyone may GET.
+      hints:
+        - "`dav_methods PUT DELETE MKCOL COPY MOVE;` and `create_full_put_path on;`"
+        - "`limit_except GET { allow 127.0.0.1; deny all; }`"
+      setup: |
+        sudo install -d -o nginx -g nginx -m 755 /home/learner/lab/dav
+      checks:
+        - name: PUT then GET round-trips a file
+          run: printf 'exam dav\n' | curl -sS -m 10 -T - http://static.example.test/e1.txt >/dev/null 2>&1; curl -sS -m 10 http://static.example.test/e1.txt 2>&1
+          expect: exam dav
+          within: 30
+        - name: A PUT to a missing directory creates the parents
+          run: printf 'deep\n' | curl -sS -m 10 -T - http://static.example.test/x/y/z.txt >/dev/null 2>&1; curl -sS -m 10 http://static.example.test/x/y/z.txt 2>&1
+          expect: deep
+        - name: DELETE removes a file
+          run: printf 'x\n' | curl -sS -m 10 -T - http://static.example.test/e2.txt >/dev/null 2>&1; curl -sS -m 10 -X DELETE http://static.example.test/e2.txt >/dev/null 2>&1; curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://static.example.test/e2.txt 2>&1
+          expect: "404"
+      solution: |
+        sudo tee /etc/nginx/conf.d/store.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/dav;
+
+            location / {
+                dav_methods PUT DELETE MKCOL COPY MOVE;
+                create_full_put_path on;
+                dav_access user:rw group:rw all:r;
+
+                limit_except GET {
+                    allow 127.0.0.1;
+                    deny all;
+                }
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
