@@ -184,12 +184,22 @@ questions:
     options:
       - text: '`proxy_http_version` defaults to 1.1'
         correct: true
-      - text: 'Upstream keepalive is on, `keepalive 32 local`'
+      - text: 'Every `upstream {}` block keeps idle connections, `keepalive 32 local`'
         correct: true
       - text: 'No Connection header is sent by default'
         correct: true
       - 'Host is the client''s by default'
-    explain: 'Before it, HTTP/1.0 with Connection: close and a new connection per request.'
+    explain: 'Before it, HTTP/1.0 with Connection: close and a new connection per request. A bare proxy_pass to an address still gets no cache.'
+
+  - id: e-bare
+    question: 'nginx 1.31.8, `location / { proxy_pass http://127.0.0.1:8081; }` and no `upstream` block. How do you make two requests on one client connection reach the back end on one connection?'
+    options:
+      - 'Nothing: keepalive is on by default since 1.29.7'
+      - 'Add `proxy_http_version 1.1;` and `proxy_set_header Connection "";`'
+      - text: 'Put the server in `upstream app { server 127.0.0.1:8081; }` and `proxy_pass http://app;`'
+        correct: true
+      - 'Add `keepalive 32;` to the location'
+    explain: 'A bare address is an implicit upstream, which the default keepalive cache skips; keepalive is valid only in an upstream block.'
 
   - id: e-1314
     question: 'Since 1.31.4, what does `proxy_set_header Host "";` do for an HTTP/1.1 back end?'

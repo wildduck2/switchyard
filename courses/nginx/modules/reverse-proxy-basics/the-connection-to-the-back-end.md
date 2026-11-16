@@ -1,11 +1,11 @@
 ---
 id: the-connection-to-the-back-end
 title: "The connection to the back end"
-summary: "Since 1.29.7 nginx speaks HTTP/1.1 to back ends, keeps up to 32 idle connections per worker for each upstream, and sends no Connection header, where every nginx before opened a new connection for each request. Prove a reused connection from the back end's own view, see what HTTP/1.0 and Connection close cost, why chunked answers to HTTP/1.0 are the back end's bug, and the 1.31.4 rule that Host and :authority are always sent. Then choose the source address with proxy_bind, meet the NGINX Plus-only proxy_bind_dynamic, proxy_allow_upstream and proxy_request_dynamic, and compare the whole module with Apache httpd, HAProxy, Caddy, Traefik and Envoy."
+summary: "Since 1.29.7 nginx speaks HTTP/1.1 to back ends and sends no Connection header, and every upstream {} group keeps up to 32 idle connections per worker, where every nginx before opened a new connection for each request. A bare proxy_pass to an address still does: it gets no cache. Prove a reused connection from the back end's own view, see what a bare address, HTTP/1.0 and Connection close cost, why chunked answers to HTTP/1.0 are the back end's bug, and the 1.31.4 rule that Host and :authority are always sent. Then choose the source address with proxy_bind, meet the NGINX Plus-only proxy_bind_dynamic, proxy_allow_upstream and proxy_request_dynamic, and compare the whole module with Apache httpd, HAProxy, Caddy, Traefik and Envoy."
 minutes: 40
 objectives:
-  - "State the 1.29.7 defaults: `proxy_http_version 1.1`, `keepalive 32 local` in every upstream, no `Connection` header"
-  - "Prove a reused back end connection from labapp's `client` port, and see HTTP/1.0, `Connection: close` and `keepalive 0` open one per request"
+  - "State the 1.29.7 defaults: `proxy_http_version 1.1` and no `Connection` header everywhere, `keepalive 32 local` in every `upstream` block, and no cache for a bare `proxy_pass` to an address"
+  - "Prove a reused back end connection from labapp's `client` port, and see a bare address, HTTP/1.0, `Connection: close` and `keepalive 0` open one per request"
   - "Explain why a chunked answer to an HTTP/1.0 request is the back end's bug"
   - "Apply the 1.31.4 rule: `Host` always sent to HTTP/1.1 back ends, `:authority` to HTTP/2 and gRPC ones"
   - "Choose the source address of back end connections with `proxy_bind`, and say what `transparent` needs"
@@ -30,6 +30,8 @@ sources:
     url: https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_request_dynamic
   - title: "nginx: proxy_pass_trailers"
     url: https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass_trailers
+  - title: "nginx source: ngx_http_upstream_keepalive_module.c (the default cache skips implicit upstreams)"
+    url: https://github.com/nginx/nginx/blob/master/src/http/modules/ngx_http_upstream_keepalive_module.c
   - title: "nginx source: the Host fallback in ngx_http_proxy_create_request"
     url: https://github.com/nginx/nginx/blob/master/src/http/modules/ngx_http_proxy_module.c
   - title: "RFC 9112: HTTP/1.1, the Host header (section 3.2)"
@@ -60,7 +62,7 @@ sources:
 
 ## The 1.29.7 defaults
 
-For most of its life nginx spoke HTTP/1.0 to back ends, sent `Connection: close`, and opened a new TCP connection for every request. Keeping connections took three lines everyone copied: `keepalive` in an `upstream` block, `proxy_http_version 1.1;`, and `proxy_set_header Connection "";`. nginx 1.29.7 (March 2026) made that the default, in two lines of its changelog:
+For most of its life nginx spoke HTTP/1.0 to back ends, sent `Connection: close`, and opened a new TCP connection for every request. Keeping connections took three lines everyone copied: `keepalive` in an `upstream` block, `proxy_http_version 1.1;`, and `proxy_set_header Connection "";`. nginx 1.29.7 (March 2026) made that the default for `upstream` groups, in two lines of its changelog:
 
 - "Change: now the "keepalive" directive in the "upstream" block is enabled by default."
 - "Change: now ngx_http_proxy_module supports keepalive by default; the default value for "proxy_http_version" is "1.1"; the "Connection" proxy header is not sent by default anymore."
@@ -73,11 +75,13 @@ For most of its life nginx spoke HTTP/1.0 to back ends, sent `Connection: close`
 - [`proxy_http_version`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_http_version) (1.1.4): "Since 1.29.7, version 1.1 is used by default. Before 1.29.7, version 1.0 was used by default." Version `2` (1.29.4) speaks HTTP/2 to the back end and "requires the ngx_http_v2_module module"; [[grpc-and-http2-backends]] uses it.
 - [`keepalive`](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#keepalive): "The connections parameter sets the maximum number of idle keepalive connections to upstream servers that are preserved in the cache of each worker process." 32 by default. **`local`** (1.29.7), also the default, means the cached connections "are not shared between different locations". It "does not limit the total number of connections to upstream servers": busy workers open as many as they need, and only the idle ones are kept. `keepalive 0` turns the cache off. Its companions `keepalive_requests` (1000), `keepalive_time` (1h) and `keepalive_timeout` (60s) end cached connections, and [[upstreams-and-load-balancing]] tunes them all.
 
-A `proxy_pass` to a plain address gets the same cache, as the next section shows. nginx.org's stable 1.30 has these defaults too; Ubuntu's own package, 1.28.3, does not, and on anything older than 1.29.7 the three copied lines are still needed. On 1.31.8 they do no harm.
+The default cache belongs to `upstream` blocks. A `proxy_pass` to a bare address, `proxy_pass http://127.0.0.1:8081;` with no `upstream {}` around it, is an **implicit upstream**, and the function that gives every group its default `keepalive 32 local` passes over those: `/* skip implicit upstreams */ if (uscfp[i]->srv_conf == NULL) continue;` in `ngx_http_upstream_keepalive_init_main_conf`. So a bare address gets HTTP/1.1 and no `Connection` header like everything else, and still a new connection for every request, as the next section shows. To keep connections to one back end, give it a group of one: `upstream app { server 127.0.0.1:8081; }` and `proxy_pass http://app;`.
+
+nginx.org's stable 1.30 has these defaults too; Ubuntu's own package, 1.28.3, does not, and on anything older than 1.29.7 the three copied lines are still needed. On 1.31.8 they do no harm.
 
 ## Seeing a connection reused
 
-labapp's `client` is the address and port of the connection it was asked on. The same port twice means the same connection. Four locations, one upstream:
+labapp's `client` is the address and port of the connection it was asked on. The same port twice means the same connection. Five locations: two `upstream` groups and one bare address:
 
 ```console runnable
 $ nlab backends 1
@@ -126,17 +130,17 @@ nginx: configuration file /etc/nginx/nginx.conf test is successful
 
 $ i=0; until curl -sS -m 10 http://example.test/zero/ 2>/dev/null | grep -q '"app"' || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done; for p in keep plain http10 close zero; do printf '%-9s %s\n' "/$p/" "$(curl -sS -m 10 "http://example.test/$p/" "http://example.test/$p/" | jq -r .client | paste -sd ' ' -)"; done
 /keep/    127.0.0.1:43120 127.0.0.1:43120
-/plain/   127.0.0.1:43122 127.0.0.1:43122
+/plain/   127.0.0.1:43122 127.0.0.1:43124
 /http10/  127.0.0.1:43126 127.0.0.1:43128
 /close/   127.0.0.1:43130 127.0.0.1:43132
 /zero/    127.0.0.1:43134 127.0.0.1:43136
 ```
-<!-- capture: the same port twice for /keep/ and /plain/ only; the port numbers vary -->
+<!-- capture: the same port twice for /keep/ only, two ports for /plain/ and the rest; the port numbers vary -->
 
 **One curl with two URLs** sends both requests on its one connection to nginx, so both reach the same nginx worker, and each worker has its own cache. `paste -sd ' ' -` joins the two answers on one line.
 
 - **`/keep/`**, the defaults: the second request went out on the connection the first one used. No TCP handshake, and for an HTTPS back end no TLS handshake either.
-- **`/plain/`**, a plain address with no `upstream` block: the same, since nginx makes a group of one for it, with the same default cache.
+- **`/plain/`**, the same back end as a bare address with no `upstream` block: two connections. The request was HTTP/1.1 with no `Connection` header, so labapp kept its side open, but an implicit upstream has no cache, and nginx closed the connection after the answer.
 - **`/http10/`**: an HTTP/1.0 request without a `Connection: keep-alive` asks the server to close after answering, and labapp did.
 - **`/close/`**: an HTTP/1.1 request with `Connection: close` says the same.
 - **`/zero/`**: labapp would have kept the connection, but `keepalive 0` gives nginx nowhere to keep it, so nginx closed it.
@@ -157,15 +161,18 @@ $ tail -n 10 /var/lib/nlab/log/app1.log | cut -d'"' -f2 | uniq -c; curl -sS -m 1
 `uniq -c` counts repeated lines. `Host: app` is `$proxy_host`, the group's name, as in the third lesson. What a new connection per request costs shows in the kernel: each closed connection stays in `TIME-WAIT` for about a minute, holding a port, and at a few thousand requests a second the ports run out. Count them for 200 requests through each kind of location:
 
 ```console runnable
-$ for p in keep close; do b=$(ss -Htan state time-wait '( sport = :8081 or dport = :8081 )' | wc -l); ab -q -n 200 -c 10 "http://example.test/$p/" > /dev/null; a=$(ss -Htan state time-wait '( sport = :8081 or dport = :8081 )' | wc -l); echo "/$p/: $((a - b)) new connections in TIME-WAIT"; done
+$ for p in keep plain close; do b=$(ss -Htan state time-wait '( sport = :8081 or dport = :8081 )' | wc -l); ab -q -n 200 -c 10 "http://example.test/$p/" > /dev/null; a=$(ss -Htan state time-wait '( sport = :8081 or dport = :8081 )' | wc -l); echo "/$p/: $((a - b)) new connections in TIME-WAIT"; done
 /keep/: 0 new connections in TIME-WAIT
+/plain/: 200 new connections in TIME-WAIT
 /close/: 200 new connections in TIME-WAIT
 ```
-<!-- capture: about 0 for /keep/ and about 200 for /close/; older entries expiring during the run can lower the second -->
+<!-- capture: about 0 for /keep/ and about 200 for /plain/ and /close/; older entries expiring during the run can lower the later ones -->
+
+**`/plain/`** closed its connections from nginx's side, **`/close/`** from labapp's, and the filter counts both ends of port 8081.
 
 - **`ss -Htan state time-wait '( ... )'`** lists TCP sockets (`-t`) by number (`-n`), of all states (`-a`) narrowed to `time-wait`, with no header line (`-H`), to or from port 8081; `wc -l` counts them before and after.
 - **`ab -q -n 200 -c 10`**, ApacheBench, sends 200 requests, 10 at a time, quietly; its report goes to `/dev/null`.
-- **`/keep/`** reused a few connections for all 200 requests. **`/close/`** made 200, and left 200 sockets waiting.
+- **`/keep/`** reused a few connections for all 200 requests. **`/plain/`** and **`/close/`** made 200 each, and left 200 sockets waiting each time.
 
 A location can still send a `Connection` header when it needs one: WebSockets need `Connection: upgrade` ([[websockets-and-streaming]]), and trailers from the back end need `proxy_set_header Connection "te";` with `TE: trailers` and [`proxy_pass_trailers`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass_trailers) `on` (1.27.2, [[headers-and-cors]]), whose docs example still carries the line `# proxy_http_version 1.1;  #for versions before 1.29.7`.
 
@@ -297,6 +304,7 @@ $ sudo rm /etc/nginx/conf.d/app.conf; sudo nginx -s reload
 ```
 
 ```mistakes
+- **Expecting `proxy_pass http://127.0.0.1:8081;` to keep connections.** A bare address is an implicit upstream with no cache; put the server in an `upstream {}` block.
 - **Copying `proxy_http_version 1.1;` and `proxy_set_header Connection "";` everywhere.** Harmless on 1.29.7 and later, needed only on older nginx.
 - **A stray `proxy_set_header Connection close;`.** Every request opens a new connection, and the TIME-WAIT sockets pile up.
 - **`proxy_http_version 1.0;` left from an old config.** The same cost, and no chunked answers.
@@ -309,7 +317,7 @@ $ sudo rm /etc/nginx/conf.d/app.conf; sudo nginx -s reload
 
 ```quiz
 id: ct-defaults
-question: "nginx 1.31.8, `location / { proxy_pass http://127.0.0.1:8081; }` and nothing else. Which are true? Choose all that apply."
+question: "nginx 1.31.8, `upstream app { server 127.0.0.1:8081; }` and `location / { proxy_pass http://app; }`, nothing else. Which are true? Choose all that apply."
 options:
   - text: "The back end gets HTTP/1.1 requests"
     correct: true
@@ -318,7 +326,19 @@ options:
   - text: "No Connection header is sent"
     correct: true
   - "Each request opens a new connection"
-explain: "All three became defaults in 1.29.7; before it, HTTP/1.0, Connection: close and no cache."
+explain: "All three became defaults in 1.29.7 for upstream groups; before it, HTTP/1.0, Connection: close and no cache."
+```
+
+```quiz
+id: ct-bare
+question: "nginx 1.31.8 has `location / { proxy_pass http://127.0.0.1:8081; }` and no `upstream` block. Two requests arrive on one client connection. What does the back end see?"
+options:
+  - "One connection for both: keepalive is on by default"
+  - text: "Two connections, both HTTP/1.1 with no Connection header"
+    correct: true
+  - "Two HTTP/1.0 connections with Connection: close"
+  - "One connection, but only if proxy_http_version 1.1 is set"
+explain: "A bare address is an implicit upstream, and the default keepalive cache skips implicit upstreams; a one-server upstream block keeps the connection."
 ```
 
 ```quiz
@@ -399,7 +419,7 @@ explain: "All three appeared in 1.29.3 for the commercial subscription; proxy_bi
 id: ct-reuse
 title: Bring an old configuration up to date
 goal: |
-  `app1` runs on 127.0.0.1:8081, and the setup writes `/etc/nginx/conf.d/legacy.conf`, a configuration from nginx's HTTP/1.0 days: `api.example.test` proxies to app1 with `proxy_http_version 1.0;` and `proxy_set_header Connection close;`, so every request opens a new connection. Change it so that two requests on one client connection (`curl URL URL`) reach app1 on one connection, app1 receives HTTP/1.1 requests with no `Connection` header, and the `Host` it receives stays `api.example.test`. Reload.
+  `app1` runs on 127.0.0.1:8081, and the setup writes `/etc/nginx/conf.d/legacy.conf`, a configuration from nginx's HTTP/1.0 days: `api.example.test`'s `/` proxies to app1's bare address with `proxy_http_version 1.0;` and `proxy_set_header Connection close;`, so every request opens a new connection. Its `/direct/` is a bare `proxy_pass` with the 1.31.8 defaults, there for comparison: leave it as it is. Change `/` so that two requests on one client connection (`curl URL URL`) reach app1 on one connection, app1 receives HTTP/1.1 requests with no `Connection` header, and the `Host` it receives stays `api.example.test`. Reload.
 setup: |
   nlab backends 1 > /dev/null
   sudo tee /etc/nginx/conf.d/legacy.conf > /dev/null <<'EOF'
@@ -413,20 +433,30 @@ setup: |
           proxy_set_header   Connection close;
           proxy_pass         http://127.0.0.1:8081;
       }
+      location /direct/ {
+          proxy_pass http://127.0.0.1:8081;
+      }
   }
   EOF
   sudo nginx -s reload
 hints:
-  - "Since 1.29.7 the defaults keep connections: remove what turns them off."
+  - "Remove the two lines that turn reuse off; `/direct/` shows that is not enough."
+  - "A bare address has no connection cache: put app1 in `upstream app { server 127.0.0.1:8081; }` and `proxy_pass http://app;`."
   - "Keep the `Host` line; the location still has its own `proxy_set_header` list."
 checks:
-  - name: two requests on one client connection share one back end connection
+  - name: two requests on one client connection share one back end connection on /
     run: |
       out=$(curl -sS -m 10 http://api.example.test/ http://api.example.test/ 2>&1 | jq -r .client 2>&1); echo "$out" | wc -l | tr -d ' '; echo "$out" | sort -u | wc -l | tr -d ' '
     expect: |
       2
       1
     within: 30
+  - name: the bare address on /direct/ still opens one connection per request
+    run: |
+      out=$(curl -sS -m 10 http://api.example.test/direct/ http://api.example.test/direct/ 2>&1 | jq -r .client 2>&1); echo "$out" | wc -l | tr -d ' '; echo "$out" | sort -u | wc -l | tr -d ' '
+    expect: |
+      2
+      2
   - name: app1 receives HTTP/1.1 and no Connection header
     run: |
       curl -sS -m 10 http://api.example.test/ 2>&1 | jq -r '.headers.Connection // "no Connection header"' 2>&1; tail -n 1 /var/lib/nlab/log/app1.log | cut -d'"' -f2 | cut -d' ' -f3
@@ -438,13 +468,20 @@ checks:
     expect: api.example.test
 solution: |
   sudo tee /etc/nginx/conf.d/legacy.conf > /dev/null <<'EOF'
+  upstream app {
+      server 127.0.0.1:8081;
+  }
+
   server {
       listen 80;
       server_name api.example.test;
 
       location / {
           proxy_set_header Host $host;
-          proxy_pass       http://127.0.0.1:8081;
+          proxy_pass       http://app;
+      }
+      location /direct/ {
+          proxy_pass http://127.0.0.1:8081;
       }
   }
   EOF
@@ -505,7 +542,7 @@ Every proxy in this course passes a request on and an answer back. They differ i
 
 **Apache httpd.** [mod_proxy](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html) maps a path to a URL with `ProxyPass "/foo" "http://foo.example.com/bar"`, the same prefix replacement as nginx's URI part, and the same warning: "If the first argument ends with a trailing /, the second argument should also end with a trailing /, and vice versa." It sends the `ProxyPass` host unless `ProxyPreserveHost On`, which it says "should normally be turned Off", the opposite of the usual nginx advice. Unlike nginx it tells the back end who asked without being told: with `ProxyAddHeaders On`, the default, mod_proxy_http adds `X-Forwarded-For` ("The IP address of the client"), `X-Forwarded-Host` and `X-Forwarded-Server`, though not `X-Forwarded-Proto`, which takes `RequestHeader set`. `ProxyPassReverse` is `proxy_redirect`, for "the Location, Content-Location and URI headers on HTTP redirect responses", but never implied: every mount needs both lines. [mod_remoteip](https://httpd.apache.org/docs/2.4/mod/mod_remoteip.html) is realip, walking the header "in Right-to-Left order"; its `RemoteIPTrustedProxy` refuses private addresses a proxy reports, where `RemoteIPInternalProxy` accepts them.
 
-**HAProxy.** A `frontend` accepts, chooses a `backend` with `use_backend` or `default_backend`, and the backend's `server` lines are the addresses ([3.2 manual](https://docs.haproxy.org/3.2/configuration.html)). HAProxy is a load balancer first and leaves the request as the client sent it: path, `Host` and all. [`option forwardfor`](https://www.haproxy.com/documentation/haproxy-configuration-tutorials/proxying-essentials/client-ip-preservation/add-x-forward-for-header/), in a `defaults`, `frontend`, `listen` or `backend` section, adds the client's address in `X-Forwarded-For`, as a header line of its own after any the client sent, so the server must read the last one; `except` skips a network, and `if-none` adds it only "when it isn't already present", which trusts the client. Everything else is `http-request set-header`, such as `http-request set-header X-Forwarded-Proto https if { ssl_fc }`, which replaces a client's value as nginx's `proxy_set_header` does. And it keeps server connections open by default: "By default HAProxy operates in keep-alive mode with regards to persistent connections", which nginx only matched in 1.29.7.
+**HAProxy.** A `frontend` accepts, chooses a `backend` with `use_backend` or `default_backend`, and the backend's `server` lines are the addresses ([3.2 manual](https://docs.haproxy.org/3.2/configuration.html)). HAProxy is a load balancer first and leaves the request as the client sent it: path, `Host` and all. [`option forwardfor`](https://www.haproxy.com/documentation/haproxy-configuration-tutorials/proxying-essentials/client-ip-preservation/add-x-forward-for-header/), in a `defaults`, `frontend`, `listen` or `backend` section, adds the client's address in `X-Forwarded-For`, as a header line of its own after any the client sent, so the server must read the last one; `except` skips a network, and `if-none` adds it only "when it isn't already present", which trusts the client. Everything else is `http-request set-header`, such as `http-request set-header X-Forwarded-Proto https if { ssl_fc }`, which replaces a client's value as nginx's `proxy_set_header` does. And it keeps server connections open by default: "By default HAProxy operates in keep-alive mode with regards to persistent connections", which nginx only matched in 1.29.7, and then only for `upstream` groups.
 
 **Caddy.** [`reverse_proxy`](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) takes a matcher and upstreams, and "Upstream addresses cannot contain paths or query strings": the path goes unchanged, and `handle_path /prefix/*` strips a prefix before it, with the warning to "be aware of the subfolder problem", the one `proxy_redirect` and `proxy_cookie_path` exist for. Its defaults are the opposite of nginx's: "By default, Caddy passes through incoming headers—including Host—to the backend without modifications", except that it sets `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`, and "will ignore their values from incoming requests, to prevent spoofing" unless the client is in `trusted_proxies`. `header_up` and `header_down` set, add with `+`, delete with `-` and replace with a regular expression on the way up and down. For an HTTPS upstream it sends the upstream's own name since v2.11.0, "so it is no longer necessary to explicitly override the Host header".
 
