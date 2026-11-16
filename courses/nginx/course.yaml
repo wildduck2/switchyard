@@ -210,7 +210,26 @@ modules:
   - id: logging
     part: "HTTP in depth"
     title: "Logging"
-    lessons: []
+    outcome: "Write access logs in formats of your own, JSON among them, buffered, compressed, conditional, per host and for TCP sessions; read the error log and choose its levels and destinations; send both logs to syslog; rotate them safely with a reopen; and debug one client at a time with nginx-debug and debug_connection, knowing how Apache httpd, HAProxy, Caddy, Traefik and Envoy log the same traffic."
+    lessons:
+      - id: access-log-and-log-format
+        title: "The access log and log_format"
+        objective: "Read every field of the stock main format against the predefined combined, write formats of your own with the variables that exist at log time, give servers their own logs or several, turn logging off, and say where a request is logged after an internal redirect and when subrequests are logged."
+      - id: escaping-and-json
+        title: "Escaping and JSON logs"
+        objective: "See what default escaping does to quotes, backslashes and bytes outside ASCII, write a JSON log with escape=json that every line of parses, keep values that may be empty or lists quoted, know when escape=none is safe, and query the log with jq."
+      - id: buffers-conditions-and-paths
+        title: "Buffers, conditions and log paths"
+        objective: "Buffer and compress the access log with buffer, flush and gzip, read the errors nginx -t gives for them, log on a condition with if= and a map, sample with split_clients, write per-host logs with variables in the path and open_log_file_cache, log TCP sessions with the stream log module, and say what NGINX Plus's session log adds."
+      - id: the-error-log
+        title: "The error log"
+        objective: "Read an error log line field by field, choose among the eight levels and know what each one carries, give a server or location its own error log or several, match error lines to access lines by connection number, avoid the error_log off file, silence missing files with log_not_found, and say what NGINX Plus's JSON error log and error_log_tag add."
+      - id: syslog-and-rotation
+        title: "Syslog, reopening and rotation"
+        objective: "Send the access and error logs to syslog with server, facility, severity, tag and nohostname, read the priority and header of each message on a small UDP listener, know what syslog logging refuses and loses, and rotate logs in production the way the package's logrotate file does: rename, create, reopen, and compress later."
+      - id: the-debug-log
+        title: "The debug log"
+        objective: "Tell the stock binary from nginx-debug, see what the debug level does on each, follow one request through a debug log by its connection number, debug only chosen clients with debug_connection, keep the log in memory, run the system nginx as nginx-debug, and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy log."
   - id: connections-and-limits
     part: "HTTP in depth"
     title: "Connections and limits"
