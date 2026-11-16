@@ -175,23 +175,8 @@ The working is where you notice things. `650` becomes `650.00` both in what is p
 
 The program is too big to write at once, so break it into parts, as [[problem-solving]] did, until each part is small enough to write and test on its own. Follow one command through the program:
 
-```text
-  the words you type                    budget.txt
-  add 2026-11-03 food 12.50 Lunch       2026-11-01,rent,650.00,November rent
-           |                                     |
-           v                                     v
-    commands: parse_args              store: load reads each line
-    words into a Command              into an Entry
-           |                                     |
-           +----------------+--------------------+
-                            v
-              commands: run does the command
-                 on the list of entries
-                            |
-          +-----------------+------------------+
-          v                                    v
-  store: save writes the            the text to print:
-  entries back to budget.txt        added: ..., the list or the report
+```figure capstone-one-command
+One command, start to end: the words and the file come in at the top, `commands: run` does the work, and the results go out at the bottom.
 ```
 
 Under every part sit two more that each of them uses: the data itself, entries with their dates and categories, and money, the amounts and how they are written. That gives one Rust **module** per part, each in its own file, the way [[organizing-code]] split a program up:
