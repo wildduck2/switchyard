@@ -1,0 +1,324 @@
+id: nats-jetstream-compared-exam
+title: "[[nats-jetstream-compared]] exam: NATS JetStream compared"
+intro: |
+  The theory part asks about core NATS and subjects, queue groups and request-reply, streams and their limits and retention policies, consumers and acknowledgements, deduplication, atomic batches, the KV store, and how each compares with Kafka. The practical part asks you to read part of a stream with a filtered consumer, deduplicate retries on both systems, and keep the same configuration table in a KV bucket and a compacted topic.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-core
+    question: 'What does core NATS guarantee for a message published while no client subscribes to its subject?'
+    options:
+      - 'It is kept until the first subscriber arrives'
+      - text: 'Nothing: it is discarded, because core NATS is at most once'
+        correct: true
+      - 'It is redelivered until acknowledged'
+      - 'It is written to the default stream'
+    explain: 'Storage is JetStream''s job; a stream captures subjects whether anyone subscribes or not.'
+
+  - id: e-wild
+    question: 'Which subscription receives `time.us.east.atlanta`?'
+    options:
+      - '`time.*.east`'
+      - text: '`time.us.>`'
+        correct: true
+      - text: '`*.*.east.>`'
+        correct: true
+      - '`time.>.atlanta`'
+    explain: '`*` matches one token, `>` one or more and only at the end.'
+
+  - id: e-queue
+    question: 'How does a NATS queue group differ from a Kafka consumer group on a one-partition topic?'
+    options:
+      - text: 'The queue group gives each message to one member, so every member works; the consumer group gives the partition to one member and the others idle'
+        correct: true
+      - 'They behave the same'
+      - 'The queue group keeps offsets; the consumer group does not'
+      - 'The consumer group splits messages; the queue group splits subjects'
+    explain: 'Kafka splits partitions. Share groups split records, like a JetStream consumer or a queue group.'
+
+  - id: e-noresp
+    question: 'Why does a NATS request to a subject with no subscriber fail at once instead of timing out?'
+    options:
+      - 'The client checks a registry first'
+      - text: 'The server knows there is no interest and answers with a no-responders status'
+        correct: true
+      - 'Requests are stored and retried'
+      - 'The request goes to a dead-letter subject'
+    explain: 'Over Kafka the requester can only wait out its own timeout.'
+
+  - id: e-pub-j
+    question: 'What does `nats pub -J` add over a plain `nats pub`?'
+    options:
+      - 'It stores the message; a plain publish is never stored'
+      - text: 'It waits for a PubAck naming the stream and sequence, or an error such as no responders'
+        correct: true
+      - 'It encrypts the message'
+      - 'It publishes to every stream'
+    explain: 'A stream captures plain publishes too; the publisher just never learns whether.'
+
+  - id: e-discard
+    question: 'A stream has max-msgs 100. With which discard policy does a producer get an error when the stream is full?'
+    options:
+      - 'old'
+      - text: 'new'
+        correct: true
+      - 'interest'
+      - 'workqueue'
+    explain: 'Discard old drops the oldest message to make room. Kafka has no discard-new: retention always drops the oldest.'
+
+  - id: e-order
+    question: 'Why is a single JetStream stream totally ordered while a Kafka topic is ordered only per partition?'
+    options:
+      - text: 'A stream is one log with one sequence on one leader; a topic is many partition logs on different brokers'
+        correct: true
+      - 'JetStream sorts messages by timestamp'
+      - 'Kafka does not keep order at all'
+      - 'JetStream uses a global clock'
+    explain: 'That is also why a stream''s write throughput is one leader''s, and NATS splits load by subject.'
+
+  - id: e-retention
+    question: 'In an interest-retention stream with two consumers, when is a message removed?'
+    options:
+      - 'When the first consumer acknowledges it'
+      - text: 'When both consumers have acknowledged it, or a limit removes it'
+        correct: true
+      - 'Never; interest streams keep everything'
+      - 'When it is delivered'
+    explain: 'A work-queue stream removes it on the one consumer''s ack.'
+
+  - id: e-workq
+    question: 'Why does adding a second unfiltered consumer to a work-queue stream fail?'
+    options:
+      - 'Work-queue streams allow no consumers'
+      - text: 'A work queue allows one consumer per subject, so consumer filters must not overlap; more workers means more clients on the one consumer'
+        correct: true
+      - 'Only push consumers are allowed'
+      - 'The stream is full'
+    explain: 'The server answers with "multiple non-filtered consumers not allowed on workqueue stream".'
+
+  - id: e-perkey
+    question: 'Which JetStream setting removes the old value of a key as soon as a new one is stored, where Kafka compaction removes it later?'
+    options:
+      - '`--max-age`'
+      - text: '`--max-msgs-per-subject`'
+        correct: true
+      - '`--dupe-window`'
+      - '`--discard new`'
+    explain: 'Kafka''s log cleaner works on closed segments, when the dirty ratio is reached.'
+
+  - id: e-seqs
+    question: 'A consumer prints `tries: 2 / cons seq: 6 / str seq: 4`. Which is true?'
+    options:
+      - text: 'Stream message 4 is on its second delivery, the consumer''s sixth delivery overall'
+        correct: true
+      - 'Message 6 has been tried twice'
+      - 'Four messages are pending'
+      - 'The stream has six messages'
+    explain: 'Consumer sequences count deliveries, redeliveries included.'
+
+  - id: e-ackwait
+    question: 'A worker takes a message from a pull consumer with ack wait 30 s and max deliver 3, then crashes. What happens?'
+    options:
+      - 'The message is lost'
+      - text: 'After 30 s it is delivered again, up to three deliveries in all; then the server stops delivering it, publishes a max-deliveries advisory, and the message stays in the stream'
+        correct: true
+      - 'It moves to a dead-letter stream after one try'
+      - 'The consumer is deleted'
+    explain: 'JetStream has no built-in dead-letter stream; the advisory carries the stream sequence.'
+
+  - id: e-answers
+    question: 'Match JetStream''s nak and term to Kafka share-group acknowledgement types.'
+    options:
+      - text: 'nak is RELEASE, term is REJECT'
+        correct: true
+      - 'nak is REJECT, term is RELEASE'
+      - 'nak is ACCEPT, term is RENEW'
+      - 'Neither has an equivalent'
+    explain: 'In progress (+WPI) is RENEW; ack is ACCEPT.'
+
+  - id: e-start
+    question: 'Which nats consumer add flag creates a consumer that starts at messages stored in the last ten minutes?'
+    options:
+      - '`--deliver new`'
+      - text: '`--deliver 10m`'
+        correct: true
+      - '`--deliver last`'
+      - '`--wait 10m`'
+    explain: 'A number is a start sequence, a duration a start time. --wait is the ack wait.'
+
+  - id: e-offset-base
+    question: 'A JetStream consumer starting at sequence 5 and a Kafka console consumer at `--offset 4` read the same one-partition data published the same way. Why the different numbers?'
+    options:
+      - text: 'JetStream sequences start at 1 and Kafka offsets at 0'
+        correct: true
+      - 'Kafka skips the first record'
+      - 'JetStream counts headers as messages'
+      - 'They do not read the same records'
+    explain: 'The fifth message is sequence 5 and offset 4.'
+
+  - id: e-dedup
+    question: 'Which duplicates does Kafka''s idempotent producer remove, and which does JetStream''s Nats-Msg-Id remove?'
+    options:
+      - text: 'Kafka: the same producer session''s internal retries; JetStream: any message with an id already seen in the stream''s duplicate window, from any client'
+        correct: true
+      - 'Both remove every duplicate forever'
+      - 'Kafka: any record with the same key; JetStream: the same body'
+      - 'Kafka: none; JetStream: none'
+    explain: 'An application-level retry in Kafka is a new record; JetStream consults only the id, within the window.'
+
+  - id: e-expected
+    question: 'Which header makes a JetStream publish succeed only if the last message on its subject has a given sequence?'
+    options:
+      - '`Nats-Msg-Id`'
+      - '`Nats-Expected-Stream`'
+      - text: '`Nats-Expected-Last-Subject-Sequence`'
+        correct: true
+      - '`Nats-Rollup`'
+    explain: 'It is optimistic concurrency per subject; KV update uses it. Kafka has no conditional append.'
+
+  - id: e-batch
+    question: 'What can a Kafka transaction do that a JetStream atomic batch cannot?'
+    options:
+      - 'Store several messages all or nothing'
+      - text: 'Span several topics and partitions and commit a consumer group''s offsets in the same atomic step'
+        correct: true
+      - 'Hide uncommitted messages from readers'
+      - 'Be retried'
+    explain: 'An atomic batch covers one stream, up to 1,000 messages, and no consumer progress.'
+
+  - id: e-kv
+    question: 'In a KV bucket, `nats kv update B k v 7` fails with `wrong last sequence: 9`. What should the writer do?'
+    options:
+      - 'Retry the same command'
+      - text: 'Read the key again (now at revision 9), decide again, and update with revision 9'
+        correct: true
+      - 'Purge the key'
+      - 'Raise the history'
+    explain: 'Compare-and-set refuses a write based on a stale read.'
+
+  - id: e-kv-cmd
+    kind: command
+    question: 'Create a KV bucket named `SETTINGS` that keeps 10 values per key.'
+    accept:
+      - nats kv add SETTINGS --history 10
+      - nats kv add SETTINGS --history=10
+    pattern: '^nats kv add SETTINGS --history[ =]10$'
+    placeholder: nats kv …
+
+  - id: e-stream-cmd
+    kind: command
+    question: 'Without any prompt, create a stream `LOGS` on the subjects `logs.>` that drops messages older than one hour, accepting the defaults for everything else.'
+    accept:
+      - nats stream add LOGS --subjects 'logs.>' --max-age 1h --defaults
+      - nats stream add LOGS --subjects "logs.>" --max-age 1h --defaults
+      - nats stream add LOGS --max-age 1h --subjects 'logs.>' --defaults
+    pattern: '^nats stream add LOGS (--subjects [''"]logs\.>[''"] --max-age 1h|--max-age 1h --subjects [''"]logs\.>[''"]) --defaults$'
+    placeholder: nats stream add …
+
+  - id: e-pick
+    question: 'Which job points to NATS JetStream rather than Kafka?'
+    options:
+      - 'One event stream of hundreds of MB/s replayed by many teams for months'
+      - 'Change data capture with Debezium into stream processors'
+      - text: 'Service-to-service request-reply and work queues with per-message redelivery, at small sites with little memory'
+        correct: true
+      - 'Exactly-once processing between topics with transactions'
+    explain: 'The other three are Kafka''s strengths: partitions, the Connect and Streams ecosystem, and transactions.'
+
+practical:
+  intro: |
+    Three tasks on the lab's NATS server and Kafka node. Starting the practical part builds the stream `P_ORDERS` with six messages and the file `~/lab/exam-nats/ids.txt`.
+  setup: |
+    @include shared/nats.sh
+    stop_nats_clients
+    drop_streams P_ORDERS P_PAY
+    drop_kv P_CONFIG
+    mkdir -p /home/learner/lab/exam-nats
+    rm -f /home/learner/lab/exam-nats/*
+    printf 'p-1\np-2\np-1\np-3\np-2\n' > /home/learner/lab/exam-nats/ids.txt
+    nats stream add P_ORDERS --subjects 'porders.>' --defaults >/dev/null 2>&1
+    for s in porders.eu.new porders.us.new porders.eu.new porders.eu.paid porders.us.paid porders.eu.new; do nats pub -J "$s" "order on $s" >/dev/null 2>&1; done
+    wait_stream_msgs P_ORDERS 6
+    $kbin/kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic p-pay >/dev/null 2>&1 || true
+    $kbin/kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic p-config >/dev/null 2>&1 || true
+  tasks:
+    - id: p-filtered
+      title: Part of a stream, from a sequence
+      goal: |
+        The stream `P_ORDERS` holds six orders on `porders.eu.*` and `porders.us.*`. Create a durable pull consumer `eu-late` on it with explicit acks that delivers only subjects under `porders.eu.` and starts at stream sequence 3. Fetch and acknowledge every message it has.
+      hints:
+        - "`--filter 'porders.eu.>'` and `--deliver 3`, with `--pull --ack explicit --defaults`."
+        - "Look at `nats consumer info P_ORDERS eu-late` to see how many messages are unprocessed before fetching exactly that many."
+      checks:
+        - name: eu-late is a pull consumer from sequence 3 on porders.eu.>
+          run: nats consumer info P_ORDERS eu-late --json 2>/dev/null | python3 -c 'import json,sys; c=json.load(sys.stdin)["config"]; print("push" if c.get("deliver_subject") else "pull", c["ack_policy"], c["deliver_policy"], c.get("opt_start_seq"), c.get("filter_subject"))'
+          expect: "pull explicit by_start_sequence 3 porders.eu.>"
+        - name: Every matching message was delivered and acknowledged
+          run: nats consumer info P_ORDERS eu-late --json 2>/dev/null | python3 -c 'import json,sys; i=json.load(sys.stdin); print(i["num_pending"], i["num_ack_pending"], i["ack_floor"]["stream_seq"])'
+          expect: "0 0 6"
+          within: 20
+      solution: |
+        nats consumer add P_ORDERS eu-late --pull --ack explicit --deliver 3 --filter 'porders.eu.>' --defaults
+        nats consumer next P_ORDERS eu-late --count 3
+
+    - id: p-dedup
+      title: The same retries on both systems
+      goal: |
+        `~/lab/exam-nats/ids.txt` lists five payment ids, one per line, with retries among them. Create a stream `P_PAY` on `ppay.>` with a duplicate window of 5 minutes, and publish one message per line of the file to `ppay.card` with JetStream acknowledgements and the line as its `Nats-Msg-Id`, so that the stream keeps one message per distinct id. Then create the Kafka topic `p-pay` with one partition and produce one record per line of the file, with the id as the key.
+      folder: /home/learner/lab/exam-nats
+      hints:
+        - "`nats stream add P_PAY --subjects 'ppay.>' --dupe-window 5m --defaults`"
+        - "`while read id; do nats pub -J ppay.card \"payment $id\" -H Nats-Msg-Id:$id; done < ~/lab/exam-nats/ids.txt`"
+        - "`sed 's/$/:payment/' ~/lab/exam-nats/ids.txt | kcat -b localhost:9092 -P -t p-pay -K:`"
+      checks:
+        - name: P_PAY has a 5-minute duplicate window
+          run: nats stream info P_PAY --json 2>/dev/null | python3 -c 'import json,sys; c=json.load(sys.stdin)["config"]; print(c["duplicate_window"]//1000000000, c["subjects"])'
+          expect: "300 ['ppay.>']"
+        - name: P_PAY keeps one message per distinct id
+          run: nats stream info P_PAY --json 2>/dev/null | python3 -c 'import json,sys; s=json.load(sys.stdin)["state"]; print(s["messages"], s["last_seq"])'
+          expect: "3 3"
+          within: 20
+        - name: The Kafka topic p-pay holds all five records
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic p-pay 2>/dev/null
+          expect: "p-pay:0:5"
+          within: 30
+      solution: |
+        nats stream add P_PAY --subjects 'ppay.>' --dupe-window 5m --defaults
+        while read id; do nats pub -J ppay.card "payment $id" -H Nats-Msg-Id:$id; done < ~/lab/exam-nats/ids.txt
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic p-pay --partitions 1
+        sed 's/$/:payment/' ~/lab/exam-nats/ids.txt | kcat -b localhost:9092 -P -t p-pay -K:
+
+    - id: p-config
+      title: One table, two systems
+      goal: |
+        Create a KV bucket `P_CONFIG` that keeps 4 values per key. Set `feature.dark` to `off`, then to `on`. Take the lock `lock.deploy` with the value `host-a` using an operation that fails if the key already exists. On Kafka, create the compacted one-partition topic `p-config` and produce `feature.dark:off` and then `feature.dark:on`.
+      hints:
+        - "`nats kv add P_CONFIG --history 4`, `nats kv put ...`, and `nats kv create P_CONFIG lock.deploy host-a`."
+        - "`kafka-topics.sh ... --create --topic p-config --partitions 1 --config cleanup.policy=compact`"
+      checks:
+        - name: P_CONFIG keeps four values per key
+          run: nats stream info KV_P_CONFIG --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["config"]["max_msgs_per_subject"])'
+          expect: "4"
+        - name: feature.dark is on, with two revisions
+          run: nats kv get P_CONFIG feature.dark --raw 2>/dev/null; echo; nats kv history P_CONFIG feature.dark 2>/dev/null | grep -cw PUT
+          expect: |-
+            on
+            2
+        - name: lock.deploy is held by host-a
+          run: nats kv get P_CONFIG lock.deploy --raw 2>/dev/null; echo
+          expect: host-a
+        - name: p-config is compacted and holds the two records, on last
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type topics --entity-name p-config 2>/dev/null | grep -o 'cleanup.policy=compact ' | head -n 1; kcat -b localhost:9092 -C -t p-config -e -q -f '%k=%s\n' 2>/dev/null | tail -n 1
+          expect: |-
+            cleanup.policy=compact
+            feature.dark=on
+          within: 30
+      solution: |
+        nats kv add P_CONFIG --history 4
+        nats kv put P_CONFIG feature.dark off
+        nats kv put P_CONFIG feature.dark on
+        nats kv create P_CONFIG lock.deploy host-a
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic p-config --partitions 1 --config cleanup.policy=compact
+        printf 'feature.dark:off\nfeature.dark:on\n' | kcat -b localhost:9092 -P -t p-config -K:
