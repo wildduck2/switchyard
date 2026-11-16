@@ -341,16 +341,70 @@ modules:
         objective: "Know the 1.29.7 defaults, proxy_http_version 1.1, upstream keepalive 32 local and no Connection header, and prove a reused connection from the back end's view; see what HTTP/1.0 and Connection close cost, why chunked replies to HTTP/1.0 are a back end bug, the 1.31.4 rule that Host and :authority are always sent, choose the source address with proxy_bind, know the NGINX Plus-only proxy_bind_dynamic, proxy_allow_upstream and proxy_request_dynamic, and compare the same jobs in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
   - id: buffering-timeouts-and-errors
     part: "Reverse proxy and load balancing"
-    title: "Buffering timeouts and errors"
-    lessons: []
+    title: "Buffering, timeouts and errors"
+    outcome: "Decide what nginx does with a proxied response and request body: buffer a response so a slow client never holds a back end, or pass a stream line by line with proxy_buffering off; size the header buffer and the response buffers and satisfy the rules nginx -t enforces; follow a response into a temporary file under proxy_temp_path and cap or forbid it; stream uploads with proxy_request_buffering off and know what that costs; read a body before the location is chosen with the 1.31.5 client_body_early_read; set the connect, send and read timeouts and produce the 504 each one gives; read every cause of a 502 and a 504 in the error log and the upstream variables; retry on another server with proxy_next_upstream within its tries and time limits, and know which requests are never retried; replace back end errors with error_page and proxy_intercept_errors; map every proxy_ directive to its fastcgi_, uwsgi_, scgi_, memcached_ and grpc_ twins; and compare the same jobs in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
+    lessons:
+      - id: response-buffering
+        title: "Response buffering"
+        objective: "See buffering free a back end from a slow client in $upstream_response_time, see a stream held back by buffering and passed line by line with proxy_buffering off, know postpone_output and X-Accel-Buffering, size the in-memory buffers with proxy_buffers and proxy_busy_buffers_size and do the memory sum, and slow the reading from a back end with proxy_limit_rate and its 1.27.0 variables."
+      - id: header-buffer-and-temporary-files
+        title: "The header buffer and temporary files"
+        objective: "Produce the 502 of a response header larger than proxy_buffer_size and fix it, satisfy the buffer rules nginx -t enforces, know the 1.31.3 limit on HTTP/2 headers, find a temporary file that a worker holds open after deleting it, place temporary files with proxy_temp_path and its levels, cap or forbid them with proxy_max_temp_file_size, and set proxy_temp_file_write_size."
+      - id: request-buffering
+        title: "Request buffering and early reading"
+        objective: "Compare a buffered and a streamed upload with proxy_request_buffering in the access log and the error log, see chunked bodies stream only to HTTP/1.1 back ends, know what streaming costs, route a request by its body with the 1.31.5 client_body_early_read, and see that an early read uses the server's limits."
+      - id: upstream-timeouts
+        title: "Connect, send and read timeouts"
+        objective: "Produce a 504 from each of proxy_connect_timeout, proxy_send_timeout and proxy_read_timeout, read the phase in the error log and the times in $upstream_connect_time, $upstream_header_time and $upstream_response_time, see a stream survive gaps shorter than the read timeout and a 200 cut short by a longer one, keep a back end working after the client leaves with proxy_ignore_client_abort, and set the socket options proxy_socket_keepalive, proxy_socket_rcvbuf and proxy_socket_sndbuf (1.31.3), and proxy_send_lowat, which Linux ignores."
+      - id: reading-502-and-504
+        title: "502 and 504, cause by cause"
+        objective: "Produce and read each cause of a 502 (a closed port, a stopped back end, one that dies mid-request, a missing socket, TLS to a plain port, a header too big, no live upstreams) and of a 504, tell nginx's own 502 from a back end's, and follow a routine from the access log to the error log to the cause."
+      - id: retries-and-error-pages
+        title: "Retries and intercepted errors"
+        objective: "Fail over with proxy_next_upstream to a backup server, retry on http_503, see why non-idempotent requests and streamed bodies are not retried and what non_idempotent changes, limit retries with proxy_next_upstream_tries and proxy_next_upstream_timeout, replace nginx's and the back end's errors with error_page and proxy_intercept_errors, fall back to another server from a named location, map every proxy_ directive to its fastcgi_, uwsgi_, scgi_, memcached_ and grpc_ twins, and compare timeouts, retries and error pages in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
   - id: upstreams-and-load-balancing
     part: "Reverse proxy and load balancing"
     title: "Upstreams and load balancing"
-    lessons: []
+    outcome: "Spread requests over a group of back ends with the upstream block and every parameter of its server lines: weighted round robin and the smooth order it produces, backup and down; know why each worker balances alone until the group has a zone, size zones, cap a server with max_conns, and know what NGINX Plus's API and state file add; choose by load with least_conn, least_time (open source since 1.31.0) by header or last byte, random and random two; pin clients with ip_hash, keys with hash, and keep most keys in place when a server joins with consistent (ketama) hashing; tune the keepalive pool every group has had since 1.29.7, with local, keepalive_requests, keepalive_time and keepalive_timeout; follow DNS while running with resolve, resolver and resolver_timeout in the upstream block (1.27.3) and know what service= does with SRV records; and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers balance."
+    lessons:
+      - id: groups-weights-and-backups
+        title: "Upstream groups, weights and backups"
+        objective: "Build an upstream group, read every parameter of its server lines, watch round robin rotate on one connection and count a spread with sort and uniq, weight servers and predict nginx's smooth weighted order, keep a server in reserve with backup and out of rotation with down, and read the load balancing guide."
+      - id: zones-and-shared-state
+        title: "Workers, zones and shared state"
+        objective: "See each worker balance on its own with $pid and reuseport, share the group's state with zone, size a zone and share one between groups, cap a server with max_conns per worker and across workers, read the no live upstreams error, and know what NGINX Plus's API, the state directive and the old upstream_conf module add."
+      - id: least-conn-least-time-and-random
+        title: "least_conn, least_time and random"
+        objective: "Keep work off a busy server with least_conn, prefer fast servers with least_time (open source since 1.31.0) by header or last byte and know inflight, read the measurements in $upstream_header_time and $upstream_response_time, spread with random and random two, see random two least_time refused in open source, and pick a method."
+      - id: ip-hash-and-consistent-hashing
+        title: "ip_hash, hash and consistent hashing"
+        objective: "Pin client networks with ip_hash and keep the mapping with down, hash any key with hash and see an empty key fall back to round robin, measure how many keys move when a server joins with plain and with consistent (ketama) hashing, and know why backup is refused with the hashing methods."
+      - id: keepalive-pools
+        title: "Keepalive pools to the back ends"
+        objective: "Read the pool every group has had since 1.29.7, keepalive 32 local, and what writing keepalive N drops; recycle connections with keepalive_requests, end them with keepalive_time and keepalive_timeout, share them between locations, and size the pool against what idle connections cost a back end."
+      - id: resolve-and-service-discovery
+        title: "Following DNS: resolve, resolver and service"
+        objective: "Keep a group's servers in step with DNS while nginx runs with resolve, a zone and resolver and resolver_timeout in the upstream block (1.27.3), grow and shrink it from the lab DNS, see a failed lookup keep the last addresses, know what service= does with SRV records, and compare load balancing in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers."
   - id: health-failover-and-affinity
     part: "Reverse proxy and load balancing"
-    title: "Health failover and affinity"
-    lessons: []
+    title: "Health, failover and affinity"
+    outcome: "Keep a group of back ends answering when one of them stops or slows down: read how open-source nginx's passive health checks mark a server failed from real requests with max_fails and fail_timeout, and why a server whose /health says sick still gets traffic; choose what counts as a failure and what is retried with proxy_next_upstream, limit retries with tries and timeout, keep POSTs from being sent twice, and stop one slow URL from emptying the pool; pin clients to a server with the sticky cookie, route and learn methods, open source since 1.29.6; take a server out for maintenance with drain and down; know what NGINX Plus's active health checks, slow_start, queue, ntlm and sticky learn sync with zone_sync add, and get close with a health script that edits the group and reloads, with drain, or with Angie; and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers check health, retry and keep sessions."
+    lessons:
+      - id: passive-health-checks
+        title: "Passive health checks"
+        objective: "Follow a stopped server through its first failure, the retry the client never sees, fail_timeout spent skipped and the live request that brings it back; set max_fails and fail_timeout, read the error log lines and $upstream_addr and $upstream_status, tell down from sick, share the state with zone, and know what a group of one and a group with nobody left do."
+      - id: retries-and-their-limits
+        title: "Retries and what counts as a failure"
+        objective: "Choose with proxy_next_upstream which errors, timeouts and status codes send a request to the next server and which count against max_fails, limit retries with proxy_next_upstream_tries and proxy_next_upstream_timeout, see POSTs kept from a second server unless non_idempotent, and stop one slow URL from taking every server out of rotation."
+      - id: sticky-sessions
+        title: "Sticky sessions: cookie, route and learn"
+        objective: "Bind clients to a server with sticky cookie and its attributes, with route names, with sticky route from the application's own session ID, and with sticky learn from a cookie the application sets; see a bound client moved when its server fails, and weigh them against ip_hash and hash."
+      - id: draining-servers
+        title: "Draining a server for maintenance"
+        objective: "Put a server in drain so only clients already bound to it reach it, watch its traffic fall, move the rest with down, and know why an active client's sticky cookie never expires on its own and what a reload does to the group."
+      - id: active-health-checks
+        title: "Active health checks: NGINX Plus and the open-source ways"
+        objective: "Read what NGINX Plus's health_check and match (http and stream), slow_start, queue, ntlm, state and sticky learn sync with the zone_sync module do; build an active check out of a script that asks each /health, marks servers down and reloads; know where drain, Angie and third-party modules fit; and compare health checks, retries and affinity in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers."
   - id: websockets-and-streaming
     part: "Reverse proxy and load balancing"
     title: "Websockets and streaming"
