@@ -95,7 +95,26 @@ modules:
   - id: the-configuration-language
     part: "Foundations"
     title: "The configuration language"
-    lessons: []
+    outcome: "Read and write nginx's configuration as the parser does: directives, blocks and contexts, every syntax error and the missing semicolon none reports, include and nginx -T, sizes and times, the hash tables and their two limits, how settings inherit and why add_header and proxy_set_header lose what they would inherit, and regular expression captures that do not last."
+    lessons:
+      - id: directives-and-contexts
+        title: "Directives, blocks and contexts"
+        objective: "Read the stock files as a tree of contexts from main through events and http to server and location, read a directive's Syntax, Default and Context, split a line into parameters as the parser does, and read every kind of syntax error, including the missing semicolon nginx -t never reports."
+      - id: include-and-nginx-t
+        title: "include, and reading nginx -T"
+        objective: "Include files and masks in the right context, know where relative paths lead and what missing files do, keep snippets out of conf.d, and find the file and line of any directive in nginx -T, knowing what it does not show."
+      - id: measurement-units
+        title: "Sizes, times and other values"
+        objective: "Write sizes, offsets and times with their suffixes, see expires and client_max_body_size turn them into headers and 413s, test any value against nginx -t, and avoid m for months and unquoted spaces."
+      - id: hashes
+        title: "Hash tables and their sizes"
+        objective: "Explain how nginx sizes its hash tables, fix the bucket-size error of a long server name and the could not build optimal warning of many names, and name every pair of hash directives."
+      - id: inheritance
+        title: "Inheritance and the array-directive trap"
+        objective: "Follow settings from http to server to location, see add_header and proxy_set_header drop what they would inherit, fix it by repeating, with a snippet or with add_header_inherit merge (1.29.3), and name the other list directives."
+      - id: regex-captures
+        title: "Regular expression captures"
+        objective: "Capture by position and by name in location and server_name, watch a map replace positional captures, keep values with named captures or set, and quote expressions with braces."
   - id: serving-static-content
     part: "Foundations"
     title: "Serving static content"

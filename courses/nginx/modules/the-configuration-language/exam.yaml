@@ -1,0 +1,396 @@
+id: the-configuration-language-exam
+title: "[[the-configuration-language]] exam: The configuration language"
+intro: |
+  The theory part asks about directives and contexts, the parser's errors, include and nginx -T, units, hash tables, inheritance and regular expression captures. The practical part asks you to repair a file with a silent mistake in it, fix a server's header inheritance, and route by captured names past a hash that needs a larger bucket.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-block
+    question: 'What ends a simple directive, and what ends a block directive?'
+    options:
+      - text: 'A simple directive ends with `;`; a block directive ends with its `{ ... }`'
+        correct: true
+      - 'Both end at the end of the line'
+      - 'A simple directive ends with a newline; a block with `;`'
+      - 'Both end with `;`'
+    explain: 'A directive may run over many lines: the parser reads on to the `;` or the `{`.'
+
+  - id: e-context
+    question: 'When is a block directive called a context?'
+    options:
+      - 'Whenever it has braces'
+      - text: 'When its braces hold other directives, as `http`, `server` and `location` do'
+        correct: true
+      - 'Only in the main file'
+      - 'When it has a name'
+    explain: '`types` and `map` have braces too, but hold entries of their own syntax, not directives.'
+
+  - id: e-conf-d
+    question: 'In which context is a directive at the top of a file in /etc/nginx/conf.d/?'
+    options:
+      - 'main'
+      - text: 'http'
+        correct: true
+      - 'server'
+      - 'A context of its own'
+    explain: 'nginx.conf includes conf.d/*.conf inside its http block.'
+
+  - id: e-not-allowed
+    question: 'nginx -t says "listen" directive is not allowed here. What is wrong?'
+    options:
+      - 'listen is misspelt'
+      - text: 'listen is written in a context it may not appear in, such as http instead of server'
+        correct: true
+      - 'The port is in use'
+      - 'listen is set twice'
+    explain: 'An unknown name is "unknown directive"; a known one in the wrong place is "not allowed here".'
+
+  - id: e-late
+    question: 'nginx -t reports invalid number of arguments in "default_type" directive on line 9. Where is the mistake most likely?'
+    options:
+      - 'On line 9'
+      - text: 'A missing `;` on the default_type line, before line 9'
+        correct: true
+      - 'In mime.types'
+      - 'default_type takes no arguments'
+    explain: 'Without its `;`, the directive ran on to the next `;`, which is where the parser was when it counted.'
+
+  - id: e-silent
+    question: 'A server has `server_name shop.example.test` with no `;`, then `listen 8090;` on the next line. What does nginx do?'
+    options:
+      - 'nginx -t fails with is not terminated by ";"'
+      - text: 'It loads: the server gets the names listen and 8090 and, with no listen, answers on port 80'
+        correct: true
+      - 'It listens on 8090 for shop.example.test'
+      - 'It ignores the server'
+    explain: 'server_name takes any number of names, so the missing `;` is no error.'
+
+  - id: e-include-path
+    question: 'nginx was started with -c /home/learner/lab/x/nginx.conf, which has `include mime.types;`. Which file is read?'
+    options:
+      - '/etc/nginx/mime.types'
+      - text: '/home/learner/lab/x/mime.types'
+        correct: true
+      - 'mime.types in the directory nginx was started from'
+      - 'None; include needs an absolute path'
+    explain: 'A relative include is relative to the main configuration file''s directory.'
+
+  - id: e-include-missing
+    question: 'Which line is an error when /etc/nginx/extra/ is empty?'
+    options:
+      - '`include /etc/nginx/extra/*.conf;`'
+      - text: '`include /etc/nginx/extra/site.conf;`'
+        correct: true
+      - 'Both'
+      - 'Neither'
+    explain: 'A mask may match nothing; a plain file name must open.'
+
+  - id: e-dump
+    question: 'What does nginx -T print on standard output?'
+    options:
+      - 'The configuration the running workers use, with every default filled in'
+      - text: 'Every file nginx would read now, once each, in reading order, each after a "# configuration file" line'
+        correct: true
+      - 'Only nginx.conf'
+      - 'The parsed configuration as JSON'
+    explain: 'It is the text on disk; a file included twice appears once.'
+
+  - id: e-dump-defaults
+    question: 'client_max_body_size appears nowhere in the files. What does nginx -T show for it?'
+    options:
+      - 'client_max_body_size 1m;'
+      - text: 'Nothing: -T shows only what the files say, and the default applies'
+        correct: true
+      - 'An error'
+      - 'client_max_body_size 0;'
+    explain: 'The module pages'' Default rows are the list of defaults.'
+
+  - id: e-k
+    question: 'How many bytes is `8k` in a size?'
+    options:
+      - '8000'
+      - text: '8192'
+        correct: true
+      - '8'
+      - 'It depends on the directive'
+    explain: 'k is 1024, m is 1024 x 1024.'
+
+  - id: e-month
+    question: 'expires 1m; and expires 1M;: what are they?'
+    options:
+      - 'Both one month'
+      - text: 'One minute, and one month of 30 days'
+        correct: true
+      - 'One megabyte, and one month'
+      - 'One minute, and an error'
+    explain: 'Time suffixes are case-sensitive.'
+
+  - id: e-space
+    question: 'What does `keepalive_timeout 1h 30m;` set?'
+    options:
+      - 'A 90-minute timeout'
+      - text: 'An hour''s timeout, and a Keep-Alive: timeout=1800 response header'
+        correct: true
+      - 'Nothing; nginx -t fails'
+      - 'Thirty minutes'
+    explain: 'Unquoted, the space makes two parameters; write "1h 30m" or 90m.'
+
+  - id: e-offset
+    question: 'Which value does nginx accept?'
+    options:
+      - '`client_body_buffer_size 1g;`'
+      - text: '`client_max_body_size 1g;`'
+        correct: true
+      - '`client_max_body_size 1.5g;`'
+      - '`client_max_body_size 1gb;`'
+    explain: 'Offsets may use g; sizes may not; nothing takes fractions or two-letter units.'
+
+  - id: e-hash-levels
+    question: 'Which hash message stops nginx from loading the configuration?'
+    options:
+      - 'could not build optimal server_names_hash, you should increase either server_names_hash_max_size or server_names_hash_bucket_size'
+      - text: 'could not build server_names_hash, you should increase server_names_hash_bucket_size'
+        correct: true
+      - 'Both'
+      - 'Neither'
+    explain: 'The first is a [warn]: nginx builds the table anyway. The second is an [emerg]: one name is larger than a bucket.'
+
+  - id: e-hash-advice
+    question: 'Many server names give the could not build optimal warning. What do the docs advise first?'
+    options:
+      - 'Double the bucket size'
+      - text: 'Set the max size to about the number of names'
+        correct: true
+      - 'Remove names'
+      - 'Turn off the hash'
+    explain: 'Only if that does not help, raise the bucket size.'
+
+  - id: e-inherit
+    question: 'A server has two add_header lines and its location /api/ has one of its own. Which headers does /api/ send?'
+    options:
+      - 'All three'
+      - text: 'Only its own'
+        correct: true
+      - 'Only the server''s two'
+      - 'None'
+    explain: 'add_header is inherited if and only if there are no add_header directives on the current level.'
+
+  - id: e-merge
+    question: 'Which directive makes /api/ add its server''s headers after its own, and since which version?'
+    options:
+      - text: '`add_header_inherit merge;`, since 1.29.3'
+        correct: true
+      - '`add_header always;`, since 1.7.5'
+      - '`proxy_set_header_inherit merge;`, since 1.29.7'
+      - '`include` only; there is no directive'
+    explain: 'off cancels inheritance; on is the standard rule.'
+
+  - id: e-proxy
+    question: 'A location adds one proxy_set_header and loses the server''s X-Real-IP. Which fixes work?'
+    options:
+      - text: 'Repeat the X-Real-IP line in the location'
+        correct: true
+      - text: 'Include a snippet with the shared lines in the location'
+        correct: true
+      - '`proxy_set_header_inherit merge;`'
+      - 'Move proxy_pass to the server'
+    explain: 'proxy_set_header has no inherit switch.'
+
+  - id: e-captures
+    question: 'A location matched `^/images/(.+)$`, then `set $s $map_var;` ran a map whose regular expression matched. What is $1 now?'
+    options:
+      - 'Still the location''s capture'
+      - text: 'The map''s first group'
+        correct: true
+      - 'Empty, always'
+      - 'The value of $map_var'
+    explain: 'Positional captures are one set, replaced by every successful match; named captures are variables of their own.'
+
+  - id: e-cmd-dump
+    kind: command
+    question: 'Print every configuration file nginx would read now, without the two lines of the test verdict.'
+    accept:
+      - sudo nginx -qT
+      - sudo nginx -T -q
+      - sudo nginx -q -T
+    pattern: '^(sudo )?nginx (-qT|-Tq|-T -q|-q -T)$'
+    explain: '-T tests and dumps; -q drops the non-error messages.'
+
+  - id: e-cmd-reload
+    kind: command
+    question: 'Test the configuration and reload nginx only if the test passes.'
+    accept:
+      - sudo nginx -t && sudo nginx -s reload
+    pattern: '^(sudo )?nginx -t && (sudo )?nginx -s reload$'
+    explain: 'A failed test stops the && chain before the reload.'
+
+practical:
+  intro: |
+    The practical starts from the stock configuration, and its tasks share one nginx: a file one task leaves broken makes `sudo nginx -t` fail for all of them, and the message names the file. Test as often as you like; reload when a task says so.
+  tasks:
+    - id: p-repair
+      title: Repair the shop
+      goal: |
+        `/etc/nginx/conf.d/exam-shop.conf` does not load, and once it does, it still does not do what it says. Fix it so that `sudo nginx -t` gives no warning and no error, then reload: `http://shop.example.test/` must answer `shop` as `text/plain`, and `/static/` must answer `static` with `Cache-Control: max-age=7200`, two hours.
+      setup: |
+        sudo tee /etc/nginx/conf.d/exam-shop.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test
+            default_type text/plain;
+
+            location / {
+                return 200 "shop\n";
+            }
+            location /static/ {
+                expires 2hours;
+                return 200 "static\n";
+            }
+        }
+        EOF
+      hints:
+        - '`sudo nginx -t` names the first mistake. After it, read the warning that is left.'
+        - 'A time takes one-letter units, and a directive that takes many values hides a missing `;`.'
+      checks:
+        - name: nginx -t gives no warning or error
+          run: sudo nginx -t 2>&1 | grep -c -e '\[warn\]' -e '\[emerg\]' || true
+          expect: "0"
+        - name: / answers shop as text/plain
+          run: curl -sS -m 10 -w ' %{content_type}\n' http://shop.example.test/ 2>&1 | tr -d '\n' | head -c 200
+          expect: shop text/plain
+          within: 30
+        - name: /static/ caches for two hours
+          run: curl -sS -m 10 -D - -o /dev/null http://shop.example.test/static/ 2>&1 | tr -d '\r' | grep -i '^cache-control' || echo "no Cache-Control header"
+          expect: "Cache-Control: max-age=7200"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-shop.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            default_type text/plain;
+
+            location / {
+                return 200 "shop\n";
+            }
+            location /static/ {
+                expires 2h;
+                return 200 "static\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-headers
+      title: The right headers in the right places
+      goal: |
+        `/etc/nginx/conf.d/exam-admin.conf` serves `admin.example.test`. Change it so that `/` sends the server's `X-Frame-Options` and `Referrer-Policy` headers, `/download/` sends those two and its own `Content-Disposition`, each once, and `/public/`, a page meant to be embedded elsewhere, sends neither of the server's headers. Reload.
+      setup: |
+        sudo tee /etc/nginx/conf.d/exam-admin.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name admin.example.test;
+            add_header X-Frame-Options DENY;
+            add_header Referrer-Policy no-referrer;
+
+            location / {
+                return 200 "admin\n";
+            }
+            location /download/ {
+                add_header Content-Disposition attachment;
+                return 200 "file\n";
+            }
+            location /public/ {
+                return 200 "public\n";
+            }
+        }
+        EOF
+      hints:
+        - '`add_header_inherit` takes `on`, `off` or `merge`.'
+      checks:
+        - name: /download/ sends all three, once each
+          run: curl -sS -m 10 -D - -o /dev/null http://admin.example.test/download/ 2>&1 | tr -d '\r' | grep -i -E '^(x-frame-options|referrer-policy|content-disposition):' | tr 'A-Z' 'a-z' | LC_ALL=C sort
+          expect: |
+            content-disposition: attachment
+            referrer-policy: no-referrer
+            x-frame-options: deny
+          within: 30
+        - name: / sends the server's two
+          run: curl -sS -m 10 -D - -o /dev/null http://admin.example.test/ 2>&1 | tr -d '\r' | grep -i -E '^(x-frame-options|referrer-policy|content-disposition):' | tr 'A-Z' 'a-z' | LC_ALL=C sort
+          expect: |
+            referrer-policy: no-referrer
+            x-frame-options: deny
+        - name: /public/ sends neither
+          run: curl -sS -m 10 -D - -o /dev/null http://admin.example.test/public/ 2>&1 | tr -d '\r' | grep -c -i -E '^(x-frame-options|referrer-policy):' || true
+          expect: "0"
+        - name: /public/ still answers public
+          run: curl -sS -m 10 http://admin.example.test/public/ 2>&1 | head -c 200
+          expect: public
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-admin.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name admin.example.test;
+            add_header X-Frame-Options DENY;
+            add_header Referrer-Policy no-referrer;
+
+            location / {
+                return 200 "admin\n";
+            }
+            location /download/ {
+                add_header_inherit merge;
+                add_header Content-Disposition attachment;
+                return 200 "file\n";
+            }
+            location /public/ {
+                add_header_inherit off;
+                return 200 "public\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-captures
+      title: Versions by name
+      goal: |
+        `/etc/nginx/conf.d/exam-preview.conf` has a server for a long preview name, and `nginx -t` fails on it. Make nginx accept it, keeping the name, by changing a hash setting in the `http` context. Then add a server in `/etc/nginx/conf.d/exam-sites.conf` for every `NAME.example.test` with a lowercase NAME, through a regular expression with a named capture, whose regex location for `/v/VERSION/PATH`, VERSION being digits, answers `site=NAME version=VERSION path=PATH`. Reload.
+      setup: |
+        sudo tee /etc/nginx/conf.d/exam-preview.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name pr-77-rewrite-the-payment-pages-for-the-new-checkout.preview.example.test;
+            return 200 "preview\n";
+        }
+        EOF
+      hints:
+        - '`sudo nginx -t` names the hash directive; 128 is the next power of two.'
+        - '`server_name ~^(?<site>[a-z]+)\.example\.test$;` and `location ~ ^/v/(?<version>[0-9]+)/(?<path>.*)$`: a positional `$1` in the location would not be the site.'
+      checks:
+        - name: The configuration tests clean
+          run: sudo nginx -t 2>&1 | tail -n 1
+          expect: "nginx: configuration file /etc/nginx/nginx.conf test is successful"
+        - name: The preview name answers preview
+          run: "curl -sS -m 10 -H 'Host: pr-77-rewrite-the-payment-pages-for-the-new-checkout.preview.example.test' http://127.0.0.1/ 2>&1 | head -c 200"
+          expect: preview
+          within: 30
+        - name: www.example.test/v/2/docs/intro
+          run: curl -sS -m 10 http://www.example.test/v/2/docs/intro 2>&1 | head -c 200
+          expect: site=www version=2 path=docs/intro
+        - name: news.example.test/v/10/a.txt
+          run: "curl -sS -m 10 -H 'Host: news.example.test' http://127.0.0.1/v/10/a.txt 2>&1 | head -c 200"
+          expect: site=news version=10 path=a.txt
+      solution: |
+        sudo sed -i '1i server_names_hash_bucket_size 128;' /etc/nginx/conf.d/exam-preview.conf
+        sudo tee /etc/nginx/conf.d/exam-sites.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name ~^(?<site>[a-z]+)\.example\.test$;
+            default_type text/plain;
+
+            location ~ ^/v/(?<version>[0-9]+)/(?<path>.*)$ {
+                return 200 "site=$site version=$version path=$path\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
