@@ -188,8 +188,22 @@ Read as the builder who has to plan from this:
 - Which figures each module needs, within the one or two per module above.
 - The capstone's spec details, as long as it uses every part of the course.
 
-## Open for the user
+## Settled with the user
 
-1. Writer agents: building it the nginx way means 3 subagents writing at once. The global CLAUDE.md bars subagents
-   unless asked, so this needs an explicit yes.
-2. The 26-module map above, and `order: 0` putting it first in the catalog.
+1. Writer agents: the user approved as many as the work needs, with a review of every module after it is written.
+2. The language is Rust (the user weighed C and kept Rust); the module map and `order: 0` stand.
+
+## What the build changed (my calls)
+
+- **Three lessons added** after the CS2023 check: `maps-and-sets/how-a-hash-map-works`,
+  `data-structures/priority-queues` and `organizing-code/code-other-people-wrote` (158 lessons in all).
+- **Captures and task proofs ran in `prog-node`**, an unlabelled copy of the add-on-free sandbox image with Rust
+  1.99.0 and the add-on's graders, because the runner on this machine belonged to another session. The
+  whole-course runner verify is still the gate before publishing.
+- **Grading helpers beyond the Rust course's**: some modules grade functions in a binary's `main.rs` with hidden
+  tests appended to a copy (`probe.sh`, `hidden.sh`, `include!`), so no `pub` is needed before
+  `organizing-code`; lists and later modules use library packages with `sy-test`.
+- **Figures** are Excalidraw scenes generated from compact specs in the Rust course's palette: 67 across the first
+  25 modules, two or three each, each checked as a rendered preview.
+- **Typed solutions are safe to run twice**: a solution that adds to a file checks first, so a second run still
+  builds.
