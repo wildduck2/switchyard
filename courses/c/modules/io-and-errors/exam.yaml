@@ -1,0 +1,464 @@
+id: io-and-errors-exam
+title: "[[io-and-errors]] exam: I/O and errors"
+intro: |
+  The practical part asks you to sum numbers read from standard input, add up the
+  integers in a binary file, and measure a file's size while reporting an open failure
+  through errno.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-stderr-unbuffered
+    question: Which standard stream is unbuffered, so a write to it appears without waiting?
+    options:
+      - text: "`stderr`"
+        correct: true
+      - "`stdout`, in every case"
+      - "`stdin`"
+      - None; all three flush only at exit
+    explain: "`stderr` is unbuffered so diagnostics are never trapped in a buffer. `stdout` is line-buffered to a terminal and fully buffered to a pipe or file."
+
+  - id: e-pipe-buffering
+    question: "A program's `stdout` is connected to a pipe (`./prog | cat`). What is its buffering mode?"
+    options:
+      - text: "Fully buffered: it flushes only when the buffer fills or the program exits"
+        correct: true
+      - "Line-buffered: it flushes on every newline"
+      - "Unbuffered: every write goes out at once"
+      - It depends on the size of each write
+    explain: "`stdout` is line-buffered only to a terminal. To a pipe or file it is fully buffered, which is why piped output can arrive reordered or late."
+
+  - id: e-trace-order
+    question: "A program runs `printf(\"A\\n\"); fprintf(stderr, \"B\\n\"); printf(\"C\\n\");` as `./p 2>&1 | cat`. In what order do the lines appear?"
+    options:
+      - text: "`B`, `A`, `C`"
+        correct: true
+      - "`A`, `B`, `C`"
+      - "`A`, `C`, `B`"
+      - "`C`, `B`, `A`"
+    explain: "Through a pipe `stdout` is fully buffered, so `A` and `C` wait until exit; `B` on unbuffered `stderr` leaves first, giving B, A, C."
+
+  - id: e-fflush
+    question: What does `fflush(stdout)` do?
+    options:
+      - text: Writes out whatever is currently in the stream's buffer, immediately
+        correct: true
+      - Discards the buffered output without writing it
+      - Switches the stream to unbuffered mode permanently
+      - Reads and discards pending input on the stream
+    explain: "`fflush` empties the output buffer now, without waiting for a newline, a full buffer, or exit. It is how you force order between streams."
+
+  - id: e-setvbuf-mode
+    question: "`setvbuf(stdout, NULL, _IOLBF, 0);` at the top of `main` does what?"
+    options:
+      - text: Forces `stdout` to line buffering, so it flushes on every newline even through a pipe
+        correct: true
+      - Turns off buffering for `stdout` entirely
+      - Allocates a 0-byte buffer, which disables output
+      - Has no effect because the size is 0
+    explain: "`_IOLBF` selects line buffering; a `NULL` buffer lets the library allocate one. The size argument is ignored for the library's own buffer here."
+
+  - id: e-scanf-return
+    question: What does `scanf` return?
+    options:
+      - text: The number of input items it successfully converted and stored, or `EOF` if input ended first
+        correct: true
+      - The value it read
+      - 1 for success and 0 for failure
+      - A pointer to the converted value
+    explain: "`scanf` returns a count of stored items. You compare it against the number of fields you asked for; it is not the value and not a boolean."
+
+  - id: e-scanf-trace
+    question: "`int n = scanf(\"%d %d\", &a, &b);` is given the input `42 hello`. What is `n`?"
+    options:
+      - text: "1, with `a` set to 42 and `b` untouched"
+        correct: true
+      - "2, with `b` set to 0"
+      - "0, with neither set"
+      - "`EOF`"
+    explain: "`scanf` converts 42 into `a`, then `%d` fails on `hello` and stops. One item was stored, so it returns 1 and leaves `b` unset."
+
+  - id: e-scanf-unchecked
+    question: "A program does `int port; scanf(\"%d\", &port); printf(\"%d\\n\", port);` and is given `https`. What happens?"
+    options:
+      - text: "`port` is never assigned, so printing it reads an indeterminate value: undefined behaviour"
+        correct: true
+      - "`port` is set to 0"
+      - "`scanf` loops until a number is typed"
+      - The program fails to compile
+    explain: "On a failed conversion `scanf` stores nothing and `port` stays indeterminate. Reading it is undefined behaviour; you must check `scanf`'s return first."
+
+  - id: e-leftover-newline
+    question: "`scanf(\"%d\", &n);` then `fgets(line, sizeof line, stdin);` on input `3\\nGET\\n` leaves `line` holding just a newline. Why?"
+    options:
+      - text: "`%d` stops at the digits and leaves the `\\n` in the stream, which `fgets` then reads and stops on"
+        correct: true
+      - "`fgets` always skips the first line"
+      - "`scanf` consumed `GET` as part of the number"
+      - "`fgets` requires a width like `%d` does"
+    explain: "`%d` does not consume the trailing newline. `fgets` reads that leftover `\\n` and stops. A leading space in a later `scanf` (`\" %s\"`) skips it."
+
+  - id: e-scanf-s-width
+    question: "Why is `scanf(\"%s\", buf)` dangerous even when `buf` is large?"
+    options:
+      - text: "`%s` with no width writes until whitespace, so long input overflows the buffer"
+        correct: true
+      - "`%s` needs an `&` before `buf`"
+      - "`%s` stops at the first digit"
+      - "`%s` cannot read into a `char` array"
+    explain: "A bare `%s` has no bound and overflows on long input. Give it a width one less than the buffer, like `%63s` for a 64-byte buffer."
+
+  - id: e-printf-zu
+    question: Which `printf` conversion correctly prints a `size_t`?
+    options:
+      - text: "`%zu`"
+        correct: true
+      - "`%d`"
+      - "`%lu`, guaranteed on every platform"
+      - "`%s`"
+    explain: "`size_t` has the `z` length modifier: `%zu`. `%d` is a `-Wformat` warning and undefined behaviour; `%lu` only coincides where the types happen to match."
+
+  - id: e-od-endian
+    question: "`uint32_t v = 0xDEADBEEF; fwrite(&v, 4, 1, f);` on x86-64. What does `od -An -tx1` print for the four bytes?"
+    options:
+      - text: "`ef be ad de`"
+        correct: true
+      - "`de ad be ef`"
+      - "`ed ae db fe`"
+      - "the text `DEADBEEF`"
+    explain: "x86-64 is little-endian, so the least significant byte is written first: `0xDEADBEEF` is stored as `ef be ad de`."
+
+  - id: e-fread-short
+    question: "`fread(buf, sizeof(int), 10, f)` runs on a file holding only 6 ints. What does it return?"
+    options:
+      - text: "6, having filled the first 6 elements"
+        correct: true
+      - "10, zero-filling the rest"
+      - "24, the number of bytes"
+      - "-1, because the file was too short"
+    explain: "`fread` returns the number of whole elements read. A short read is not an error; comparing the return to what you asked for is how you detect truncation."
+
+  - id: e-struct-padding
+    question: "`struct { uint8_t kind; uint32_t length; };` has `sizeof` 8, not 5. Why does that matter for `fwrite`?"
+    options:
+      - text: The 3 padding bytes are written too, and their layout is not portable across compilers or targets
+        correct: true
+      - "`fwrite` cannot write a struct at all"
+      - The padding makes the file smaller
+      - Padding is only in memory and never reaches the file
+    explain: "The compiler pads the struct for alignment, and `fwrite` copies the whole memory image, padding included. Serialize fields explicitly for a portable format."
+
+  - id: e-errno-valid
+    question: When is `errno` meaningful after calling `fopen`?
+    options:
+      - text: Only once the return value (`NULL`) has shown the call failed
+        correct: true
+      - At any time; it always reflects the last call
+      - Only if you never call another function
+      - After `perror` sets it
+    explain: "`errno` is set on failure but not cleared on success. Check the return value first and read `errno` only on the failure path."
+
+  - id: e-errno-save
+    question: Why copy `errno` into a local variable right after a failure?
+    options:
+      - text: Because a later library call, even `perror`, can overwrite `errno` before you use it
+        correct: true
+      - Because `errno` is read-only after a failure
+      - Because `strerror` deletes `errno`
+      - Because `errno` is a function, not a variable
+    explain: "Many library calls set `errno`. Saving it immediately keeps the real code safe from being overwritten by any intervening call."
+
+  - id: e-perror
+    question: What does `perror("open")` write, and to which stream?
+    options:
+      - text: "`open: ` followed by the message for the current `errno`, to `stderr`"
+        correct: true
+      - The message for `errno` only, to `stdout`
+      - The numeric value of `errno`, to `stderr`
+      - Nothing unless `errno` is nonzero
+    explain: "`perror` prints your prefix, a colon and space, then `strerror(errno)`, to `stderr`. `strerror` returns that same text for your own messages."
+
+  - id: e-out-param
+    question: Why does `int parse_port(const char *s, uint16_t *out)` return a status and write the result through `out`?
+    options:
+      - text: So no valid result value has to double as the failure signal
+        correct: true
+      - Because a function cannot both return and take arguments
+      - Because out-parameters are faster
+      - Because the compiler requires it for error handling
+    explain: "A single return would have to steal some value (like `atoi`'s `0`) to mean failure. A separate status keeps every result value meaningful."
+
+  - id: e-goto-cleanup
+    question: "In a `goto`-cleanup chain, a failed `fopen` jumps to `done` while a failure after it jumps to `close`. Why?"
+    options:
+      - text: Each failure jumps to the label that releases exactly what it has acquired, so a failed `fopen` skips `fclose`
+        correct: true
+      - "`goto` can only jump forward"
+      - The two labels do the same thing
+      - "`close` runs first, then `done`, regardless of the failure"
+    explain: "Labels are ordered by acquisition. Jumping to `close` after a failed `fopen` would `fclose` a NULL; `done` skips that, releasing only what was held."
+
+  - id: e-error-struct
+    question: When is returning an error struct (code plus message and context) the right choice?
+    options:
+      - text: When the caller needs more than a code, such as a message and where the input failed
+        correct: true
+      - In every function, to be safe
+      - Only inside hot inner loops, for speed
+      - Only when there are no resources to release
+    explain: "An error struct carries context a single integer cannot. It earns its copy cost at API boundaries where a human reads the diagnostic, not in hot loops."
+
+  - id: e-cmd-od-hex
+    kind: command
+    question: Dump the file `data.bin` as individual bytes in hexadecimal, with no address column.
+    accept:
+      - od -An -tx1 data.bin
+    pattern: '^od (-An )?-t ?x1( -An)? data\.bin$'
+    explain: "`-An` drops the address column and `-tx1` formats one byte at a time in hex, showing the exact byte layout on disk."
+
+  - id: e-cmd-od-u4
+    kind: command
+    question: Dump the file `data.bin` as 4-byte unsigned decimal integers, with no address column.
+    accept:
+      - od -An -tu4 data.bin
+    pattern: '^od (-An )?-t ?u4( -An)? data\.bin$'
+    explain: "`-tu4` reads the bytes back as 4-byte unsigned integers, applying the host byte order, so you see the values rather than the raw bytes."
+
+  - id: e-cmd-gcc
+    kind: command
+    question: Compile `main.c` into a program called `prog` with GCC, using C23 and the common warnings on.
+    accept:
+      - gcc -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^gcc -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: "`-std=c23` selects the language, `-Wall -Wextra` turns on the warnings that catch format and uninitialized bugs, and `-o prog` names the output."
+
+  - id: e-cmd-asan
+    kind: command
+    question: Compile `main.c` to `prog` with GCC under the address and undefined-behaviour sanitizers, with debug info.
+    accept:
+      - gcc -std=c23 -g -fsanitize=address,undefined main.c -o prog
+    pattern: '^gcc -std=c23 -g -fsanitize=address,undefined (main\.c -o prog|-o prog main\.c)$'
+    explain: "`-fsanitize=address,undefined` instruments the program to catch over-reads (like an `fwrite` with the wrong element size) and undefined behaviour at run time; `-g` gives line numbers."
+
+  - id: e-cmd-redirect
+    kind: command
+    question: Run the program `./prog`, feeding it the file `req.txt` on standard input.
+    accept:
+      - ./prog < req.txt
+    pattern: '^\./prog < req\.txt$'
+    explain: "The `<` redirection connects `req.txt` to the program's standard input, so code that reads with `scanf` or `fgets` gets the file's contents without a terminal."
+
+practical:
+  intro: |
+    Starting the practical resets the sandbox, which empties `~/lab`. Each task builds
+    and runs with the `cy-*` graders, as the lessons did.
+  tasks:
+    - id: p-sum
+      title: Sum the numbers on standard input
+      goal: |
+        In `~/lab/io-and-errors/exam/sum`, write `main.c` that reads whitespace-separated
+        integers from standard input until end of input and prints their sum on one line.
+        Use the return value of `scanf` to stop at end of input. For the input `3 4 5` it
+        prints `12`; for empty input it prints `0`.
+      hints:
+        - "`while (scanf(\"%d\", &x) == 1) sum += x;` reads until a non-number or EOF stops it."
+        - "`%d` skips leading whitespace, so numbers may be on one line or many."
+        - Print the sum once, after the loop, with a trailing newline.
+      folder: /home/learner/lab/io-and-errors/exam/sum
+      setup: |
+        mkdir -p /home/learner/lab/io-and-errors/exam/sum
+        cd /home/learner/lab/io-and-errors/exam/sum
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            /* TODO: read integers until EOF, print their sum */
+            return 0;
+        }
+        C
+      checks:
+        - name: three numbers on one line
+          run: printf '3 4 5\n' | cy-run /home/learner/lab/io-and-errors/exam/sum
+          expect: "12"
+        - name: numbers across several lines
+          run: printf '10\n20\n30\n' | cy-run /home/learner/lab/io-and-errors/exam/sum
+          expect: "60"
+        - name: empty input sums to zero
+          run: printf '' | cy-run /home/learner/lab/io-and-errors/exam/sum
+          expect: "0"
+      solution: |
+        cd /home/learner/lab/io-and-errors/exam/sum
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            long sum = 0;
+            int x;
+            while (scanf("%d", &x) == 1)
+                sum += x;
+            printf("%ld\n", sum);
+            return 0;
+        }
+        C
+        cy-build .
+
+    - id: p-filesum
+      title: Sum the integers in a binary file
+      goal: |
+        In `~/lab/io-and-errors/exam/bin`, implement `long file_sum(const char *path)` in
+        `fsum.c` (declared in `fsum.h`). It opens `path` as a binary file, reads every
+        `uint32_t` in it with `fread`, and returns their sum. If the file cannot be
+        opened, it returns -1. The fixture `data.bin` holds the values 1, 2 and 3.
+      hints:
+        - "`fopen(path, \"rb\")`; return -1 if it is `NULL`."
+        - "Read one `uint32_t` at a time in a loop: `while (fread(&v, sizeof v, 1, f) == 1) sum += v;`"
+        - Close the file before returning the sum.
+      folder: /home/learner/lab/io-and-errors/exam/bin
+      setup: |
+        mkdir -p /home/learner/lab/io-and-errors/exam/bin
+        cd /home/learner/lab/io-and-errors/exam/bin
+        [ -f data.bin ] || printf '\001\000\000\000\002\000\000\000\003\000\000\000' > data.bin
+        [ -f fsum.h ] || cat > fsum.h <<'H'
+        #ifndef FSUM_H
+        #define FSUM_H
+        long file_sum(const char *path);   /* sum of the uint32 values, or -1 if it cannot open */
+        #endif
+        H
+        [ -f fsum.c ] || cat > fsum.c <<'C'
+        #include <stdio.h>
+        #include <stdint.h>
+        #include "fsum.h"
+
+        long file_sum(const char *path) {
+            (void)path;
+            return 0;   /* TODO: open, read each uint32, return the sum or -1 */
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include "fsum.h"
+
+        int main(void) {
+            printf("%ld\n", file_sum("data.bin"));
+            return 0;
+        }
+        C
+      checks:
+        - name: it sums the fixture and reports a missing file
+          run: |
+            cy-test /home/learner/lab/io-and-errors/exam/bin <<'T'
+            #include <cy/assert.h>
+            #include "fsum.h"
+            CY_TEST(sums) {
+                CY_ASSERT_EQ(file_sum("data.bin"), 6);
+            }
+            CY_TEST(missing) {
+                CY_ASSERT_EQ(file_sum("absent.bin"), -1);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/io-and-errors/exam/bin
+        cat > fsum.c <<'C'
+        #include <stdio.h>
+        #include <stdint.h>
+        #include "fsum.h"
+
+        long file_sum(const char *path) {
+            FILE *f = fopen(path, "rb");
+            if (!f) return -1;
+            long sum = 0;
+            uint32_t v;
+            while (fread(&v, sizeof v, 1, f) == 1)
+                sum += v;
+            fclose(f);
+            return sum;
+        }
+        C
+        cy-build .
+
+    - id: p-filesize
+      title: Measure a file, report the failure through errno
+      goal: |
+        In `~/lab/io-and-errors/exam/size`, implement `long file_size(const char *path,
+        int *err)` in `fsize.c` (declared in `fsize.h`). It opens `path`, seeks to the
+        end, and returns the byte count, setting `*err` to 0. If the file cannot be
+        opened, it returns -1 and sets `*err` to the saved `errno`. The fixture
+        `sized.txt` holds the 11 bytes `hello world`.
+      hints:
+        - "On a failed `fopen`, capture `errno` into a local immediately, set `*err` to it, and return -1."
+        - "`fseek(f, 0, SEEK_END)` then `ftell(f)` gives the size as a `long`."
+        - Set `*err` to 0 and close the file on the success path.
+      folder: /home/learner/lab/io-and-errors/exam/size
+      setup: |
+        mkdir -p /home/learner/lab/io-and-errors/exam/size
+        cd /home/learner/lab/io-and-errors/exam/size
+        [ -f sized.txt ] || printf 'hello world' > sized.txt
+        [ -f fsize.h ] || cat > fsize.h <<'H'
+        #ifndef FSIZE_H
+        #define FSIZE_H
+        long file_size(const char *path, int *err);   /* byte count, or -1 with *err = errno */
+        #endif
+        H
+        [ -f fsize.c ] || cat > fsize.c <<'C'
+        #include <stdio.h>
+        #include <errno.h>
+        #include "fsize.h"
+
+        long file_size(const char *path, int *err) {
+            (void)path; (void)err;
+            return 0;   /* TODO: size the file, or return -1 with *err set */
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include "fsize.h"
+
+        int main(void) {
+            int e;
+            printf("%ld\n", file_size("sized.txt", &e));
+            return 0;
+        }
+        C
+      checks:
+        - name: it sizes the fixture and reports ENOENT for a missing file
+          run: |
+            cy-test /home/learner/lab/io-and-errors/exam/size <<'T'
+            #include <cy/assert.h>
+            #include <errno.h>
+            #include "fsize.h"
+            CY_TEST(sizes) {
+                int e = -1;
+                CY_ASSERT_EQ(file_size("sized.txt", &e), 11);
+                CY_ASSERT_EQ(e, 0);
+            }
+            CY_TEST(missing) {
+                int e = 0;
+                CY_ASSERT_EQ(file_size("absent.txt", &e), -1);
+                CY_ASSERT_EQ(e, ENOENT);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/io-and-errors/exam/size
+        cat > fsize.c <<'C'
+        #include <stdio.h>
+        #include <errno.h>
+        #include "fsize.h"
+
+        long file_size(const char *path, int *err) {
+            FILE *f = fopen(path, "rb");
+            if (!f) {
+                int saved = errno;
+                *err = saved;
+                return -1;
+            }
+            fseek(f, 0, SEEK_END);
+            long n = ftell(f);
+            fclose(f);
+            *err = 0;
+            return n;
+        }
+        C
+        cy-build .
