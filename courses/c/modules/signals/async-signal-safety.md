@@ -1,0 +1,268 @@
+---
+id: async-signal-safety
+title: "Async-signal safety"
+summary: "A handler can interrupt your program anywhere, so it may call only async-signal-safe functions and share data only through a volatile sig_atomic_t flag."
+minutes: 17
+objectives:
+  - Explain why a handler may call only async-signal-safe functions
+  - Use write instead of printf to produce output from a handler
+  - Share state with a volatile sig_atomic_t flag and say why both qualifiers matter
+sources:
+  - title: "signal-safety(7) manual page"
+    url: https://man7.org/linux/man-pages/man7/signal-safety.7.html
+  - title: "The Linux Programming Interface"
+    url: https://man7.org/tlpi/
+  - title: "C reference: atomic and volatile sig_atomic_t"
+    url: https://en.cppreference.com/w/c/program
+resources:
+  - title: "SEI CERT C: SIG30-C, call only asynchronous-safe functions within signal handlers"
+    url: https://wiki.sei.cmu.edu/confluence/display/c/SIG30-C.+Call+only+asynchronous-safe+functions+within+signal+handlers
+    kind: reference
+    note: The rule and its exceptions, with examples of what goes wrong.
+---
+
+A signal arrives between two instructions you did not choose. Your program could be
+anywhere: halfway through `malloc`, holding the lock `printf` takes to serialise
+output, in the middle of updating a linked list. The handler runs on the same thread,
+borrowing the stack, and then the interrupted code resumes expecting the world
+untouched. This is **reentrancy**: the handler re-enters code the main line was
+already inside. If the handler calls a function that was not written to survive being
+entered twice, it corrupts the data that function was mid-way through, and the bug
+appears once in ten thousand runs where no debugger can hold it. The defence is a short
+list of rules, and they are strict because the failure is so rare and so total.
+
+## The async-signal-safe list
+
+A function is **async-signal-safe** when it is safe to call from a signal handler: it
+touches no global state a caller could be mid-update on, and takes no lock a caller
+could already hold. POSIX publishes the exact list in `signal-safety(7)`. The ones you
+will want are on it:
+
+```text
+safe to call in a handler:   write  read  _exit  signal  sigaction
+                             sigprocmask  kill  raise  waitpid  (and ~180 more)
+
+NOT safe:                     printf  fprintf  sprintf  malloc  free
+                             exit  (runs atexit handlers)  most of <stdio.h>
+```
+
+The dangerous ones are the familiar ones. `printf` is unsafe because it holds a lock
+and writes into a shared buffer: a handler that calls `printf` while the main line is
+also in `printf` can deadlock on that lock or interleave into one garbled line.
+`malloc` and `free` keep a global heap structure that is briefly inconsistent during a
+call; a handler allocating while the main line allocates can leave the heap corrupt.
+`exit` is unsafe because it runs the program's `atexit` handlers and flushes `stdio`,
+arbitrary work; the handler's blunt cousin **`_exit`** ends the process immediately
+without any of that, and it *is* safe.
+
+## Output from a handler: write, not printf
+
+When a handler must say something, it uses `write`, the raw system call, which takes a
+file descriptor, a buffer, and a length and is async-signal-safe. Descriptor 1 is
+standard output. The length of a string literal is known at compile time, so a tiny
+macro avoids computing it at run time:
+
+```c
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <signal.h>
+#include <unistd.h>
+
+#define SAY(s) write(STDOUT_FILENO, s, sizeof(s) - 1)
+
+static volatile sig_atomic_t got_sigint = 0;
+
+static void on_sigint(int sig) {
+    (void)sig;
+    SAY("[handler] caught SIGINT\n");   // write() is async-signal-safe
+    got_sigint = 1;                     // and set the flag for main
+}
+
+int main(void) {
+    struct sigaction sa = {0};
+    sa.sa_handler = on_sigint;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGINT, &sa, nullptr);
+
+    printf("working\n");
+    fflush(stdout);                     // flush stdio before the signal
+    raise(SIGINT);
+    printf("flag seen in main: got_sigint=%d\n", (int)got_sigint);
+    return 0;
+}
+```
+
+```console
+$ gcc -std=c23 -Wall -Wextra main.c -o prog
+$ ./prog
+working
+[handler] caught SIGINT
+flag seen in main: got_sigint=1
+```
+
+The handler wrote its line with `write` and set `got_sigint`; `main` read the flag
+afterward. The `fflush(stdout)` before the `raise` matters: `printf` buffers, and
+mixing buffered `stdio` output with the handler's unbuffered `write` would otherwise
+interleave them out of order. Flushing empties the buffer so the two streams do not
+collide. Even so, the real rule is the one the handler follows: the main line does the
+`printf`, the handler does only `write`.
+
+## The flag: volatile sig_atomic_t
+
+The flag `got_sigint` has a deliberate type, `volatile sig_atomic_t`, and both parts
+earn their place. **`sig_atomic_t`** is an integer type the standard guarantees can be
+read or written in one uninterruptible step, so a signal can never land in the middle
+of the access and leave half-written bits. A plain `int` is usually atomic in practice
+but not promised to be; `sig_atomic_t` is the promise.
+
+**`volatile`** tells the compiler the variable can change behind its back, outside the
+visible flow of the code, so it must load it from memory every time instead of caching
+it in a register. Leave `volatile` off and an optimiser is free to assume a loop that
+never writes the flag never changes it, and hoist the check out of the loop. The loop
+then spins forever on a stale value even after the handler sets the real one. This is
+not hypothetical; it is what the compiler does at `-O2`, and the mistakes block below
+shows the program hanging because of it. The two qualifiers answer two different
+questions: `sig_atomic_t` makes the access indivisible, `volatile` makes it visible.
+
+A handler, then, does two things and no more: it may `write`, and it sets a `volatile
+sig_atomic_t` flag. Everything else, the decision, the output, the cleanup, belongs to
+the main line, which reads the flag when it is ready.
+
+```quiz
+id: why-write-not-printf
+question: Why must a signal handler use `write` rather than `printf` to produce output?
+options:
+  - text: "`printf` is not async-signal-safe: it holds a lock and uses a shared buffer, so a handler interrupting it can deadlock or corrupt output."
+    correct: true
+    why: write is a raw async-signal-safe system call; printf's lock and buffer are exactly what reentrancy breaks.
+  - text: "`printf` cannot print inside a handler at all; the compiler forbids it."
+    why: It compiles and often appears to work; the danger is intermittent corruption and deadlock, not a compile error.
+  - text: "`write` is faster, which handlers require."
+    why: Speed is not the issue; safety under reentrancy is. write is chosen because it is async-signal-safe.
+  - text: "`printf` needs a FILE* that handlers do not have."
+    why: "`stdout` is available; the problem is that `printf` is not safe to re-enter, not a missing stream."
+explain: "`printf` takes a lock and writes a shared buffer. A handler that interrupts the main line mid-`printf` and calls `printf` can deadlock on that lock or garble the buffer. `write` is on the async-signal-safe list."
+```
+
+```quiz
+id: volatile-trace
+question: "A global `int done = 0;` is set by a handler, and `main` loops `while (!done) { }`. Built with `gcc -O2`, the program never exits even after the signal fires. Why?"
+options:
+  - text: "`done` is not `volatile`, so the optimiser cached it in a register and the loop never reloads the updated value."
+    correct: true
+    why: Without volatile the compiler may hoist the load out of the loop, spinning on a stale value forever.
+  - text: The handler never actually ran.
+    why: The handler ran and set memory; the loop simply never rereads it because the load was optimised away.
+  - text: "`SIGKILL` cannot be caught, so the flag stayed 0."
+    why: The scenario is an ordinary catchable signal; the flag was set but the loop did not observe it.
+  - text: "`-O2` disables signal handlers."
+    why: Optimisation does not disable handlers; it legally cached a non-volatile variable.
+explain: Without `volatile`, the compiler may assume a variable a loop never writes cannot change and read it once into a register. Declaring the flag `volatile sig_atomic_t` forces a reload each turn.
+```
+
+## A reentrancy-safe counter
+
+```task
+id: safe-counter
+title: Count signals with a handler that is safe to re-enter
+goal: |
+  In `~/lab/signals/safe`, finish `catch_n` in `safe.c` (declared in `safe.h`). It
+  installs a `SIGUSR1` handler, raises `SIGUSR1` `k` times, and returns how many the
+  handler counted, so `catch_n(5)` returns 5. The shared counter must be declared
+  `volatile sig_atomic_t`, the type that is safe to touch from a handler, and the
+  handler must do nothing but increment it.
+hints:
+  - "Declare the counter at file scope as `volatile sig_atomic_t count`."
+  - "Reset `count` to 0 at the top of `catch_n` so repeated calls are independent."
+  - "Install with `sigaction`, then `for (int i = 0; i < k; i++) raise(SIGUSR1);`."
+folder: /home/learner/lab/signals/safe
+setup: |
+  mkdir -p /home/learner/lab/signals/safe
+  cd /home/learner/lab/signals/safe
+  [ -f safe.h ] || cat > safe.h <<'H'
+  #ifndef SAFE_H
+  #define SAFE_H
+  int catch_n(int k);   /* install a SIGUSR1 handler, raise it k times, return the count */
+  #endif
+  H
+  [ -f safe.c ] || cat > safe.c <<'C'
+  #define _POSIX_C_SOURCE 200809L
+  #include <signal.h>
+  #include "safe.h"
+
+  int catch_n(int k) {
+      (void)k;
+      return 0;   /* TODO: count k deliveries of SIGUSR1 with a handler-safe flag */
+  }
+  C
+  [ -f main.c ] || cat > main.c <<'C'
+  #include <stdio.h>
+  #include "safe.h"
+
+  int main(void) {
+      printf("%d\n", catch_n(5));
+      return 0;
+  }
+  C
+checks:
+  - name: the counter sees every SIGUSR1
+    run: |
+      cy-test /home/learner/lab/signals/safe <<'T'
+      #include <cy/assert.h>
+      #include "safe.h"
+      CY_TEST(counts_five) { CY_ASSERT_EQ(catch_n(5), 5); }
+      CY_TEST(counts_again) { CY_ASSERT_EQ(catch_n(9), 9); }
+      T
+    expect: ok
+  - name: the shared flag is a volatile sig_atomic_t
+    run: grep -c 'volatile sig_atomic_t' /home/learner/lab/signals/safe/safe.c
+    expect: "1"
+solution: |
+  cd /home/learner/lab/signals/safe
+  cat > safe.c <<'C'
+  #define _POSIX_C_SOURCE 200809L
+  #include <signal.h>
+  #include "safe.h"
+
+  static volatile sig_atomic_t count = 0;
+
+  static void on_sigusr1(int sig) {
+      (void)sig;
+      count++;
+  }
+
+  int catch_n(int k) {
+      count = 0;
+      struct sigaction sa = {0};
+      sa.sa_handler = on_sigusr1;
+      sigemptyset(&sa.sa_mask);
+      sa.sa_flags = SA_RESTART;
+      sigaction(SIGUSR1, &sa, nullptr);
+      for (int i = 0; i < k; i++)
+          raise(SIGUSR1);
+      return (int)count;
+  }
+  C
+  cy-build .
+```
+
+````mistakes
+Drop the `volatile` and the program is correct at `-O0` and broken at `-O2`, which is
+the worst way for a bug to behave: it passes every test you run by hand and fails in
+the optimised build you ship. A plain `int done` set by an alarm handler, with `main`
+looping `while (!done) {}`, hangs forever when optimised:
+
+```console
+$ gcc -std=c23 -O2 -Wall -Wextra main.c -o prog
+$ timeout 3 ./prog
+$ echo "exit=$?"
+exit=124
+```
+
+Exit 124 is `timeout` killing a process that never finished: the compiler cached
+`done` in a register and the loop never reloaded it. The same program with `volatile
+sig_atomic_t done` prints its line and exits at once. The compiler did nothing wrong,
+it optimised a variable you promised was ordinary; the fix is to stop promising that,
+with `volatile`.
+````
