@@ -164,11 +164,49 @@ modules:
   - id: rewrites-and-redirects
     part: "Foundations"
     title: "Rewrites and redirects"
-    lessons: []
+    outcome: "Answer and redirect with return and the right status code, control how nginx completes a Location, rewrite URIs with captures, flags and the query string, trace rewrites in the log, keep internal redirects under the ten-cycle limit and in the right phase, use if only where it is safe and replace the rest with map, and convert Apache's mod_rewrite rules and .htaccess files to nginx."
+    lessons:
+      - id: return-and-redirects
+        title: "Answering with return"
+        objective: "Answer with return's three forms, predict its body, Content-Type and error_page, close with 444, choose between 301, 302, 303, 307 and 308, and shape the Location with server_name_in_redirect, port_in_redirect, absolute_redirect and msie_refresh."
+      - id: rewrite-and-its-flags
+        title: "rewrite and its flags"
+        objective: "Rewrite the decoded path with captures, chain rewrites, stop them with last, break, redirect and permanent, keep or drop the query with a trailing ?, match without case with (?i), and read every step with rewrite_log."
+      - id: internal-redirects-and-the-cycle-limit
+        title: "Internal redirects and the ten-cycle limit"
+        objective: "Follow a request through its phases, choose last or break in a location, read a rewrite loop's 500 and count its ten cycles, reach internal locations, keep return and rewrite from skipping allow and deny, use break, and get NGINX Plus's internal_redirect order with try_files."
+      - id: if-and-its-pitfalls
+        title: "if, and why it is evil in a location"
+        objective: "Write if's conditions and read its parser errors, use it safely at server level, reproduce the wiki's add_header and try_files cases in a location on 1.31.8, and keep to return, rewrite last and the error_page 418 trick there."
+      - id: map-instead-of-if
+        title: "map instead of if"
+        objective: "Replace ifs with a map and a directive that takes its variable: a redirect table, headers that are there or not, two conditions at once and a back end by cookie, and see why a predicate location misses requests a regex location takes."
+      - id: converting-apache-rules
+        title: "Converting Apache rules"
+        objective: "Read what a RewriteRule matches in a virtual host and in .htaccess, translate RewriteCond and every common flag, convert the query string correctly, and run nginx's converting guide: a main site, a catch-all, and Mongrel rules as one try_files with a 503 maintenance page."
   - id: variables-and-maps
     part: "HTTP in depth"
     title: "Variables and maps"
-    lessons: []
+    outcome: "Read any value nginx keeps for a request from the variable index, and make your own: copy and build values with set, know when nginx works a value out and how long it keeps it, look values up in tables with map, by client address with geo and GeoIP databases, split clients into stable groups with split_clients, tag visitors with the userid cookie, sort browsers with the browser module, read fields out of JSON with the 1.31.5 json module, do the same in the stream module, and see how Apache, HAProxy, Caddy, Traefik and Envoy handle the same values."
+    lessons:
+      - id: the-variable-index
+        title: "Where variables come from"
+        objective: "Find any variable in the index and its module, read the request line, header, cookie and argument variables and the prefix families, see that $arg_ values stay encoded and $uri is normalized, join a name to text with ${name}, and read the unknown-variable error nginx gives without a line number."
+      - id: set-and-lazy-evaluation
+        title: "set, and when values are worked out"
+        objective: "Set variables at server and location level, change the few built-ins that allow it, read the uninitialized-variable warning and silence it, and show that a value is worked out at first use and kept for the request, across internal redirects, unless the variable is not cacheable."
+      - id: maps
+        title: "map"
+        objective: "Build variables from one or more values with map: case-insensitive strings, regular expressions with captures, the empty key, hostnames masks and their order, include files, volatile and the backslash escape, read its errors, and know what NGINX Plus's num_map adds and how open-source nginx gets there."
+      - id: geo-and-geoip
+        title: "geo, and GeoIP databases"
+        objective: "Map client addresses to values with geo by CIDR and by ranges, with most-specific matches, delete, include and volatile, trust a proxy's X-Forwarded-For with proxy and proxy_recursive, test from other loopback addresses, and load the GeoIP module for MaxMind databases, MMDB since 1.31.7."
+      - id: split-clients-userid-and-browser
+        title: "Splitting, tagging and sorting clients"
+        objective: "Split clients into stable percentage groups with split_clients and its MurmurHash2 key, give each visitor an ID cookie with userid and read every part of it, and sort browsers by User-Agent with the browser module, knowing its limits."
+      - id: json-and-stream-variables
+        title: "JSON values, and variables in stream"
+        objective: "Read members and array elements out of JSON headers, arguments and request bodies with json_set and json_max_depth (1.31.5), use map, geo, split_clients and set in the stream module, and compare how Apache, HAProxy, Caddy, Traefik and Envoy do the same job."
   - id: logging
     part: "HTTP in depth"
     title: "Logging"
