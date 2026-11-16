@@ -1,0 +1,602 @@
+id: functions-exam
+title: "[[functions]] exam: Functions"
+intro: Trace programs that call functions, read the errors a call can cause, and draw the call stack in your head. Then fix and write functions in the sandbox.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-predict-call-order
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          println!("open the shop");
+          count_till();
+          println!("close the shop");
+      }
+
+      fn count_till() {
+          println!("count the coins");
+          println!("count the notes");
+      }
+      ```
+    options:
+      - text: "`open the shop`, `count the coins`, `count the notes`, `close the shop`"
+        correct: true
+      - text: "`open the shop`, `close the shop`, `count the coins`, `count the notes`"
+        why: "`main` waits for `count_till` to finish before it goes on to its next line."
+      - text: "`count the coins`, `count the notes`, `open the shop`, `close the shop`"
+        why: A program starts at `main`. The body of `count_till` runs only when it is called.
+    explain: A call runs the whole body of the function, then the program carries on after the call.
+
+  - id: e-predict-nested-calls
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          println!("{}", triple(add_one(4)));
+      }
+
+      fn add_one(n: u32) -> u32 {
+          n + 1
+      }
+
+      fn triple(n: u32) -> u32 {
+          n * 3
+      }
+      ```
+    options:
+      - text: "15"
+        correct: true
+      - text: "13"
+        why: "The inner call runs first: `add_one(4)` is 5, then `triple(5)` is 15. 13 would be tripling first and adding after."
+      - text: "12"
+        why: "`triple` gets the return value of `add_one(4)`, which is 5, not 4."
+    explain: The argument of `triple` is the return value of `add_one(4)`.
+
+  - id: e-predict-copied-parameter
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let lives = 3;
+          lose_one(lives);
+          println!("{}", lives);
+      }
+
+      fn lose_one(mut lives: u32) {
+          lives = lives - 1;
+          println!("{}", lives);
+      }
+      ```
+    options:
+      - text: "`2`, then `3`"
+        correct: true
+      - text: "`2`, then `2`"
+        why: "The parameter `lives` is a copy. Changing it does not change `main`'s `lives`."
+      - text: "`3`, then `2`"
+        why: "`lose_one` prints first, its own copy after the subtraction, 2. Then `main` prints its own, still 3."
+    explain: A call hands the parameter a copy of the number. The function changes its copy only.
+
+  - id: e-predict-early-return
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          println!("{} {} {}", postage(50), postage(250), postage(900));
+      }
+
+      fn postage(grams: u32) -> u32 {
+          if grams <= 100 {
+              return 1;
+          }
+          if grams <= 500 {
+              return 3;
+          }
+          7
+      }
+      ```
+    options:
+      - text: "`1 3 7`"
+        correct: true
+      - text: "`1 1 1`"
+        why: "`return 1` runs only when the condition `grams <= 100` is true, and 250 and 900 are larger."
+      - text: "`7 7 7`"
+        why: "`return` leaves the function at once, so for 50 grams the body never reaches the final 7."
+    explain: Each call stops at the first `return` it reaches, or ends with the final expression, 7.
+
+  - id: e-predict-shadow-in-block
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let speed = 30;
+          {
+              let speed = speed * 2;
+              println!("{}", speed);
+          }
+          println!("{}", speed);
+      }
+      ```
+    options:
+      - text: "`60`, then `30`"
+        correct: true
+      - text: "`60`, then `60`"
+        why: "The `let` in the block made a new `speed` that ended at the `}`. After the block, `speed` is the outer one."
+      - text: It does not build, because `speed` is made twice
+        why: "A second `let` with the same name shadows the first. Inside a block, only until the block ends."
+    explain: A variable made in a block is gone at the block's closing bracket.
+
+  - id: e-predict-same-name
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let total = 100;
+          report(5);
+          println!("main {}", total);
+      }
+
+      fn report(total: u32) {
+          println!("report {}", total);
+      }
+      ```
+    options:
+      - text: "`report 5`, then `main 100`"
+        correct: true
+      - text: "`report 100`, then `main 100`"
+        why: "`report` cannot see `main`'s `total`. Its own `total` is its parameter, 5."
+      - text: "`report 5`, then `main 5`"
+        why: "The call copies 5 into the parameter. `main`'s `total` is a different variable."
+    explain: Two functions can each have a variable with the same name. They are different variables in different scopes.
+
+  - id: e-predict-note-first
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          println!("Area: {}", area_with_note(3, 4));
+      }
+
+      fn area_with_note(width: u32, length: u32) -> u32 {
+          println!("measuring {} by {}", width, length);
+          width * length
+      }
+      ```
+    options:
+      - text: "`measuring 3 by 4`, then `Area: 12`"
+        correct: true
+      - text: "`Area: 12`, then `measuring 3 by 4`"
+        why: "`println!` works out its arguments before it prints, so the call, and its own `println!`, run first."
+      - text: "`Area: 12`"
+        why: "`area_with_note` has a side effect: it prints a line every time it is called."
+    explain: A side effect inside a call happens before the line that uses the call's value.
+
+  - id: e-predict-call-in-loop
+    question: |
+      How many times does this program print `drink`?
+
+      ```rust
+      fn main() {
+          for lap in 1..=4 {
+              if lap % 2 == 0 {
+                  drink_water();
+              }
+          }
+      }
+
+      fn drink_water() {
+          println!("drink");
+      }
+      ```
+    options:
+      - text: "2"
+        correct: true
+      - text: "4"
+        why: "The call is inside the `if`, which is true only for laps 2 and 4."
+      - text: "1"
+        why: "The loop goes through laps 1, 2, 3 and 4, and two of them are even."
+    explain: A call runs each time the program reaches it, here on laps 2 and 4.
+
+  - id: e-predict-fresh-frames
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let a = bump(5);
+          let b = bump(a);
+          println!("{} {}", a, b);
+      }
+
+      fn bump(n: u32) -> u32 {
+          let n = n + 1;
+          n * 2
+      }
+      ```
+    options:
+      - text: "`12 26`"
+        correct: true
+      - text: "`12 24`"
+        why: "The second call gets `a`, which is 12: 12 + 1 is 13, and 13 times 2 is 26."
+      - text: "`10 20`"
+        why: "`bump` adds 1 before it doubles: 5 + 1 is 6, and 6 times 2 is 12."
+    explain: Each call has its own frame and its own `n`, starting from the argument it was given.
+
+  - id: e-predict-argument-order
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let width = 2;
+          let height = 7;
+          println!("{}", minus(height, width));
+      }
+
+      fn minus(width: i32, height: i32) -> i32 {
+          width - height
+      }
+      ```
+    options:
+      - text: "5"
+        correct: true
+      - text: "-5"
+        why: "Arguments go to parameters by position: the first argument, 7, goes to the first parameter, which is named `width`."
+      - text: It does not build, because the names are swapped
+        why: The names of the variables in a call do not have to match the parameters. Only the order and the types count.
+    explain: "Inside `minus`, `width` is 7 and `height` is 2, so `width - height` is 5."
+
+  - id: e-semicolon-error
+    question: "`fn floor_area(width: u32, length: u32) -> u32 { width * length; }` does not build. What does rustc say?"
+    options:
+      - text: "E0308, mismatched types: expected `u32`, found `()`, with a help to remove the semicolon"
+        correct: true
+      - text: "E0061: the function takes 2 arguments"
+        why: E0061 is about a call with the wrong number of arguments. The problem here is inside the body.
+      - text: Nothing; it builds and returns the area
+        why: "With the semicolon, `width * length;` is a statement, the body has no final expression, and its value is `()`."
+    explain: "The last line of a body is the return value only without a semicolon."
+
+  - id: e-wrong-argument-count
+    question: "`fn floor_area(width: u32, length: u32) -> u32` is called as `floor_area(3)`. What does rustc say?"
+    options:
+      - text: "E0061: this function takes 2 arguments but 1 argument was supplied"
+        correct: true
+      - text: Nothing; `length` takes the value 0
+        why: Rust has no default values for parameters. A call must hand in one argument for each.
+      - text: "E0425: cannot find function `floor_area`"
+        why: The function exists. rustc found it and counted its parameters.
+    explain: "The help writes the call with `/* u32 */` where the missing argument goes."
+
+  - id: e-caller-variable
+    question: "`main` has `let target = 21;` and calls `degrees_to_heat(room)`, whose body is `target - room`. What happens?"
+    options:
+      - text: "It does not build: E0425, cannot find value `target` in this scope"
+        correct: true
+      - text: It builds, and `target` is 21 inside `degrees_to_heat`
+        why: A function cannot see the variables of the function that called it.
+      - text: It builds, and `target` is 0 inside `degrees_to_heat`
+        why: There is no `target` in that function at all, so it cannot build.
+    explain: Pass `target` in as a parameter, or make it a `const` at the top of the file.
+
+  - id: e-stack-names
+    kind: command
+    question: "`main` calls `bake`, `bake` calls `heat_oven`, and `heat_oven` is running. Type the functions on the call stack from the top down, separated by spaces."
+    accept: [heat_oven bake main]
+    pattern: '^heat_oven,? bake,? main$'
+    placeholder: top first
+
+  - id: e-stack-count
+    kind: command
+    question: "`main` calls `order_total`, which calls `price_of` twice, one call after the other. How many frames of `price_of` are ever on the stack at the same time? Type the number."
+    accept: ["1"]
+    pattern: '^1$'
+    placeholder: a number
+
+  - id: e-what-a-frame-holds
+    question: What does a call's stack frame hold?
+    options:
+      - text: The call's parameters and variables, and where to go back to when it returns
+        correct: true
+      - text: The function's code
+        why: The code is written once for all calls. Each call's frame holds only what that call needs while it runs.
+      - text: Every variable in the program
+        why: A frame holds one call's own variables. The other calls have frames of their own.
+    explain: A frame is pushed when the call starts and popped when it returns, and its variables go with it.
+
+  - id: e-which-pure
+    question: Which of these functions are pure?
+    options:
+      - text: "`fn tax(amount: u32) -> u32 { amount / 10 }`"
+        correct: true
+        why: Its result depends only on its argument, and it does nothing else.
+      - text: "`fn is_adult(age: u32) -> bool { age >= 18 }`"
+        correct: true
+        why: A `bool` worked out from its argument, and no side effect.
+      - text: "`fn tax_with_note(amount: u32) -> u32 { println!(\"taxing\"); amount / 10 }`"
+        why: Printing is a side effect, even in a function that also returns a value.
+      - text: "`fn print_total(total: u32) { println!(\"{}\", total); }`"
+        why: It is called only for its side effect, the line it prints.
+    explain: A pure function's whole effect is its return value.
+
+  - id: e-unit-type
+    question: What does a function return when its signature has no `->`?
+    options:
+      - text: "`()`, the unit type, which means \"nothing\""
+        correct: true
+      - text: The value of its last line, whatever its type
+        why: Without `->`, the function promises `()`, and a last line with another type is error E0308.
+      - text: "0"
+        why: Rust has no default number to return. A function with no return type hands back `()`.
+    explain: "Printing `()` with `{:?}` shows `()`, and adding two `()` values is error E0369."
+
+  - id: e-parameter-or-argument
+    question: "In `fn floor_area(width: u32, length: u32) -> u32` and the call `floor_area(3, 4)`, what is `3`?"
+    options:
+      - text: An argument, the value the call hands in for the parameter `width`
+        correct: true
+      - text: A parameter
+        why: The parameters are `width` and `length`, the named inputs in the definition.
+      - text: The return value
+        why: The return value is what the call hands back, here 12.
+    explain: Parameters are named in the definition; arguments are the values in a call.
+
+  - id: e-doc-comment
+    question: Which comment describes the function below it, so that the editor shows it wherever the function is called?
+    options:
+      - text: "`/// Prints the shop's name between two rules.`"
+        correct: true
+      - text: "`// Prints the shop's name between two rules.`"
+        why: "Two slashes make a plain comment, a note at that spot in the code. A doc comment has three."
+      - text: "`//! Prints the shop's name between two rules.`"
+        why: "`//!` describes the whole file it is in, at its top, not the function below it."
+    explain: "`///` goes on the line just above the function it describes."
+
+  - id: e-missing-parentheses
+    question: "`main` has the line `print_rule;`. What happens?"
+    options:
+      - text: "It builds with the warning \"path statement with no effect\", and nothing is printed for that line"
+        correct: true
+      - text: It calls `print_rule` and prints the rule
+        why: A call needs parentheses, `print_rule();`. Without them the line only names the function.
+      - text: "It does not build: E0425"
+        why: "The name is right, so rustc finds the function. It builds and warns that the line does nothing."
+    explain: A call is always the name followed by `()`.
+
+  - id: e-refactoring
+    question: You split a long `main` into functions. How do you know you refactored it, and did not break it?
+    options:
+      - text: The program prints exactly what it printed before
+        correct: true
+      - text: The program has more functions than before
+        why: Splitting is the change. A refactoring is one that keeps the behaviour, and only the output shows that.
+      - text: rustc builds it with no errors
+        why: A program can build and print a wrong number, such as when two arguments of the same type are swapped.
+    explain: Save the output before you start and compare it after every step.
+
+  - id: e-const-everywhere
+    question: "A file starts with `const LIMIT: u32 = 50;` above `fn main()`. Which functions in the file can use `LIMIT`?"
+    options:
+      - text: Every function in the file
+        correct: true
+      - text: Only `main`
+        why: A constant at the top level of the file is in scope in every function.
+      - text: Only functions that take it as a parameter
+        why: A parameter is needed for a value local to another function. A top-level `const` is visible everywhere.
+    explain: Functions and constants written at the top level can be used from anywhere in the file.
+
+practical:
+  intro: |
+    Three small programs in `~/lab/functions/exam`. Each task's **Prepare the sandbox for this task** button makes its project there if it is not there yet, and **Open in the editor** opens it.
+  tasks:
+    - id: p-fix-the-fares
+      title: Fix the fare calculator
+      goal: |
+        `~/lab/functions/exam/fares` works out a train fare, but it does not build. Fix it:
+
+        - `fare` must take the base fare as a second parameter: `fn fare(zones: u32, base: u32) -> u32`. An adult fare is the base fare plus 1 for every zone.
+        - `child_fare` must take the same two parameters, `fn child_fare(zones: u32, base: u32) -> u32`, and return half the adult fare, rounded down.
+
+        The program must then print `Adult: 5`, `Child: 2` and `Base fare: 2`, each on its own line, with no warnings. The checks also call both functions with numbers of their own.
+      hints:
+        - "There are two errors in `fare`: a variable it cannot see, and a semicolon that throws its result away."
+        - "`child_fare` calls `fare`, so it needs the base fare too, to pass it on: `fare(zones, base) / 2`."
+      folder: /home/learner/lab/functions/exam/fares
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the two fares and the base fare
+          run: sy-run /home/learner/lab/functions/exam/fares
+          expect: |-
+            Adult: 5
+            Child: 2
+            Base fare: 2
+        - name: fare and child_fare work for other zones and base fares
+          run: |
+            @include shared/probe.sh
+            probe /home/learner/lab/functions/exam/fares <<'RS'
+            #[test]
+            fn adult() { assert_eq!(fare(1, 2), 3); assert_eq!(fare(5, 3), 8); assert_eq!(fare(0, 4), 4); }
+            #[test]
+            fn child() { assert_eq!(child_fare(3, 2), 2); assert_eq!(child_fare(5, 3), 4); assert_eq!(child_fare(1, 3), 2); }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/functions/exam/fares
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/functions/exam/fares
+        cat > src/main.rs <<'RS'
+        fn main() {
+            let zones = 3;
+            let base_fare = 2;
+            println!("Adult: {}", fare(zones, base_fare));
+            println!("Child: {}", child_fare(zones, base_fare));
+            println!("Base fare: {}", base_fare);
+        }
+
+        /// An adult fare: the base fare, plus 1 for every zone.
+        fn fare(zones: u32, base: u32) -> u32 {
+            base + zones
+        }
+
+        /// A child pays half the adult fare, rounded down.
+        fn child_fare(zones: u32, base: u32) -> u32 {
+            fare(zones, base) / 2
+        }
+        RS
+        cargo run
+
+    - id: p-parking-charge
+      title: Write the parking charge
+      goal: |
+        `~/lab/functions/exam/parking` prints car park tickets, but the two functions it calls do not exist yet. Write them, both pure, with no printing:
+
+        - `fn hours_parked(arrive: u32, leave: u32) -> u32`: the hours between arriving and leaving, on a 24-hour clock. Leaving is always later than arriving on the same day.
+        - `fn parking_charge(hours: u32) -> u32`: the first hour is free, every hour after it costs 2, and no stay costs more than 10.
+
+        The program must then print `9 to 10: 0 to pay`, `9 to 12: 4 to pay` and `8 to 18: 10 to pay`, each on its own line, with no warnings. The checks also call both functions with numbers of their own.
+      hints:
+        - "`hours_parked` is one subtraction."
+        - "In `parking_charge`, work out the charge without the limit first: 2 for every hour after the first. Then return 10 if that is more than 10, or the charge if it is not."
+        - "Be careful with 0 hours: `hours - 1` on a `u32` that is 0 does not fit. Check for the free first hour before you subtract."
+      folder: /home/learner/lab/functions/exam/parking
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints three tickets
+          run: sy-run /home/learner/lab/functions/exam/parking
+          expect: |-
+            9 to 10: 0 to pay
+            9 to 12: 4 to pay
+            8 to 18: 10 to pay
+        - name: hours_parked and parking_charge give the right numbers
+          run: |
+            @include shared/probe.sh
+            probe /home/learner/lab/functions/exam/parking <<'RS'
+            #[test]
+            fn hours() { assert_eq!(hours_parked(7, 9), 2); assert_eq!(hours_parked(0, 23), 23); assert_eq!(hours_parked(12, 12), 0); }
+            #[test]
+            fn free_first_hour() { assert_eq!(parking_charge(0), 0); assert_eq!(parking_charge(1), 0); }
+            #[test]
+            fn after_the_first_hour() { assert_eq!(parking_charge(2), 2); assert_eq!(parking_charge(5), 8); assert_eq!(parking_charge(6), 10); }
+            #[test]
+            fn never_more_than_ten() { assert_eq!(parking_charge(7), 10); assert_eq!(parking_charge(23), 10); }
+            RS
+          expect: ok
+        - name: Neither function prints
+          run: |
+            awk '/^fn hours_parked/{f=1} f{print} f&&/^}/{exit}' /home/learner/lab/functions/exam/parking/src/main.rs | grep -c 'print'
+            awk '/^fn parking_charge/{f=1} f{print} f&&/^}/{exit}' /home/learner/lab/functions/exam/parking/src/main.rs | grep -c 'print'
+            grep -c -E '^fn (hours_parked|parking_charge)\(' /home/learner/lab/functions/exam/parking/src/main.rs
+          expect: |-
+            0
+            0
+            2
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/functions/exam/parking
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/functions/exam/parking
+        cat > src/main.rs <<'RS'
+        fn main() {
+            print_ticket(9, 10);
+            print_ticket(9, 12);
+            print_ticket(8, 18);
+        }
+
+        /// Prints one ticket: when the car came and left, on a 24-hour clock, and what it pays.
+        fn print_ticket(arrive: u32, leave: u32) {
+            let hours = hours_parked(arrive, leave);
+            println!("{} to {}: {} to pay", arrive, leave, parking_charge(hours));
+        }
+
+        /// The hours between arriving and leaving on the same day.
+        fn hours_parked(arrive: u32, leave: u32) -> u32 {
+            leave - arrive
+        }
+
+        /// The first hour is free, every hour after it costs 2, and no stay costs more than 10.
+        fn parking_charge(hours: u32) -> u32 {
+            if hours <= 1 {
+                return 0;
+            }
+            let charge = (hours - 1) * 2;
+            if charge > 10 { 10 } else { charge }
+        }
+        RS
+        cargo run
+
+    - id: p-pure-discount
+      title: Take the printing out of the discount
+      goal: |
+        `~/lab/functions/exam/discount` works out a sale price, and `discounted` prints a note every time it is called. Make `discounted` pure: it returns the price with the percentage taken off, as it does now, and prints nothing. Keep its signature, `fn discounted(price: u32, percent: u32) -> u32`. Make `main` print exactly this, with no warnings:
+
+        ```text
+        Price: 80
+        Sale price: 60
+        Total for two: 120
+        ```
+
+        The checks also call `discounted` with numbers of their own.
+      hints:
+        - "Remove the `println!` from `discounted`. Its last line already returns the price."
+        - "In `main`, print `price` and `sale` on their own lines before the total."
+      folder: /home/learner/lab/functions/exam/discount
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the price, the sale price and the total, with no warnings
+          run: |
+            @include shared/warns.sh
+            sy-run /home/learner/lab/functions/exam/discount
+            warns /home/learner/lab/functions/exam/discount
+          expect: |-
+            Price: 80
+            Sale price: 60
+            Total for two: 120
+            no warnings
+        - name: The body of discounted prints nothing, and it still takes the percentage off
+          run: |
+            @include shared/probe.sh
+            awk '/^fn discounted/{f=1} f{print} f&&/^}/{exit}' /home/learner/lab/functions/exam/discount/src/main.rs | grep -c 'print'
+            probe /home/learner/lab/functions/exam/discount <<'RS'
+            #[test]
+            fn some_off() { assert_eq!(discounted(200, 10), 180); assert_eq!(discounted(99, 50), 50); }
+            #[test]
+            fn none_or_all_off() { assert_eq!(discounted(40, 0), 40); assert_eq!(discounted(40, 100), 0); }
+            RS
+          expect: |-
+            0
+            ok
+      solution: |
+        cd /home/learner/lab/functions/exam/discount
+        cat > src/main.rs <<'RS'
+        fn main() {
+            let price = 80;
+            let sale = discounted(price, 25);
+            println!("Price: {}", price);
+            println!("Sale price: {}", sale);
+            println!("Total for two: {}", sale + sale);
+        }
+
+        /// The price after taking a percentage off; the amount taken off is rounded down.
+        fn discounted(price: u32, percent: u32) -> u32 {
+            let cut = price * percent / 100;
+            price - cut
+        }
+        RS
+        cargo run
