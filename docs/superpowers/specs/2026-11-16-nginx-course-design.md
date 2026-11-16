@@ -237,7 +237,7 @@ mention what they own and lints its tasks (unbounded waits, checks that sleep, t
   `*.sync-conflict-*` or other sessions' files; never bare `git stash`.
 - The compiler refuses unknown keys. Quiz options take `text`, `correct`, `why`; tasks take `id`, `title`, `goal`,
   `hints`, `checks`, `solution`, `setup`, `folder`, `node`, `optional`; `within` only on a check. One quiz per
-  ```` ```quiz ```` block. No trailing fence after the last task.
+  ```` ```quiz ```` block. Every block is closed, the last task too; never add a stray extra fence.
 - Checks need no internet, compare stdout only, assert invariants, wait for readiness with a bound, never sleep a
   fixed time, and print what they saw on give-up. Typed solutions never open an editor or pager, never `export`,
   never wait at a prompt, never put `!` in a typed heredoc, never end with `exit`, never run anything that does not

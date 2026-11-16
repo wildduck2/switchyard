@@ -298,12 +298,47 @@ modules:
         objective: "Answer single, multiple and conditional range requests, limit them with max_ranges, force them for proxied responses, seek inside MP4 files with start, end and key frames, serve FLV from an offset, know what NGINX Plus's HLS and F4F modules do, and compare compression and filtering in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
   - id: http2-and-http3
     part: "HTTP in depth"
-    title: "Http2 and http3"
-    lessons: []
+    title: "HTTP/2 and HTTP/3"
+    outcome: "Say how ALPN picks the protocol and turn HTTP/2 on per server with http2 on (1.25.1) instead of the deprecated listen parameter, cleartext h2c included; read HTTP/2 frames with nghttp, measure multiplexing with h2load and set the stream, window, chunk and buffer limits; listen for QUIC with listen 443 quic reuseport, advertise HTTP/3 with Alt-Svc and prove it on a node whose curl and h2load have no HTTP/3, with openssl s_client -quic and an hq-interop request; validate addresses with quic_retry, keep token keys across reloads and machines with quic_host_key, batch packets with quic_gso; accept 0-RTT safely with ssl_early_data, the Early-Data header and 425; pass a back end's 103 Early Hints with early_hints (1.29.0) now that server push is gone (1.25.1); and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: alpn-and-http2-on
+        title: "ALPN and http2 on"
+        objective: "Say what HTTP/2 changes on the wire, follow ALPN's choice in nginx's order of preference with curl and openssl s_client -alpn, turn HTTP/2 on per server with http2 on (1.25.1) and see the deprecated listen ... http2 reach every server on the port, read $http2, $server_protocol and $ssl_alpn_protocol, and serve h2c by prior knowledge beside HTTP/1.1 on one port."
+      - id: streams-frames-and-limits
+        title: "Streams, frames and limits"
+        objective: "Measure multiplexing against HTTP/1.1 pipelining with h2load, read HPACK's savings, read nginx's SETTINGS, WINDOW_UPDATE and DATA frames with nghttp, set http2_max_concurrent_streams, http2_body_preread_size, http2_chunk_size and http2_recv_buffer_size, end connections with keepalive_requests and keepalive_timeout instead of the obsolete http2_* directives, and know the RFC 9218 priorities (1.31.7) and the 1.31.0 header rules."
+      - id: http3-over-quic
+        title: "HTTP/3 over QUIC"
+        objective: "Explain what QUIC fixes, listen with listen 443 quic reuseport beside listen 443 ssl, see one UDP socket per worker, advertise HTTP/3 with Alt-Svc and read a client's cache of it, find which HTTP/3 clients the node has, prove the QUIC handshake with openssl s_client -quic and a real request with http3_hq, and know http3, http3_max_concurrent_streams, http3_stream_buffer_size, quic_active_connection_id_limit and quic_bpf."
+      - id: retry-host-keys-and-0-rtt
+        title: "Retry, host keys and 0-RTT"
+        objective: "Validate client addresses with quic_retry and watch the Retry in a private nginx-debug's log, keep stateless reset and token keys across reloads and machines with quic_host_key, batch UDP sends with quic_gso, and accept TLS 1.3 early data with ssl_early_data: see it accepted and replayed, pass $ssl_early_data as Early-Data and answer unsafe early requests with 425, and know what 0-RTT over QUIC needs (OpenSSL 3.5.1, nginx 1.29.1)."
+      - id: early-hints
+        title: "Early hints instead of server push"
+        objective: "Say why server push was removed (1.25.1) and what the obsolete http2_push directives do now, pass a back end's 103 Early Hints with early_hints (1.29.0) only to HTTP/2 and HTTP/3 navigations with the documented map, see what HTTP/1.1 clients get, and compare HTTP/2, HTTP/3, Alt-Svc, 0-RTT and early hints in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: reverse-proxy-basics
     part: "Reverse proxy and load balancing"
     title: "Reverse proxy basics"
-    lessons: []
+    outcome: "Put nginx in front of an application with proxy_pass and predict the exact URI the back end receives, with and without a URI part, with a trailing slash or none, in regex and named locations and after rewrite; use variables in proxy_pass and know why a name then needs a resolver and nlab dns; choose the Host the back end sees and send X-Real-IP and the X-Forwarded headers without letting a client forge them; restore the client's address behind a load balancer or CDN with set_real_ip_from, real_ip_header and real_ip_recursive; fix the back end's redirects and cookies with proxy_redirect and proxy_cookie_*; know the 1.29.7 defaults (HTTP/1.1, upstream keepalive on, no Connection header) and the 1.31.4 rule that Host and :authority are always sent; and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy do the same jobs."
+    lessons:
+      - id: proxy-pass-and-the-uri
+        title: "proxy_pass and the URI rule"
+        objective: "Proxy a location to a back end with proxy_pass, read what the back end received, and predict the URI it gets with and without a URI part, with and without trailing slashes on the location and the address, for the raw and the normalized URI, in regex and named locations where nginx refuses a URI part, and after rewrite ... break."
+      - id: variables-and-the-resolver
+        title: "Variables in proxy_pass and the resolver"
+        objective: "Use variables in proxy_pass and see the URI rule change (the query string dropped, a trailing slash sending every request to /), pick an upstream group by name from a map with no DNS at all, see a name with no resolver fail with 502, resolve it through resolver and nlab dns, watch nginx follow a DNS change, and know when a plain name, a variable or the 1.27.3 resolve parameter fits."
+      - id: host-and-forwarded-headers
+        title: "Host and the X-Forwarded headers"
+        objective: "Read the request nginx sends by default, choose its Host from $proxy_host, $host, $http_host and $host:$proxy_port, send X-Real-IP, X-Forwarded-For, -Proto, -Host and -Port with proxy_set_header and know which a client can forge, remove headers with an empty value, keep the list through inheritance with a snippet, and change the request with proxy_method, proxy_set_body, proxy_pass_request_headers and proxy_pass_request_body."
+      - id: the-real-client-address
+        title: "The real client address: realip"
+        objective: "Make $remote_addr the client's address behind a trusted proxy with set_real_ip_from and real_ip_header, see an untrusted client's header ignored, walk a chain of proxies with real_ip_recursive, read $realip_remote_addr, see logs and allow rules follow the new address, and avoid trusting too much."
+      - id: redirects-and-cookies
+        title: "proxy_redirect and cookies"
+        objective: "See which Location and Refresh headers proxy_redirect default rewrites and which it misses, write explicit, relative, regex and variable rules and know the first match wins, switch it off, and fix the back end's cookies with proxy_cookie_path, proxy_cookie_domain and proxy_cookie_flags."
+      - id: the-connection-to-the-back-end
+        title: "The connection to the back end"
+        objective: "Know the 1.29.7 defaults, proxy_http_version 1.1, upstream keepalive 32 local and no Connection header, and prove a reused connection from the back end's view; see what HTTP/1.0 and Connection close cost, why chunked replies to HTTP/1.0 are a back end bug, the 1.31.4 rule that Host and :authority are always sent, choose the source address with proxy_bind, know the NGINX Plus-only proxy_bind_dynamic, proxy_allow_upstream and proxy_request_dynamic, and compare the same jobs in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
   - id: buffering-timeouts-and-errors
     part: "Reverse proxy and load balancing"
     title: "Buffering timeouts and errors"
