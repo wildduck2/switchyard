@@ -108,7 +108,7 @@ modules:
       - { id: evaluation-order, title: "Evaluation order and sequencing", objective: "Spot unsequenced side effects that make an expression undefined, and fix them." }
       - { id: control-flow, title: "Control flow", objective: "Use if, switch with the fallthrough attribute, while, for and do, and the short-circuit operators." }
       - { id: goto-for-cleanup, title: "goto for cleanup", objective: "Use a single-exit goto chain to release resources in reverse order on every path." }
-      - { id: functions-and-prototypes, title: "Functions and prototypes", objective: "Write prototypes, know that () means (void) in C23, and pass arrays as pointers." }
+      - { id: functions-and-prototypes, title: "Functions and prototypes", objective: "Write prototypes, know that () means (void) in C23, and use recursion and static locals." }
       - { id: attributes, title: "Function and variable attributes", objective: "Use the nodiscard, maybe_unused, deprecated and noreturn attributes and read their warnings." }
       - { id: variadic-functions, title: "Variadic functions", objective: "Write a variadic function with <stdarg.h> and know why the count or a sentinel is required." }
   - id: pointers

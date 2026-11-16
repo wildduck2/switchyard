@@ -28,10 +28,13 @@ describe("clauses", () => {
   it("names a clause with no owner and keeps the ones that have one", () => {
     const root = fixture({ "coverage.md": COVERAGE })
     const index = join(root, "idx.json")
-    writeFileSync(index, JSON.stringify([
-      { clause: "6.2.5", title: "Types" },
-      { clause: "6.7.2", title: "Type specifiers" },
-    ]))
+    writeFileSync(
+      index,
+      JSON.stringify([
+        { clause: "6.2.5", title: "Types" },
+        { clause: "6.7.2", title: "Type specifiers" },
+      ]),
+    )
     const out = clauses(root, index)
     expect(out).toEqual(["clause 6.7.2 (Type specifiers) has no owner"])
   })
@@ -43,9 +46,7 @@ describe("check", () => {
       "coverage.md": COVERAGE,
       "modules/pointers/addresses-and-indirection.md": "# Addresses\nNothing about assignment here.\n",
     })
-    expect(check(miss, "pointers")).toEqual([
-      "pointers: clause 6.5.16 (Assignment) is owned here but no lesson mentions it",
-    ])
+    expect(check(miss, "pointers")).toEqual(["pointers: clause 6.5.16 (Assignment) is owned here but no lesson mentions it"])
     const ok = fixture({
       "coverage.md": COVERAGE,
       "modules/pointers/addresses-and-indirection.md": "# Addresses\nSee 6.5.16 for assignment.\n",
@@ -67,7 +68,15 @@ describe("sources", () => {
 describe("lint", () => {
   function withTask(solution: string, checks = "") {
     return fixture({
-      "modules/m/l.md": "# L\n\n```task\nid: t\ntitle: T\ngoal: g\nsolution: |\n" + solution.split("\n").map((s) => "  " + s).join("\n") + "\n" + (checks ? "checks:\n" + checks : "checks:\n  - name: c\n    run: echo ok\n    expect: ok\n") + "\n```\n",
+      "modules/m/l.md":
+        "# L\n\n```task\nid: t\ntitle: T\ngoal: g\nsolution: |\n" +
+        solution
+          .split("\n")
+          .map((s) => "  " + s)
+          .join("\n") +
+        "\n" +
+        (checks ? "checks:\n" + checks : "checks:\n  - name: c\n    run: echo ok\n    expect: ok\n") +
+        "\n```\n",
     })
   }
 
