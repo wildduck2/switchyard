@@ -1,0 +1,575 @@
+id: sockets-exam
+title: "[[sockets]] exam: Sockets"
+intro: |
+  The practical part asks you to finish a TCP client that sends a request and reads the reply, frame a message over a stream, and serialize an integer into network byte order.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-gai-error
+    question: "`getaddrinfo` returns a non-zero code. How do you print a message for it?"
+    options:
+      - text: "`gai_strerror(rc)`, because the return code is not an errno."
+        correct: true
+      - "`perror(\"getaddrinfo\")`, which prints the current errno."
+      - "`strerror(rc)`, the table `perror` uses."
+      - "Read `errno` and compare it to `EAI_NONAME`."
+    explain: "`getaddrinfo` reports failures through its own EAI_ return codes, not `errno`. Translate the return value with `gai_strerror`."
+
+  - id: e-freeaddrinfo
+    question: "A client calls `getaddrinfo` once per request and never calls `freeaddrinfo`. What happens over a long run?"
+    options:
+      - text: "It leaks a little heap on every request, because each returned list is never freed."
+        correct: true
+      - "Nothing; `getaddrinfo` reuses one static buffer."
+      - "It crashes on the second call."
+      - "The addresses go stale and `connect` starts failing."
+    explain: "The returned addrinfo list is heap-allocated per call. Pair every `getaddrinfo` with a `freeaddrinfo` or the program leaks."
+
+  - id: e-feature-macro
+    question: "A file includes `<netdb.h>` and calls `getaddrinfo`, compiled with `-std=c23`, and the compiler says `getaddrinfo` is an implicit declaration and `struct addrinfo` has unknown size. What is missing?"
+    options:
+      - text: "A feature-test macro such as `#define _GNU_SOURCE` before the includes."
+        correct: true
+      - "The `-lsocket` linker flag."
+      - "A forward declaration of `struct addrinfo`."
+      - "The `-lnsl` linker flag."
+    explain: "The socket API is POSIX, which a strict C23 build hides. Define `_GNU_SOURCE` (or another feature-test macro) before including the headers to expose it."
+
+  - id: e-accept-returns
+    question: "What does `accept` return, and what happens to the listening socket?"
+    options:
+      - text: "A new descriptor connected to one client; the listening socket stays open for the next accept."
+        correct: true
+      - "It reuses the listening descriptor, now connected to the client."
+      - "The client's file descriptor number from the client process."
+      - "0 on success, and you read from the listening socket."
+    explain: "`accept` removes one waiting connection and returns a fresh descriptor for it, leaving the listener free to accept more."
+
+  - id: e-reuseaddr
+    question: "A server without `SO_REUSEADDR` is killed with clients connected, then restarted within a second. What does `bind` do?"
+    options:
+      - text: "It fails with `EADDRINUSE`, because the port is still held in TIME_WAIT."
+        correct: true
+      - "It succeeds; TIME_WAIT only blocks new connections."
+      - "It blocks until TIME_WAIT expires, then returns."
+      - "It crashes the program with a signal."
+    explain: "The just-closed port lingers in TIME_WAIT. `SO_REUSEADDR`, set before `bind`, lets the restart claim it immediately."
+
+  - id: e-ai-passive
+    question: "Why does a server pass `AI_PASSIVE` in the hints to `getaddrinfo` with a `NULL` host?"
+    options:
+      - text: "To get an address suitable for `bind`, meaning every interface on the machine."
+        correct: true
+      - "To make `getaddrinfo` skip DNS and resolve faster."
+      - "To ask for a UDP address instead of TCP."
+      - "To let the client reuse the port immediately."
+    explain: "`AI_PASSIVE` with a `NULL` host yields a wildcard address to `bind`, so the server listens on all local interfaces."
+
+  - id: e-short-read
+    question: "`read(fd, buf, 255)` on a connected TCP socket returns 4. What does it mean?"
+    options:
+      - text: "Four bytes were available now; more may come, so you must loop for the rest."
+        correct: true
+      - "The message was exactly 4 bytes and is complete."
+      - "An error; 4 is a partial-failure code."
+      - "The connection closed after 4 bytes."
+    explain: "A short read returns what is available right now. Loop, advancing by the returned count, until you have the bytes you need."
+
+  - id: e-read-zero
+    question: "In a `read_full` loop, `read` returns 0. What does that signal?"
+    options:
+      - text: "End of stream: the peer closed, so there is no more data coming."
+        correct: true
+      - "A transient error; retry the `read`."
+      - "Zero bytes were ready, but the connection is fine; keep looping."
+      - "The buffer was full."
+    explain: "A `read` of 0 on a stream socket means the peer closed the connection. `read_full` must stop rather than loop forever."
+
+  - id: e-frame-cap
+    question: "`recv_frame` reads a 4-byte length, `ntohl`s it to 4000000000, and `cap` is 64. What should it do?"
+    options:
+      - text: "Return an error without reading the payload, since the claimed length exceeds the buffer."
+        correct: true
+      - "Read 4000000000 bytes into `buf`, as the sender said."
+      - "Read only 64 bytes and discard the rest silently."
+      - "Nothing special; `ntohl` caps the value at the buffer size."
+    explain: "A length read from the wire is untrusted. Check `len > cap` and refuse an oversized frame, or you invite a buffer overflow."
+
+  - id: e-udp-boundary
+    question: "A UDP sender calls `sendto` with 10, then 20, then 30 bytes. How does a receiver that keeps up get them?"
+    options:
+      - text: "Three `recvfrom` calls returning 10, 20 and 30 bytes, one datagram each."
+        correct: true
+      - "One `recvfrom` returning 60 bytes, concatenated."
+      - "Up to 60 bytes per `recvfrom`, chopped however the kernel likes."
+      - "A single `recvfrom` of 10 bytes; the rest is lost."
+    explain: "UDP preserves datagram boundaries: one `sendto` is one `recvfrom`, never split or merged."
+
+  - id: e-udp-truncate
+    question: "A 100-byte datagram arrives and you call `recvfrom(s, buf, 10, ...)`. What do you get?"
+    options:
+      - text: "10 bytes; the other 90 are discarded, and the next `recvfrom` returns the next datagram."
+        correct: true
+      - "10 bytes now, and the remaining 90 on the next `recvfrom`."
+      - "All 100 bytes, because `recvfrom` grows the buffer."
+      - "An error, because the buffer is too small."
+    explain: "A datagram larger than the buffer is truncated; the unread bytes of that datagram are lost, not queued."
+
+  - id: e-udp-no-accept
+    question: "You call `listen` then `accept` on a `SOCK_DGRAM` socket. What happens?"
+    options:
+      - text: "It fails; a datagram socket is never connected, so there is nothing to accept."
+        correct: true
+      - "It works the same as for TCP."
+      - "`accept` blocks until the first datagram arrives."
+      - "`listen` silently converts the socket to `SOCK_STREAM`."
+    explain: "UDP is connectionless. A server binds and loops on `recvfrom`; `listen` and `accept` belong to stream sockets."
+
+  - id: e-htons
+    question: "You set `addr.sin_port = 443;` with no `htons`, on a little-endian machine. What port does the socket use?"
+    options:
+      - text: "47873, because the bytes of 443 are read in the wrong order."
+        correct: true
+      - "443, because the kernel converts for you."
+      - "0, because an unconverted port is rejected."
+      - "A compile error, because `sin_port` requires `htons`."
+    explain: "`sin_port` must be network byte order. The raw little-endian bytes of 443 read big-endian are 0xBB01 = 47873. Always use `htons`."
+
+  - id: e-put-u32be
+    question: "What four bytes does `put_u32be(b, 0x0A0B0C0D)` write, from `b[0]` to `b[3]`?"
+    options:
+      - text: "0x0A 0x0B 0x0C 0x0D"
+        correct: true
+      - "0x0D 0x0C 0x0B 0x0A"
+      - "0x0D 0x0A 0x0B 0x0C"
+      - "It depends on the machine's endianness."
+    explain: "Big-endian writes the most significant byte first: `v>>24`, `v>>16`, `v>>8`, `v`, giving `0x0A 0x0B 0x0C 0x0D` on any machine."
+
+  - id: e-af-unspec
+    question: "Why resolve with `ai_family = AF_UNSPEC` and loop over the results?"
+    options:
+      - text: "So the same code connects over IPv4 or IPv6, whichever the name has."
+        correct: true
+      - "So `getaddrinfo` returns faster by skipping one family."
+      - "So the port does not need `htons`."
+      - "So `connect` retries automatically on failure."
+    explain: "`AF_UNSPEC` lets `getaddrinfo` return both families; the loop tries each, so the program is address-family independent."
+
+  - id: e-unix-path
+    question: "What is the address of an `AF_UNIX` socket, and what must its server do that a TCP server does not?"
+    options:
+      - text: "A filesystem path in `sun_path`; the server `unlink`s a stale socket file before `bind`."
+        correct: true
+      - "An IP and port; the server calls `htons` on the port."
+      - "A path, but `bind` overwrites an existing file, so no cleanup is needed."
+      - "A numeric id the kernel assigns and the server prints."
+    explain: "A Unix socket is named by a path. `bind` creates a socket file and will not overwrite one, so the server `unlink`s any stale file first."
+
+  - id: e-scm-rights
+    question: "Process A opens a file as descriptor 5 and sends it with `SCM_RIGHTS`. In B, `recv_fd` returns 7. What is descriptor 7 in B?"
+    options:
+      - text: "A valid descriptor for the same open file; B can read it without having opened the file."
+        correct: true
+      - "The number 5, since descriptor numbers are shared."
+      - "Invalid, because a descriptor cannot leave its process."
+      - "A copy of the file's bytes, not a descriptor."
+    explain: "`SCM_RIGHTS` duplicates the open file into B's descriptor table under a new number. Descriptor 7 in B refers to the same open file as 5 in A."
+
+  - id: e-cmd-gcc
+    kind: command
+    question: "Compile `server.c` into `server` with GCC in C23, with `-Wall` and `-Wextra`."
+    accept:
+      - gcc -std=c23 -Wall -Wextra server.c -o server
+    pattern: '^(gcc|cc) -std=c23 -W(all|extra) -W(all|extra) server\.c -o server$'
+    explain: "The course's build command: C23 with both warning flags, naming the output with `-o`."
+
+  - id: e-cmd-clang
+    kind: command
+    question: "Compile `client.c` into `client` with Clang in C23, with `-Wall` and `-Wextra`."
+    accept:
+      - clang -std=c23 -Wall -Wextra client.c -o client
+    pattern: '^clang -std=c23 -W(all|extra) -W(all|extra) client\.c -o client$'
+    explain: "Clang takes the same flags as GCC; reading both compilers' diagnostics is the point of using each."
+
+  - id: e-cmd-gnu-source
+    kind: command
+    question: "Compile `server.c` into `server` with GCC in C23, turning on the POSIX socket API with a command-line definition instead of a `#define`."
+    accept:
+      - gcc -std=c23 -D_GNU_SOURCE -Wall -Wextra server.c -o server
+      - gcc -std=c23 -Wall -Wextra -D_GNU_SOURCE server.c -o server
+    pattern: '^gcc -std=c23 (-D_GNU_SOURCE -Wall -Wextra|-Wall -Wextra -D_GNU_SOURCE) server\.c -o server$'
+    explain: "`-D_GNU_SOURCE` defines the feature-test macro on the command line, the same as writing `#define _GNU_SOURCE` atop the file."
+
+  - id: e-cmd-cy-build
+    kind: command
+    question: "Build the project in the current directory with the course grader, which prints `ok` only on a clean build."
+    accept:
+      - cy-build .
+    pattern: '^cy-build \.$'
+    explain: "`cy-build .` compiles the folder's `.c` files with the course flags and reports `ok` or the warning and error flags that fired."
+
+  - id: e-cmd-cy-run
+    kind: command
+    question: "Build and run the project in the current directory, showing only what the program writes to standard output."
+    accept:
+      - cy-run .
+    pattern: '^cy-run \.$'
+    explain: "`cy-run .` builds the folder quietly and runs `./prog`, printing only the program's stdout."
+
+  - id: e-cmd-timeout
+    kind: command
+    question: "Run the blocking program `./server` but stop it after at most 5 seconds so it cannot hang."
+    accept:
+      - timeout 5 ./server
+    pattern: '^timeout 5 \./server$'
+    explain: "`timeout 5` runs the command and kills it after 5 seconds, which is how you bound a server that would otherwise block forever."
+
+practical:
+  intro: |
+    Three tasks that recombine the module: a TCP client that makes a request, length-prefix framing over a stream, and network byte order. Each folder already has a header, a harness, and a stub to finish.
+  tasks:
+    - id: p-tcp-request
+      title: Send a request and read the reply
+      goal: |
+        In `~/lab/sockets/exam/request`, `harness.c` provides `start_echo_server(port)`,
+        which forks a server that reads one line and writes it back with `echo: ` in
+        front. Finish `main.c` so it resolves `127.0.0.1` on that port, connects, sends
+        `ping\n`, reads the reply, and prints it. The program must print exactly:
+
+        ```
+        echo: ping
+        ```
+      hints:
+        - "`getaddrinfo(\"127.0.0.1\", port, &hints, &res)` with `ai_family = AF_INET`, `ai_socktype = SOCK_STREAM`."
+        - "After `connect`, `write(fd, \"ping\\n\", 5)`, then `read` the reply into a buffer."
+        - "Terminate the buffer with `'\\0'` and `printf(\"%s\", buf)`."
+      folder: /home/learner/lab/sockets/exam/request
+      setup: |
+        mkdir -p /home/learner/lab/sockets/exam/request
+        cd /home/learner/lab/sockets/exam/request
+        [ -f harness.h ] || cat > harness.h <<'H'
+        #ifndef HARNESS_H
+        #define HARNESS_H
+        /* Pick a free loopback port (written into port), and fork a child that accepts
+           one connection, reads a line, writes it back with "echo: " in front, and
+           exits. Returns 0 or -1. */
+        int start_echo_server(char *port);
+        #endif
+        H
+        [ -f harness.c ] || cat > harness.c <<'C'
+        #define _GNU_SOURCE
+        #include "harness.h"
+        #include <stdio.h>
+        #include <unistd.h>
+        #include <fcntl.h>
+        #include <sys/socket.h>
+        #include <netinet/in.h>
+        #include <arpa/inet.h>
+
+        int start_echo_server(char *port) {
+            int lfd = socket(AF_INET, SOCK_STREAM, 0);
+            if (lfd < 0) return -1;
+            int yes = 1;
+            setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+            struct sockaddr_in a = {0};
+            a.sin_family = AF_INET;
+            a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            a.sin_port = 0;
+            if (bind(lfd, (struct sockaddr *)&a, sizeof a) < 0) return -1;
+            socklen_t len = sizeof a;
+            getsockname(lfd, (struct sockaddr *)&a, &len);
+            sprintf(port, "%d", ntohs(a.sin_port));
+            listen(lfd, 1);
+            pid_t pid = fork();
+            if (pid == 0) {
+                int nul = open("/dev/null", O_WRONLY);
+                dup2(nul, STDOUT_FILENO);
+                alarm(3);
+                int cfd = accept(lfd, NULL, NULL);
+                if (cfd >= 0) {
+                    char in[128];
+                    ssize_t n = read(cfd, in, sizeof in - 1);
+                    if (n > 0) {
+                        in[n] = '\0';
+                        char out[160];
+                        int m = snprintf(out, sizeof out, "echo: %s", in);
+                        write(cfd, out, m);
+                    }
+                    close(cfd);
+                }
+                _exit(0);
+            }
+            close(lfd);
+            return 0;
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #define _GNU_SOURCE
+        #include "harness.h"
+        #include <stdio.h>
+
+        int main(void) {
+            char port[6];
+            if (start_echo_server(port) < 0) return 1;
+            /* TODO: connect to 127.0.0.1:port, send "ping\n", read the reply,
+               and print it. */
+            return 0;
+        }
+        C
+      checks:
+        - name: the client sends ping and prints the server's echo
+          run: cy-run /home/learner/lab/sockets/exam/request
+          expect: "echo: ping"
+      solution: |
+        cd /home/learner/lab/sockets/exam/request
+        cat > main.c <<'C'
+        #define _GNU_SOURCE
+        #include "harness.h"
+        #include <stdio.h>
+        #include <unistd.h>
+        #include <sys/socket.h>
+        #include <netdb.h>
+        #include <sys/wait.h>
+
+        int main(void) {
+            char port[6];
+            if (start_echo_server(port) < 0) return 1;
+            struct addrinfo hints = {0}, *res;
+            hints.ai_family = AF_INET;
+            hints.ai_socktype = SOCK_STREAM;
+            if (getaddrinfo("127.0.0.1", port, &hints, &res) != 0) return 1;
+            int fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+            connect(fd, res->ai_addr, res->ai_addrlen);
+            freeaddrinfo(res);
+            write(fd, "ping\n", 5);
+            char buf[160];
+            ssize_t n = read(fd, buf, sizeof buf - 1);
+            buf[n] = '\0';
+            printf("%s", buf);
+            close(fd);
+            wait(NULL);
+            return 0;
+        }
+        C
+        cy-build .
+
+    - id: p-framing
+      title: Frame a message over a stream
+      goal: |
+        In `~/lab/sockets/exam/framing`, `frame.c` has `write_full` and `read_full`.
+        Write `send_frame(fd, buf, len)` and `recv_frame(fd, buf, cap)` in it: send a
+        4-byte big-endian length then the payload, and on receive read the length,
+        reject a frame larger than `cap`, then read exactly that many bytes. The tests
+        send frames through a `socketpair`.
+      hints:
+        - "`send_frame`: `htonl(len)`, `write_full(fd, &net, 4)`, then `write_full(fd, buf, len)`."
+        - "`recv_frame`: `read_full` 4 bytes, `ntohl`, return -1 if the length is greater than `cap`, then `read_full` the payload."
+        - "`read_full` returns 1 for success; treat 0 (EOF) and -1 as failure."
+      folder: /home/learner/lab/sockets/exam/framing
+      setup: |
+        mkdir -p /home/learner/lab/sockets/exam/framing
+        cd /home/learner/lab/sockets/exam/framing
+        [ -f frame.h ] || cat > frame.h <<'H'
+        #ifndef FRAME_H
+        #define FRAME_H
+        #include <stddef.h>
+        #include <stdint.h>
+        int write_full(int fd, const void *buf, size_t len);
+        int read_full(int fd, void *buf, size_t len);
+        int send_frame(int fd, const void *buf, uint32_t len);
+        long recv_frame(int fd, void *buf, uint32_t cap);
+        #endif
+        H
+        [ -f frame.c ] || cat > frame.c <<'C'
+        #define _GNU_SOURCE
+        #include "frame.h"
+        #include <unistd.h>
+        #include <arpa/inet.h>
+
+        int write_full(int fd, const void *buf, size_t len) {
+            const char *p = buf;
+            while (len > 0) {
+                ssize_t n = write(fd, p, len);
+                if (n < 0) return -1;
+                p += n; len -= (size_t)n;
+            }
+            return 0;
+        }
+        int read_full(int fd, void *buf, size_t len) {
+            char *p = buf;
+            while (len > 0) {
+                ssize_t n = read(fd, p, len);
+                if (n < 0) return -1;
+                if (n == 0) return 0;
+                p += n; len -= (size_t)n;
+            }
+            return 1;
+        }
+        long recv_frame(int fd, void *buf, uint32_t cap) {
+            (void)fd; (void)buf; (void)cap;
+            return -1;   /* TODO */
+        }
+        int send_frame(int fd, const void *buf, uint32_t len) {
+            (void)fd; (void)buf; (void)len;
+            return -1;   /* TODO */
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include "frame.h"
+        int main(void) { printf("framing\n"); return 0; }
+        C
+      checks:
+        - name: frames round-trip and oversized frames are rejected
+          run: |
+            cy-test /home/learner/lab/sockets/exam/framing <<'T'
+            #define _GNU_SOURCE
+            #include <cy/assert.h>
+            #include <string.h>
+            #include <sys/socket.h>
+            #include <arpa/inet.h>
+            #include "frame.h"
+            CY_TEST(roundtrip) {
+                int sv[2];
+                CY_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+                const char *msg = "GET /index.html";
+                CY_ASSERT_EQ(send_frame(sv[0], msg, (uint32_t)strlen(msg)), 0);
+                char buf[64] = {0};
+                long n = recv_frame(sv[1], buf, sizeof buf);
+                CY_ASSERT_EQ(n, (long)strlen(msg));
+                CY_ASSERT_STR(buf, msg);
+            }
+            CY_TEST(reject_oversize) {
+                int sv[2];
+                socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
+                uint32_t big = htonl(1000000);
+                write_full(sv[0], &big, 4);
+                char buf[64];
+                CY_ASSERT_EQ(recv_frame(sv[1], buf, sizeof buf), -1);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/sockets/exam/framing
+        cat > frame.c <<'C'
+        #define _GNU_SOURCE
+        #include "frame.h"
+        #include <unistd.h>
+        #include <arpa/inet.h>
+
+        int write_full(int fd, const void *buf, size_t len) {
+            const char *p = buf;
+            while (len > 0) {
+                ssize_t n = write(fd, p, len);
+                if (n < 0) return -1;
+                p += n; len -= (size_t)n;
+            }
+            return 0;
+        }
+        int read_full(int fd, void *buf, size_t len) {
+            char *p = buf;
+            while (len > 0) {
+                ssize_t n = read(fd, p, len);
+                if (n < 0) return -1;
+                if (n == 0) return 0;
+                p += n; len -= (size_t)n;
+            }
+            return 1;
+        }
+        int send_frame(int fd, const void *buf, uint32_t len) {
+            uint32_t net = htonl(len);
+            if (write_full(fd, &net, 4) < 0) return -1;
+            return write_full(fd, buf, len);
+        }
+        long recv_frame(int fd, void *buf, uint32_t cap) {
+            uint32_t net;
+            if (read_full(fd, &net, 4) != 1) return -1;
+            uint32_t len = ntohl(net);
+            if (len > cap) return -1;
+            if (read_full(fd, buf, len) != 1) return -1;
+            return (long)len;
+        }
+        C
+        cy-build .
+
+    - id: p-byte-order
+      title: Serialize a length in network order
+      goal: |
+        In `~/lab/sockets/exam/netorder`, finish `put_u32be` and `get_u32be` in
+        `netorder.c` (declared in `netorder.h`) so a 32-bit value is stored as four
+        big-endian bytes and read back. Write them by hand with shifts and masks, most
+        significant byte first; do not call `htonl`. Build with `cy-build .`.
+      hints:
+        - "`put_u32be`: `p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v;` (cast each to `uint8_t`)."
+        - "`get_u32be`: `(uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]`."
+        - "Cast the shifted bytes to `uint32_t` so the shift does not overflow."
+      folder: /home/learner/lab/sockets/exam/netorder
+      setup: |
+        mkdir -p /home/learner/lab/sockets/exam/netorder
+        cd /home/learner/lab/sockets/exam/netorder
+        [ -f netorder.h ] || cat > netorder.h <<'H'
+        #ifndef NETORDER_H
+        #define NETORDER_H
+        #include <stdint.h>
+        /* Store v as 4 big-endian bytes at p. */
+        void put_u32be(uint8_t *p, uint32_t v);
+        /* Read 4 big-endian bytes at p back into a uint32_t. */
+        uint32_t get_u32be(const uint8_t *p);
+        #endif
+        H
+        [ -f netorder.c ] || cat > netorder.c <<'C'
+        #include "netorder.h"
+
+        void put_u32be(uint8_t *p, uint32_t v) {
+            (void)p; (void)v;   /* TODO: most significant byte first */
+        }
+        uint32_t get_u32be(const uint8_t *p) {
+            (void)p;
+            return 0;           /* TODO */
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include "netorder.h"
+        int main(void) { printf("netorder\n"); return 0; }
+        C
+      checks:
+        - name: a 32-bit value serializes to the right bytes and round-trips
+          run: |
+            cy-test /home/learner/lab/sockets/exam/netorder <<'T'
+            #include <cy/assert.h>
+            #include "netorder.h"
+            CY_TEST(bytes) {
+                uint8_t b[4];
+                put_u32be(b, 0x01020304u);
+                CY_ASSERT_EQ(b[0], 1);
+                CY_ASSERT_EQ(b[1], 2);
+                CY_ASSERT_EQ(b[2], 3);
+                CY_ASSERT_EQ(b[3], 4);
+            }
+            CY_TEST(roundtrip) {
+                uint8_t b[4];
+                put_u32be(b, 0xDEADBEEFu);
+                CY_ASSERT_EQ(get_u32be(b), 0xDEADBEEFu);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/sockets/exam/netorder
+        cat > netorder.c <<'C'
+        #include "netorder.h"
+
+        void put_u32be(uint8_t *p, uint32_t v) {
+            p[0] = (uint8_t)(v >> 24);
+            p[1] = (uint8_t)(v >> 16);
+            p[2] = (uint8_t)(v >> 8);
+            p[3] = (uint8_t)v;
+        }
+        uint32_t get_u32be(const uint8_t *p) {
+            return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 |
+                   (uint32_t)p[2] << 8 | p[3];
+        }
+        C
+        cy-build .
