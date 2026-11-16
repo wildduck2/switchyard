@@ -1,0 +1,599 @@
+id: the-standard-library-exam
+title: "[[the-standard-library]] exam: The standard library"
+intro: |
+  The practical part asks you to write a correct comparator, a safe number parser, and a
+  race-free counter, the three places the standard library most often gets misused.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-cmp-return
+    question: "A `qsort` comparator is called with pointers to `x` and `y`, and `x` should come first. What must it return?"
+    options:
+      - text: Any negative int.
+        correct: true
+        why: Negative means the first argument sorts before the second; only the sign is read.
+      - text: "-1 exactly."
+        why: Any negative value works; qsort reads the sign, not the magnitude.
+      - text: Any positive int.
+        why: Positive means the first sorts after the second, the wrong way round.
+      - text: "0."
+        why: Zero means equal, leaving the order between them unspecified.
+    explain: "qsort and bsearch read only the sign of the return value: negative, zero or positive."
+
+  - id: e-cmp-overflow
+    question: "A comparator does `return *(const int*)a - *(const int*)b;`, called with `2000000000` and `-2000000000`. What is defined to happen?"
+    options:
+      - text: Nothing; the signed subtraction overflows, which is undefined behaviour.
+        correct: true
+        why: 2000000000 - (-2000000000) is 4000000000, past INT_MAX, and signed overflow is undefined.
+      - text: It returns a large positive int, so the order is right.
+        why: The overflowed result's sign cannot be relied on, and here it comes out wrong.
+      - text: It returns 0, so they are treated as equal.
+        why: No rule makes an overflow zero; the behaviour is simply undefined.
+      - text: The compiler rejects it.
+        why: The values are known only at run time, so neither compiler diagnoses it while compiling.
+    explain: "Compare, do not subtract: `(x > y) - (x < y)` never overflows."
+
+  - id: e-qsort-stable
+    question: "An array has two elements that compare equal. After `qsort`, what is guaranteed about their relative order?"
+    options:
+      - text: Nothing; qsort is not required to be stable.
+        correct: true
+        why: The standard does not require qsort to preserve the order of elements that compare equal.
+      - text: They keep their original order.
+        why: That is a stable sort, which qsort is not guaranteed to be.
+      - text: They are reversed.
+        why: Their order is simply unspecified, not reversed.
+      - text: The one with the lower address comes first.
+        why: No such rule exists; equal elements may end up in either order.
+    explain: "qsort is not a stable sort. If you need stable order, add a tiebreaker to the comparator."
+
+  - id: e-strtol-nodigits
+    question: "After `long v = strtol(s, &end, 10);`, how do you know `s` held no number at all?"
+    options:
+      - text: "`end == s`, because no conversion leaves the end pointer at the start."
+        correct: true
+        why: When nothing converts, strtol sets the end pointer to the original string.
+      - text: "`v == 0`."
+        why: A real \"0\" also gives v == 0; the value cannot tell a failure from a zero.
+      - text: "`errno != 0`."
+        why: No digits does not set errno; only an out-of-range value sets ERANGE.
+      - text: "`end == nullptr`."
+        why: The end pointer is set into the string, never to null; it equals s when nothing converts.
+    explain: "A failed conversion leaves `end == s`, which is the no-digits test, independent of the value."
+
+  - id: e-strtol-range
+    question: "`errno = 0; long v = strtol(\"99999999999999999999\", &end, 10);` on a 64-bit long. What are `v` and `errno`?"
+    options:
+      - text: "`v` is `LONG_MAX` and `errno` is `ERANGE`."
+        correct: true
+        why: The value exceeds LONG_MAX, so strtol saturates and sets ERANGE.
+      - text: "`v` wraps around modulo 2^64, `errno` is 0."
+        why: strtol clamps to LONG_MAX or LONG_MIN; it does not wrap.
+      - text: "`v` is 0 and `errno` is EINVAL."
+        why: There are digits, so it is a range error, not an invalid one; v saturates.
+      - text: It is undefined behaviour.
+        why: "strtol defines this case: it returns the limit and sets ERANGE."
+    explain: "On overflow strtol returns the limit and sets ERANGE. Clear errno before the call."
+
+  - id: e-atoi-fail
+    question: "What is the problem with using `atoi(s)` on input that might be malformed?"
+    options:
+      - text: It returns 0 for \"ten\" and for \"0\" alike, and cannot report any error.
+        correct: true
+        why: atoi has no end pointer and sets no errno, so a failed parse and a real zero are the same value.
+      - text: It is slower than strtol.
+        why: Speed is not the issue; atoi cannot report whether the parse succeeded.
+      - text: It cannot parse negative numbers.
+        why: atoi parses a leading minus; the real flaw is that it cannot signal failure.
+      - text: It rejects leading whitespace.
+        why: atoi skips leading whitespace; the flaw is the silent failure, not whitespace.
+    explain: "atoi throws away every error signal. Use strtol and check the end pointer and errno."
+
+  - id: e-clock-duration
+    question: "To measure how long a handler takes, which clock base do you sample before and after?"
+    options:
+      - text: "`TIME_MONOTONIC`, a clock that cannot go backward."
+        correct: true
+        why: A monotonic clock is immune to system time adjustments, so the difference is a valid duration.
+      - text: "`TIME_UTC`, the wall clock."
+        why: The wall clock can be stepped during the handler, giving a wrong or negative duration.
+      - text: Either; both measure elapsed time identically.
+        why: Only the monotonic clock is guaranteed not to jump.
+      - text: Neither; subtract two `gmtime_r` results.
+        why: gmtime_r formats wall time, which has the same jump problem and loses sub-second resolution.
+    explain: "Durations need a clock that never moves backward. Wall time is for the calendar, not stopwatches."
+
+  - id: e-strftime
+    question: "`time_t t = 1700000000;` broken down with `gmtime_r`, then `strftime(buf, sizeof buf, \"%Y-%m-%d\", &utc)`. What is in `buf`?"
+    options:
+      - text: "2023-11-14"
+        correct: true
+        why: 1700000000 is 2023-11-14 22:13:20 UTC, and %Y-%m-%d prints the date.
+      - text: "1700000000"
+        why: strftime formats the broken-down fields, not the raw second count.
+      - text: The local date, depending on the machine's zone.
+        why: gmtime_r breaks the time down in UTC, so it is the same everywhere.
+      - text: An empty string, because 64 bytes is too small.
+        why: The output is 10 characters; 64 bytes is ample.
+    explain: "gmtime_r gives UTC fields and strftime formats them, independent of the local zone."
+
+  - id: e-sqrt-edom
+    question: "`errno = 0; double r = sqrt(-1.0);`. What are `r` and `errno`?"
+    options:
+      - text: "`r` is a NaN and `errno` is `EDOM`."
+        correct: true
+        why: A negative sqrt has no real root, a domain error, so it returns NaN and sets EDOM.
+      - text: "`r` is 0.0 and `errno` is 0."
+        why: sqrt signals a domain error for a negative input; it does not return 0.
+      - text: "`r` is infinity and `errno` is `ERANGE`."
+        why: Infinity and ERANGE are the range-error case, as from exp(1000), not a domain error.
+      - text: The program traps and exits.
+        why: Domain errors return NaN and set errno; they do not trap by default.
+    explain: "No real answer is a domain error: NaN plus EDOM. A too-large answer is ERANGE plus infinity."
+
+  - id: e-nan-compare
+    question: "After `double r = sqrt(-1.0);`, what are `r == r` and `isnan(r)`?"
+    options:
+      - text: "0 and 1."
+        correct: true
+        why: r is a NaN, unequal to everything including itself, so r == r is 0 and isnan(r) is 1.
+      - text: "1 and 1."
+        why: A NaN is never equal to itself, so r == r is 0.
+      - text: "1 and 0."
+        why: "Both wrong: r == r is 0 and isnan(r) is 1."
+      - text: "0 and 0."
+        why: isnan(r) is 1 for a NaN; that is the reliable test.
+    explain: "A NaN is unequal to everything, so test for it with isnan, never with == NAN."
+
+  - id: e-math-link
+    question: "A program calls `sqrt` from `<math.h>` and the link fails with \"undefined reference to `sqrt`\". What is missing?"
+    options:
+      - text: The math library, linked with `-lm`.
+        correct: true
+        why: On Linux the math functions live in libm, which the linker includes only when you pass -lm.
+      - text: "`#include <math.h>` at the top of the file."
+        why: A missing include gives a compile warning, not an undefined-reference link error.
+      - text: The `-std=c23` flag.
+        why: The standard version does not affect whether libm is linked.
+      - text: A call to `feclearexcept` first.
+        why: The exception functions are unrelated to linking sqrt.
+    explain: "<math.h> declares the functions; `-lm` links the library that defines them."
+
+  - id: e-ctype-cast
+    question: "Why write `isalpha((unsigned char)*p)` rather than `isalpha(*p)`?"
+    options:
+      - text: A plain `char` can be negative, and a negative value other than EOF is undefined for isalpha.
+        correct: true
+        why: char is signed here, so a byte over 127 sign-extends to a negative int, which isalpha does not accept.
+      - text: The cast changes isalpha's return type.
+        why: isalpha returns an int; the cast is about the argument's value.
+      - text: The cast makes isalpha ignore the locale.
+        why: The cast avoids a negative argument; it does not change locale behaviour.
+      - text: Without the cast it does not compile.
+        why: It compiles; the bug is undefined behaviour at run time for high bytes.
+    explain: "The ctype functions want a value that fits an unsigned char or is EOF, so cast through unsigned char."
+
+  - id: e-strlen-bytes
+    question: "'café' is stored as UTF-8. What does `strlen` return, and how many code points is the string?"
+    options:
+      - text: "5 bytes, 4 code points."
+        correct: true
+        why: c, a, f are one byte each and é is two UTF-8 bytes, so strlen is 5 and the string is 4 code points.
+      - text: "4 bytes, 4 code points."
+        why: é is two bytes, so the byte count is 5, not 4.
+      - text: "4 bytes, 5 code points."
+        why: There are 4 code points; the byte count is the larger number.
+      - text: "5 bytes, 5 code points."
+        why: There are only 4 characters; é is one code point in two bytes.
+    explain: "strlen is a byte count. Count code points by walking non-continuation bytes or with mbrtoc32."
+
+  - id: e-setjmp-twice
+    question: "`int rc = setjmp(env);` runs, then `longjmp(env, 7)` fires from deeper down. What values does that one `setjmp` yield?"
+    options:
+      - text: "0 the first time, then 7 when the longjmp lands."
+        correct: true
+        why: setjmp returns 0 when first called and the longjmp value when a jump restores its context.
+      - text: "7 both times."
+        why: The first return is always 0; only the jumped-back return carries the value.
+      - text: "0 both times."
+        why: The jump makes setjmp return the longjmp value, not 0.
+      - text: It returns once, with 7.
+        why: "setjmp returns twice: from the call, and from the longjmp back to it."
+    explain: "setjmp returns 0 on the first call and the longjmp value afterward, so an if/else on it picks the two paths."
+
+  - id: e-clobbered
+    question: "A non-volatile `int n` is set to 5 after `setjmp`, then a `longjmp` jumps back. At `-O2`, what is `n`?"
+    options:
+      - text: Indeterminate; a register that held it may have been restored.
+        correct: true
+        why: A non-volatile local modified between setjmp and longjmp has an indeterminate value after the jump.
+      - text: "Always 5."
+        why: The assignment may have gone to a register that longjmp restored, undoing it.
+      - text: "Always 0."
+        why: longjmp restores saved registers; it does not zero locals.
+      - text: It is a compile error.
+        why: It compiles; the problem is the indeterminate value, not a diagnostic.
+    explain: "Mark such a local `volatile` so it lives in memory and survives the jump."
+
+  - id: e-atexit-order
+    question: "A program calls `atexit(a); atexit(b); atexit(c);` then returns from main. In what order do they run?"
+    options:
+      - text: "c, then b, then a."
+        correct: true
+        why: atexit handlers run last-registered-first, so c runs first and a last.
+      - text: "a, then b, then c."
+        why: That is registration order; atexit runs them in reverse.
+      - text: Only c.
+        why: All registered handlers run, not just the last.
+      - text: The order is unspecified.
+        why: The order is specified as reverse of registration.
+    explain: "atexit is a stack: last registered, first to run, matching how nested resources unwind."
+
+  - id: e-race
+    question: "Two threads each run `for (i=0;i<1000000;i++) counter++;` with no lock, then main joins both and prints `counter`. What is printed?"
+    options:
+      - text: Some value at or below 2000000 that differs from run to run.
+        correct: true
+        why: The unsynchronized increments race, losing stores, and the lost count varies with timing.
+      - text: Exactly 2000000 every time.
+        why: counter++ is not atomic, so increments are lost without a lock.
+      - text: Exactly 1000000 every time.
+        why: The loss is not fixed; it varies and is not generally half.
+      - text: It fails to compile.
+        why: It compiles and runs; the bug is a run-time data race.
+    explain: "counter++ is load-add-store; two threads interleave and lose increments. A mutex makes it the deterministic 2000000."
+
+  - id: e-exit-flush
+    question: "A program does `printf(\"bye\")` with no newline, then calls `_Exit(0)`. What happens to the text?"
+    options:
+      - text: It is lost, because `_Exit` does not flush stdio buffers.
+        correct: true
+        why: _Exit ends immediately without flushing streams, so buffered output never leaves.
+      - text: It is printed, because exit always flushes.
+        why: _Exit is the variant that does not flush; only exit flushes and closes streams.
+      - text: It is printed, because printf writes directly.
+        why: printf to a pipe or file is buffered; without a flush or newline it waits in the buffer.
+      - text: The program does not compile.
+        why: It compiles; the lost output is a run-time consequence of _Exit.
+    explain: "exit flushes and runs atexit handlers; _Exit does neither. Use exit for a tidy shutdown."
+
+  - id: e-annexk
+    question: "Why does calling `strcpy_s` fail to build on this toolchain?"
+    options:
+      - text: Annex K is optional and not implemented here, so `__STDC_LIB_EXT1__` is undefined and the function is absent.
+        correct: true
+        why: The bounds-checked Annex K functions exist only where __STDC_LIB_EXT1__ is defined, which glibc does not.
+      - text: "`strcpy_s` needs `-lm` to link."
+        why: It is not a math function; it is simply not provided at all here.
+      - text: It is spelled `strlcpy_s`.
+        why: The Annex K name is strcpy_s; the issue is that Annex K is absent, not a typo.
+      - text: It requires C23 and the code used C17.
+        why: Annex K is C11 and later, but no C standard version makes glibc provide it.
+    explain: "Annex K is a dead end outside Windows. Write bounds-checked code with memcpy and a length, or snprintf."
+
+  - id: e-cmd-math
+    kind: command
+    question: "Compile `dom.c`, which uses `<math.h>`, into `dom` with GCC in C23, linking the math library."
+    accept:
+      - gcc -std=c23 dom.c -o dom -lm
+      - gcc -std=c23 -o dom dom.c -lm
+    pattern: '^gcc -std=c23 (dom\.c -o dom|-o dom dom\.c) -lm$'
+    explain: "The math functions live in libm, so the link needs `-lm` at the end of the command."
+
+  - id: e-cmd-ubsan
+    kind: command
+    question: "Build `bug.c` with GCC under the undefined-behaviour sanitizer, with debug info, into `bug`."
+    accept:
+      - gcc -g -fsanitize=undefined bug.c -o bug
+      - gcc -fsanitize=undefined -g bug.c -o bug
+    pattern: '^gcc (-g -fsanitize=undefined|-fsanitize=undefined -g) bug\.c -o bug$'
+    explain: "`-fsanitize=undefined` instruments the code and `-g` adds the line numbers the report points at."
+
+  - id: e-cmd-asan
+    kind: command
+    question: "Build `main.c` with GCC under AddressSanitizer, with debug info, into `prog`."
+    accept:
+      - gcc -g -fsanitize=address main.c -o prog
+      - gcc -fsanitize=address -g main.c -o prog
+    pattern: '^gcc (-g -fsanitize=address|-fsanitize=address -g) main\.c -o prog$'
+    explain: "AddressSanitizer catches heap and stack memory errors at run time; `-g` gives the report line numbers."
+
+  - id: e-cmd-threads
+    kind: command
+    question: "Compile the threaded program `safe.c` with GCC in C23 with all warnings, into `safe`."
+    accept:
+      - gcc -std=c23 -Wall -Wextra safe.c -o safe
+      - gcc -std=c23 -Wall -Wextra -o safe safe.c
+    pattern: '^gcc -std=c23 -Wall -Wextra (safe\.c -o safe|-o safe safe\.c)$'
+    explain: "On current glibc the C threads live in libc, so no extra link flag is needed."
+
+  - id: e-cmd-opt
+    kind: command
+    question: "Compile `vol.c` with GCC at optimization level 2, into `vol`."
+    accept:
+      - gcc -O2 vol.c -o vol
+      - gcc -O2 -o vol vol.c
+    pattern: '^gcc -O2 (vol\.c -o vol|-o vol vol\.c)$'
+    explain: "`-O2` turns the optimizer on, where a non-volatile local clobbered across longjmp shows its indeterminate value."
+
+  - id: e-cmd-man
+    kind: command
+    question: "Open the section 3 manual page for `strtol`."
+    accept:
+      - man 3 strtol
+    pattern: '^man 3 strtol$'
+    explain: "Section 3 is library functions; the number picks it over any same-named entry in another section."
+
+  - id: e-cmd-run
+    kind: command
+    question: "Run the executable `prog` in the current directory."
+    accept:
+      - ./prog
+    pattern: '^\./prog$'
+    explain: "The shell searches its path, not the current directory, so you name the directory with `./`."
+
+practical:
+  intro: |
+    Each task starts from a program that builds but is wrong. Fix the one file named, and
+    the hidden tests, built with the sanitizers, decide the rest.
+  tasks:
+    - id: p-top-latencies
+      title: Sort latencies, largest first
+      goal: |
+        In `~/lab/the-standard-library/exam/latencies`, finish `by_latency()` in
+        `sort.c` so `qsort` orders an array of `int` from largest to smallest. Some values
+        are far enough apart that a subtract-based comparator would overflow, so compare
+        rather than subtract.
+      hints:
+        - "Read the two ints through `*(const int *)a` and `*(const int *)b`."
+        - "For descending order, `(y > x) - (y < x)` puts the larger value first, with no subtraction."
+        - "qsort takes the array, count, element size and your function."
+      folder: /home/learner/lab/the-standard-library/exam/latencies
+      setup: |
+        mkdir -p /home/learner/lab/the-standard-library/exam/latencies
+        cd /home/learner/lab/the-standard-library/exam/latencies
+        [ -f sort.h ] || cat > sort.h <<'H'
+        void sort_desc(int *a, unsigned long n);
+        H
+        [ -f sort.c ] || cat > sort.c <<'C'
+        #include <stdlib.h>
+        #include "sort.h"
+
+        /* BUG: subtracting far-apart ints overflows and mis-sorts. */
+        static int by_latency(const void *a, const void *b) {
+            return *(const int *)b - *(const int *)a;
+        }
+
+        void sort_desc(int *a, unsigned long n) {
+            qsort(a, n, sizeof *a, by_latency);
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "sort.h"
+        int main(void) {
+            int a[] = {42, 7, 128, 3};
+            sort_desc(a, 4);
+            printf("%d %d %d %d\n", a[0], a[1], a[2], a[3]);
+            return 0;
+        }
+        M
+      checks:
+        - name: latencies sort largest-first, even far-apart ones
+          run: |
+            cy-test /home/learner/lab/the-standard-library/exam/latencies <<'T'
+            #include <cy/assert.h>
+            #include "sort.h"
+            CY_TEST(descending) {
+                int a[] = {-2000000000, 2000000000, 0, 128, 3};
+                sort_desc(a, 5);
+                CY_ASSERT_EQ(a[0], 2000000000);
+                CY_ASSERT_EQ(a[1], 128);
+                CY_ASSERT_EQ(a[2], 3);
+                CY_ASSERT_EQ(a[3], 0);
+                CY_ASSERT_EQ(a[4], -2000000000);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/the-standard-library/exam/latencies
+        cat > sort.c <<'C'
+        #include <stdlib.h>
+        #include "sort.h"
+
+        static int by_latency(const void *a, const void *b) {
+            int x = *(const int *)a, y = *(const int *)b;
+            return (y > x) - (y < x);     /* descending, no subtraction */
+        }
+
+        void sort_desc(int *a, unsigned long n) {
+            qsort(a, n, sizeof *a, by_latency);
+        }
+        C
+        cy-build .
+
+    - id: p-parse-timeout
+      title: Parse a timeout with a unit
+      goal: |
+        In `~/lab/the-standard-library/exam/timeout`, finish `parse_timeout()` in
+        `timeout.c`. The input is a number of seconds followed by the letter `s`, like
+        `30s`. On success it writes the seconds through `out` and returns 0, but only for a
+        value from 1 to 3600 with exactly a trailing `s` and nothing after it. Anything
+        else, no digits, the wrong unit, trailing junk, or out of range, returns -1 and
+        leaves `*out` untouched. The starter uses `atoi` and accepts everything.
+      hints:
+        - "Set `errno = 0`, call `strtol(s, &end, 10)`, and reject `end == s` (no digits)."
+        - "After the number, require `end[0] == 's'` and `end[1] == '\\0'`, then check the 1..3600 range."
+        - "`<errno.h>` declares `errno` and `ERANGE`; check it before trusting the value."
+      folder: /home/learner/lab/the-standard-library/exam/timeout
+      setup: |
+        mkdir -p /home/learner/lab/the-standard-library/exam/timeout
+        cd /home/learner/lab/the-standard-library/exam/timeout
+        [ -f timeout.h ] || cat > timeout.h <<'H'
+        int parse_timeout(const char *s, long *out);
+        H
+        [ -f timeout.c ] || cat > timeout.c <<'C'
+        #include <stdlib.h>
+        #include "timeout.h"
+
+        /* BUG: atoi ignores the unit, the range and any trailing junk. */
+        int parse_timeout(const char *s, long *out) {
+            *out = atoi(s);
+            return 0;
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "timeout.h"
+        int main(void) {
+            long v;
+            printf("%d %ld\n", parse_timeout("30s", &v), v);
+            return 0;
+        }
+        M
+      checks:
+        - name: well-formed timeouts pass and every bad form is rejected
+          run: |
+            cy-test /home/learner/lab/the-standard-library/exam/timeout <<'T'
+            #include <cy/assert.h>
+            #include "timeout.h"
+            CY_TEST(accepts_valid) {
+                long v = -1;
+                CY_ASSERT_EQ(parse_timeout("30s", &v), 0);
+                CY_ASSERT_EQ(v, 30);
+                CY_ASSERT_EQ(parse_timeout("1s", &v), 0);
+                CY_ASSERT_EQ(v, 1);
+                CY_ASSERT_EQ(parse_timeout("3600s", &v), 0);
+                CY_ASSERT_EQ(v, 3600);
+            }
+            CY_TEST(rejects_bad) {
+                long v = 999;
+                CY_ASSERT_EQ(parse_timeout("30", &v), -1);     /* no unit */
+                CY_ASSERT_EQ(parse_timeout("30m", &v), -1);    /* wrong unit */
+                CY_ASSERT_EQ(parse_timeout("30ss", &v), -1);   /* trailing junk */
+                CY_ASSERT_EQ(parse_timeout("0s", &v), -1);     /* below range */
+                CY_ASSERT_EQ(parse_timeout("3601s", &v), -1);  /* above range */
+                CY_ASSERT_EQ(parse_timeout("xs", &v), -1);     /* no digits */
+                CY_ASSERT_EQ(v, 999);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/the-standard-library/exam/timeout
+        cat > timeout.c <<'C'
+        #include <stdlib.h>
+        #include <errno.h>
+        #include "timeout.h"
+
+        int parse_timeout(const char *s, long *out) {
+            errno = 0;
+            char *end;
+            long v = strtol(s, &end, 10);
+            if (end == s) return -1;               /* no digits */
+            if (end[0] != 's' || end[1] != '\0') return -1;   /* unit and nothing after */
+            if (errno == ERANGE) return -1;
+            if (v < 1 || v > 3600) return -1;
+            *out = v;
+            return 0;
+        }
+        C
+        cy-build .
+
+    - id: p-safe-counter
+      title: A race-free counter
+      goal: |
+        In `~/lab/the-standard-library/exam/counter`, finish `count_up()` in `counter.c`.
+        It starts two threads with `<threads.h>`, each incrementing a shared counter
+        `per_thread` times, joins both, and returns the total, which must be exactly
+        `2 * per_thread` on every run. The starter increments with no lock, so it races
+        and comes up short. Add a mutex around the increment.
+      hints:
+        - "Add a `static mtx_t lock;`, `mtx_init` it in `count_up`, and `mtx_destroy` it after joining."
+        - "Wrap `counter++` with `mtx_lock(&lock);` and `mtx_unlock(&lock);`."
+        - "Join both threads before reading the counter, so you never read it mid-write."
+      folder: /home/learner/lab/the-standard-library/exam/counter
+      setup: |
+        mkdir -p /home/learner/lab/the-standard-library/exam/counter
+        cd /home/learner/lab/the-standard-library/exam/counter
+        [ -f counter.h ] || cat > counter.h <<'H'
+        long count_up(int per_thread);
+        H
+        [ -f counter.c ] || cat > counter.c <<'C'
+        #include <threads.h>
+        #include "counter.h"
+
+        static long counter;
+
+        /* BUG: counter++ with no lock is a data race. */
+        static int worker(void *arg) {
+            int per = *(int *)arg;
+            for (int i = 0; i < per; i++) counter++;
+            return 0;
+        }
+
+        long count_up(int per_thread) {
+            counter = 0;
+            thrd_t a, b;
+            thrd_create(&a, worker, &per_thread);
+            thrd_create(&b, worker, &per_thread);
+            thrd_join(a, nullptr);
+            thrd_join(b, nullptr);
+            return counter;
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "counter.h"
+        int main(void) {
+            printf("%ld\n", count_up(1000000));
+            return 0;
+        }
+        M
+      checks:
+        - name: the total is exactly twice the per-thread count, every run
+          run: |
+            cy-test /home/learner/lab/the-standard-library/exam/counter <<'T'
+            #include <cy/assert.h>
+            #include "counter.h"
+            CY_TEST(deterministic) {
+                CY_ASSERT_EQ(count_up(500000), 1000000);
+                CY_ASSERT_EQ(count_up(500000), 1000000);
+                CY_ASSERT_EQ(count_up(1), 2);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/the-standard-library/exam/counter
+        cat > counter.c <<'C'
+        #include <threads.h>
+        #include "counter.h"
+
+        static long counter;
+        static mtx_t lock;
+
+        static int worker(void *arg) {
+            int per = *(int *)arg;
+            for (int i = 0; i < per; i++) {
+                mtx_lock(&lock);
+                counter++;
+                mtx_unlock(&lock);
+            }
+            return 0;
+        }
+
+        long count_up(int per_thread) {
+            counter = 0;
+            mtx_init(&lock, mtx_plain);
+            thrd_t a, b;
+            thrd_create(&a, worker, &per_thread);
+            thrd_create(&b, worker, &per_thread);
+            thrd_join(a, nullptr);
+            thrd_join(b, nullptr);
+            mtx_destroy(&lock);
+            return counter;
+        }
+        C
+        cy-build .
