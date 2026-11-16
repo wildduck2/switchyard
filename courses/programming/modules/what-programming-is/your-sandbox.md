@@ -81,7 +81,7 @@ The folder you are in is your **working directory**, and that is what `pwd` prin
 
 ## Ten commands
 
-These ten commands are enough to find your way around, and the rest of the course uses little else. The Linux course in this catalog teaches the terminal in depth, for when you want more:
+These ten commands are enough to find your way around, and the rest of the course uses little else. [The Linux course](#/learn/linux-and-networking) in this catalog teaches the terminal in depth, for when you want more:
 
 | Command | Short for | What it does |
 | --- | --- | --- |

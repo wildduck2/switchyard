@@ -117,7 +117,7 @@ $ cat .gitignore
 /target
 ```
 
-`/target` is the folder Cargo builds the program into, which appears the first time you run it. Git does not need to keep it, as Cargo can always build it again. This course does not use Git; the Git course in this catalog teaches it, and is worth taking once you are writing programs you want to keep.
+`/target` is the folder Cargo builds the program into, which appears the first time you run it. Git does not need to keep it, as Cargo can always build it again. This course does not use Git; [the Git course](#/learn/git-and-ci) in this catalog teaches it, and is worth taking once you are writing programs you want to keep.
 
 ## Run it
 

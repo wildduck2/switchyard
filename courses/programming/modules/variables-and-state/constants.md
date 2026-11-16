@@ -454,7 +454,7 @@ solution: |
 ```mistakes
 - **No type on a constant.** `const MINUTES_PER_HOUR = 60;` is ``error: missing type for `const` item``, with ``help: provide a type for the constant: `: i32` ``. Write the type yourself, and pick the one that fits, such as `u32` for a count.
 - **A constant in small letters.** `const minutes_per_hour: u32 = 60;` builds, with ``warning: constant `minutes_per_hour` should have an upper case name``. Rename it `MINUTES_PER_HOUR`, everywhere it is used.
-- **`const mut`.** `const mut MINUTES_PER_HOUR: u32 = 60;` is `error: const globals cannot be mutable`. A constant never changes. The help suggests a `static`, something else that the Rust course covers; if the value must change, it is a `let mut` variable.
+- **`const mut`.** `const mut MINUTES_PER_HOUR: u32 = 60;` is `error: const globals cannot be mutable`. A constant never changes. The help suggests a `static`, something else that [the Rust course](#/learn/rust/common-concepts/variables-and-mutability) covers; if the value must change, it is a `let mut` variable.
 - **A variable in a constant's value.** `const CHAIRS: u32 = guests + 2;` is `error[E0435]: attempt to use a non-constant value in a constant`. A value that depends on a variable is a variable too: `let chairs = guests + 2;`.
 - **Changing a constant.** `LOAN_DAYS = 28;` is `error[E0070]: invalid left-hand side of assignment`. Change the `const` line instead.
 - **A constant too big for its type.** `const SECONDS_PER_DAY: u16 = 24 * 60 * 60;` is ``error[E0080]: attempt to compute `1440_u16 * 60_u16`, which would overflow``. Pick a type with room for the value, such as `u32`.

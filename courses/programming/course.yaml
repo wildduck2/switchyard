@@ -448,7 +448,7 @@ modules:
         objective: Split a big problem into smaller ones until each is easy.
       - id: the-design-recipe
         title: The design recipe
-        objective: Go from signature to purpose, examples, body and tests for every function.
+        objective: Go from signature to purpose, examples, template, body and checks for every function.
       - id: when-you-are-stuck
         title: When you are stuck
         objective: Get unstuck by shrinking the problem, solving a simpler one, or reading the error again.
