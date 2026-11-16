@@ -1,0 +1,140 @@
+#!/usr/bin/python3 -I
+"""lab-greeter: the gRPC service the nginx course's grpc_pass lessons call, on 127.0.0.1:50051.
+`nlab grpc` runs it as grpc1 (and grpc2 and up). It speaks the protocol of gRPC's own hello-world
+example, so any gRPC client with that example's .proto can call it:
+
+  helloworld.Greeter/SayHello    HelloRequest {string name = 1} -> HelloReply {string message = 1}
+                                 "Hello, NAME, from grpc1", with the metadata x-app: grpc1. Two
+                                 names do something else: "sleep:N" answers after N seconds, and
+                                 "fail:CODE" fails with that gRPC status code (14 is UNAVAILABLE)
+  grpc.health.v1.Health/Check    SERVING, or NOT_SERVING while /var/lib/nlab/run/NAME.sick exists
+                                 (nlab sick grpc1)
+
+The two messages are one string or one enum field each, so the protobuf encoding is written out
+here and no generated code or protobuf package is needed: grpcio's generic handlers do the rest.
+
+  lab-greeter --name NAME --port PORT [--tls-cert FILE --tls-key FILE]
+"""
+import argparse
+import os
+import sys
+import time
+from concurrent import futures
+
+import grpc
+
+RUN = "/var/lib/nlab/run"
+
+
+def varint(n):
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def read_varint(data, i):
+    shift = n = 0
+    while True:
+        b = data[i]
+        i += 1
+        n |= (b & 0x7F) << shift
+        if not b & 0x80:
+            return n, i
+        shift += 7
+
+
+def string_field(data, field):
+    """the value of a string field in a protobuf message, or "" when it is not there"""
+    i = 0
+    while i < len(data):
+        key, i = read_varint(data, i)
+        num, wire = key >> 3, key & 7
+        if wire == 0:
+            _, i = read_varint(data, i)
+        elif wire == 1:
+            i += 8
+        elif wire == 5:
+            i += 4
+        elif wire == 2:
+            n, i = read_varint(data, i)
+            if num == field:
+                return data[i:i + n].decode("utf-8", "replace")
+            i += n
+        else:
+            break
+    return ""
+
+
+def encode_string(field, s):
+    b = s.encode()
+    return varint(field << 3 | 2) + varint(len(b)) + b
+
+
+def main():
+    p = argparse.ArgumentParser(description="the nginx course's gRPC Greeter")
+    p.add_argument("--name", required=True)
+    p.add_argument("--port", type=int, required=True)
+    p.add_argument("--tls-cert")
+    p.add_argument("--tls-key")
+    a = p.parse_args()
+    app = a.name
+    codes = {c.value[0]: c for c in grpc.StatusCode}
+
+    def say_hello(name, context):
+        context.send_initial_metadata((("x-app", app),))
+        sys.stderr.write("%s SayHello name=%r peer=%s\n" % (app, name, context.peer()))
+        if name.startswith("sleep:"):
+            try:
+                time.sleep(min(float(name[6:]), 3600))
+            except ValueError:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "sleep:N takes a number of seconds")
+        elif name.startswith("fail:"):
+            code = codes.get(int(name[5:])) if name[5:].isdigit() else None
+            if code is None or code is grpc.StatusCode.OK:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "fail:CODE takes a gRPC status code from 1 to 16")
+            context.abort(code, "%s fails as asked" % app)
+        return "Hello, %s, from %s" % (name, app)
+
+    def check(service, context):
+        sick = os.path.exists(os.path.join(RUN, app + ".sick"))
+        sys.stderr.write("%s Health/Check -> %s\n" % (app, "NOT_SERVING" if sick else "SERVING"))
+        return 2 if sick else 1
+
+    greeter = grpc.method_handlers_generic_handler("helloworld.Greeter", {
+        "SayHello": grpc.unary_unary_rpc_method_handler(
+            say_hello,
+            request_deserializer=lambda b: string_field(b, 1),
+            response_serializer=lambda s: encode_string(1, s)),
+    })
+    health = grpc.method_handlers_generic_handler("grpc.health.v1.Health", {
+        "Check": grpc.unary_unary_rpc_method_handler(
+            check,
+            request_deserializer=lambda b: string_field(b, 1),
+            response_serializer=lambda status: varint(1 << 3 | 0) + varint(status)),
+    })
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
+    server.add_generic_rpc_handlers((greeter, health))
+    addr = "127.0.0.1:%d" % a.port
+    if a.tls_cert:
+        with open(a.tls_key, "rb") as k, open(a.tls_cert, "rb") as c:
+            creds = grpc.ssl_server_credentials(((k.read(), c.read()),))
+        bound = server.add_secure_port(addr, creds)
+        how = "TLS"
+    else:
+        bound = server.add_insecure_port(addr)
+        how = "plaintext"
+    if not bound:
+        sys.stderr.write("%s could not listen on %s\n" % (app, addr))
+        sys.exit(1)
+    server.start()
+    sys.stderr.write("%s listening on %s (%s)\n" % (app, addr, how))
+    sys.stderr.flush()
+    server.wait_for_termination()
+
+
+if __name__ == "__main__":
+    main()

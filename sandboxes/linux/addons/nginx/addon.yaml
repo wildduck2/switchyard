@@ -1,0 +1,286 @@
+name: nginx
+title: nginx
+description: >-
+  What the nginx course runs on: nginx 1.31.8 (mainline) from nginx.org's own apt repository, in
+  nginx.org's layout (/etc/nginx/nginx.conf and conf.d, /usr/share/nginx/html, /var/log/nginx,
+  /var/cache/nginx, the user nginx), with /usr/sbin/nginx-debug and the module packages njs, otel,
+  acme, image-filter, xslt and geoip installed but not loaded. nginx starts with the machine on
+  ports 80 and 443 with nginx.org's stock configuration, and every lesson starts from it. Beside
+  it: curl, openssl, jq, h2load, wrk, hey, ab and htpasswd, testssl.sh, prometheus-nginx-exporter,
+  Pebble and pebble-challtestsrv, gixy-ng and crossplane; the names example.test and its www, api,
+  static, shop and admin hosts on 127.0.0.1; a lab CA the machine trusts; and nlab, which starts
+  the lab's back ends, auth service, echo servers and ACME server as plain processes. About 130 MB
+  on disk.
+files: files/
+install: |
+  # nginx.org's nginx and Ubuntu's, which Network services installs with Apache and HAProxy, are
+  # one package name with two layouts, and the two courses reset them differently
+  if [ -e /usr/local/lib/lab/web-lab ]; then
+    echo "nginx cannot go on while Network services is on: both install nginx (and Apache and HAProxy). Turn Network services off, then start the lesson again." >&2
+    exit 1
+  fi
+  # from here on the remove has something to undo. What the install changes that is not its own,
+  # as it was before, for the remove; an install run again keeps the first copy
+  s=/etc/nlab/install
+  mkdir -p $s
+  if [ ! -f $s/home-mode ]; then
+    stat -c %a /home/learner >$s/home-mode
+    id -nG learner | tr ' ' '\n' | grep -qx adm || touch $s/added-adm
+    cut -d: -f1 /etc/passwd >$s/users
+    cut -d: -f1 /etc/group >$s/groups
+  fi
+  # nginx.org's mainline repository, its key file checked against the SHA-256 pinned here (ASCII
+  # armoured, which apt reads as it is). The file holds three keys: the one nginx.org's install
+  # page names, 573BFD6B3D8FBC641079A6ABABF5BD827BD9BF62, and the two newer ones,
+  # 8540A6F18833A80E9C1653A42FD21310B49F6B46, which signs the resolute repository, and
+  # 9E9BE90EACBCDE69FE9B204CBCDCD8A38D88A2B3
+  key=$(get https://nginx.org/keys/nginx_signing.key 55385da31d198fa6a5012d40ae98ecb272a6c4e8fffffba94719ffd3e87de37a nginx_signing.asc)
+  install -d -m 755 /etc/apt/keyrings
+  install -m 644 "$key" /etc/apt/keyrings/nginx.asc
+  printf '%s\n' 'Types: deb' 'URIs: https://nginx.org/packages/mainline/ubuntu' 'Suites: resolute' 'Components: nginx' \
+    'Signed-By: /etc/apt/keyrings/nginx.asc' >/etc/apt/sources.list.d/nginx.sources
+  # nginx.org's packages win over Ubuntu's, as nginx.org's install page sets it up
+  printf '%s\n' 'Package: *' 'Pin: origin nginx.org' 'Pin-Priority: 900' >/etc/apt/preferences.d/99nginx
+  echo "Installing nginx 1.31.8, its module packages and the lab's tools"
+  v=1.31.8-1~resolute
+  packages install nginx=$v nginx-module-njs=1.31.8+1.0.2-1~resolute nginx-module-otel=1.31.8+0.1.2-1~resolute \
+    nginx-module-acme=1.31.8+0.4.2-1~resolute nginx-module-image-filter=$v nginx-module-xslt=$v nginx-module-geoip=$v \
+    nghttp2-client wrk hey apache2-utils testssl.sh prometheus-nginx-exporter python3-venv
+  # held, so an upgrade in a node keeps the version the lessons were captured on
+  apt-mark hold nginx nginx-module-njs nginx-module-otel nginx-module-acme nginx-module-image-filter \
+    nginx-module-xslt nginx-module-geoip >/dev/null
+  # Ubuntu names testssl.sh's command testssl; upstream's docs, and the lessons, call it testssl.sh
+  if [ ! -e /usr/bin/testssl.sh ] && [ -e /usr/bin/testssl ]; then ln -sfn /usr/bin/testssl /usr/local/bin/testssl.sh; fi
+  # the learner reads nginx's logs without sudo, as a member of the group they belong to; and
+  # nginx's workers, which run as the user nginx, can reach a site a lesson keeps in ~/lab, which
+  # the learner's home, 750, would refuse them
+  usermod -aG adm learner
+  chmod o+x /home/learner
+  install -d -o learner -g learner -m 755 /var/lib/nlab /var/lib/nlab/run /var/lib/nlab/log
+  # the lab CA, made once and kept in the add-on's cache, so every node and every image has the
+  # same one; made again only when it has less than a year left
+  echo "Making the lab CA and adding it to the machine's trust store"
+  c=$SANDBOX_CACHE/ca
+  if ! openssl x509 -in $c/ca.crt -noout -checkend 31536000 >/dev/null 2>&1 || [ ! -s $c/ca.key ]; then
+    rm -rf $c
+    mkdir -p $c
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out $c/ca.key
+    printf '%s\n' '[req]' 'distinguished_name = dn' 'prompt = no' 'x509_extensions = ca' '[dn]' 'O = nlab' 'CN = nlab lab CA' \
+      '[ca]' 'basicConstraints = critical, CA:TRUE' 'keyUsage = critical, keyCertSign, cRLSign' 'subjectKeyIdentifier = hash' >$c/ca.cnf
+    openssl req -x509 -new -config $c/ca.cnf -key $c/ca.key -days 3650 -sha256 -out $c/ca.crt
+  fi
+  install -d -m 755 /etc/nlab/ca
+  install -m 644 $c/ca.crt /etc/nlab/ca/ca.crt
+  # the learner's, since nlab cert signs with it as them
+  install -m 600 -o learner -g learner $c/ca.key /etc/nlab/ca/ca.key
+  install -m 644 $c/ca.crt /usr/local/share/ca-certificates/nlab-ca.crt
+  update-ca-certificates >/dev/null
+  # Pebble, Let's Encrypt's ACME test server, and its DNS and challenge test server, the release
+  # binaries for this machine's architecture with their SHA-256 from the release
+  echo "Installing Pebble 2.10.3 and pebble-challtestsrv"
+  case $(uname -m) in
+    aarch64) a=arm64 ps=1dc8fa9b1dd68529eb62fe685d3a40d5929cea8a17fefbff0940aed0901a1a47 cs=3e8af6b09afbe06f8274caeeabccf4972fd433226d6592e6cc7bf90006cc1982 ;;
+    x86_64) a=amd64 ps=7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2 cs=00b2c5ef525cd8ad56cda898a7cac6169a10b0fd3f2a7456fe0cec92e7b36cb6 ;;
+    *) echo "No pinned Pebble for $(uname -m)" >&2; exit 1 ;;
+  esac
+  u=https://github.com/letsencrypt/pebble/releases/download/v2.10.3
+  t=$(mktemp -d)
+  tar -xzf "$(get $u/pebble-linux-$a.tar.gz $ps pebble-2.10.3-linux-$a.tar.gz)" -C $t
+  tar -xzf "$(get $u/pebble-challtestsrv-linux-$a.tar.gz $cs pebble-challtestsrv-2.10.3-linux-$a.tar.gz)" -C $t
+  # packed without their execute bits. In /usr/local/bin, ahead of the Ubuntu image's own
+  # /usr/bin/pebble, Canonical's service manager, which nothing here uses
+  install -m 755 "$(find $t -type f -name pebble)" /usr/local/bin/pebble
+  install -m 755 "$(find $t -type f -name pebble-challtestsrv)" /usr/local/bin/pebble-challtestsrv
+  rm -rf $t
+  # Pebble's API certificate: Pebble's own test root, its minica, which the lessons trust by name,
+  # and a certificate for localhost it signs here for ten years. The one in Pebble's repository
+  # expires on 2027-10-03. Made once, in the cache, like the lab CA
+  r=https://raw.githubusercontent.com/letsencrypt/pebble/v2.10.3/test/certs
+  root=$(get $r/pebble.minica.pem 0c502e52627ff7de972c7e9e065640103b4589b4e2d23d3fcf21bef1e3c8c67c pebble-2.10.3-minica.pem)
+  rootkey=$(get $r/pebble.minica.key.pem a612f783391ddf9d73fe59b1d5155d93b39da717d861d41dab0bc6a43042394f pebble-2.10.3-minica.key.pem)
+  c=$SANDBOX_CACHE/pebble-api
+  if ! openssl x509 -in $c/localhost.crt -noout -checkend 31536000 >/dev/null 2>&1 || [ ! -s $c/localhost.key ] \
+    || ! openssl verify -CAfile "$root" $c/localhost.crt >/dev/null 2>&1; then
+    rm -rf $c
+    mkdir -p $c
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out $c/localhost.key
+    openssl req -new -key $c/localhost.key -subj /CN=localhost -out $c/localhost.csr
+    printf '%s\n' 'basicConstraints = critical, CA:FALSE' 'keyUsage = critical, digitalSignature' 'extendedKeyUsage = serverAuth' \
+      'subjectAltName = DNS:localhost, DNS:pebble, IP:127.0.0.1' >$c/ext
+    openssl x509 -req -in $c/localhost.csr -CA "$root" -CAkey "$rootkey" -set_serial "0x$(openssl rand -hex 16)" \
+      -days 3650 -sha256 -extfile $c/ext -out $c/localhost.crt
+  fi
+  install -d -m 755 /etc/nlab/pebble
+  install -m 644 "$root" /etc/nlab/pebble/pebble.minica.pem
+  install -m 644 $c/localhost.crt /etc/nlab/pebble/localhost.crt
+  # Pebble runs as the learner, under nlab
+  install -m 600 -o learner -g learner $c/localhost.key /etc/nlab/pebble/localhost.key
+  # gixy-ng and crossplane, which Ubuntu does not package, pinned with their hashes in a venv of
+  # their own, with their commands on the PATH
+  echo "Installing gixy-ng 0.2.61 and crossplane 0.5.8 in /opt/nlab/venv"
+  rm -rf /opt/nlab/venv
+  python3 -m venv /opt/nlab/venv
+  /opt/nlab/venv/bin/pip install -q --disable-pip-version-check --no-input --require-hashes --only-binary :all: \
+    --cache-dir "$SANDBOX_CACHE/pip" -r /usr/local/lib/nlab/requirements.txt
+  ln -sfn /opt/nlab/venv/bin/gixy /usr/local/bin/gixy
+  ln -sfn /opt/nlab/venv/bin/crossplane /usr/local/bin/crossplane
+  # the fresh state, kept for the reset between lessons: the configuration, the web root, the
+  # module files and the two binaries, as the packages installed them
+  echo "Keeping a copy of nginx as it is now, for the reset between lessons"
+  k=/usr/local/share/sandbox/nginx
+  rm -rf $k
+  mkdir -p $k
+  cp -a /etc/nginx $k/etc
+  cp -a /usr/share/nginx/html $k/html
+  cp -a /usr/sbin/nginx /usr/sbin/nginx-debug $k/
+  ls /usr/lib/nginx/modules >$k/modules
+  # the logs as the package makes them, empty
+  find /var/log/nginx -mindepth 1 -delete
+  install -m 640 -o nginx -g adm /dev/null /var/log/nginx/access.log
+  install -m 640 -o nginx -g adm /dev/null /var/log/nginx/error.log
+  # the lab's names, and nginx started
+  /usr/local/lib/sandbox/start.d/nlab-web
+remove: |
+  # an install refused at its first check changed nothing, and must leave Network services' nginx be
+  [ -d /etc/nlab ] || exit 0
+  # what nlab started, by the pid files it keeps, then by name: the runner has deleted nlab by now
+  for f in /var/lib/nlab/run/*.pid; do
+    [ -f "$f" ] || continue
+    s=$(cat "$f" 2>/dev/null) || continue
+    case "$s" in '' | *[!0-9]* | 0 | 1) continue ;; esac
+    pkill -KILL -s "$s" 2>/dev/null || true
+  done
+  # one name a call: pgrep matches the 15 characters of a process name the kernel keeps
+  for n in labapp lab-auth lab-tcp-echo lab-udp-echo pebble pebble-challtes; do
+    pkill -KILL -x -u learner "$n" 2>/dev/null || true
+  done
+  # nginx: the master in the pid file, and the old one a binary upgrade leaves in nginx.pid.oldbin,
+  # each checked to be nginx, then whatever nginx is left, by name and user
+  sent=''
+  for f in /run/nginx.pid.oldbin /run/nginx.pid; do
+    p=$(cat $f 2>/dev/null) || continue
+    case "$p" in '' | *[!0-9]*) continue ;; esac
+    case "$(cat /proc/$p/comm 2>/dev/null)" in nginx | nginx-debug) kill -TERM "$p" 2>/dev/null && sent="$sent $p" || true ;; esac
+  done
+  i=0
+  while [ -n "$sent" ] && [ $i -lt 100 ]; do
+    left=''
+    for p in $sent; do
+      case "$(cat /proc/$p/comm 2>/dev/null)" in nginx | nginx-debug) left="$left $p" ;; esac
+    done
+    sent=$left
+    i=$((i + 1))
+    [ -z "$sent" ] || sleep 0.1
+  done
+  pkill -KILL -x -u root,nginx,learner nginx 2>/dev/null || true
+  pkill -KILL -x -u root,nginx,learner nginx-debug 2>/dev/null || true
+  rm -f /run/nginx.pid /run/nginx.pid.oldbin
+  apt-mark unhold nginx nginx-module-njs nginx-module-otel nginx-module-acme nginx-module-image-filter \
+    nginx-module-xslt nginx-module-geoip >/dev/null 2>&1 || true
+  packages remove nginx nginx-module-njs nginx-module-otel nginx-module-acme nginx-module-image-filter \
+    nginx-module-xslt nginx-module-geoip nghttp2-client wrk hey apache2-utils testssl.sh prometheus-nginx-exporter python3-venv
+  rm -f /etc/apt/keyrings/nginx.asc /etc/apt/sources.list.d/nginx.sources /etc/apt/preferences.d/99nginx
+  rm -f /usr/local/bin/pebble /usr/local/bin/pebble-challtestsrv /usr/local/bin/gixy /usr/local/bin/crossplane \
+    /usr/local/bin/testssl.sh
+  rm -rf /opt/nlab
+  rm -f /usr/local/share/ca-certificates/nlab-ca.crt
+  update-ca-certificates --fresh >/dev/null 2>&1 || true
+  # the lab's names, out of the file Docker mounts, which is rewritten in place
+  if grep -q ' # nlab$' /etc/hosts; then
+    t=$(mktemp)
+    grep -v ' # nlab$' /etc/hosts >"$t" || true
+    cat "$t" >/etc/hosts
+    rm -f "$t"
+  fi
+  # the learner's groups and home as they were, and the accounts the packages made: nginx's own
+  # and the exporter's prometheus, each only when the install found it missing
+  s=/etc/nlab/install
+  if [ -f $s/added-adm ]; then gpasswd -d learner adm >/dev/null 2>&1 || true; fi
+  if [ -s $s/home-mode ]; then chmod "$(cat $s/home-mode)" /home/learner; fi
+  for n in nginx prometheus; do
+    if [ -f $s/users ] && ! grep -qx "$n" $s/users && getent passwd "$n" >/dev/null; then userdel "$n" 2>/dev/null || true; fi
+    if [ -f $s/groups ] && ! grep -qx "$n" $s/groups && getent group "$n" >/dev/null; then groupdel "$n" 2>/dev/null || true; fi
+  done
+  rm -rf /etc/nlab /var/lib/nlab /usr/local/share/sandbox/nginx /home/learner/lab/certs
+  rmdir /usr/local/lib/nlab 2>/dev/null || true
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
+ready:
+  # nginx answers on port 80 and the lab CA is in place; what it prints is the version, 1.31.8
+  run: |
+    curl -s -m 2 -o /dev/null http://127.0.0.1/ && [ -s /etc/nlab/ca/ca.crt ] && nginx -v 2>&1 | sed 's|^nginx version: nginx/||'
+  timeout: 90
+reset: |
+  # A lesson's configuration, pages, logs, cache, certificates and lab services all live outside
+  # ~/lab, so the base's reset does not reach them. Everything nlab started stops, then nginx, by
+  # its pid file, and its configuration and web root go back to the copies the install kept. It is
+  # not started here: the base's reset runs after this one and starts start.d, where nlab-web
+  # starts it. nlab runs as the learner and stops what it started by its pid files; the loop
+  # after it ends whatever would not stop
+  nlab stop >/dev/null 2>&1
+  for f in /var/lib/nlab/run/*.pid; do
+    [ -f "$f" ] || continue
+    s=$(cat "$f" 2>/dev/null)
+    case "$s" in '' | *[!0-9]* | 0 | 1) continue ;; esac
+    pkill -KILL -s "$s" 2>/dev/null
+  done
+  # the master in the pid file, and the old one a binary upgrade leaves in nginx.pid.oldbin, each
+  # checked to be nginx: a pid file nginx did not remove can name some other process
+  sent=''
+  for f in /run/nginx.pid.oldbin /run/nginx.pid; do
+    p=$(cat $f 2>/dev/null) || continue
+    case "$p" in '' | *[!0-9]*) continue ;; esac
+    case "$(cat /proc/$p/comm 2>/dev/null)" in nginx | nginx-debug) kill -TERM "$p" 2>/dev/null && sent="$sent $p" ;; esac
+  done
+  i=0
+  while [ -n "$sent" ] && [ $i -lt 100 ]; do
+    left=''
+    for p in $sent; do
+      case "$(cat /proc/$p/comm 2>/dev/null)" in nginx | nginx-debug) left="$left $p" ;; esac
+    done
+    sent=$left
+    i=$((i + 1))
+    [ -z "$sent" ] || sleep 0.1
+  done
+  # what is left: a master that would not stop in 10 s, workers a killed master left, and an nginx
+  # a lesson ran some other way
+  pkill -KILL -x -u root,nginx,learner nginx 2>/dev/null
+  pkill -KILL -x -u root,nginx,learner nginx-debug 2>/dev/null
+  rm -f /run/nginx.pid /run/nginx.pid.oldbin
+  k=/usr/local/share/sandbox/nginx
+  if [ -d $k/etc ] && [ -d $k/html ]; then
+    rm -rf /etc/nginx /usr/share/nginx/html
+    cp -a $k/etc /etc/nginx
+    cp -a $k/html /usr/share/nginx/html
+    # a binary a lesson built and put in place, and a module it added, go too
+    for b in nginx nginx-debug; do cmp -s $k/$b /usr/sbin/$b || cp -a $k/$b /usr/sbin/$b; done
+    for m in /usr/lib/nginx/modules/*; do
+      [ -e "$m" ] || continue
+      grep -qxF "${m##*/}" $k/modules || rm -rf "$m"
+    done
+  fi
+  # the logs and the cache emptied, their folders kept with their owners, and the two logs made
+  # again as nginx.org's package makes them
+  [ -d /var/log/nginx ] || install -d -m 755 /var/log/nginx
+  [ -d /var/cache/nginx ] || install -d -m 755 /var/cache/nginx
+  find /var/log/nginx /var/cache/nginx -mindepth 1 -delete 2>/dev/null
+  install -m 640 -o nginx -g adm /dev/null /var/log/nginx/access.log
+  install -m 640 -o nginx -g adm /dev/null /var/log/nginx/error.log
+  # nlab's state, the certificates nlab cert made, and the learner's home open to nginx's workers
+  find /var/lib/nlab/run /var/lib/nlab/log -mindepth 1 -delete 2>/dev/null
+  install -d -o learner -g learner -m 755 /var/lib/nlab /var/lib/nlab/run /var/lib/nlab/log
+  rm -rf /home/learner/lab/certs
+  chmod o+x /home/learner
+  # names a lesson added to /etc/hosts go, the lab's own line with them: nlab-web writes it again
+  if grep -Eq '\.test([[:space:]]|$)' /etc/hosts; then
+    t=$(mktemp)
+    grep -Ev '\.test([[:space:]]|$)' /etc/hosts >"$t"
+    cat "$t" >/etc/hosts
+    rm -f "$t"
+  fi
+  # the trust store as the install left it: a CA a lesson added, Pebble's root say, goes
+  d=/usr/local/share/ca-certificates
+  if [ -n "$(find $d -mindepth 1 ! -name nlab-ca.crt -print -quit 2>/dev/null)" ] || ! cmp -s /etc/nlab/ca/ca.crt $d/nlab-ca.crt; then
+    find $d -mindepth 1 ! -name nlab-ca.crt -delete 2>/dev/null
+    install -m 644 /etc/nlab/ca/ca.crt $d/nlab-ca.crt
+    update-ca-certificates --fresh >/dev/null 2>&1
+  fi
