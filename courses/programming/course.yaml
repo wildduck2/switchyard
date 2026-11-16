@@ -1,7 +1,7 @@
 id: programming
 title: Programming fundamentals
 icon: code
-status: draft
+status: published
 order: 0
 tagline: Think like a programmer, from your first program to data structures, in Rust.
 level: Beginner
