@@ -411,12 +411,49 @@ modules:
     lessons: []
   - id: grpc-and-http2-backends
     part: "Reverse proxy and load balancing"
-    title: "Grpc and http2 backends"
-    lessons: []
+    title: "gRPC and HTTP/2 back ends"
+    outcome: "Put nginx in front of gRPC services: read a call as HTTP/2 (a POST to /package.Service/Method, length-prefixed messages, the grpc-status trailer) and make one by hand with curl; accept gRPC with http2 on in cleartext and over TLS, pass it with grpc_pass to addresses, URLs, sockets, groups and variables, and route by service and method; balance each call across a group even when the client holds one connection, and know that nginx sends one call at a time on each back end connection; speak HTTP/2 to ordinary back ends with proxy_http_version 2 (1.29.4) and see that there is no way back to HTTP/1.1; control what a back end receives with grpc_set_header, grpc_hide_header, grpc_pass_header and grpc_ignore_headers, and apply the 1.31.4 rule that :authority is always sent; reach gRPC back ends over TLS with grpcs://, verify them with grpc_ssl_verify, grpc_ssl_trusted_certificate and grpc_ssl_name, and know the rest of the grpc_ssl_ directives; tell a gRPC status from an HTTP status in logs, clients and retries, answer nginx's own errors in gRPC with error_page and grpc_intercept_errors, set timeouts that respect the clients' deadlines, and check gRPC health with the standard protocol, by script in open source and with NGINX Plus's health_check type=grpc; and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and AWS's ALB carry gRPC."
+    sandbox: { addons: [nginx, nginx-apps] }
+    lessons:
+      - id: grpc-pass
+        title: "gRPC through nginx: grpc_pass"
+        objective: "Read a gRPC call as an HTTP/2 POST with its path, content type, te header, length-prefixed messages and grpc-status trailer; accept it with http2 on in cleartext on the port's default server and over TLS with ALPN; pass it with grpc_pass to an address, a grpc:// or grpcs:// URL, a UNIX socket or a group; route by package, service and method; make a call by hand with curl and read its bytes; and log every call's gRPC status, which the HTTP status does not tell."
+      - id: balancing-grpc-calls
+        title: "Balancing gRPC calls"
+        objective: "See nginx balance each call of one long-lived client connection across a group with a shared zone, measure it with h2load, count the back end connections and explain them by nginx's one call at a time per connection, pick a group with a variable in grpc_pass, choose the source address with grpc_bind, set grpc_socket_keepalive and the 1.31.3 socket buffers, know that gRPC is never buffered and what grpc_buffer_size limits, and name the NGINX Plus-only grpc_allow_upstream, grpc_bind_dynamic and grpc_request_dynamic."
+      - id: http2-backends-and-authority
+        title: "HTTP/2 back ends, metadata and :authority"
+        objective: "Speak HTTP/2 to an ordinary back end with proxy_http_version 2 (1.29.4) and read what it receives, see an HTTP/1.1-only back end fail with no downgrade, choose the :authority with proxy_set_header Host and grpc_set_header Host and apply the 1.31.4 rule that it is always sent, add metadata with grpc_set_header and know its inheritance and what is never passed, filter the back end's headers with grpc_hide_header, grpc_pass_header and grpc_ignore_headers, and decide when HTTP/2 to a back end is worth it."
+      - id: tls-to-grpc-backends
+        title: "TLS to gRPC back ends"
+        objective: "Reach a gRPC back end over TLS with grpcs:// and its ALPN h2, see what grpc_ssl_verify off accepts, verify the certificate with grpc_ssl_trusted_certificate and the name with grpc_ssl_name, fix the name of an upstream group, send SNI with grpc_ssl_server_name, read verify and name errors in the error log, know grpc_ssl_verify_depth, grpc_ssl_crl, grpc_ssl_protocols, grpc_ssl_ciphers, grpc_ssl_conf_command and grpc_ssl_session_reuse, leave client certificates to the mutual TLS module, and recognise a wrong scheme."
+      - id: errors-deadlines-and-health
+        title: "gRPC errors, deadlines and health"
+        objective: "Tell a back end's gRPC error, which travels in an HTTP 200, from nginx's own HTTP errors, which clients map to gRPC codes; answer nginx's errors in gRPC with error_page and named locations and the back end's HTTP errors with grpc_intercept_errors; know which calls grpc_next_upstream can retry; read the client's deadline in grpc-timeout and set grpc_read_timeout and the other timeouts around it; check health with the standard gRPC protocol, by a script that marks servers down in open source and with NGINX Plus's health_check type=grpc; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and AWS's ALB."
   - id: fastcgi-uwsgi-and-scgi
     part: "Reverse proxy and load balancing"
-    title: "Fastcgi uwsgi and scgi"
-    lessons: []
+    title: "FastCGI, uwsgi and SCGI"
+    outcome: "Put nginx in front of application servers that do not speak HTTP: pass to PHP-FPM over FastCGI with fastcgi_pass, the fastcgi_params file and a correct SCRIPT_FILENAME; split PATH_INFO with fastcgi_split_path_info and close the classic cgi.fix_pathinfo hole with try_files or a location regex; pass to uWSGI with uwsgi_pass and to an SCGI app with scgi_pass; read a value from a memcached-style cache with memcached_pass and $memcached_key; let a back end hand nginx a protected file with X-Accel-Redirect and an internal location; serve WebDAV with the dav module's PUT, DELETE, MKCOL, COPY and MOVE; and know what NGINX Plus's db module does. Each protocol's buffering, timeouts and caches are the twins of the proxy ones from the earlier modules, and the lesson ends with how Apache httpd, HAProxy, Caddy, Traefik and Envoy serve the same back ends."
+    sandbox: { addons: [nginx, nginx-apps] }
+    lessons:
+      - id: php-fpm-with-fastcgi
+        title: "PHP-FPM over FastCGI"
+        objective: "Pass a request to PHP-FPM with fastcgi_pass over a Unix socket, read the fastcgi_params file and set SCRIPT_FILENAME from $document_root and $fastcgi_script_name, default a directory to fastcgi_index, keep the back end connection with fastcgi_keep_conn, catch an application error with fastcgi_catch_stderr, control which headers cross with fastcgi_hide_header and fastcgi_pass_header and whether the body and headers go at all with fastcgi_pass_request_body and fastcgi_pass_request_headers, pin the source address with fastcgi_bind, and name the Plus-only fastcgi_allow_upstream, fastcgi_bind_dynamic and fastcgi_request_dynamic."
+      - id: path-info-and-the-security-rule
+        title: "PATH_INFO and the try_files rule"
+        objective: "Split a script name from trailing path with fastcgi_split_path_info and set PATH_INFO from $fastcgi_path_info, see why try_files empties $fastcgi_path_info and keep it with a saved variable, then close the classic \"uploads/evil.jpg/x.php\" hole with try_files $uri =404 or a location regex, and know the two independent defences cgi.fix_pathinfo=0 and PHP-FPM's security.limit_extensions."
+      - id: uwsgi-and-scgi
+        title: "uWSGI and SCGI"
+        objective: "Pass to uWSGI with uwsgi_pass over the uwsgi protocol, include uwsgi_params, set the packet's uwsgi_modifier1 and uwsgi_modifier2, run a tiny python3 SCGI app in ~/lab and pass to it with scgi_pass and scgi_params, control headers and the body with the uwsgi_ and scgi_ twins of the FastCGI directives, pin the source with uwsgi_bind and scgi_bind, and name the Plus-only _allow_upstream, _bind_dynamic and _request_dynamic twins."
+      - id: responses-from-memcached
+        title: "Responses from memcached"
+        objective: "Serve a response straight from a cache with memcached_pass and the $memcached_key you set, fall back to a back end on a miss with error_page 404, set Content-Encoding from a flag with memcached_gzip_flag, read how memcached_next_upstream treats not_found and invalid_response, pin the source with memcached_bind, name the Plus-only memcached_allow_upstream and memcached_bind_dynamic, and run a tiny python3 stand-in that speaks the get command because the lab has no memcached."
+      - id: protected-downloads
+        title: "Protected downloads with X-Accel-Redirect"
+        objective: "Let a back end decide who may download a file and have nginx send it: an internal location the client cannot reach directly, an X-Accel-Redirect header from the application that nginx turns into an internal redirect, the switch to a GET, the headers that do and do not survive, and the same pattern from a FastCGI back end, with proxy_ignore_headers and $upstream_http_ as the escape hatches."
+      - id: webdav-and-the-db-module
+        title: "WebDAV, and the db module"
+        objective: "Turn a location into a writable store with the dav module: dav_methods PUT DELETE MKCOL COPY MOVE, create_full_put_path for missing parents, dav_access for the mode of new files, min_delete_depth and limit_except as guards, driven by curl -X PUT, DELETE and MKCOL; then read what NGINX Plus's db module does in one table (db_pass, db_get, db_type and the rest, Plus only, never run); and compare FastCGI, uwsgi, WebDAV and protected downloads in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
   - id: proxy-caching
     part: "Caching"
     title: "Proxy caching"
