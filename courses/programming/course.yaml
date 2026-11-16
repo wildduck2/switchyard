@@ -493,7 +493,7 @@ modules:
         objective: Transform and select items and gather the result into a collection.
       - id: summing-searching-and-folding
         title: Summing, searching and folding
-        objective: Reduce a list to one answer with sum, count, any, all, find, min, max and fold.
+        objective: Reduce a list to one answer with sum, count, any, all, find, min, max, max_by_key and fold.
       - id: loops-or-iterators
         title: Loops or iterators?
         objective: Rewrite a loop as a chain and back, and choose the clearer one.
