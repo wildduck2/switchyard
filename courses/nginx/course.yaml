@@ -118,11 +118,49 @@ modules:
   - id: serving-static-content
     part: "Foundations"
     title: "Serving static content"
-    lessons: []
+    outcome: "Serve a site from disk with every directive nginx has for it: map URLs to files with root and alias, answer folders with index, random_index and autoindex, fall back with try_files and replace error pages with error_page, set types and charsets without losing mime.types, answer conditional requests and set freshness with ETag, if_modified_since and expires, and see what sendfile and the open file cache change inside a worker."
+    lessons:
+      - id: files-from-disk
+        title: "From a URL to a file"
+        objective: "Build a file path with root and alias, in prefix and regular-expression locations, avoid the doubled folder and the trailing-slash mismatch, and read the 404, 403, 301 and 405 nginx sends for a static file and their error log lines."
+      - id: index-files-and-listings
+        title: "Index files and listings"
+        objective: "Answer folders with index and its internal redirect, random_index and autoindex in HTML, JSON, JSONP and XML, and tell a 403 for a folder without an index from a 404 for a missing one."
+      - id: fallbacks-and-error-pages
+        title: "Fallbacks and error pages"
+        objective: "Serve a single-page application and put files in front of an application with try_files, replace and redirect errors with error_page, know how it inherits, and use recursive_error_pages and msie_padding."
+      - id: mime-types-and-charset
+        title: "MIME types and charset"
+        objective: "Choose Content-Types with types, mime.types and default_type, add types without replacing the table, size the types hash, and label text with charset and charset_types."
+      - id: conditional-requests-and-expires
+        title: "Validators, conditional requests and expires"
+        objective: "Read Last-Modified and nginx's ETag, get 304s and 412s, choose etag and if_modified_since, set freshness with every form of expires, and serve a pixel with empty_gif."
+      - id: sendfile-and-the-open-file-cache
+        title: "sendfile and the open file cache"
+        objective: "See in a private nginx-debug's log how sendfile changes the way a file is sent, and what open_file_cache and its valid, min_uses and errors settings keep, including a deleted file still served."
   - id: servers-and-locations
     part: "Foundations"
     title: "Servers and locations"
-    lessons: []
+    outcome: "Say which server block answers a request and which location inside it serves it: listening sockets and the default server of each address and port, exact, wildcard and regular-expression server names and their order, the request line and Host header that pick a server, the location modifiers and the order nginx tries them in, nested, named and internal locations, and the predicate locations of 1.31.5."
+    lessons:
+      - id: listen-and-the-default-server
+        title: "listen and the default server"
+        objective: "Write listen with an address, a port, both or a UNIX socket, read the sockets nginx opens with ss, give each address and port its default server with default_server instead of the order of conf.d files, and route by local address on 127.0.0.2."
+      - id: server-names
+        title: "Server names"
+        objective: "Give a server exact, wildcard, dot-prefixed and regular-expression names, predict which server wins by the order nginx searches them, read the invalid-name and conflicting-name messages, and use the empty name, an IP address, $hostname and the primary name."
+      - id: from-connection-to-server
+        title: "From a connection to a server"
+        objective: "Follow a request from its listening socket through the request line and the Host header to its server, read how nginx normalizes the host and when it answers 400, compare $host, $http_host and $server_name, and close unknown names with a catch-all and 444."
+      - id: choosing-a-location
+        title: "Choosing a location"
+        objective: "Predict the location for any URI from prefix, =, ^~, ~ and ~* locations and their order, match against the normalized URI with merge_slashes and its default-server catch, see the search run again after an internal redirect, and read the trailing-slash 301 and the duplicate-location error."
+      - id: nested-and-named-locations
+        title: "Nested, named and internal locations"
+        objective: "Nest locations and predict how the search descends into them, read the errors nesting refuses, use named locations as targets of try_files and error_page, and keep a location for internal requests with internal."
+      - id: predicate-locations
+        title: "Predicate locations"
+        objective: "Choose a location by a variable with the 1.31.5 predicate form, place predicates in the search after regular expressions, combine them with map and nesting, and re-evaluate them after an internal redirect with a volatile map."
   - id: rewrites-and-redirects
     part: "Foundations"
     title: "Rewrites and redirects"
