@@ -61,5 +61,5 @@ it("names the course's icon, from the set the site can draw", () => {
   expect(course("icon: rust\n")().icon).toBe("rust")
   expect(course("icon: redis\n")().icon).toBe("redis")
   expect(course("")).toThrow(/icon/)
-  expect(course("icon: python\n")).toThrow(/icon must be one of docker, git, kubernetes, linux, postgresql, redis, rust, typescript, not "python"/)
+  expect(course("icon: python\n")).toThrow(/icon must be one of docker, git, kubernetes, linux, nginx, postgresql, redis, rust, typescript, not "python"/)
 })

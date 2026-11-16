@@ -1,0 +1,251 @@
+id: nginx
+title: nginx
+icon: nginx
+# a draft until every module and exam is written and the whole course passes on the sandbox
+# runner. The design it answers to is docs/superpowers/specs/2026-11-16-nginx-course-design.md
+status: draft
+# catalog position, after Kafka
+order: 12
+tagline: nginx end to end, and when to pick something else.
+level: Beginner to expert
+# the topics the catalog card shows under the course's name
+tags: ["Web servers", "Reverse proxies", "Comparisons"]
+description: >-
+  nginx 1.31 as a master class, built on the nginx documentation end to end: how it processes a
+  request, the configuration language, static sites, every part of HTTP it handles, HTTP/2 and
+  HTTP/3, reverse proxying, load balancing and failover, WebSockets, gRPC and FastCGI, caching, TLS
+  and certificates by ACME, access control and rate limits, hardening, TCP and UDP proxying, njs
+  scripting, modules, tuning, observability, zero-downtime upgrades, containers and Kubernetes. All
+  along, each module shows how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load
+  balancers do the same job, and a part of its own runs them side by side with nginx, so you know
+  what nginx is good at, where something else fits better, and why. Every lesson explains one idea,
+  shows it on a real node with its real output, then checks that you can do it yourself. Each module
+  ends with an exam: a timed theory part and a practical part graded in the sandbox.
+# one node with nginx running on it, started with the machine. The gRPC and FastCGI modules add
+# nginx-apps, the comparison modules nginx-compare, and the containers module docker
+sandbox: { profile: linux, nodes: 1, shell: bash, addons: [nginx] }
+resources:
+  - title: "nginx documentation"
+    url: https://nginx.org/en/docs/
+    kind: reference
+    note: "The official docs: every module's directives and variables, and the guides on how nginx works."
+  - title: "Alphabetical index of directives"
+    url: https://nginx.org/en/docs/dirindex.html
+    kind: reference
+    note: "Every directive, linked to the module page that documents it."
+  - title: "nginx CHANGES"
+    url: https://nginx.org/en/CHANGES
+    kind: docs
+    note: "What each release added, changed and fixed: where the course's version notes come from."
+  - title: "nginx on GitHub"
+    url: https://github.com/nginx/nginx
+    kind: docs
+    note: "The source, where development has happened since 2024."
+  - title: "The Architecture of Open Source Applications: nginx"
+    url: https://aosabook.org/en/v2/nginx.html
+    kind: article
+    note: "Andrew Alexeev's chapter on nginx's event-driven architecture, by one of its first developers."
+modules:
+  - id: what-nginx-is
+    part: "Foundations"
+    title: "What nginx is"
+    outcome: "Explain why nginx exists and how it is built, from the C10K problem to the master, the workers and the cache processes; read them on a running node with ps, ss and /proc, change the worker count with a reload, and place nginx, NGINX Plus, the forks and the alternatives on one map."
+    lessons:
+      - id: the-c10k-problem
+        title: "The C10K problem"
+        objective: "Explain the C10K problem, Kegel's I/O strategies and Apache's prefork, worker and event models, and measure a thread-per-connection server against nginx on the same 200 idle connections."
+      - id: master-and-workers
+        title: "The master and its workers"
+        objective: "Read nginx's processes, users and privileges with ps and /proc, see the shared listening socket with ss, watch the master replace a killed worker, and start the cache manager and loader with proxy_cache_path."
+      - id: reloads-and-the-worker-count
+        title: "Reloads and the worker count"
+        objective: "Set worker_processes, apply it with nginx -t and nginx -s reload, read a reload in the error log, see a refused configuration leave the old workers serving, and size workers and worker_connections."
+      - id: inside-a-worker
+        title: "Inside a worker"
+        objective: "Follow a worker's event loop, the connection processing methods and the events block, read its epoll interest list in /proc, serve slow clients from one worker, close silent ones with a timer, and say what still blocks and what thread pools do."
+      - id: open-source-plus-and-forks
+        title: "Open source, NGINX Plus and the forks"
+        objective: "Tell nginx's history from Igor Sysoev to F5, read mainline and stable versions, name what NGINX Plus adds and what moved to open source, name freenginx, Angie, OpenResty, Tengine and NGINX Unit, and spot a Plus-only directive with nginx -t."
+      - id: where-nginx-fits
+        title: "Where nginx fits"
+        objective: "Place Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs beside nginx by process and configuration model, read usage figures with their caveat, and put nginx in front of an application."
+  - id: installing-and-running
+    part: "Foundations"
+    title: "Installing and running"
+    lessons: []
+  - id: the-configuration-language
+    part: "Foundations"
+    title: "The configuration language"
+    lessons: []
+  - id: serving-static-content
+    part: "Foundations"
+    title: "Serving static content"
+    lessons: []
+  - id: servers-and-locations
+    part: "Foundations"
+    title: "Servers and locations"
+    lessons: []
+  - id: rewrites-and-redirects
+    part: "Foundations"
+    title: "Rewrites and redirects"
+    lessons: []
+  - id: variables-and-maps
+    part: "HTTP in depth"
+    title: "Variables and maps"
+    lessons: []
+  - id: logging
+    part: "HTTP in depth"
+    title: "Logging"
+    lessons: []
+  - id: connections-and-limits
+    part: "HTTP in depth"
+    title: "Connections and limits"
+    lessons: []
+  - id: headers-and-cors
+    part: "HTTP in depth"
+    title: "Headers and cors"
+    lessons: []
+  - id: compression-and-response-filters
+    part: "HTTP in depth"
+    title: "Compression and response filters"
+    lessons: []
+  - id: http2-and-http3
+    part: "HTTP in depth"
+    title: "Http2 and http3"
+    lessons: []
+  - id: reverse-proxy-basics
+    part: "Reverse proxy and load balancing"
+    title: "Reverse proxy basics"
+    lessons: []
+  - id: buffering-timeouts-and-errors
+    part: "Reverse proxy and load balancing"
+    title: "Buffering timeouts and errors"
+    lessons: []
+  - id: upstreams-and-load-balancing
+    part: "Reverse proxy and load balancing"
+    title: "Upstreams and load balancing"
+    lessons: []
+  - id: health-failover-and-affinity
+    part: "Reverse proxy and load balancing"
+    title: "Health failover and affinity"
+    lessons: []
+  - id: websockets-and-streaming
+    part: "Reverse proxy and load balancing"
+    title: "Websockets and streaming"
+    lessons: []
+  - id: grpc-and-http2-backends
+    part: "Reverse proxy and load balancing"
+    title: "Grpc and http2 backends"
+    lessons: []
+  - id: fastcgi-uwsgi-and-scgi
+    part: "Reverse proxy and load balancing"
+    title: "Fastcgi uwsgi and scgi"
+    lessons: []
+  - id: proxy-caching
+    part: "Caching"
+    title: "Proxy caching"
+    lessons: []
+  - id: caching-in-depth
+    part: "Caching"
+    title: "Caching in depth"
+    lessons: []
+  - id: tls-in-nginx
+    part: "TLS and security"
+    title: "Tls in nginx"
+    lessons: []
+  - id: certificates-and-acme
+    part: "TLS and security"
+    title: "Certificates and acme"
+    lessons: []
+  - id: mutual-tls-and-upstream-tls
+    part: "TLS and security"
+    title: "Mutual tls and upstream tls"
+    lessons: []
+  - id: access-control-and-auth
+    part: "TLS and security"
+    title: "Access control and auth"
+    lessons: []
+  - id: rate-and-connection-limits
+    part: "TLS and security"
+    title: "Rate and connection limits"
+    lessons: []
+  - id: hardening-nginx
+    part: "TLS and security"
+    title: "Hardening nginx"
+    lessons: []
+  - id: stream-tcp-and-udp
+    part: "Beyond HTTP"
+    title: "Stream tcp and udp"
+    lessons: []
+  - id: njs-scripting
+    part: "Beyond HTTP"
+    title: "Njs scripting"
+    lessons: []
+  - id: modules-and-building-from-source
+    part: "Beyond HTTP"
+    title: "Modules and building from source"
+    lessons: []
+  - id: performance-tuning
+    part: "Operations"
+    title: "Performance tuning"
+    lessons: []
+  - id: observability
+    part: "Operations"
+    title: "Observability"
+    lessons: []
+  - id: reloads-and-upgrades
+    part: "Operations"
+    title: "Reloads and upgrades"
+    lessons: []
+  - id: troubleshooting
+    part: "Operations"
+    title: "Troubleshooting"
+    lessons: []
+  - id: config-management-and-testing
+    part: "Operations"
+    title: "Config management and testing"
+    lessons: []
+  - id: nginx-in-containers
+    part: "Operations"
+    title: "Nginx in containers"
+    lessons: []
+  - id: nginx-and-kubernetes
+    part: "Operations"
+    title: "Nginx and kubernetes"
+    lessons: []
+  - id: apache-httpd-compared
+    part: "nginx and the alternatives"
+    title: "Apache httpd compared"
+    lessons: []
+  - id: haproxy-compared
+    part: "nginx and the alternatives"
+    title: "Haproxy compared"
+    lessons: []
+  - id: caddy-compared
+    part: "nginx and the alternatives"
+    title: "Caddy compared"
+    lessons: []
+  - id: traefik-compared
+    part: "nginx and the alternatives"
+    title: "Traefik compared"
+    lessons: []
+  - id: envoy-compared
+    part: "nginx and the alternatives"
+    title: "Envoy compared"
+    lessons: []
+  - id: forks-and-relatives
+    part: "nginx and the alternatives"
+    title: "Forks and relatives"
+    lessons: []
+  - id: cdns-and-cloud-load-balancers
+    part: "nginx and the alternatives"
+    title: "Cdns and cloud load balancers"
+    lessons: []
+  - id: choosing-a-web-server-or-proxy
+    part: "nginx and the alternatives"
+    title: "Choosing a web server or proxy"
+    lessons: []
+  - id: capstone
+    part: "Capstone"
+    title: "Capstone"
+    lessons: []

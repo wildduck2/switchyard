@@ -15,6 +15,7 @@ const ICONS = {
   git: true,
   kubernetes: true,
   linux: true,
+  nginx: true,
   postgresql: true,
   redis: true,
   rust: true,
