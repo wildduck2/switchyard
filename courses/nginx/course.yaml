@@ -72,7 +72,26 @@ modules:
   - id: installing-and-running
     part: "Foundations"
     title: "Installing and running"
-    lessons: []
+    outcome: "Choose a package and a branch for nginx and read what the lab's nginx.org install left on the node, find every file it installed, use every switch of the nginx command, run a private nginx as an ordinary user, control nginx with signals and its pid file, and run it without systemd, as a daemon, in the foreground under a supervisor or as a single process."
+    lessons:
+      - id: packages-and-branches
+        title: "Packages and branches"
+        objective: "Choose between nginx.org's packages, a distribution's and a source build, and between mainline, stable and legacy, read the lab's signing key, deb822 source, pin and version hold with apt-cache policy and dpkg, and compare Ubuntu's 1.28.3 package."
+      - id: the-files-on-disk
+        title: "The files on disk"
+        objective: "Read everything the nginx package installed with dpkg -L, the conffiles, the logs, temporary folders and pid file and who owns them, the service files, and find a file's package with dpkg -S and a changed file with dpkg --verify."
+      - id: the-nginx-command
+        title: "The nginx command"
+        objective: "Use -h, -v, -V, -t, -T, -q, -c and -g, read the configure arguments and why a test needs sudo, and say what -p, -e, -s and the 1.31.5 -l are for."
+      - id: a-private-nginx
+        title: "A private nginx"
+        objective: "Run a second nginx as the learner on 127.0.0.1:8092 with -p, -c and -e, setting the pid file, the logs and the temporary folders that the package compiled in as absolute paths, and stop it with the same -p and -c."
+      - id: signals-and-the-pid-file
+        title: "Signals and the pid file"
+        objective: "Read the pid directive and the master's and workers' signals, send them with -s and with kill, rotate a log with reopen, compare a graceful and a fast shutdown on a running download, and clean up after a missing, empty or stale pid file."
+      - id: running-without-systemd
+        title: "Running without systemd"
+        objective: "See how the lab starts nginx without systemd, read a daemon in ps and /proc, read the package's systemd unit and init script against Ubuntu's, and run nginx with daemon off under a shell and with master_process off as one process."
   - id: the-configuration-language
     part: "Foundations"
     title: "The configuration language"
