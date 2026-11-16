@@ -1,0 +1,455 @@
+id: lists-exam
+title: "[[lists]] exam: Lists"
+intro: |
+  The theory part asks you to trace short list programs by hand and to read what the compiler or a panic says about them. The practical part asks you to find the best day of a week of steps, to fix a playlist program so it never indexes past the end, and to work out a bank account's balance after each transaction.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-index-from-zero
+    question: 'What does `let days = ["Mon", "Tue", "Wed"]; println!("{}", days[1]);` print?'
+    options:
+      - text: "`Tue`"
+        correct: true
+      - text: "`Mon`"
+        why: "Index 0 is the first item; index 1 is the second."
+      - text: "`Wed`"
+        why: "That is index 2, the last of three."
+      - text: It does not compile
+        why: "1 is a valid index of a three-item array."
+    explain: "Indexes count from 0, so index 1 skips one item."
+
+  - id: e-array-type
+    question: "What is the type of `[0.5; 3]`?"
+    options:
+      - text: "`[f64; 3]`"
+        correct: true
+      - text: "`[f64; 0.5]`"
+        why: "The value comes before the semicolon, the count after it."
+      - text: "`Vec<f64>`"
+        why: "Square brackets without `vec!` make an array, not a vector."
+      - text: "`[i32; 3]`"
+        why: "0.5 is a decimal, and decimals are `f64` unless something says otherwise."
+    explain: "`[value; count]` repeats the value: three items of 0.5, each an `f64`."
+
+  - id: e-array-push
+    question: "`let mut a = [1, 2, 3]; a.push(4);` What does the compiler say?"
+    options:
+      - text: "E0599: no method named `push` found for array"
+        correct: true
+      - text: Nothing; `a` becomes `[1, 2, 3, 4]`
+        why: "An array's length is part of its type and can never change."
+      - text: "E0596: `a` is not declared as mutable"
+        why: "`a` is `mut`, so its items can change, but not its length."
+    explain: "Use a vector, `vec![1, 2, 3]`, for a list that grows."
+
+  - id: e-grid
+    question: "What does `let g = [[1, 2, 3], [4, 5, 6]]; println!(\"{} {}\", g[1][2], g.len());` print?"
+    options:
+      - text: "`6 2`"
+        correct: true
+      - text: "`2 2`"
+        why: "The first index picks the row: `g[1]` is `[4, 5, 6]`."
+      - text: "`6 6`"
+        why: "`g.len()` counts the rows, the items of the outer array."
+      - text: "`5 3`"
+        why: "Both indexes count from 0: row 1, column 2."
+    explain: "`g[1][2]` is row 1, column 2; `g` has two rows."
+
+  - id: e-vec-ops
+    question: "What does `let mut v = vec![10, 20]; v.insert(0, 5); v.push(30); v.remove(2); println!(\"{:?}\", v);` print?"
+    options:
+      - text: "`[5, 10, 30]`"
+        correct: true
+      - text: "`[5, 20, 30]`"
+        why: "After the insert and the push, the list is `[5, 10, 20, 30]`, and index 2 holds 20."
+      - text: "`[10, 20, 30]`"
+        why: "`insert(0, 5)` puts 5 at the front."
+      - text: "`[5, 10, 20]`"
+        why: "`remove(2)` takes out index 2, not the last item."
+    explain: "`[10, 20]`, then `[5, 10, 20]`, then `[5, 10, 20, 30]`; removing index 2 leaves `[5, 10, 30]`."
+
+  - id: e-pop-empty
+    question: "`let mut w: Vec<i32> = Vec::new();` then `match w.pop() { Some(x) => println!(\"{}\", x), None => println!(\"nothing\") }`. What does it print?"
+    options:
+      - text: "`nothing`"
+        correct: true
+      - text: "`0`"
+        why: "Rust never makes up a value for an empty list."
+      - text: It panics
+        why: "`pop` on an empty vector answers `None`; it does not panic."
+    explain: "`pop` answers `Some(item)` or `None`, so an empty vector is handled, not a crash."
+
+  - id: e-vec-new-type
+    question: "`let v = Vec::new();` is the only line in `main`. Why does it not compile?"
+    options:
+      - text: "E0282: nothing says what type the items will be"
+        correct: true
+      - text: "`Vec::new()` needs a length"
+        why: "A vector starts empty and grows; its type has no length in it."
+      - text: "An empty vector has to be `mut`"
+        why: "That is a separate rule for changing it; this error is about the item type."
+    explain: "Write `let v: Vec<i32> = Vec::new();`, or push an item so Rust can see the type."
+
+  - id: e-forgot-mut
+    question: "`let v = vec![1]; v.push(2);` What does the compiler say?"
+    options:
+      - text: "E0596: cannot borrow `v` as mutable, as it is not declared as mutable"
+        correct: true
+      - text: "E0599: no method named `push`"
+        why: "Vectors have `push`. Arrays do not."
+      - text: Nothing; the program builds
+        why: "A push changes the vector, and only a `mut` variable can be changed."
+    explain: "`let mut v = vec![1];` fixes it."
+
+  - id: e-panic-index
+    question: "What happens when `let v = vec![1, 2, 3]; println!(\"{}\", v[3]);` runs?"
+    options:
+      - text: "It panics: index out of bounds: the len is 3 but the index is 3"
+        correct: true
+      - text: "It prints `3`"
+        why: "3 is at index 2. A list of three has indexes 0, 1 and 2."
+      - text: "It prints whatever is in memory after the list"
+        why: "That is what C does. Rust checks every index and panics on a bad one."
+      - text: "It prints `None`"
+        why: "Square brackets panic on a bad index. `get` answers `None`."
+    explain: "Rust's bounds check stops the program instead of reading past the end."
+
+  - id: e-get-none
+    question: "`let v = vec![1, 2, 3];` What is `v.get(10)`?"
+    options:
+      - text: "`None`"
+        correct: true
+      - text: A panic
+        why: "`get` never panics; that is its whole point."
+      - text: "`Some(3)`"
+        why: "`get` does not give the nearest item; index 10 has nothing."
+    explain: "`get` answers `Some(item)` for a valid index, `None` for any other."
+
+  - id: e-last-empty
+    question: "`let v: Vec<u32> = Vec::new(); let x = v[v.len() - 1];` What happens when it runs?"
+    options:
+      - text: "It panics with `attempt to subtract with overflow`"
+        correct: true
+      - text: "It panics with `index out of bounds`"
+        why: "It never gets to the index: 0 - 1 does not fit in a `usize`, and that panics first."
+      - text: "`x` is 0"
+        why: "There is no item, and Rust does not make one up."
+    explain: "`v.last()` answers `None` for an empty list instead."
+
+  - id: e-usize
+    question: What type does Rust require for an index into a list?
+    options:
+      - text: "`usize`"
+        correct: true
+      - text: "`i32`"
+        why: "An `i32` index is E0277, `cannot be indexed by i32`."
+      - text: "Any whole-number type"
+        why: "Only `usize`, the type `len()` returns. It cannot be negative."
+    explain: "A plain number written as an index becomes a `usize` by itself."
+
+  - id: e-security
+    question: Why is Rust's panic on an index past the end safer than what C does?
+    options:
+      - text: "C reads whatever lies past the end, which can leak data such as passwords; Rust stops instead"
+        correct: true
+      - text: "C refuses to compile any program that indexes a list"
+        why: "C compiles such programs and does not check the index when they run."
+      - text: "Rust's panic lets the program carry on with a default value"
+        why: "A panic stops the program; that is what keeps it from leaking."
+    explain: "An out-of-bounds read was the bug behind Heartbleed. Check any index that comes from outside the program."
+
+  - id: e-for-move
+    question: "`let names = vec![\"a\", \"b\"]; for n in names { println!(\"{}\", n); } println!(\"{}\", names.len());` What is the fix for the error it gives?"
+    options:
+      - text: "Loop over `&names`, so the loop borrows the vector instead of taking it"
+        correct: true
+      - text: "Make `names` `mut`"
+        why: "The error is E0382, borrow of moved value: the loop took the vector."
+      - text: "Use `names.len() - 1`"
+        why: "The length is fine; the vector is gone after the loop."
+    explain: "`for n in names` moves the vector into the loop. `for n in &names` keeps it."
+
+  - id: e-deref
+    question: "`temps` is a `Vec<i32>`. In `for t in &temps { if t > 10 { ... } }`, the compiler says E0308, expected `&_`, found integer. What is the fix?"
+    options:
+      - text: "Write `*t > 10`"
+        correct: true
+      - text: "Make `temps` `mut`"
+        why: "The error is about the two types being compared, not about changing the list."
+      - text: "Remove the `&` from `&temps` and keep `temps` afterwards"
+        why: "For a vector, that moves it into the loop, and it cannot be used after."
+    explain: "`t` is a reference; `*t` is the number it refers to."
+
+  - id: e-enumerate
+    question: "What does `for (i, c) in ['x', 'y', 'z'].iter().enumerate() { print!(\"{}{} \", i, c); }` print?"
+    options:
+      - text: "`0x 1y 2z`"
+        correct: true
+      - text: "`1x 2y 3z`"
+        why: "`enumerate` counts from 0, like indexes."
+      - text: "`x0 y1 z2`"
+        why: "The position comes first in each pair, and the format prints `i` first."
+    explain: "Each turn gets a pair: the position from 0, then the item."
+
+  - id: e-change-copy
+    question: "What does `let a = [1, 2, 3]; for mut x in a { x = x * 10; } println!(\"{:?}\", a);` print?"
+    options:
+      - text: "`[1, 2, 3]`, with a warning that the value assigned to `x` is never read"
+        correct: true
+      - text: "`[10, 20, 30]`"
+        why: "`x` is a copy of each item; changing it does not change `a`."
+      - text: It does not compile, because `a` is not `mut`
+        why: "Nothing changes `a`, so it does not need to be `mut`."
+    explain: "To change the items, loop over the indexes and write `a[i] = a[i] * 10;` on a `mut` array."
+
+  - id: e-slice
+    question: "What does `let a = [1, 2, 3, 4, 5, 6]; let s = &a[2..5]; println!(\"{:?} {}\", s, s.len());` print?"
+    options:
+      - text: "`[3, 4, 5] 3`"
+        correct: true
+      - text: "`[2, 3, 4, 5] 4`"
+        why: "Index 2 holds 3, and the range stops before index 5."
+      - text: "`[3, 4, 5, 6] 4`"
+        why: "`2..5` covers indexes 2, 3 and 4."
+    explain: "The length of a slice is the end minus the start: 5 - 2."
+
+  - id: e-slice-param
+    question: "Which parameter type lets one function take a whole array, a whole vector, or part of either, of `i32`s?"
+    options:
+      - text: "`&[i32]`"
+        correct: true
+      - text: "`&Vec<i32>`"
+        why: "Only a whole vector fits it: an array gives E0308."
+      - text: "`[i32; 5]`"
+        why: "That is one exact length of array, and no vectors."
+    explain: "A slice is a view of any run of items, so every list fits."
+
+  - id: e-slice-past-end
+    question: "`let v = vec![1, 2, 3, 4, 5, 6];` What happens on `println!(\"{:?}\", &v[4..10]);`?"
+    options:
+      - text: "It panics: range end index 10 out of range for slice of length 6"
+        correct: true
+      - text: "It prints `[5, 6]`, the items that are there"
+        why: "A range is not cut short; one that goes past the end panics."
+      - text: It does not compile
+        why: "The compiler does not check ranges; the panic comes when it runs."
+    explain: "Check the numbers before slicing, or use the whole list when the end is too big."
+
+  - id: e-largest-start
+    question: "A `largest` loop starts with `let mut best = 0;` and keeps any item bigger than `best`. What does it give for `[-4, -2, -9]`?"
+    options:
+      - text: "`0`"
+        correct: true
+      - text: "`-2`"
+        why: "That is the right answer, but no item is bigger than the starting 0, so none replaces it."
+      - text: "`-9`"
+        why: "The loop keeps bigger items; -9 is the smallest."
+    explain: "Start from the first item, `list[0]`, so the answer is always one of the items."
+
+  - id: e-filter
+    question: "What does `let mut kept = Vec::new(); for x in [3, 8, 1, 9, 4] { if x > 3 { kept.push(x); } } println!(\"{:?}\", kept);` print?"
+    options:
+      - text: "`[8, 9, 4]`"
+        correct: true
+      - text: "`[3, 8, 9, 4]`"
+        why: "3 is not bigger than 3."
+      - text: "`[4, 8, 9]`"
+        why: "A filter keeps the items in the order they came."
+      - text: "`3`"
+        why: "That would be a count. This loop pushes the items themselves."
+    explain: "A filter makes a new list of the items that pass the test."
+
+  - id: e-swap
+    question: "What does `let mut r = vec!['a', 'b', 'c', 'd']; r.swap(0, 3); r.swap(1, 2); println!(\"{:?}\", r);` print?"
+    options:
+      - text: "`['d', 'c', 'b', 'a']`"
+        correct: true
+      - text: "`['d', 'b', 'c', 'a']`"
+        why: "The second swap exchanges the two middle items too."
+      - text: "`['a', 'b', 'c', 'd']`"
+        why: "Each pair is swapped once, which reverses the list. Swapping twice would undo it."
+    explain: "Swapping the outer pair, then the inner pair, reverses a list of four in place."
+
+  - id: e-cmd-vec
+    kind: command
+    question: "Make a `let` statement for an empty vector of `u32` named `orders` that the program can push to."
+    accept:
+      - "let mut orders: Vec<u32> = Vec::new();"
+      - "let mut orders: Vec<u32> = vec![];"
+    pattern: '^let mut orders: Vec<u32> = (Vec::new\(\)|vec!\[\]);$'
+    placeholder: let …
+    explain: "`mut` lets it grow, and the type says what the items will be."
+
+  - id: e-cmd-last-three
+    kind: command
+    question: "`week` is an array of 7 numbers. Write the expression for a slice of its last three items, with a range."
+    accept:
+      - "&week[4..]"
+      - "&week[4..7]"
+      - "&week[4..=6]"
+    pattern: '^&week\[4\.\.(7|=6)?\]$'
+    placeholder: "&week[…]"
+    explain: "The last three of seven start at index 4; `4..` goes to the end."
+
+practical:
+  intro: Starting the practical part resets the sandbox, which empties `~/lab`. Each task's **Prepare** button makes its project in `~/lab/lists/exam`, and the checks build your code without a network, as in the lessons.
+  tasks:
+    - id: p-best-day
+      title: The best day
+      goal: |
+        `~/lab/lists/exam/best_day` is a library with one function to write. `best_day(steps)` takes a list of daily step counts that is never empty and gives the index of the day with the most steps. When several days tie for the most, it gives the earliest of them. So `best_day(&[4200, 6100, 5300, 12000, 9800])` is 3, and `best_day(&[7, 9, 9, 2])` is 1. Write it with a loop, with no warnings.
+      hints:
+        - "Carry the index of the best day so far, starting at 0, the first day."
+        - "`for (i, s) in steps.iter().enumerate()` gives each day's index and steps."
+        - "Replace the best only when a day has strictly more steps, `*s > steps[best]`, so a tie keeps the earlier day."
+      folder: /home/learner/lab/lists/exam/best_day
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: best_day gives the index of the day with the most steps
+          run: |
+            sy-test /home/learner/lab/lists/exam/best_day <<'RS'
+            use best_day::best_day;
+
+            #[test]
+            fn a_week() {
+                assert_eq!(best_day(&[4200, 6100, 5300, 12000, 9800]), 3);
+                assert_eq!(best_day(&[1, 2, 3]), 2);
+                assert_eq!(best_day(&[10, 3, 2]), 0);
+            }
+
+            #[test]
+            fn ties_and_one_day() {
+                assert_eq!(best_day(&[7, 9, 9, 2]), 1);
+                assert_eq!(best_day(&[500]), 0);
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/lists/exam/best_day
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/lists/exam/best_day
+        cat > src/lib.rs <<'RS'
+        // The index of the day with the most steps; on a tie, the earliest of those days.
+        // The list is never empty.
+        pub fn best_day(steps: &[u32]) -> usize {
+            let mut best = 0;
+            for (i, s) in steps.iter().enumerate() {
+                if *s > steps[best] {
+                    best = i;
+                }
+            }
+            best
+        }
+        RS
+        cargo build
+
+    - id: p-playlist
+      title: Fix the playlist
+      goal: |
+        `~/lab/lists/exam/playlist` starts a playlist of four songs. Change it with vector methods, in this order: push `"Encore"` onto the end, remove `"Coffee"`, and insert `"Warm-up"` at the front. Then print the playlist, and for each position in `wanted` the song there, or `no song at 9` for a position past the end. Never index the playlist with square brackets. The program should print `["Warm-up", "Intro", "Rain", "Night bus", "Encore"]`, `0: Warm-up`, `3: Night bus` and `no song at 9`, with no warnings. Keep the `vec![...]` line and `wanted` as they are.
+      hints:
+        - "After the push, Coffee is still at index 2."
+        - "`insert(0, ...)` puts an item at the front."
+        - "`match playlist.get(i)` with a `Some` and a `None` arm prints the song or the message."
+      folder: /home/learner/lab/lists/exam/playlist
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the playlist and the wanted songs
+          run: sy-run /home/learner/lab/lists/exam/playlist
+          expect: |-
+            ["Warm-up", "Intro", "Rain", "Night bus", "Encore"]
+            0: Warm-up
+            3: Night bus
+            no song at 9
+        - name: The playlist starts as it did, and is never indexed with square brackets
+          run: |
+            grep -c -F 'vec!["Intro", "Rain", "Coffee", "Night bus"]' /home/learner/lab/lists/exam/playlist/src/main.rs
+            grep -c 'playlist\[' /home/learner/lab/lists/exam/playlist/src/main.rs
+          expect: |-
+            1
+            0
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/lists/exam/playlist
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/lists/exam/playlist
+        cat > src/main.rs <<'RS'
+        fn main() {
+            let mut playlist = vec!["Intro", "Rain", "Coffee", "Night bus"];
+            // the positions to show once the playlist is ready
+            let wanted = [0, 3, 9];
+
+            playlist.push("Encore");
+            playlist.remove(2);
+            playlist.insert(0, "Warm-up");
+
+            println!("{:?}", playlist);
+            for i in wanted {
+                match playlist.get(i) {
+                    Some(song) => println!("{}: {}", i, song),
+                    None => println!("no song at {}", i),
+                }
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-balances
+      title: A balance after each transaction
+      goal: |
+        `~/lab/lists/exam/balances` is a library with one function to write. `balances(start, changes)` takes a bank account's starting balance and a list of transactions, money paid in as a positive number and money taken out as a negative one. It gives a new vector with the balance after each transaction, in order. So `balances(100, &[-20, 50, -5])` is `[80, 130, 125]`, and with no transactions the answer is an empty vector. Right now it only copies the changes. Write it with a loop, with no warnings.
+      hints:
+        - "Carry the balance so far in a `mut` variable that starts at `start`."
+        - "For each change, add it to the balance, then push the new balance."
+      folder: /home/learner/lab/lists/exam/balances
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: balances gives the balance after every transaction
+          run: |
+            sy-test /home/learner/lab/lists/exam/balances <<'RS'
+            use balances::balances;
+
+            #[test]
+            fn a_month() {
+                assert_eq!(balances(100, &[-20, 50, -5]), vec![80, 130, 125]);
+                assert_eq!(balances(-5, &[5, 5]), vec![0, 5]);
+            }
+
+            #[test]
+            fn short_lists() {
+                assert_eq!(balances(10, &[5]), vec![15]);
+                assert_eq!(balances(0, &[]), Vec::<i32>::new());
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/lists/exam/balances
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/lists/exam/balances
+        cat > src/lib.rs <<'RS'
+        // A bank account's balance after each transaction, starting from `start`:
+        // a positive change is money paid in, a negative one money taken out.
+        pub fn balances(start: i32, changes: &[i32]) -> Vec<i32> {
+            let mut balance = start;
+            let mut after = Vec::new();
+            for c in changes {
+                balance += c;
+                after.push(balance);
+            }
+            after
+        }
+        RS
+        cargo build
