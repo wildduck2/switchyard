@@ -1,0 +1,627 @@
+id: program-structure-and-linkage-exam
+title: "[[program-structure-and-linkage]] exam: Program structure and linkage"
+intro: |
+  Reason about translation units and linkage, read the two errors the one-definition rule
+  produces, and build three small projects: a bounded stack behind an opaque type, a static
+  archive, and a shared library you make loadable at run time.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-is-tu
+    question: 'What does the compiler process as a single translation unit?'
+    options:
+      - text: 'One source file after the preprocessor has pasted in its includes and expanded its macros.'
+        correct: true
+      - text: 'Every `.c` file in the project, read together so names resolve.'
+        why: 'The compiler sees one unit at a time; the linker joins them afterward.'
+      - text: 'A header, compiled on its own and then imported by the sources.'
+        why: 'A header is not compiled alone; it is pasted into a `.c`, which is the unit.'
+      - text: 'The final executable, which the compiler reads back in.'
+        why: 'That is the linker''s output, not the compiler''s input.'
+    explain: 'A translation unit is one `.c` file after preprocessing; that is the whole input to one compile.'
+
+  - id: e-nm-u-t
+    question: '`nm main.o` shows `U compute` and `T main`. What does `U compute` mean?'
+    options:
+      - text: 'This unit uses `compute` but does not define it; the linker must resolve it to a definition elsewhere.'
+        correct: true
+      - text: '`compute` is unused and was dropped.'
+        why: '`U` means undefined (borrowed), not unused.'
+      - text: '`compute` failed to compile in this unit.'
+        why: 'The unit compiled; `compute` is simply defined in another unit or library.'
+      - text: '`compute` is a universal symbol that needs no linking.'
+        why: '`U` is undefined; linking is exactly what supplies its address.'
+    explain: 'A `U` is a name a unit borrows. The linker pairs it with the `T` (or `D`) that defines it.'
+
+  - id: e-decl-vs-def
+    question: 'At file scope, which line is a definition, not merely a declaration?'
+    options:
+      - text: '`int frame_count = 0;`'
+        correct: true
+      - text: '`extern int frame_count;`'
+        why: '`extern` with no initialiser is a pure declaration of storage defined elsewhere.'
+      - text: '`int parse(const char *s);`'
+        why: 'A prototype declares a function; with no body it is not a definition.'
+      - text: '`void reset(void);`'
+        why: 'Another prototype: a promise, not a definition.'
+    explain: 'A definition brings the thing into being. `int frame_count = 0;` reserves storage; the others only name something.'
+
+  - id: e-multiple-def
+    question: 'Two `.c` files each contain `int max_retries(void) { ... }` and are linked together. What happens?'
+    options:
+      - text: 'A linker error: `multiple definition of ''max_retries''`, because the program has two definitions of one external name.'
+        correct: true
+      - text: 'A compile error in the second file.'
+        why: 'Each file compiles cleanly; the rule is about the whole program, so the linker reports it.'
+      - text: 'It links, and the first definition wins.'
+        why: 'Two external definitions of one name are a hard error, not a silent pick.'
+      - text: 'It links, and the functions are merged.'
+        why: 'The linker does not merge bodies; it rejects the duplicate definition.'
+    explain: 'The one-definition rule allows one external definition per name. Two gives `multiple definition`.'
+
+  - id: e-tentative-header
+    question: 'A header has `int shared;` (no `extern`) and is included by two `.c` files that are linked. What happens?'
+    options:
+      - text: 'A `multiple definition` link error: each unit tentatively defines `shared`.'
+        correct: true
+      - text: 'It shares one variable, because they include the same header.'
+        why: 'Including the text twice makes two definitions, not one object; use `extern` in the header.'
+      - text: 'A compile error on each include line.'
+        why: 'Each unit compiles; the collision is at link time.'
+      - text: 'Only a warning, keeping the first.'
+        why: 'Under the default `-fno-common` it is a hard error.'
+    explain: 'A bare `int shared;` at file scope is a tentative definition copied into every unit. Declare it `extern` and define it once.'
+
+  - id: e-undefined-ref
+    question: 'You declare `int commit(void);`, call it, and forget to compile the file that defines it. What error do you get?'
+    options:
+      - text: 'A linker error: `undefined reference to ''commit''`, because no object defines it.'
+        correct: true
+      - text: 'A compile error on the calling line.'
+        why: 'The prototype satisfied the compiler; the failure is at the linker, which names the symbol.'
+      - text: 'It builds and `commit` returns 0.'
+        why: 'C supplies no empty body; a missing definition is a link error.'
+      - text: 'A warning that the program is incomplete.'
+        why: 'It is a hard `undefined reference` error.'
+    explain: 'Too few definitions gives `undefined reference`; too many gives `multiple definition`; exactly one links.'
+
+  - id: e-two-statics
+    question: 'Two `.c` files each define `static int helper(int);` with different bodies and are linked. What happens?'
+    options:
+      - text: 'Both link cleanly: `static` gives each `helper` internal linkage, private to its own unit.'
+        correct: true
+      - text: 'A `multiple definition` error on `helper`.'
+        why: 'That is the external case; `static` keeps each out of the shared namespace.'
+      - text: 'Only the first `helper` survives and both call it.'
+        why: 'Each unit calls its own; internal linkage keeps them separate.'
+      - text: 'A compile error, since a name may be defined once.'
+        why: 'The one-definition rule is about external names; internal ones are per unit.'
+    explain: '`static` at file scope means internal linkage, so same-named static functions in different units never collide.'
+
+  - id: e-static-local
+    question: '`int tick(void) { static int n = 0; n++; return n; }`, called three times. What does the third call return?'
+    options:
+      - text: '3, because the static local is created once and keeps its value between calls.'
+        correct: true
+      - text: '1, because `n` is reset to 0 on each call.'
+        why: 'That is a plain local; `static` makes the initialisation happen once.'
+      - text: 'An indeterminate value.'
+        why: 'A static local is zero-initialised once before the program runs.'
+      - text: '3, but only because `n` is shared externally.'
+        why: 'A static local is private to the function; this is storage duration, not linkage.'
+    explain: 'A static local persists across calls while staying visible only inside its function, so it counts 1, 2, 3.'
+
+  - id: e-header-contents
+    question: 'Which belongs in a header rather than a `.c`?'
+    options:
+      - text: 'The prototype `size_t split(const char *s, struct field *out, size_t max);`'
+        correct: true
+      - text: 'The body of a private helper like `is_sep`.'
+        why: 'A helper and its body stay in the `.c`, kept off the shared namespace with `static`.'
+      - text: '`int g_count = 0;`'
+        why: 'A variable definition in a header is copied into every unit and breaks the one-definition rule.'
+      - text: 'The body of `split`.'
+        why: 'A function body in a header becomes a definition in every including unit and collides at link time.'
+    explain: 'Headers carry declarations callers need: prototypes, the types used in them, and interface constants.'
+
+  - id: e-guard-scope
+    question: 'A header defines a function body but has a correct `#ifndef` include guard. Two different `.c` files include it and are linked. What happens?'
+    options:
+      - text: 'A `multiple definition` error: the guard does not stop two separate units from each getting a copy.'
+        correct: true
+      - text: 'It links fine, because the guard ensures one copy in the program.'
+        why: 'The guard acts per unit, not per program.'
+      - text: 'A compile error on the second include in each file.'
+        why: 'Each file includes it once; the collision is at the linker.'
+      - text: 'Only a warning, since the bodies are identical.'
+        why: 'Two external definitions are a hard error regardless.'
+    explain: 'Include guards prevent double inclusion within one unit; they cannot stop two units each defining a header''s function body.'
+
+  - id: e-opaque-pointer
+    question: 'Why can a caller hold a `ring *` when `struct ring` is incomplete in the header?'
+    options:
+      - text: 'A pointer has the same known size whatever it points at, so the compiler needs no layout to represent `ring *`.'
+        correct: true
+      - text: 'The header secretly includes the full struct.'
+        why: 'The struct body is only in the `.c`; the pointer works precisely because it needs no layout.'
+      - text: 'The compiler infers the layout from the function signatures.'
+        why: 'It never infers a layout; it simply does not need one for a pointer.'
+      - text: '`typedef` completes the type.'
+        why: 'The typedef only names the incomplete type; it adds no members.'
+    explain: 'A pointer is a fixed-size handle. Only code with the full definition can look inside the object.'
+
+  - id: e-opaque-value
+    question: 'Outside the implementation file, a caller writes `ring r;` for an opaque type `ring`. What does the compiler say?'
+    options:
+      - text: 'An error: `struct ring` is incomplete here, so its size is unknown and a value cannot be declared.'
+        correct: true
+      - text: 'It compiles, placing a zero-filled `ring` on the stack.'
+        why: 'The compiler cannot lay out an object whose size it does not know.'
+      - text: 'It compiles but crashes at run time.'
+        why: 'This is a compile error about an incomplete type; it never runs.'
+      - text: 'A linker error.'
+        why: 'The failure is at compile time, when the size is needed.'
+    explain: 'An incomplete type has no known size, so you cannot declare one by value. Opaque objects live behind a pointer from a constructor.'
+
+  - id: e-inline-o0-o2
+    question: 'A header has `inline int sq(int x){return x*x;}` and no other definition. `gcc main.c` fails to link but `gcc -O2 main.c` succeeds. Why?'
+    options:
+      - text: 'At `-O2` the compiler inlines the call and needs no external `sq`; at `-O0` it emits a call to an external `sq` that nobody defined.'
+        correct: true
+      - text: '`-O2` turns off the one-definition rule.'
+        why: 'Optimisation changes whether the call is inlined, not the linkage rules.'
+      - text: '`-O0` is not valid C23.'
+        why: '`-O0` is a normal optimisation level.'
+      - text: 'The function is too small to compile unoptimised.'
+        why: 'Size is irrelevant; the missing external definition is the issue.'
+    explain: 'A plain inline definition is usable only when inlined. Without inlining it needs an external definition, which `-O0` exposes as missing.'
+
+  - id: e-static-inline
+    question: 'You want a tiny header-defined helper with no external symbol to manage, that links at any optimisation level. Which form?'
+    options:
+      - text: '`static inline`, so each unit gets its own private copy and nothing must be shared.'
+        correct: true
+      - text: 'Plain `inline` and hope the compiler always inlines it.'
+        why: 'Relying on the optimiser is the fragile case that fails at `-O0`.'
+      - text: 'A plain function definition in the header.'
+        why: 'That collides across units with `multiple definition`.'
+      - text: '`extern inline` in the header.'
+        why: 'That emits an external definition in every including unit, so two units collide.'
+    explain: 'For a self-contained header helper, `static inline` needs no single external definition and always links.'
+
+  - id: e-static-vs-shared
+    question: 'You link `app` against `libstats.a`, then delete `libstats.a` and run `app`. What happens?'
+    options:
+      - text: 'It runs normally: the archive''s code was copied into `app` at link time.'
+        correct: true
+      - text: 'It fails with `cannot open shared object file`.'
+        why: 'That is the shared-library failure; a static archive leaves no run-time dependency.'
+      - text: 'It fails to start, because `app` loads the archive at run time.'
+        why: 'Static archives are used only at link time.'
+      - text: 'It runs but returns garbage.'
+        why: 'The code is already compiled into `app`.'
+    explain: 'A static library is copied into the executable at link time, so the program is self-contained.'
+
+  - id: e-so-not-found
+    question: 'A program links against `libstats.so`, but running it prints `cannot open shared object file: libstats.so`. Cleanest fix?'
+    options:
+      - text: 'The loader has no path to the `.so`; relink with `-Wl,-rpath,''$ORIGIN''` so the binary finds a sibling library.'
+        correct: true
+      - text: 'Rebuild the library as a static archive.'
+        why: 'The error is about finding the `.so` at run time, not how it was built.'
+      - text: 'Use `-llibstats` instead of `-lstats`.'
+        why: '`-lstats` already names `libstats.so`; the prefix and extension are implied.'
+      - text: 'Run the program as root.'
+        why: 'Loading a `.so` needs the loader to find it, not privileges.'
+    explain: '`-L` is a link-time path and does not help the loader. An rpath bakes the run-time search path into the binary.'
+
+  - id: e-fpic
+    question: 'Why must the object files that go into a shared library be compiled with `-fPIC`?'
+    options:
+      - text: 'A shared library may be loaded at a different address in each program, so its code must be position-independent.'
+        correct: true
+      - text: '`-fPIC` makes the code smaller so it fits in the shared segment.'
+        why: 'It is about address independence, not size.'
+      - text: '`-fPIC` encrypts the library so programs can share it safely.'
+        why: 'It has nothing to do with encryption.'
+      - text: '`-fPIC` is required for all object files, static or shared.'
+        why: 'Static-archive objects need not be position-independent; shared ones do.'
+    explain: 'Shared code can land at different addresses per process, so it is compiled position-independent with `-fPIC`.'
+
+  - id: e-l-naming
+    question: 'The linker is invoked with `-lstats`. Which file does it look for?'
+    options:
+      - text: '`libstats.so` or `libstats.a` on its search path, preferring the shared one.'
+        correct: true
+      - text: '`stats.o` in the current directory.'
+        why: '`-l` names a library, applying the `lib` prefix and a library extension, not a bare object.'
+      - text: '`stats.so`, with no `lib` prefix.'
+        why: '`-lstats` expands to `libstats.*`; the `lib` prefix is implied.'
+      - text: '`lstats.a`.'
+        why: 'The `l` is the flag; the library name is `stats`, so the file is `libstats.*`.'
+    explain: '`-lNAME` searches for `libNAME.so` then `libNAME.a` on the `-L` paths, preferring the shared library.'
+
+  - id: e-cmd-compile-object
+    kind: command
+    question: 'Compile `scan.c` to an object file `scan.o` without linking (gcc, C23).'
+    accept:
+      - gcc -std=c23 -c scan.c -o scan.o
+    pattern: '^(gcc|cc|clang) -std=c23 -c (scan\.c -o scan\.o|-o scan\.o scan\.c)$'
+    explain: '`-c` stops after the assembler, producing an object file; `-o scan.o` names it.'
+
+  - id: e-cmd-nm
+    kind: command
+    question: 'List the symbols defined and used in the object file `scan.o`.'
+    accept:
+      - nm scan.o
+    pattern: '^nm scan\.o$'
+    explain: '`nm` prints an object''s symbols: `T`/`D` for what it defines, `U` for what it borrows.'
+
+  - id: e-cmd-ar
+    kind: command
+    question: 'Pack `stats.o` into a static library `libstats.a`, writing the symbol index the linker needs.'
+    accept:
+      - ar rcs libstats.a stats.o
+    pattern: '^ar -?rcs libstats\.a stats\.o$'
+    explain: '`ar rcs` replaces members, creates the archive, and writes the `s` symbol index.'
+
+  - id: e-cmd-link-lib
+    kind: command
+    question: 'Link `main.c` against the library `stats` in the current directory, producing `app` (gcc, C23).'
+    accept:
+      - gcc -std=c23 main.c -L. -lstats -o app
+    pattern: '^(gcc|cc|clang) -std=c23 main\.c -L\. -lstats -o app$'
+    explain: '`-L.` adds the current directory to the search path and `-lstats` asks for `libstats.*` in it.'
+
+  - id: e-cmd-fpic
+    kind: command
+    question: 'Compile `stats.c` to a position-independent object `stats.o` for a shared library (gcc, C23).'
+    accept:
+      - gcc -std=c23 -fPIC -c stats.c -o stats.o
+    pattern: '^(gcc|cc|clang) -std=c23 -fPIC -c (stats\.c -o stats\.o|-o stats\.o stats\.c)$'
+    explain: '`-fPIC` makes the code position-independent, which a shared library requires.'
+
+  - id: e-cmd-shared
+    kind: command
+    question: 'Build a shared library `libstats.so` from the object file `stats.o` (gcc).'
+    accept:
+      - gcc -shared -o libstats.so stats.o
+    pattern: '^(gcc|cc|clang) -shared -o libstats\.so stats\.o$'
+    explain: '`-shared` tells the driver to produce a shared object rather than an executable.'
+
+  - id: e-cmd-ldd
+    kind: command
+    question: 'Show which shared libraries the program `app` needs and whether each is found.'
+    accept:
+      - ldd app
+    pattern: '^ldd app$'
+    explain: '`ldd` lists a program''s shared-library dependencies and resolves each against the loader''s paths.'
+
+practical:
+  intro: |
+    Three projects. Each folder starts from a visibly wrong or unbuilt state: an opaque stack
+    whose operations are stubs, an unpacked static library, and an unbuilt shared library.
+  tasks:
+    - id: p-opaque-stack
+      title: Implement a bounded stack behind an opaque type
+      goal: |
+        `~/lab/program-structure-and-linkage/exam/stack` has `stack.h` and `main.c` written and
+        a stub `stack.c`: it allocates the struct but every operation is a placeholder, so the
+        program prints wrong numbers and leaks memory. Implement `stack.c`.
+
+        `stack.h` declares the opaque type `stack` and these functions to define:
+
+        - `stack *stack_new(int capacity)`: allocate the struct and a `capacity`-long `int` array.
+        - `int stack_push(stack *s, int value)`: push; return 1 on success, 0 if already full.
+        - `int stack_pop(stack *s)`: remove and return the top value.
+        - `int stack_depth(const stack *s)`: how many values are stored.
+        - `void stack_free(stack *s)`: free the array and the struct.
+
+        Pushing 5, 6, 7 onto a capacity-4 stack, `main.c` prints exactly:
+
+        ```
+        depth 3
+        top 7
+        ```
+
+        Keep `struct stack` in `stack.c`, not the header.
+      hints:
+        - 'Store `slots`, `capacity` and a `depth`. The top value is at `slots[depth - 1]`.'
+        - '`stack_push` returns 0 without storing when `depth == capacity`.'
+        - '`stack_free` must `free(s->slots)` as well as `free(s)`, or `cy-mem` reports a leak.'
+      folder: /home/learner/lab/program-structure-and-linkage/exam/stack
+      setup: |
+        mkdir -p /home/learner/lab/program-structure-and-linkage/exam/stack
+        cd /home/learner/lab/program-structure-and-linkage/exam/stack
+        [ -f stack.h ] || cat > stack.h <<'C'
+        #ifndef STACK_H
+        #define STACK_H
+
+        typedef struct stack stack;
+
+        stack *stack_new(int capacity);
+        int    stack_push(stack *s, int value);
+        int    stack_pop(stack *s);
+        int    stack_depth(const stack *s);
+        void   stack_free(stack *s);
+
+        #endif
+        C
+        [ -f stack.c ] || cat > stack.c <<'C'
+        #include <stdlib.h>
+        #include "stack.h"
+
+        struct stack {
+            int *slots;
+            int capacity;
+            int depth;
+        };
+
+        stack *stack_new(int capacity) {
+            stack *s = malloc(sizeof *s);
+            if (!s) return nullptr;
+            s->slots = malloc((size_t)capacity * sizeof *s->slots);
+            s->capacity = capacity;
+            s->depth = 0;
+            return s;   /* TODO: the operations below are stubs */
+        }
+
+        int stack_push(stack *s, int value) { (void)s; (void)value; return 0; }
+        int stack_pop(stack *s) { (void)s; return 0; }
+        int stack_depth(const stack *s) { (void)s; return 0; }
+        void stack_free(stack *s) { (void)s; }   /* TODO: leaks slots and s */
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include "stack.h"
+
+        int main(void) {
+            stack *s = stack_new(4);
+            stack_push(s, 5);
+            stack_push(s, 6);
+            stack_push(s, 7);
+            printf("depth %d\n", stack_depth(s));
+            printf("top %d\n", stack_pop(s));
+            stack_free(s);
+            return 0;
+        }
+        C
+      checks:
+        - name: the program reports depth and pops the top
+          run: cy-run /home/learner/lab/program-structure-and-linkage/exam/stack
+          expect: |-
+            depth 3
+            top 7
+        - name: the stack operations are correct, including a full push
+          run: |
+            cy-test /home/learner/lab/program-structure-and-linkage/exam/stack <<'C'
+            #include <cy/assert.h>
+            #include "stack.h"
+
+            CY_TEST(order) {
+                stack *s = stack_new(3);
+                CY_ASSERT_EQ(stack_push(s, 1), 1);
+                CY_ASSERT_EQ(stack_push(s, 2), 1);
+                CY_ASSERT_EQ(stack_depth(s), 2);
+                CY_ASSERT_EQ(stack_pop(s), 2);
+                CY_ASSERT_EQ(stack_pop(s), 1);
+                CY_ASSERT_EQ(stack_depth(s), 0);
+                stack_free(s);
+            }
+            CY_TEST(full) {
+                stack *s = stack_new(2);
+                CY_ASSERT_EQ(stack_push(s, 1), 1);
+                CY_ASSERT_EQ(stack_push(s, 2), 1);
+                CY_ASSERT_EQ(stack_push(s, 3), 0);
+                CY_ASSERT_EQ(stack_depth(s), 2);
+                stack_free(s);
+            }
+            C
+          expect: ok
+        - name: stack_free releases the array and the struct
+          run: cy-mem /home/learner/lab/program-structure-and-linkage/exam/stack
+          expect: ok
+      solution: |
+        cd /home/learner/lab/program-structure-and-linkage/exam/stack
+        cat > stack.c <<'C'
+        #include <stdlib.h>
+        #include "stack.h"
+
+        struct stack {
+            int *slots;
+            int capacity;
+            int depth;
+        };
+
+        stack *stack_new(int capacity) {
+            stack *s = malloc(sizeof *s);
+            if (!s) return nullptr;
+            s->slots = malloc((size_t)capacity * sizeof *s->slots);
+            s->capacity = capacity;
+            s->depth = 0;
+            return s;
+        }
+
+        int stack_push(stack *s, int value) {
+            if (s->depth == s->capacity) return 0;
+            s->slots[s->depth++] = value;
+            return 1;
+        }
+
+        int stack_pop(stack *s) {
+            return s->slots[--s->depth];
+        }
+
+        int stack_depth(const stack *s) { return s->depth; }
+
+        void stack_free(stack *s) {
+            if (s) free(s->slots);
+            free(s);
+        }
+        C
+        gcc main.c stack.c -o stack
+        ./stack
+    - id: p-static-archive
+      title: Build a static library and link against it
+      goal: |
+        `~/lab/program-structure-and-linkage/exam/archive` has `stats.h`, `stats.c` and `main.c`
+        written but nothing built. Make a static library and link the program against it:
+
+        - Compile `stats.c` to `stats.o` with `-c`.
+        - Pack it into `libstats.a` with `ar rcs libstats.a stats.o`.
+        - Link `main.c` against the archive with `gcc main.c -L. -lstats -o app`, and run it.
+
+        The program prints exactly:
+
+        ```
+        mean 22.8
+        max 45
+        ```
+      hints:
+        - 'The library the linker finds with `-lstats` must be named `libstats.a`.'
+        - '`ar rcs` writes the symbol index (`s`) the linker needs to find names in the archive.'
+        - '`-L.` adds the current directory to the linker search path; `-lstats` asks for `libstats.a`.'
+      folder: /home/learner/lab/program-structure-and-linkage/exam/archive
+      setup: |
+        mkdir -p /home/learner/lab/program-structure-and-linkage/exam/archive
+        cd /home/learner/lab/program-structure-and-linkage/exam/archive
+        [ -f stats.h ] || cat > stats.h <<'C'
+        #ifndef STATS_H
+        #define STATS_H
+        #include <stddef.h>
+
+        double stats_mean(const int *data, size_t n);
+        int    stats_max(const int *data, size_t n);
+
+        #endif
+        C
+        [ -f stats.c ] || cat > stats.c <<'C'
+        #include "stats.h"
+
+        double stats_mean(const int *data, size_t n) {
+            long sum = 0;
+            for (size_t i = 0; i < n; i++) sum += data[i];
+            return n ? (double)sum / (double)n : 0.0;
+        }
+
+        int stats_max(const int *data, size_t n) {
+            int m = data[0];
+            for (size_t i = 1; i < n; i++) if (data[i] > m) m = data[i];
+            return m;
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include "stats.h"
+
+        int main(void) {
+            int latency[] = { 12, 45, 9, 30, 18 };
+            size_t n = sizeof latency / sizeof latency[0];
+            printf("mean %.1f\n", stats_mean(latency, n));
+            printf("max %d\n", stats_max(latency, n));
+            return 0;
+        }
+        C
+      checks:
+        - name: libstats.a defines the two functions
+          run: nm /home/learner/lab/program-structure-and-linkage/exam/archive/libstats.a 2>/dev/null | grep -cE ' T stats_(mean|max)'
+          expect: "2"
+        - name: a program links against the archive and runs
+          run: |
+            cd /home/learner/lab/program-structure-and-linkage/exam/archive
+            d=$(mktemp -d)
+            gcc -std=c23 main.c -L. -lstats -o "$d/app" 2>/dev/null && "$d/app"
+            rm -rf "$d"
+          expect: |-
+            mean 22.8
+            max 45
+      solution: |
+        cd /home/learner/lab/program-structure-and-linkage/exam/archive
+        gcc -std=c23 -Wall -Wextra -c stats.c -o stats.o
+        ar rcs libstats.a stats.o
+        gcc -std=c23 -Wall -Wextra main.c -L. -lstats -o app
+        ./app
+    - id: p-shared-object
+      title: Build a shared library and make it loadable
+      goal: |
+        `~/lab/program-structure-and-linkage/exam/shared` has `stats.h`, `stats.c` and `main.c`
+        written. Build a shared library and an executable that finds it at run time:
+
+        - Compile with `-fPIC`: `gcc -fPIC -c stats.c -o stats.o`.
+        - Build the shared object: `gcc -shared -o libstats.so stats.o`.
+        - Link `main.c` against it with an rpath so it runs without `LD_LIBRARY_PATH`:
+          `gcc main.c -L. -lstats -Wl,-rpath,'$ORIGIN' -o app`. Then run `./app`.
+
+        The program prints exactly:
+
+        ```
+        mean 22.8
+        max 45
+        ```
+      hints:
+        - 'Shared-library code must be position-independent, so compile the object with `-fPIC`.'
+        - 'The library must be named `libstats.so` for `-lstats` to find it.'
+        - 'Keep the single quotes in `-Wl,-rpath,''$ORIGIN''` so the shell does not expand `$ORIGIN`.'
+      folder: /home/learner/lab/program-structure-and-linkage/exam/shared
+      setup: |
+        mkdir -p /home/learner/lab/program-structure-and-linkage/exam/shared
+        cd /home/learner/lab/program-structure-and-linkage/exam/shared
+        [ -f stats.h ] || cat > stats.h <<'C'
+        #ifndef STATS_H
+        #define STATS_H
+        #include <stddef.h>
+
+        double stats_mean(const int *data, size_t n);
+        int    stats_max(const int *data, size_t n);
+
+        #endif
+        C
+        [ -f stats.c ] || cat > stats.c <<'C'
+        #include "stats.h"
+
+        double stats_mean(const int *data, size_t n) {
+            long sum = 0;
+            for (size_t i = 0; i < n; i++) sum += data[i];
+            return n ? (double)sum / (double)n : 0.0;
+        }
+
+        int stats_max(const int *data, size_t n) {
+            int m = data[0];
+            for (size_t i = 1; i < n; i++) if (data[i] > m) m = data[i];
+            return m;
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include "stats.h"
+
+        int main(void) {
+            int latency[] = { 12, 45, 9, 30, 18 };
+            size_t n = sizeof latency / sizeof latency[0];
+            printf("mean %.1f\n", stats_mean(latency, n));
+            printf("max %d\n", stats_max(latency, n));
+            return 0;
+        }
+        C
+      checks:
+        - name: libstats.so is a shared object
+          run: file /home/learner/lab/program-structure-and-linkage/exam/shared/libstats.so 2>/dev/null | grep -c 'shared object'
+          expect: "1"
+        - name: a program links against the shared library and loads it
+          run: |
+            cd /home/learner/lab/program-structure-and-linkage/exam/shared
+            d=$(mktemp -d)
+            gcc -std=c23 main.c -L. -lstats -o "$d/app" 2>/dev/null \
+              && LD_LIBRARY_PATH=/home/learner/lab/program-structure-and-linkage/exam/shared "$d/app"
+            rm -rf "$d"
+          expect: |-
+            mean 22.8
+            max 45
+      solution: |
+        cd /home/learner/lab/program-structure-and-linkage/exam/shared
+        gcc -std=c23 -Wall -Wextra -fPIC -c stats.c -o stats.o
+        gcc -shared -o libstats.so stats.o
+        gcc -std=c23 -Wall -Wextra main.c -L. -lstats -Wl,-rpath,'$ORIGIN' -o app
+        ./app
