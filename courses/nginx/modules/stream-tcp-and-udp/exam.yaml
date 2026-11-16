@@ -1,0 +1,364 @@
+id: stream-tcp-and-udp-exam
+title: "[[stream-tcp-and-udp]] exam: TCP, UDP and mail proxying"
+intro: |
+  The practical part asks you to put nginx in front of a DNS server over UDP with sessions that end at the answer, to route TLS connections by name to two HTTPS back ends without decrypting them, and to balance a TCP service while telling the back ends who the client was with the PROXY protocol.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-where
+    question: 'In the stock nginx.conf, where can a `stream { }` block go?'
+    options:
+      - text: 'In the main context, for example in a file included after the `http` block'
+        correct: true
+      - 'In a file in `/etc/nginx/conf.d/`'
+      - 'Inside `http { }`, beside the servers'
+      - 'Inside a `server` block that has `listen ... tcp`'
+    explain: 'conf.d is included inside http; stream sits beside http, and there is only one stream block.'
+
+  - id: e-return
+    question: 'A stream server has `deny all;` and `return "hello\n";`. What does a client get?'
+    options:
+      - text: 'Nothing: the access phase closes the connection before the content phase runs `return`'
+        correct: true
+      - '`hello`, because `return` runs before the access rules, as in http'
+      - 'A 403 response'
+      - '`hello`, then the connection is closed'
+    explain: 'In stream, return is a content handler, and the content phase comes after access.'
+
+  - id: e-status-503
+    question: 'A stream session log line shows status `503` and `$upstream_addr` as `-`. What most likely happened?'
+    options:
+      - text: '`limit_conn` refused the session and nginx closed the connection'
+        correct: true
+      - 'The back end answered 503'
+      - 'No back end could be reached'
+      - 'The client sent a broken PROXY header'
+    explain: '502 is a back end that could not be reached, 403 an access rule, 400 unparseable client data such as a broken PROXY header.'
+
+  - id: e-zone
+    question: 'What changes when a stream `upstream` group gets `zone tcp_group 64k;`?'
+    options:
+      - text: 'All worker processes share one state: whose turn it is, which servers failed, how many connections each has'
+        correct: true
+      - 'Connections are limited to 64 kilobytes'
+      - 'The group can be used by UDP servers'
+      - 'Sessions from one client stick to one server'
+    explain: 'Without a zone each worker balances and counts failures on its own.'
+
+  - id: e-max-fails
+    question: 'In a stream upstream, what counts towards a server''s `max_fails`?'
+    options:
+      - text: 'An error or timeout while connecting to it'
+        correct: true
+      - 'A connection the server closes right after accepting it'
+      - 'Garbage sent by the server'
+      - 'A session that lasted longer than `proxy_timeout`'
+    explain: 'nginx does not parse the protocol, so a server that accepts the connection is healthy as far as stream knows.'
+
+  - id: e-hash
+    question: 'Which line keeps each client address on the same TCP back end, and moves few clients when a server is added?'
+    options:
+      - text: '`hash $remote_addr consistent;`'
+        correct: true
+      - '`least_conn;`'
+      - '`random two least_conn;`'
+      - '`ip_hash;`'
+    explain: 'ip_hash is http only; in stream, hash on $remote_addr, with consistent for ketama hashing.'
+
+  - id: e-half-close
+    question: 'A client sends a request, closes its sending direction with a FIN, and waits for the answer. Through nginx it never gets one. What fixes it?'
+    options:
+      - text: '`proxy_half_close on;`'
+        correct: true
+      - '`proxy_timeout 10m;`'
+      - '`proxy_responses 1;`'
+      - '`tcp_nodelay off;`'
+    explain: 'By default either side''s FIN ends the session; proxy_half_close keeps the other direction open until it closes too.'
+
+  - id: e-udp-end
+    question: 'A UDP server has neither `proxy_responses` nor `proxy_requests`. When does a session end?'
+    options:
+      - text: 'When nothing has moved for `proxy_timeout`'
+        correct: true
+      - 'After the first answer from the back end'
+      - 'After the client''s first datagram'
+      - 'Never; UDP sessions live until a reload'
+    explain: 'UDP clients close nothing, so with no count to reach, only the idle timeout ends a session.'
+
+  - id: e-reuseport
+    question: 'Why do UDP listeners whose sessions carry several datagrams want `reuseport`?'
+    options:
+      - text: 'Each worker gets its own socket, and the kernel sends one client''s datagrams to the same worker, which holds the session'
+        correct: true
+      - 'Without it nginx cannot bind a UDP port'
+      - 'It lets nginx reuse back-end sockets between sessions'
+      - 'It turns on the PROXY protocol for UDP'
+    explain: 'The table that ties a client to its session lives in each worker.'
+
+  - id: e-udp-dead
+    question: 'One server of a UDP group with `proxy_responses 1` is down, and a session is sent to it. What happens?'
+    options:
+      - text: 'That client gets no answer; after `proxy_timeout` the session ends with 502 and the server is counted as failed'
+        correct: true
+      - 'nginx resends the datagram to the next server at once'
+      - 'nginx answers the client with an ICMP error'
+      - 'The session ends at once with 200'
+    explain: 'UDP has no connect step to fail, and a datagram already sent is not retried; the client''s own retry recovers.'
+
+  - id: e-preread
+    question: 'What can a stream server with `ssl_preread on;` see, without a certificate of its own?'
+    options:
+      - text: 'The SNI, the ALPN protocols offered and the TLS version, from the ClientHello'
+        correct: true
+      - 'The HTTP Host header and path'
+      - 'The client certificate''s subject'
+      - 'Nothing until TLS is terminated'
+    explain: '$ssl_preread_server_name, $ssl_preread_alpn_protocols and $ssl_preread_protocol come from the unencrypted ClientHello.'
+
+  - id: e-server-first
+    question: 'A port carries both TLS and SMTP, and the stream server has `ssl_preread on;`. What happens to SMTP clients?'
+    options:
+      - text: 'They wait for the greeting, nginx waits for their first bytes, and after `preread_timeout` the session is closed with status 200'
+        correct: true
+      - 'nginx detects SMTP and proxies it to the default back end'
+      - 'nginx answers with an SMTP error'
+      - 'They are routed by their EHLO name'
+    explain: 'Server-speaks-first protocols must not go through the preread phase.'
+
+  - id: e-default-server
+    question: 'Two stream servers share 127.0.0.1:443 with different `server_name`s (1.25.5). The named one, not the default, has `deny all;`. Is a client asking for that name refused?'
+    options:
+      - text: 'No: access rules, like `limit_conn` and `set_real_ip_from`, come from the default server for the address and port'
+        correct: true
+      - 'Yes: the named server''s rules apply as soon as the SNI is read'
+      - 'nginx -t refuses deny in a named server'
+      - 'Only when the client sends no SNI'
+    explain: 'The name is known only after preread, so the phases before it run with the default server''s configuration.'
+
+  - id: e-pp-why
+    question: 'What does the PROXY protocol give a back end behind a TCP proxy?'
+    options:
+      - text: 'The original client''s address and port, in a header sent before any of the client''s bytes'
+        correct: true
+      - 'An X-Forwarded-For header added to the client''s protocol'
+      - 'Encryption between the proxy and the back end'
+      - 'The client''s address in every packet''s source field'
+    explain: 'HAProxy Technologies published it so any proxy and server could agree on one line, or a binary block in version 2.'
+
+  - id: e-pp-trust
+    question: 'A stream server has `listen 127.0.0.1:8099 proxy_protocol;` and `set_real_ip_from 192.0.2.10;`. A connection from 192.0.2.99 arrives with a header naming 203.0.113.5. What is `$remote_addr`?'
+    options:
+      - text: '192.0.2.99: the header is read but not trusted'
+        correct: true
+      - '203.0.113.5'
+      - '192.0.2.10'
+      - 'The connection is refused'
+    explain: '$proxy_protocol_addr still holds 203.0.113.5; only a trusted sender replaces the client address.'
+
+  - id: e-pp-udp
+    question: 'What does `nginx -t` say about `listen 53 udp proxy_protocol;`?'
+    options:
+      - text: 'That the "proxy_protocol" parameter is incompatible with "udp"'
+        correct: true
+      - 'Nothing; nginx reads version 2 headers on UDP'
+      - 'That proxy_protocol needs reuseport'
+      - 'That port 53 needs ssl_preread'
+    explain: 'nginx reads PROXY headers on TCP only; a UDP service behind Cloudflare Spectrum must parse them itself.'
+
+  - id: e-pass
+    question: 'What does `pass 127.0.0.1:8443;` do that `proxy_pass 127.0.0.1:8443;` cannot?'
+    options:
+      - text: 'Hand the same connection to another listener of this nginx, so the client address is kept'
+        correct: true
+      - 'Balance over several servers'
+      - 'Pass UDP datagrams'
+      - 'Connect to a remote host without DNS'
+    explain: 'pass (1.25.5) moves the connection inside one nginx; proxy_pass opens a second connection.'
+
+  - id: e-mail-auth
+    question: 'What must the mail proxy''s `auth_http` server send for a successful POP3 login?'
+    options:
+      - text: 'The headers `Auth-Status: OK`, `Auth-Server` with an IP address, and `Auth-Port`'
+        correct: true
+      - 'A 200 status with the back end in the body'
+      - 'A redirect to the back end'
+      - 'Only `Auth-Status: OK`; nginx knows the back ends'
+    explain: 'nginx reads only headers; the status code and the body are ignored.'
+
+  - id: e-mail-user
+    question: 'A POP3 client connects to nginx''s mail proxy and sends `USER alice`. Who answers `+OK`?'
+    options:
+      - text: 'nginx itself; it contacts the auth server at PASS and the back end after that'
+        correct: true
+      - 'The back end, through nginx'
+      - 'The auth_http server'
+      - 'Nobody until PASS arrives'
+    explain: 'nginx handles the conversation up to the login, logs in to the back end itself, then proxies.'
+
+  - id: e-dry-run
+    question: 'You want to know who a new stream `limit_conn` would refuse before it refuses anyone. What do you add?'
+    options:
+      - text: '`limit_conn_dry_run on;` and log `$limit_conn_status`'
+        correct: true
+      - '`limit_conn_log_level info;`'
+      - '`limit_conn_status 200;`'
+      - '`access_log ... if=$limit_conn_status;`'
+    explain: 'In dry run nothing is refused and the variable says REJECTED_DRY_RUN (1.17.6); stream has no limit_conn_status directive.'
+
+  - id: e-cmd-responses
+    kind: command
+    question: 'Write the directive that makes a UDP session end as soon as the back end has sent one datagram back.'
+    accept:
+      - proxy_responses 1;
+      - proxy_responses 1
+    pattern: '^proxy_responses\s+1;?$'
+    explain: 'proxy_responses counts the datagrams expected from the back end for each client datagram.'
+
+  - id: e-cmd-preread
+    kind: command
+    question: 'Write the directive that makes a stream server read the TLS ClientHello so `$ssl_preread_server_name` has a value.'
+    accept:
+      - ssl_preread on;
+      - ssl_preread on
+    pattern: '^ssl_preread\s+on;?$'
+    explain: 'It must be on in the default server for the address, or at the stream level.'
+
+practical:
+  intro: |
+    Each task says what its setup started. `nginx.conf` includes `/etc/nginx/stream.conf` outside the `http` block (the setup makes sure); write the whole of that file, with one `stream` block, test it with `sudo nginx -t`, and reload.
+  tasks:
+    - id: p-dns-front
+      title: DNS over UDP through nginx
+      goal: |
+        The setup started the lab DNS server on UDP 127.0.0.1:8053; it answers 127.0.0.1 for every name. Write `/etc/nginx/stream.conf` with a stream server that listens on UDP 127.0.0.1:8094 and proxies to it. Each session must end as soon as the DNS server's one answer arrives, and a session that gets no answer after 2 seconds. Log every session to `/var/log/nginx/dns.log` with the format `'$protocol $status $upstream_addr'`. Reload.
+      setup: |
+        nlab dns > /dev/null
+        grep -q '^include /etc/nginx/stream.conf;$' /etc/nginx/nginx.conf || echo 'include /etc/nginx/stream.conf;' | sudo tee -a /etc/nginx/nginx.conf > /dev/null
+        [ -f /etc/nginx/stream.conf ] || printf 'stream {\n}\n' | sudo tee /etc/nginx/stream.conf > /dev/null
+        sudo nginx -t -q && sudo nginx -s reload
+      hints:
+        - "`listen 127.0.0.1:8094 udp;` and `proxy_pass 127.0.0.1:8053;`."
+        - "`proxy_responses 1;` ends the session at the answer; `proxy_timeout 2s;` ends one without."
+        - "Test with `dig @127.0.0.1 -p 8094 +short api.example.test`."
+      checks:
+        - name: a DNS query through 8094 is answered
+          run: dig @127.0.0.1 -p 8094 +short +tries=1 +time=3 db.example.test A 2>&1 | head -n 1
+          expect: "127.0.0.1"
+          within: 30
+        - name: the session is logged as UDP, status 200, from 127.0.0.1:8053
+          run: |
+            f=/var/log/nginx/dns.log
+            n=$(cat $f 2>/dev/null | wc -l)
+            dig @127.0.0.1 -p 8094 +short +tries=1 +time=3 www.example.test A > /dev/null 2>&1
+            i=0; until [ "$(cat $f 2>/dev/null | wc -l)" -gt "$n" ] || [ $i -ge 20 ]; do i=$((i+1)); sleep 0.25; done
+            tail -n 1 $f 2>&1
+          expect: "UDP 200 127.0.0.1:8053"
+        - name: sessions end at one answer
+          run: sudo nginx -T 2>/dev/null | grep -Eq '^\s*proxy_responses\s+1;' && echo set || echo "no proxy_responses 1;"
+          expect: "set"
+        - name: unanswered sessions end after 2 seconds
+          run: sudo nginx -T 2>/dev/null | grep -Eq '^\s*proxy_timeout\s+2s;' && echo set || echo "no proxy_timeout 2s;"
+          expect: "set"
+      solution: |
+        sudo tee /etc/nginx/stream.conf > /dev/null <<'EOF'
+        stream {
+            log_format dns '$protocol $status $upstream_addr';
+
+            server {
+                listen          127.0.0.1:8094 udp;
+                access_log      /var/log/nginx/dns.log dns;
+                proxy_responses 1;
+                proxy_timeout   2s;
+                proxy_pass      127.0.0.1:8053;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-sni-passthrough
+      title: Route TLS by name without decrypting it
+      goal: |
+        The setup started app1 and app2 over TLS on 127.0.0.1:8081 and 127.0.0.1:8082; their certificate names `localhost`, `backend.test` and `127.0.0.1` and is signed by the lab CA. Write `/etc/nginx/stream.conf` with a stream server on 127.0.0.1:8095 that, without terminating TLS, sends connections whose SNI is `backend.test` to app1, and every other connection, including those with no SNI, to app2. Reload.
+      setup: |
+        nlab backends --tls 2 > /dev/null
+        grep -q '^include /etc/nginx/stream.conf;$' /etc/nginx/nginx.conf || echo 'include /etc/nginx/stream.conf;' | sudo tee -a /etc/nginx/nginx.conf > /dev/null
+        [ -f /etc/nginx/stream.conf ] || printf 'stream {\n}\n' | sudo tee /etc/nginx/stream.conf > /dev/null
+        sudo nginx -t -q && sudo nginx -s reload
+      hints:
+        - "`ssl_preread on;` fills `$ssl_preread_server_name`."
+        - "A `map $ssl_preread_server_name $tls_backend { backend.test 127.0.0.1:8081; default 127.0.0.1:8082; }` and `proxy_pass $tls_backend;`."
+        - "Test with `curl -sS -m 10 --connect-to backend.test:8095:127.0.0.1:8095 https://backend.test:8095/` and `curl -sS -m 10 https://127.0.0.1:8095/`."
+      checks:
+        - name: SNI backend.test reaches app1
+          run: curl -sS -m 10 --connect-to backend.test:8095:127.0.0.1:8095 https://backend.test:8095/ 2>&1 | jq -r .app 2>&1
+          expect: "app1"
+          within: 30
+        - name: a connection without SNI reaches app2
+          run: curl -sS -m 10 https://127.0.0.1:8095/ 2>&1 | jq -r .app 2>&1
+          expect: "app2"
+        - name: the client sees the back end's own certificate
+          run: openssl s_client -connect 127.0.0.1:8095 -servername backend.test < /dev/null 2>/dev/null | openssl x509 -noout -subject 2>&1
+          expect: "subject=CN=localhost"
+      solution: |
+        sudo tee /etc/nginx/stream.conf > /dev/null <<'EOF'
+        stream {
+            map $ssl_preread_server_name $tls_backend {
+                backend.test 127.0.0.1:8081;
+                default      127.0.0.1:8082;
+            }
+
+            server {
+                listen      127.0.0.1:8095;
+                ssl_preread on;
+                proxy_pass  $tls_backend;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-proxy-v2-balance
+      title: Balance TCP and tell the back ends who called
+      goal: |
+        The setup started the TCP echo servers tcp1 and tcp2 on 127.0.0.1:9101 and 127.0.0.1:9102; they echo PROXY protocol headers back, version 2 decoded. Write `/etc/nginx/stream.conf` with an upstream group of the two that uses `least_conn`, and a stream server on 127.0.0.1:8096 that balances over it and sends the PROXY protocol, **version 2**, to the back ends. Reload.
+      setup: |
+        nlab tcp 2 > /dev/null
+        grep -q '^include /etc/nginx/stream.conf;$' /etc/nginx/nginx.conf || echo 'include /etc/nginx/stream.conf;' | sudo tee -a /etc/nginx/nginx.conf > /dev/null
+        [ -f /etc/nginx/stream.conf ] || printf 'stream {\n}\n' | sudo tee /etc/nginx/stream.conf > /dev/null
+        sudo nginx -t -q && sudo nginx -s reload
+      hints:
+        - "`upstream echo { zone echo 64k; least_conn; server 127.0.0.1:9101; server 127.0.0.1:9102; }`"
+        - "`proxy_protocol v2;` (1.31.4) next to `proxy_pass echo;`."
+        - "Test with `printf 'hi\\n' | nc -s 127.0.0.8 -q 1 -w 5 127.0.0.1 8096`."
+      checks:
+        - name: the back end gets a version 2 header with the client's address first
+          run: |
+            printf 'hi\n' | nc -s 127.0.0.8 -q 1 -w 5 127.0.0.1 8096 2>&1 | head -n 1 | sed -E 's/^tcp[0-9]: /tcpN: /; s/127\.0\.0\.8:[0-9]+ /127.0.0.8:PORT /'
+          expect: "tcpN: PROXY v2 PROXY TCP4 127.0.0.8:PORT -> 127.0.0.1:8096"
+          within: 30
+        - name: both echo servers get connections
+          run: |
+            for i in 1 2 3 4; do printf 'x\n' | nc -q 1 -w 5 127.0.0.1 8096 2>&1 | head -n 1 | cut -d: -f1; done | sort -u | paste -sd ' ' -
+          expect: "tcp1 tcp2"
+        - name: the group uses least_conn
+          run: sudo nginx -T 2>/dev/null | grep -Eq '^\s*least_conn;' && echo set || echo "no least_conn;"
+          expect: "set"
+      solution: |
+        sudo tee /etc/nginx/stream.conf > /dev/null <<'EOF'
+        stream {
+            upstream echo {
+                zone echo 64k;
+                least_conn;
+                server 127.0.0.1:9101;
+                server 127.0.0.1:9102;
+            }
+
+            server {
+                listen         127.0.0.1:8096;
+                proxy_protocol v2;
+                proxy_pass     echo;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
