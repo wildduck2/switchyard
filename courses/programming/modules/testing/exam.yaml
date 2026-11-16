@@ -325,7 +325,7 @@ practical:
           expect: caught
       solution: |
         cd /home/learner/lab/testing/exam/cinema
-        cat >> src/main.rs <<'RS'
+        grep -q 'fn a_child_is_under_12(' src/main.rs || cat >> src/main.rs <<'RS'
 
         #[test]
         fn a_child_is_under_12() {
@@ -519,7 +519,7 @@ practical:
           expect: caught
       solution: |
         cd /home/learner/lab/testing/exam/percent
-        cat >> src/main.rs <<'RS'
+        grep -q 'fn a_percent_is_rounded_down(' src/main.rs || cat >> src/main.rs <<'RS'
 
         #[test]
         fn a_percent_is_rounded_down() {

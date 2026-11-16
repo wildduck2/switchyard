@@ -421,7 +421,7 @@ checks:
     expect: caught
 solution: |
   cd /home/learner/lab/testing/letter_grades
-  cat >> src/main.rs <<'RS'
+  grep -q 'fn an_a_starts_at_90(' src/main.rs || cat >> src/main.rs <<'RS'
 
   #[test]
   fn an_a_starts_at_90() {

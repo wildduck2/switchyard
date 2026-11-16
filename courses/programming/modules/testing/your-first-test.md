@@ -345,7 +345,7 @@ checks:
     expect: caught
 solution: |
   cd /home/learner/lab/testing/celsius
-  cat >> src/main.rs <<'RS'
+  grep -q 'fn water_boils_at_212(' src/main.rs || cat >> src/main.rs <<'RS'
 
   #[test]
   fn water_boils_at_212() {
@@ -410,7 +410,7 @@ checks:
     expect: caught
 solution: |
   cd /home/learner/lab/testing/fare_checks
-  cat >> src/main.rs <<'RS'
+  grep -q 'fn a_four_year_old_travels_free(' src/main.rs || cat >> src/main.rs <<'RS'
 
   #[test]
   fn a_four_year_old_travels_free() {

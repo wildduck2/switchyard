@@ -572,7 +572,7 @@ checks:
     expect: caught
 solution: |
   cd /home/learner/lab/testing/freezer
-  cat >> src/main.rs <<'RS'
+  grep -q 'fn minus_twenty_is_safe_for_food(' src/main.rs || cat >> src/main.rs <<'RS'
 
   #[test]
   fn minus_twenty_is_safe_for_food() {

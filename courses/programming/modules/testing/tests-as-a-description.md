@@ -482,7 +482,7 @@ checks:
     expect: no warnings
 solution: |
   cd /home/learner/lab/testing/savings
-  cat >> src/main.rs <<'RS'
+  grep -q 'fn account_with(' src/main.rs || cat >> src/main.rs <<'RS'
 
   #[cfg(test)]
   fn account_with(cents: u32) -> Account {
