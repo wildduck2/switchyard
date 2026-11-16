@@ -476,15 +476,73 @@ modules:
   - id: proxy-caching
     part: "Caching"
     title: "Proxy caching"
-    lessons: []
+    outcome: "Put a cache in front of a back end and prove what it saves by counting the back end's own requests: declare it with proxy_cache_path (levels, keys_zone, inactive, max_size, min_free, use_temp_path) and read the files it writes under /var/cache/nginx; build keys with proxy_cache_key so sites and query strings stay apart, and choose methods and minimum uses; know how X-Accel-Expires, Cache-Control, Expires, Set-Cookie and proxy_cache_valid decide what is stored and for how long, and override them safely; keep personal pages out with proxy_cache_bypass and proxy_no_cache; serve stale copies through outages and updates, refresh them in the background and revalidate them with 304s; stop stampedes with proxy_cache_lock and serve dynamic pages from a one-second microcache; read all seven $upstream_cache_status values; and compare the caches of Apache httpd, HAProxy, Caddy, Traefik, Envoy, Varnish and the CDNs."
+    lessons:
+      - id: a-first-cache
+        title: "A first cache"
+        objective: "Declare a cache with proxy_cache_path and use it with proxy_cache, watch MISS turn into HIT while the back end's counter stands still, find the stored file from the MD5 of its key and the levels and read its header, key line and response, meet the seven cache statuses, and size keys_zone, inactive, max_size, min_free and use_temp_path; know which proxy_cache_path parameters are NGINX Plus only."
+      - id: cache-keys
+        title: "Cache keys and what is looked up"
+        objective: "Read the default key and see two host names share an entry, fix it with proxy_cache_key and $host, choose between $request_uri, $uri and $arg_ variables and add a cookie, say which methods proxy_cache_methods caches and what proxy_cache_convert_head does to HEAD, and keep one-off URLs off the disk with proxy_cache_min_uses."
+      - id: what-gets-cached
+        title: "What is cached, and for how long"
+        objective: "Test X-Accel-Expires, Cache-Control (private, no-store, no-cache, max-age, s-maxage), Expires, Set-Cookie and Vary against labapp and count what reached it, cache chosen status codes including 404 with proxy_cache_valid, override the back end with proxy_ignore_headers without leaking a cookie, watch a copy turn EXPIRED, and keep a browser from holding nginx's copy too long when nginx sends no Age."
+      - id: bypass-and-no-cache
+        title: "Skipping the cache: bypass and no_cache"
+        objective: "Refresh an entry on demand with proxy_cache_bypass and see the bypassed answer stored, keep previews out with proxy_no_cache, keep logged-in visitors apart by cookie and Authorization with both, see that nginx caches authenticated requests and ignores a browser's reload, and limit who may refresh with geo and map."
+      - id: stale-and-revalidation
+        title: "Stale answers, background updates and revalidation"
+        objective: "Keep serving with the back end stopped through proxy_cache_use_stale and stale-if-error, see UPDATING while one request refreshes a copy and STALE with proxy_cache_background_update, read why a background update holds its request in the log, and revalidate expired copies with If-Modified-Since and If-None-Match through proxy_cache_revalidate."
+      - id: locks-and-microcaching
+        title: "Cache locks and microcaching"
+        objective: "Stop a stampede on a new entry with proxy_cache_lock and size proxy_cache_lock_timeout and proxy_cache_lock_age, build a one-second microcache from the lock, updating and a background update and measure it with hey and the back end's count, and compare caching in Apache httpd, HAProxy, Caddy, Traefik, Envoy, Varnish and the CDNs."
   - id: caching-in-depth
     part: "Caching"
     title: "Caching in depth"
-    lessons: []
+    outcome: "Run nginx's cache like an operator: watch the cache manager hold a cache under max_size and drop inactive items, restart nginx and serve HITs before the cache loader has read the disk, and tune both with their manager_ and loader_ parameters; see Vary multiply one URL into several cache files and normalise it with a map, and see why a response with Set-Cookie is never stored and what proxy_ignore_headers Set-Cookie would leak; cache large files in pieces with the slice module, $slice_range and proxy_cache_max_range_offset; use the FastCGI, uwsgi and SCGI caches as the twins of proxy_cache, with one run against PHP-FPM, and keep files with proxy_store; invalidate without NGINX Plus's proxy_cache_purge by deleting a file by its key's MD5, refreshing with a guarded bypass, short lifetimes and version keys; and put a CDN in front with s-maxage, Surrogate-Control, CDN-Cache-Control, stale-while-revalidate, purge APIs and surrogate keys, then compare the caches of Apache httpd, HAProxy, Varnish, Caddy, Traefik, Envoy and the CDNs."
+    sandbox: { addons: [nginx, nginx-apps] }
+    lessons:
+      - id: the-cache-manager-and-loader
+        title: "The cache manager and the cache loader"
+        objective: "Fill a cache past max_size and watch the cache manager remove the least recently used files within seconds, counted in disk blocks; watch inactive remove a fresh item nobody asks for; read the manager's rounds in manager_files, manager_threshold and manager_sleep and the watermark it keeps when the keys zone fills; restart nginx and get a HIT before the cache loader has run, read its log line, and size loader_files, loader_threshold and loader_sleep for a large cache."
+      - id: vary-and-cookies
+        title: "Vary and cookies"
+        objective: "See a Vary: Accept-Language response stored as one file per language, all with the same KEY line, and why Vary on User-Agent or a raw Accept-Encoding fills a cache with copies; know that Vary: * and a Vary longer than 128 bytes are never stored; normalise a header with a map, the key, proxy_set_header and proxy_ignore_headers Vary; see a response with Set-Cookie stay a MISS, what proxy_ignore_headers Set-Cookie leaks to every visitor and how proxy_hide_header stops it; and see that nginx caches answers to requests with an Authorization header unless told not to."
+      - id: slicing-large-files
+        title: "Slicing large files"
+        objective: "See a 100-byte range request make nginx fetch and store a whole 5 MB file, pass far ranges through uncached with proxy_cache_max_range_offset, then split the file into 1 MB pieces with the slice module, $slice_range in proxy_cache_key and proxy_set_header Range, read the 206 slice requests in the origin's log, serve a range from a single slice, and know what an ETag change or an origin without ranges does to a sliced download."
+      - id: fastcgi-uwsgi-and-scgi-caches
+        title: "The FastCGI, uwsgi and SCGI caches, and stores"
+        objective: "Map every proxy_cache directive to its fastcgi_, uwsgi_ and scgi_ twin in one table with the versions; cache PHP-FPM's answers with fastcgi_cache_path, fastcgi_cache and fastcgi_cache_valid, see every URL share one entry when fastcgi_cache_key is missing, and fix it with a key that holds the method, host and URI; skip the cache for PHP sessions with fastcgi_cache_bypass and fastcgi_no_cache; and keep files instead of cache entries with proxy_store and proxy_store_access, the twin of fastcgi_store, uwsgi_store and scgi_store."
+      - id: invalidation-without-purge
+        title: "Invalidation without purge"
+        objective: "Read what NGINX Plus's proxy_cache_purge and purger do, then get the same results in open source: delete one entry by the MD5 of its key, find every variant or a key prefix by the KEY line, replace an entry with a guarded proxy_cache_bypass refresh, keep lifetimes short, change a version in the key with a map, and know what the third-party ngx_cache_purge module offers and costs."
+      - id: a-cdn-in-front
+        title: "A CDN in front"
+        objective: "Tell a private cache from a shared one, see nginx obey s-maxage over max-age and its own X-Accel-Expires over both, send Surrogate-Control, CDN-Cache-Control and stale-while-revalidate to a CDN, know why nginx's missing Age header stacks lifetimes, purge a CDN by URL, prefix or surrogate key, and compare the caches of Apache httpd, HAProxy, Varnish, Caddy, Traefik, Envoy, Cloudflare, AWS CloudFront, Azure Front Door and Fastly."
   - id: tls-in-nginx
     part: "TLS and security"
-    title: "Tls in nginx"
-    lessons: []
+    title: "TLS in nginx"
+    outcome: "Serve HTTPS the way the configuring HTTPS servers guide describes: certificates with their chains in the right order, encrypted keys with ssl_password_file, and the obsolete ssl directive replaced by listen ... ssl; choose protocols (TLSv1 and TLSv1.1 off by default since 1.27.3), TLS 1.2 ciphers, TLS 1.3 suites through ssl_conf_command, and key exchange groups up to the X25519MLKEM768 hybrid on OpenSSL 3.5; make resumption work with the shared session cache, tickets, their timeout and keys shared across machines; pick certificates by SNI, serve RSA and ECDSA from one server and refuse unknown names with ssl_reject_handshake; load certificates per handshake through variables with ssl_certificate_cache (1.27.4) and compress them with ssl_certificate_compression (1.29.1); prove all of it with openssl s_client and testssl.sh; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: certificates-and-keys
+        title: "Certificates, keys and chains"
+        objective: "Turn on HTTPS with listen ... ssl, ssl_certificate and ssl_certificate_key, read a certificate and match it to its key with openssl, build a chain through an intermediate in the right order and see what a missing or misplaced certificate does, load an encrypted key with ssl_password_file, and know the engine, store and data key forms, ssl_engine, the removed ssl directive and the same directives in stream and mail."
+      - id: protocols-ciphers-and-groups
+        title: "Protocols, ciphers and key exchange"
+        objective: "Set ssl_protocols knowing the 1.27.3 default and OpenSSL's security level, choose TLS 1.2 ciphers with ssl_ciphers and ssl_prefer_server_ciphers, TLS 1.3 suites and other OpenSSL options with ssl_conf_command, find the post-quantum groups the node's OpenSSL 3.5 has, negotiate X25519MLKEM768 and narrow the list with ssl_ecdh_curve, and know when ssl_dhparam matters."
+      - id: sessions-and-tickets
+        title: "Session resumption: cache and tickets"
+        objective: "Resume sessions with openssl s_client and $ssl_session_reused, see what nginx's defaults do across a reload, keep sessions and rotating ticket keys in a shared cache with ssl_session_cache, set their lifetime with ssl_session_timeout, turn tickets off with ssl_session_tickets, share and rotate keys across machines with ssl_session_ticket_key, set them in the default server, and trade throughput for first-byte time with ssl_buffer_size."
+      - id: sni-and-several-certificates
+        title: "SNI, several certificates and ssl_reject_handshake"
+        objective: "Follow how SNI picks the server and its certificate and the Host header picks the server for the request, cover several names with SAN and wildcard certificates, serve RSA and ECDSA certificates from one server and see which one each client gets, and refuse handshakes for unknown names with ssl_reject_handshake and a 421 default server."
+      - id: certificates-by-variable
+        title: "Certificates by variable, the cache and compression"
+        objective: "Load certificates per handshake with variables and a map on $ssl_server_name, give the workers keys they can read, cache them with ssl_certificate_cache (1.27.4) and watch the valid time at work, know the data: form, and compress the certificate in TLS 1.3 with ssl_certificate_compression (1.29.1)."
+      - id: testing-tls
+        title: "Testing TLS with openssl and testssl.sh"
+        objective: "Check a server's chain, names, expiry, protocols and resumption with openssl s_client and x509, run testssl.sh against the lab with the lab CA and read its JSON with jq, write a baseline TLS configuration, know what NGINX Plus's ssl_key_log does and the client-side way to the same keys, and compare TLS configuration in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: certificates-and-acme
     part: "TLS and security"
     title: "Certificates and acme"
