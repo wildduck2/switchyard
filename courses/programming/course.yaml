@@ -1,0 +1,670 @@
+id: programming
+title: Programming fundamentals
+icon: code
+status: draft
+order: 0
+tagline: Think like a programmer, from your first program to data structures, in Rust.
+level: Beginner
+tags: [Programming, Rust, Problem solving]
+description: >-
+  The first course to take if you have never written a program. It teaches the ideas every
+  programmer uses, in every language: values and types, state, decisions and loops, functions, text,
+  lists and maps, structs and enums, errors, memory, testing, recursion, searching and sorting,
+  efficiency and data structures, then reading and writing files and organizing a real project. Each
+  idea comes first in plain words, then in Rust, whose compiler explains your mistakes and whose
+  types make your data visible. You write and fix real programs in your own sandbox, and the checks
+  build and run them. It ends with a project of your own design, a budget tracker, and a map of where
+  to go next in the catalog.
+sandbox: { profile: linux, addons: [rust], nodes: 1 }
+
+resources:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+    note: The official book; after this course, start it at chapter 4 with the Rust course.
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: guide
+    note: Short runnable examples of every feature this course uses.
+  - title: Rustlings
+    url: https://github.com/rust-lang/rustlings
+    kind: lab
+    note: Small exercises that make you fix programs, the same way this course's tasks do.
+  - title: The Rust standard library
+    url: https://doc.rust-lang.org/std/
+    kind: reference
+    note: Every type and function the course uses, with examples you can run.
+  - title: Exercism's Rust track
+    url: https://exercism.org/tracks/rust
+    kind: lab
+    note: Practice problems with free mentoring, for after each part of the course.
+  - title: Hello Algo
+    url: https://www.hello-algo.com/en/
+    kind: book
+    note: An illustrated book on data structures and algorithms, with Rust code for every one.
+  - title: How to Design Programs
+    url: https://htdp.org/
+    kind: book
+    note: Where the design recipe comes from; the clearest book on planning a program before writing it.
+
+modules:
+  - id: what-programming-is
+    part: First programs
+    title: What programming is
+    outcome: Explain what a program is and how source code becomes one, use the sandbox's terminal and editor, and build and run a Rust program you changed yourself.
+    lessons:
+      - id: what-a-program-is
+        title: What a program is
+        objective: Describe a program as exact instructions a computer follows, one step at a time.
+      - id: your-sandbox
+        title: Your sandbox, its terminal and its editor
+        objective: Move around folders, look at files and open a project in the editor with ten commands.
+      - id: your-first-program
+        title: Your first program
+        objective: Make a Cargo project, run it, and say what each file in it is for.
+      - id: from-source-to-running-program
+        title: From source code to a running program
+        objective: Explain what the compiler does, what it produces, and how that differs from an interpreter.
+      - id: change-it-break-it-fix-it
+        title: Change it, break it, fix it
+        objective: Change a program, break it on purpose, and read the error that comes back.
+
+  - id: values-and-types
+    part: First programs
+    title: Values and types
+    outcome: Use whole numbers, decimals, text, characters and true or false in a program, say which type each value has, and print values for people and for debugging.
+    lessons:
+      - id: what-a-value-is
+        title: Values and their types
+        objective: Say what a value and a type are, and why a program cares about the difference.
+      - id: whole-numbers
+        title: Whole numbers
+        objective: Pick an integer type by the range of numbers it has to hold.
+      - id: decimal-numbers
+        title: Decimal numbers
+        objective: Use f64 for measurements and know it is not exact.
+      - id: text-and-characters
+        title: Text and characters
+        objective: Write text and single characters, and tell a string from a char.
+      - id: true-and-false
+        title: True and false
+        objective: Use bool values and the questions that produce them.
+      - id: printing-values
+        title: Printing values
+        objective: Print values with {} and {:?}, with widths, alignment and decimal places.
+
+  - id: variables-and-state
+    part: First programs
+    title: Variables and state
+    outcome: Give values names, change them on purpose, reuse a name safely, and trace how a program's state changes line by line.
+    lessons:
+      - id: naming-values
+        title: Giving a value a name
+        objective: Bind a value to a name with let and choose names that say what they hold.
+      - id: changing-a-value
+        title: Changing a value
+        objective: Make a variable mutable and change it, and know why Rust asks you to say so.
+      - id: reusing-a-name
+        title: Reusing a name
+        objective: Shadow a variable and tell shadowing from changing a mutable one.
+      - id: constants
+        title: Values that never change
+        objective: Name fixed values with const.
+      - id: tracing-a-program
+        title: Tracing a program by hand
+        objective: Predict what a program prints by tracking every variable in a state table.
+
+  - id: expressions-and-operators
+    part: First programs
+    title: Expressions and operators
+    outcome: Compute with arithmetic, remainders, comparisons and logic, predict the order operators run in, and say what happens when a number does not fit its type.
+    lessons:
+      - id: arithmetic
+        title: Arithmetic and the order of operations
+        objective: Write arithmetic and predict which operator runs first.
+      - id: division-and-remainder
+        title: Division and remainder
+        objective: Use integer division and % to split, wrap and test numbers.
+      - id: comparing-values
+        title: Comparing values
+        objective: Compare values with ==, !=, <, >, <= and >=.
+      - id: and-or-not
+        title: And, or, not
+        objective: Combine true and false with &&, || and !, and know when the second half is skipped.
+      - id: when-a-number-does-not-fit
+        title: When a number does not fit
+        objective: Say what overflow is and what Rust does about it in a debug build.
+      - id: expressions-and-statements
+        title: Expressions and statements
+        objective: Tell an expression from a statement and use a block as a value.
+
+  - id: decisions
+    part: First programs
+    title: Decisions
+    outcome: Make a program choose between paths with if, else and match, and design conditions that are right on every input.
+    lessons:
+      - id: if-and-else
+        title: If and else
+        objective: Run code only when a condition is true, and other code when it is not.
+      - id: choosing-among-many
+        title: Choosing among many
+        objective: Chain else if and order the conditions so the right one wins.
+      - id: decisions-inside-decisions
+        title: Decisions inside decisions
+        objective: Nest decisions, and flatten them when nesting hides the logic.
+      - id: designing-conditions
+        title: Designing conditions
+        objective: Check a condition with a truth table and simplify it.
+      - id: match-on-values
+        title: Matching values
+        objective: Choose by value and by range with match, and cover every case.
+      - id: if-as-a-value
+        title: If as a value
+        objective: Use if and match to produce a value instead of setting a variable.
+
+  - id: repetition
+    part: First programs
+    title: Repetition
+    outcome: Repeat work with loop, while and for, count and add up as you go, stop at the right moment, and find and fix off-by-one errors and loops that never end.
+    lessons:
+      - id: loop-and-break
+        title: Loop and break
+        objective: Repeat until something happens, and leave the loop with break.
+      - id: while-loops
+        title: While a condition holds
+        objective: Repeat while a condition is true and make sure it becomes false.
+      - id: for-and-ranges
+        title: For and ranges
+        objective: Count through a range with for, forwards, backwards and in steps.
+      - id: counting-and-adding-up
+        title: Counting and adding up
+        objective: Keep a counter and a running total across a loop.
+      - id: searching-with-a-loop
+        title: Searching with a loop
+        objective: Stop at the first match with break, skip items with continue, and remember what you found.
+      - id: off-by-one-and-runaway-loops
+        title: Off-by-one errors and runaway loops
+        objective: Find a loop that runs once too often or never stops, and stop a runaway program.
+
+  - id: functions
+    part: First programs
+    title: Functions
+    outcome: Write functions with parameters and return values, say where each name can be used, draw the call stack, and split a program into functions that each do one job.
+    lessons:
+      - id: defining-functions
+        title: Defining and calling a function
+        objective: Name a piece of code and run it from anywhere in the program.
+      - id: parameters-and-return-values
+        title: Parameters and return values
+        objective: Pass values into a function and get one back.
+      - id: scope
+        title: Where a name lives
+        objective: Say which names a line of code can see, and why.
+      - id: the-call-stack
+        title: The call stack
+        objective: Draw the stack of calls a program makes and the values each call holds.
+      - id: breaking-a-program-into-functions
+        title: Breaking a program into functions
+        objective: Split a long main into functions that each do one job.
+      - id: pure-functions-and-side-effects
+        title: Pure functions and side effects
+        objective: Tell a function that only computes from one that changes the world, and prefer the first.
+
+  - id: errors-and-debugging
+    part: First programs
+    title: Errors and debugging
+    outcome: Read a compiler error and a panic, act on warnings, find a bug with printing, dbg! and a debugger, and follow one method for any bug.
+    lessons:
+      - id: reading-a-compiler-error
+        title: Reading a compiler error
+        objective: Read every part of a rustc error and go from it to the fix.
+      - id: warnings
+        title: Warnings
+        objective: Treat warnings as early bug reports and fix them.
+      - id: panics-and-backtraces
+        title: Panics and backtraces
+        objective: Read a panic message and a backtrace to the line that failed.
+      - id: print-debugging
+        title: Print debugging and dbg!
+        objective: Show what a program is doing with println! and dbg!.
+      - id: the-debugger
+        title: Stepping through code in a debugger
+        objective: Pause a program, step line by line and look at its variables.
+      - id: a-method-for-any-bug
+        title: A method for any bug
+        objective: Reproduce, shrink, guess and check until the cause is found.
+
+  - id: how-computers-store-data
+    part: Working with data
+    title: How computers store data
+    outcome: Explain how numbers, decimals and characters are stored as bits, convert between binary, decimal and hexadecimal, and predict the surprises that follow.
+    lessons:
+      - id: bits-and-bytes
+        title: Bits and bytes
+        objective: Say what a bit and a byte are and how many values n bits can hold.
+      - id: binary-and-hexadecimal
+        title: Binary and hexadecimal
+        objective: Convert numbers between decimal, binary and hexadecimal, by hand and in Rust.
+      - id: negative-numbers
+        title: Integer sizes and negative numbers
+        objective: Explain two's complement and why an i8 stops at 127.
+      - id: decimals-in-binary
+        title: Decimals in binary
+        objective: Explain why 0.1 + 0.2 is not 0.3 and compare decimals safely.
+      - id: characters-as-numbers
+        title: Characters as numbers
+        objective: Say how ASCII and Unicode give every character a number.
+      - id: memory-as-numbered-boxes
+        title: Memory as numbered boxes
+        objective: Picture memory as numbered bytes and a variable as a place in it.
+
+  - id: text
+    part: Working with data
+    title: Text
+    outcome: Build, search, split and change text, turn text into numbers and back, and handle any language's characters correctly.
+    lessons:
+      - id: strings-and-string-slices
+        title: String and &str
+        objective: Tell a String you own from a &str you look at, and convert between them.
+      - id: utf-8
+        title: Bytes and characters
+        objective: Explain why a string's length is in bytes and walk it by character.
+      - id: building-text
+        title: Building text
+        objective: Grow a String with push and push_str, and build one with format!.
+      - id: splitting-and-trimming
+        title: Splitting and trimming
+        objective: Break text into words, lines and fields and clean up their edges.
+      - id: text-to-numbers
+        title: From text to numbers and back
+        objective: Parse a number from text, handle text that is not one, and format numbers as text.
+      - id: searching-and-changing-text
+        title: Searching and changing text
+        objective: Find, replace and change the case of text.
+
+  - id: lists
+    part: Working with data
+    title: Lists
+    outcome: Store many values in arrays and vectors, reach any one by index without crashing, loop over them, and write the classic list algorithms by hand.
+    lessons:
+      - id: arrays
+        title: Arrays
+        objective: Keep a fixed number of values in an array.
+      - id: vectors
+        title: Vectors
+        objective: Grow and shrink a list with Vec.
+      - id: indexing-and-bounds
+        title: Indexing and its limits
+        objective: Reach an item by index, and use get when the index may be out of range.
+      - id: looping-over-a-list
+        title: Looping over a list
+        objective: Visit every item, with its position or to change it.
+      - id: slices
+        title: Slices
+        objective: Work on part of a list without copying it.
+      - id: list-algorithms
+        title: Classic list algorithms
+        objective: Write sum, maximum, count, filter and reverse by hand.
+
+  - id: structs
+    part: Working with data
+    title: Structs
+    outcome: Group related values into tuples and structs, give them methods, and model a real thing as a type.
+    lessons:
+      - id: tuples
+        title: Tuples
+        objective: Group a few values of different types without naming them.
+      - id: grouping-data-into-a-struct
+        title: Grouping data into a struct
+        objective: Define a struct with named fields and make a value of it.
+      - id: reading-and-changing-fields
+        title: Reading and changing fields
+        objective: Read and update fields, and build one struct from another.
+      - id: methods
+        title: Methods
+        objective: Give a struct behaviour with methods that read or change it.
+      - id: associated-functions
+        title: Associated functions and constructors
+        objective: Write a new function that builds a valid value.
+      - id: modelling-a-real-thing
+        title: Modelling a real thing
+        objective: Turn a description of something real into a struct, deriving Debug and PartialEq.
+
+  - id: enums-and-options
+    part: Working with data
+    title: Enums and options
+    outcome: Model a value that is one of several kinds with an enum, handle "maybe nothing" with Option instead of null, and match on both so no case is forgotten.
+    lessons:
+      - id: one-of-several-kinds
+        title: One of several kinds
+        objective: Define an enum for a value that is exactly one of a fixed set.
+      - id: enums-that-carry-data
+        title: Enums that carry data
+        objective: Attach different data to each kind.
+      - id: matching-every-case
+        title: Matching every case
+        objective: Use match so the compiler checks that every kind is handled.
+      - id: option-instead-of-null
+        title: Option instead of null
+        objective: Represent a value that may be missing with Option and handle both cases.
+      - id: if-let-and-let-else
+        title: If let and let else
+        objective: Handle the one case you care about without a full match.
+      - id: modelling-state
+        title: Modelling state with enums
+        objective: Model something that moves between states, so impossible states cannot be written.
+
+  - id: errors-as-values
+    part: Working with data
+    title: Errors as values
+    outcome: Handle failure with Result, pass errors up with ?, validate input before trusting it, and decide when a panic is the right answer.
+    lessons:
+      - id: result
+        title: Success or failure with Result
+        objective: Read a function's Result and handle both outcomes.
+      - id: handling-a-result
+        title: Handling a Result
+        objective: Choose between match, unwrap_or, expect and unwrap, and know what each costs.
+      - id: the-question-mark
+        title: Passing errors up with ?
+        objective: Return an error to the caller with ? instead of handling it everywhere.
+      - id: validating-input
+        title: Validating input
+        objective: Check input at the edge of a program and turn bad input into a clear error.
+      - id: your-own-error-type
+        title: Your own error type
+        objective: Describe the ways a function can fail with an enum and print them for people.
+      - id: panic-or-result
+        title: Panic or Result?
+        objective: Decide when a program should stop and when it should report and carry on.
+
+  - id: maps-and-sets
+    part: Working with data
+    title: Maps and sets
+    outcome: Look values up by key with HashMap and BTreeMap, count and group with them, keep unique values in a set, and choose the right collection for a job.
+    lessons:
+      - id: looking-up-by-key
+        title: Looking up by key
+        objective: Store and find values by key in a HashMap.
+      - id: counting-with-a-map
+        title: Counting with a map
+        objective: Count things with the entry API.
+      - id: grouping-with-a-map
+        title: Grouping with a map
+        objective: Gather items into groups by a key.
+      - id: sets
+        title: Sets
+        objective: Keep unique values, and find what two sets share or do not.
+      - id: maps-in-order
+        title: Maps in order
+        objective: Use BTreeMap when keys must come out sorted.
+      - id: choosing-a-collection
+        title: Choosing a collection
+        objective: Pick Vec, HashMap, HashSet or BTreeMap from what the program has to do.
+
+  - id: memory-and-ownership
+    part: Working with data
+    title: Memory and ownership
+    outcome: Explain the stack and the heap, predict when a value moves, is copied or is borrowed, and fix the compiler's ownership errors without cloning everything.
+    lessons:
+      - id: stack-and-heap
+        title: The stack and the heap
+        objective: Say what lives on the stack, what lives on the heap, and why.
+      - id: ownership-and-moves
+        title: Ownership and moves
+        objective: Predict when a value moves and why the old name can no longer be used.
+      - id: borrowing
+        title: Borrowing
+        objective: Lend a value with & so a function can read it without taking it.
+      - id: mutable-borrowing
+        title: Borrowing to change
+        objective: Lend a value with &mut, and follow the one-writer rule.
+      - id: clone-and-copy
+        title: Clone and copy
+        objective: Tell types that copy from types that move, and know what clone costs.
+      - id: ownership-and-functions
+        title: Ownership across functions
+        objective: Choose whether a function takes, borrows or returns a value.
+
+  - id: problem-solving
+    part: Thinking like a programmer
+    title: Problem solving
+    outcome: Turn a problem written in words into a working program with the design recipe, working examples first and breaking the problem into parts you can each solve.
+    lessons:
+      - id: understanding-the-problem
+        title: Understanding the problem
+        objective: Restate a problem, name its inputs and outputs and find what it leaves unsaid.
+      - id: examples-first
+        title: Examples first
+        objective: Work examples by hand, including the awkward ones, before writing code.
+      - id: planning-in-plain-words
+        title: Planning in plain words
+        objective: Write the steps in plain words, then turn each into code.
+      - id: breaking-it-down
+        title: Breaking it down
+        objective: Split a big problem into smaller ones until each is easy.
+      - id: the-design-recipe
+        title: The design recipe
+        objective: Go from signature to purpose, examples, body and tests for every function.
+      - id: when-you-are-stuck
+        title: When you are stuck
+        objective: Get unstuck by shrinking the problem, solving a simpler one, or reading the error again.
+
+  - id: testing
+    part: Thinking like a programmer
+    title: Testing
+    outcome: Write tests that check your code with cargo test, choose edge cases that find bugs, and write the test before the code.
+    lessons:
+      - id: your-first-test
+        title: Your first test
+        objective: Write a test function and run it with cargo test.
+      - id: assertions
+        title: Assertions
+        objective: Check results with assert!, assert_eq! and assert_ne!, with messages that help.
+      - id: running-tests
+        title: Running and reading tests
+        objective: Run one test or all of them and read a failure report.
+      - id: edge-cases
+        title: Edge cases
+        objective: Pick the inputs most likely to break a function.
+      - id: test-first
+        title: Writing the test first
+        objective: Write a failing test, then the code that makes it pass.
+      - id: tests-as-a-description
+        title: Tests as a description
+        objective: Use tests to say what code must do, including when it must panic.
+
+  - id: functions-as-values
+    part: Thinking like a programmer
+    title: Functions as values
+    outcome: Pass behaviour around with closures, rewrite loops as iterator chains, and write a first generic function bound by a trait.
+    lessons:
+      - id: closures
+        title: Closures
+        objective: Write a small function inline and pass it to another function.
+      - id: iterators
+        title: Iterators
+        objective: Explain an iterator as something you ask for the next item until it runs out.
+      - id: map-filter-collect
+        title: Map, filter and collect
+        objective: Transform and select items and gather the result into a collection.
+      - id: summing-searching-and-folding
+        title: Summing, searching and folding
+        objective: Reduce a list to one answer with sum, count, any, all, find, min, max and fold.
+      - id: loops-or-iterators
+        title: Loops or iterators?
+        objective: Rewrite a loop as a chain and back, and choose the clearer one.
+      - id: a-first-generic-function
+        title: A first generic function
+        objective: Write one function for many types, and a trait as a promise those types keep.
+
+  - id: recursion
+    part: Thinking like a programmer
+    title: Recursion
+    outcome: Solve problems with functions that call themselves, with a base case and a smaller step, trace them on the call stack, and know when a loop is better.
+    lessons:
+      - id: a-function-that-calls-itself
+        title: A function that calls itself
+        objective: Write and trace a function that calls itself.
+      - id: base-case-and-recursive-case
+        title: The base case and the recursive case
+        objective: Make every call smaller and every chain of calls end.
+      - id: recursion-on-the-call-stack
+        title: Recursion on the call stack
+        objective: Draw the call stack of a recursive function as it grows and unwinds.
+      - id: recursion-on-lists
+        title: Recursion on lists
+        objective: Sum, count and search a list by splitting off its first item.
+      - id: recursion-or-a-loop
+        title: Recursion or a loop?
+        objective: Turn a recursive function into a loop, and see when recursion is clearer.
+      - id: when-recursion-goes-wrong
+        title: When recursion goes wrong
+        objective: Recognize a stack overflow and a missing base case, and fix both.
+
+  - id: searching-and-sorting
+    part: Thinking like a programmer
+    title: Searching and sorting
+    outcome: Write linear and binary search and three sorting algorithms by hand, explain how each works, and use the standard library's versions.
+    lessons:
+      - id: linear-search
+        title: Linear search
+        objective: Find an item by looking at each in turn.
+      - id: binary-search
+        title: Binary search
+        objective: Find an item in a sorted list by halving the range each step.
+      - id: selection-sort
+        title: Selection sort
+        objective: Sort by picking the smallest item left again and again.
+      - id: insertion-sort
+        title: Insertion sort
+        objective: Sort by inserting each item into its place among the ones before it.
+      - id: merge-sort
+        title: Merge sort
+        objective: Sort by splitting the list in half, sorting each half and merging them.
+      - id: sorting-with-the-standard-library
+        title: Sorting with the standard library
+        objective: Use sort, sort_by_key, sort_unstable and binary_search, and know what stable means.
+
+  - id: efficiency
+    part: Thinking like a programmer
+    title: Efficiency
+    outcome: Count the steps an algorithm takes, describe its growth with Big-O, measure real running time, and choose an algorithm or collection by what it costs.
+    lessons:
+      - id: counting-steps
+        title: Counting steps
+        objective: Count how many steps a function takes for an input of size n.
+      - id: big-o
+        title: Big-O
+        objective: Describe how steps grow with the input, keeping only what matters as n gets large.
+      - id: common-growth-rates
+        title: Common growth rates
+        objective: Recognize O(1), O(log n), O(n), O(n log n) and O(n²) in code.
+      - id: measuring-time
+        title: Measuring time
+        objective: Time code with Instant in a release build and read the numbers honestly.
+      - id: what-collections-cost
+        title: What collections cost
+        objective: Compare searching a Vec with looking up a HashSet, and pushing with inserting at the front.
+      - id: choosing-by-cost
+        title: Choosing by cost
+        objective: Pick the algorithm and collection that fit the size of the problem.
+
+  - id: data-structures
+    part: Thinking like a programmer
+    title: Data structures
+    outcome: Build and use stacks, queues, linked lists, binary search trees and graphs, and search a graph breadth-first and depth-first.
+    lessons:
+      - id: stacks
+        title: Stacks
+        objective: Use a stack, last in first out, to undo actions and match brackets.
+      - id: queues
+        title: Queues
+        objective: Use a VecDeque as a queue, first in first out, to serve things in order.
+      - id: linked-lists
+        title: Linked lists
+        objective: Build a linked list with Box and compare it with a Vec.
+      - id: binary-search-trees
+        title: Binary search trees
+        objective: Insert into and search a binary search tree.
+      - id: graphs
+        title: Graphs
+        objective: Represent places and the links between them as an adjacency list.
+      - id: searching-a-graph
+        title: Searching a graph
+        objective: Visit a graph breadth-first and depth-first and find a shortest route.
+
+  - id: input-and-output
+    part: Real programs
+    title: Input and output
+    outcome: Read what a person types and the arguments a program was started with, read and write files, and report success or failure with an exit code.
+    lessons:
+      - id: reading-the-keyboard
+        title: Reading what someone types
+        objective: Read lines from standard input until it ends.
+      - id: command-line-arguments
+        title: Command-line arguments
+        objective: Read the arguments a program was started with and complain clearly about bad ones.
+      - id: reading-files
+        title: Reading files
+        objective: Read a file whole and line by line, and handle one that is not there.
+      - id: writing-files
+        title: Writing files
+        objective: Create, overwrite and append to a file.
+      - id: exit-codes
+        title: Exit codes and error output
+        objective: Report failure with an exit code and on standard error, not standard output.
+      - id: a-small-tool
+        title: A small tool
+        objective: Combine arguments, files and output into a word-counting tool.
+
+  - id: organizing-code
+    part: Real programs
+    title: Organizing code
+    outcome: Split a program into modules and files, separate a library from its binary, document it, use a crate, and keep it tidy with rustfmt and Clippy.
+    lessons:
+      - id: modules
+        title: Modules
+        objective: Group related code in a module and choose what it shows outside.
+      - id: modules-in-files
+        title: Modules in their own files
+        objective: Move modules into files and folders the way Cargo expects.
+      - id: a-library-and-a-binary
+        title: A library and a binary
+        objective: Put the logic in lib.rs and keep main.rs thin.
+      - id: documenting-code
+        title: Documenting code
+        objective: Write doc comments and read them with cargo doc.
+      - id: using-a-crate
+        title: Using a crate
+        objective: Add a dependency to Cargo.toml and use it.
+      - id: rustfmt-and-clippy
+        title: Rustfmt and Clippy
+        objective: Format code with rustfmt and fix what Clippy points out.
+
+  - id: capstone
+    part: Capstone
+    title: "Capstone: a budget tracker"
+    outcome: Build a command-line budget tracker from a written spec with the design recipe and tests first, using everything in the course, and know where to go next.
+    lessons:
+      - id: the-spec
+        title: The spec
+        objective: Read the tracker's spec and plan it with the design recipe.
+      - id: the-data-model
+        title: The data model
+        objective: Model entries, categories and amounts with structs and enums, test first.
+      - id: saving-and-loading
+        title: Saving and loading
+        objective: Keep the records in a text file and read them back, with clear errors for a bad line.
+      - id: the-commands
+        title: The commands
+        objective: Parse add, list and remove from the command line.
+      - id: reports
+        title: Reports
+        objective: Total spending by category and month with maps.
+      - id: finishing-touches
+        title: Finishing touches
+        objective: Make it lint-clean, documented and tested end to end.
+      - id: where-next
+        title: Where to go next
+        objective: Map what you now know to the catalog's next courses.

@@ -8,12 +8,17 @@ import { cn } from "@/lib/utils"
  * and Git's red from Simple Icons,
  * and for Rust, whose logo Simple Icons has in black, the orange of Ferris, its crab, which reads on
  * a light page and a dark one. Git's logo is the one exception to CC0: it is by Jason Long, under
- * CC BY 3.0.
+ * CC BY 3.0. The Programming course's `</>` is drawn here, since Simple Icons has no generic one.
  *
  * A new course adds its icon's name to `CourseIcon` in the kit, and its path here; the record
  * type is what makes a name without a drawing fail the type check.
  */
 const LOGOS: Record<CourseIconName, { title: string; color: string; d: string }> = {
+  code: {
+    title: "Programming",
+    color: "#7C3AED",
+    d: "M6.793 5.793A1 1 0 0 1 8.207 7.207L3.414 12l4.793 4.793a1 1 0 0 1-1.414 1.414l-5.5-5.5a1 1 0 0 1 0-1.414zM17.207 5.793a1 1 0 0 0-1.414 1.414L20.586 12l-4.793 4.793a1 1 0 0 0 1.414 1.414l5.5-5.5a1 1 0 0 0 0-1.414zM13.030 3.757a1 1 0 0 1 1.940.486l-4 16a1 1 0 0 1-1.940-.486z",
+  },
   docker: {
     title: "Docker",
     color: "#2496ED",
