@@ -262,11 +262,13 @@ $ ls -d ~/lab/cluster/n*/data/ledger-*
 ```console runnable
 $ for n in 1 2 3; do kafka-server-stop.sh --node-id=$n; done
 
-$ timeout 120 sh -c 'while pgrep -f "kafka[.]Kafka $HOME/lab/cluster/" >/dev/null; do sleep 1; done'; pgrep -fc 'kafka[.]Kafka /home/learner/lab/cluster/'
+$ timeout 60 sh -c 'while pgrep -f "kafka[.]Kafka $HOME/lab/cluster/" >/dev/null; do sleep 1; done' || pkill -KILL -f 'kafka[.]Kafka /home/learner/lab/cluster/'
+
+$ pgrep -fc 'kafka[.]Kafka /home/learner/lab/cluster/'
 0
 ```
 
-SIGTERM starts a **controlled shutdown**: each node asks the active controller to move its leaderships away, flushes its logs, and exits. The last node standing has nowhere to move anything and no quorum to ask, so it may take longer. `[.]` in the pattern matches a dot but not itself, so `pgrep` does not find its own `sh -c` command line. The wait prints nothing when it succeeds, and `pgrep -c` then prints how many processes match: 0, all three stopped within the 120 seconds.
+SIGTERM starts a **controlled shutdown**: each node asks the active controller to move its leaderships away, flushes its logs, and exits. The last node standing has nowhere to move anything and no quorum left to approve its shutdown. Sometimes it exits within seconds anyway; sometimes it waits five minutes for an approval that never comes, logs `Timed out waiting for the controller to approve controlled shutdown`, and only then exits. The wait gives the three nodes 60 seconds. `timeout` exits with 124 when the time runs out, so only then does `||` run `pkill -KILL`, which ends what is left at once. A lab cluster about to be thrown away loses nothing by it, and a node killed this way recovers its log the next time it starts. `[.]` in the pattern matches a dot but not itself, so `pgrep` does not find its own `sh -c` command line. `pgrep -c` then prints how many processes match: 0, all three are gone.
 
 Bring the course's node back. Its start script starts it as at boot and waits until it answers:
 
@@ -377,7 +379,7 @@ folder: /home/learner/lab/cluster
 hints:
   - "The lesson's `for` loop writes all three configs. Format with one `CID=$(kafka-storage.sh random-uuid)` and three `kafka-storage.sh format -t $CID -c ...`."
   - "Start all three with `-daemon` before waiting for `Kafka Server started` in each `server.log`."
-  - "Stop with `kafka-server-stop.sh --node-id=N`, wait until `pgrep` finds none, then run `/usr/local/lib/sandbox/start.d/kafka`."
+  - "Stop with `kafka-server-stop.sh --node-id=N`, wait until `pgrep` finds none, ending what is left after 60 seconds with `pkill -KILL`, then run `/usr/local/lib/sandbox/start.d/kafka`."
 checks:
   - name: three configs for nodes 1 to 3 on the right ports
     run: |
@@ -426,7 +428,7 @@ solution: |
   kafka-topics.sh --bootstrap-server localhost:9692 --create --topic ledger --partitions 3
   timeout 60 sh -c 'until [ "$(ls -d $HOME/lab/cluster/n*/data/ledger-* 2>/dev/null | wc -l)" -eq 9 ]; do sleep 1; done'
   for n in 1 2 3; do kafka-server-stop.sh --node-id=$n; done
-  timeout 120 sh -c 'while pgrep -f "kafka[.]Kafka $HOME/lab/cluster/" >/dev/null; do sleep 1; done'
+  timeout 60 sh -c 'while pgrep -f "kafka[.]Kafka $HOME/lab/cluster/" >/dev/null; do sleep 1; done' || pkill -KILL -f 'kafka[.]Kafka /home/learner/lab/cluster/'
   /usr/local/lib/sandbox/start.d/kafka
 ```
 
