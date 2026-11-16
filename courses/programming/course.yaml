@@ -370,7 +370,7 @@ modules:
         objective: Return an error to the caller with ? instead of handling it everywhere.
       - id: validating-input
         title: Validating input
-        objective: Check input at the edge of a program and turn bad input into a clear error.
+        objective: Check input at the edge of a program, think about what hostile input could do, and turn bad input into a clear error.
       - id: your-own-error-type
         title: Your own error type
         objective: Describe the ways a function can fail with an enum and print them for people.
@@ -398,6 +398,9 @@ modules:
       - id: maps-in-order
         title: Maps in order
         objective: Use BTreeMap when keys must come out sorted.
+      - id: how-a-hash-map-works
+        title: How a hash map works
+        objective: Explain hashing, buckets and collisions, and why a lookup is usually one step.
       - id: choosing-a-collection
         title: Choosing a collection
         objective: Pick Vec, HashMap, HashSet or BTreeMap from what the program has to do.
@@ -553,13 +556,13 @@ modules:
     lessons:
       - id: counting-steps
         title: Counting steps
-        objective: Count how many steps a function takes for an input of size n.
+        objective: Count how many steps a function takes for an input of size n, in the best and the worst case.
       - id: big-o
         title: Big-O
         objective: Describe how steps grow with the input, keeping only what matters as n gets large.
       - id: common-growth-rates
         title: Common growth rates
-        objective: Recognize O(1), O(log n), O(n), O(n log n) and O(n²) in code.
+        objective: Recognize O(1), O(log n), O(n), O(n log n) and O(n²) in code, and see why O(2ⁿ) and O(n!) are out of reach.
       - id: measuring-time
         title: Measuring time
         objective: Time code with Instant in a release build and read the numbers honestly.
@@ -581,6 +584,9 @@ modules:
       - id: queues
         title: Queues
         objective: Use a VecDeque as a queue, first in first out, to serve things in order.
+      - id: priority-queues
+        title: Priority queues
+        objective: Serve the most urgent item first with a BinaryHeap, and say what a heap is.
       - id: linked-lists
         title: Linked lists
         objective: Build a linked list with Box and compare it with a Vec.
@@ -638,6 +644,9 @@ modules:
       - id: using-a-crate
         title: Using a crate
         objective: Add a dependency to Cargo.toml and use it.
+      - id: code-other-people-wrote
+        title: Code other people wrote
+        objective: Use others' code honestly, with its licence and credit, and own what you ship.
       - id: rustfmt-and-clippy
         title: Rustfmt and Clippy
         objective: Format code with rustfmt and fix what Clippy points out.

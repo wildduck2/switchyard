@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship `courses/programming`, a beginner course that teaches programming from zero in Rust: 26 modules,
-155 lessons, a module exam each, graded in the sandbox on the existing `rust` add-on.
+158 lessons, a module exam each, graded in the sandbox on the existing `rust` add-on.
 
 **Architecture:** The lead sets up the outline, icon, capture node and task checker (Phase A). Writer agents in a
 workflow write one module each and a fresh reviewer per module checks it against the brief below (Phase B). The
@@ -47,7 +47,7 @@ lead gates and commits each module (Phase C). The whole-course runner verify, pu
 `apps/web/src/blocks/__tests__/course-icon.test.tsx`, `~/switchyard-helpers/programming/try.ts`.
 
 - [x] Worktree off `origin/main`, `bun install`.
-- [x] `bun run new:course programming`; outline of 26 modules and 155 lessons in `course.yaml`.
+- [x] `bun run new:course programming`; outline of 26 modules and 158 lessons in `course.yaml`.
 - [x] The `code` icon in the kit type, the compiler's list, the web drawing and its test.
 - [x] `prog-node` built (`mknode.sh`), `try.ts` written.
 - [ ] `bun run check` and the icon test pass; commit "Programming course: the outline and its icon".
@@ -120,7 +120,9 @@ something later, say "you will meet this in [[module-id]]".
 - `courses/programming/modules/<module>/shared/*.sh`: copy `mk.sh`, `lib.sh` and `warns.sh` verbatim from
   `courses/rust/modules/common-concepts/shared/`, then one setup script per lesson that has tasks.
 
-Read `docs/authoring.md` first: it is the format reference. Model your task style on
+Read `courses/programming/coverage.md`: every row that names one of your lessons (or `<your module>/*`) is a
+CS2023 topic that lesson must teach, and the research notes behind it are in
+`.superpowers/sdd/2026-11-16-programming/research.md`. Read `docs/authoring.md` first: it is the format reference. Model your task style on
 `courses/rust/modules/common-concepts/` (read `control-flow.md` and its `shared/`), but your tone is for a beginner.
 
 ### A lesson

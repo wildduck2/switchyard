@@ -79,7 +79,7 @@ ownership gives a concrete picture of memory that garbage-collected languages hi
 
 ## The module map
 
-26 modules in 5 parts, 155 lessons. The plan fixes the lesson split.
+26 modules in 5 parts, 158 lessons. The plan fixes the lesson split.
 
 **Part 1: First programs**
 1. `what-programming-is`: what a program is, source code and machine code, compilers and interpreters, why Rust;
