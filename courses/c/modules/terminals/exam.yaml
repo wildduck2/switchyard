@@ -1,0 +1,473 @@
+id: terminals-exam
+title: "[[terminals]] exam: Terminals"
+intro: |
+  The practical part asks you to read arrow keys in raw mode, emit the right escape
+  sequences to clear and position the cursor, and report the terminal's size. The checks
+  drive your programs in a real terminal, as the lessons' checks did.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-canonical-read
+    question: "A program does `read(STDIN_FILENO, &c, 1)` with the terminal left in its default (canonical) mode. You type `h`, `i`, Enter. When does the first `read` return, and with what byte?"
+    options:
+      - text: "After Enter, returning `h` first, because canonical mode delivers the whole line at once."
+        correct: true
+        why: Canonical mode buffers a line and hands it over only when Enter completes it.
+      - text: "Immediately after `h` is pressed, returning `h`."
+        why: That is raw mode; canonical mode waits for the line to be completed with Enter.
+      - text: "Never, because `read` cannot be used on a terminal in canonical mode."
+        why: "`read` works in both modes; canonical mode only changes when it returns."
+      - text: "After Enter, returning the newline byte `10` first."
+        why: 'The bytes arrive in order typed: `h`, then `i`, then the newline last.'
+    explain: "Canonical mode collects and echoes a line, delivering its bytes together when Enter is pressed. `read` returns `h` first, then `i`, then `10`."
+
+  - id: e-two-flags
+    question: "Which two `c_lflag` bits do you clear so a terminal reads one keystroke at a time with no echo?"
+    options:
+      - text: "`ICANON` and `ECHO`."
+        correct: true
+        why: Clearing ICANON ends line buffering; clearing ECHO stops keys from being printed.
+      - text: "`IXON` and `OPOST`."
+        why: Those control flow-control and output processing, not canonical mode or echo.
+      - text: "`ISIG` and `IEXTEN`."
+        why: ISIG controls signal keys and IEXTEN extended input; neither is line buffering or echo.
+      - text: "`CS8` and `PARENB`."
+        why: Those are `c_cflag` control bits for character size and parity, not local modes.
+    explain: "`ICANON` is canonical mode and `ECHO` is echo, both in `c_lflag`. Clear `ECHO | ICANON` to read raw keys."
+
+  - id: e-restore-atexit
+    question: "Why register the terminal-restoring function with `atexit` the moment you enter raw mode?"
+    options:
+      - text: "The terminal is session-wide state; without a restore on every exit path the shell is left unusable."
+        correct: true
+        why: "`atexit` runs the restore on any normal return or `exit`, so the terminal is always put back."
+      - text: "`atexit` is required before `tcsetattr` will accept new settings."
+        why: "`tcsetattr` needs no `atexit`; the registration is only about restoring on exit."
+      - text: "It makes raw mode apply only to your process and not the shell."
+        why: Raw mode always affects the shared terminal; the restore is what limits the damage.
+      - text: "Without it, `tcgetattr` cannot save the original settings."
+        why: "`tcgetattr` saves the settings regardless; `atexit` governs when they are restored."
+    explain: "Raw mode changes the terminal for the whole session. `atexit(restore)` guarantees the saved settings go back on every exit path, so the shell still works."
+
+  - id: e-tcsaflush
+    question: "What does `TCSAFLUSH` do that `TCSANOW` does not, when passed to `tcsetattr`?"
+    options:
+      - text: "It applies the change after queued output drains and discards input not yet read."
+        correct: true
+        why: TCSAFLUSH waits for output and flushes the input queue; TCSANOW applies immediately with no flush.
+      - text: "It restores the previous settings instead of applying new ones."
+        why: Neither value restores anything; both install the settings you pass.
+      - text: "It applies the change only to output modes, leaving input modes alone."
+        why: Both apply the whole struct; the difference is timing and flushing, not which modes.
+      - text: "It is the only value that works when `ECHO` is being cleared."
+        why: Any value works for any bit; the choice is about when and whether to flush.
+    explain: "`TCSAFLUSH` changes the terminal after pending output is sent and throws away unread input, so a half-typed line does not spill into raw mode."
+
+  - id: e-csi-trace
+    question: "In a fresh terminal a program writes exactly `\\x1b[2J\\x1b[4;7HX`. Where does `X` appear?"
+    options:
+      - text: "Row 4, column 7, on a cleared screen."
+        correct: true
+        why: "`\\x1b[2J` clears the display and `\\x1b[4;7H` moves the cursor to row 4, column 7."
+      - text: "Row 7, column 4, because column comes first."
+        why: The order is row then column, so `4;7` is row 4, column 7.
+      - text: "Row 2, column 4, reusing the `2` from the clear."
+        why: The `2` belongs to the `J` command; the position is the separate `4;7H` sequence.
+      - text: "Column 7 of the current row, since `2J` does not move the cursor."
+        why: The explicit `\\x1b[4;7H` sets both row and column before `X` is drawn.
+    explain: "`\\x1b[2J` erases the screen and `\\x1b[r;cH` positions the cursor at row `r`, column `c`, counted from 1. `X` lands at row 4, column 7."
+
+  - id: e-sgr-reset
+    question: "You print `\\x1b[31m`, then `alert`, then ` and more` with no further escape sequence. What is the color of ` and more`?"
+    options:
+      - text: "Red, because an SGR attribute stays in effect until another SGR changes it."
+        correct: true
+        why: SGR colors are sticky; everything after `\x1b[31m` is red until a reset or new color.
+      - text: "The default color, because color applies only to the next word."
+        why: There is no per-word scope; color persists until an SGR changes it.
+      - text: "Undefined, because terminals disagree."
+        why: 'The behaviour is well defined: the color holds until the next SGR, usually `\x1b[0m`.'
+      - text: "Red for `alert` only, reset by the space."
+        why: A space is an ordinary character; only an SGR sequence resets the attribute.
+    explain: "Send `\\x1b[0m` after a colored run to return to normal. Without it the color bleeds onto everything that follows."
+
+  - id: e-snprintf-build
+    question: "Why build a run-time cursor-move sequence with `snprintf` rather than `sprintf`?"
+    options:
+      - text: "`snprintf` is told the buffer size and never writes past it, even for a large row or column."
+        correct: true
+        why: A far cursor position can be longer than a small buffer; snprintf stops at the size you give it.
+      - text: "`sprintf` cannot format integers into a string."
+        why: "`sprintf` formats integers fine; the difference is only the bound on how much it writes."
+      - text: "`snprintf` adds the ESC byte for you."
+        why: You still write the ESC byte yourself; snprintf only bounds the write.
+      - text: "`sprintf` does not return the number of bytes written."
+        why: Both return the length; the safety difference is the size argument snprintf takes.
+    explain: "A cursor move to a far column can exceed a small buffer. `snprintf(seq, sizeof seq, ...)` bounds the write; `sprintf` overflows and the address sanitizer catches it."
+
+  - id: e-ioctl-pipe
+    question: "A drawing program runs as `./prog | cat` and calls `ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws)`. What happens?"
+    options:
+      - text: "The call returns -1 with errno ENOTTY, because a pipe has no window size."
+        correct: true
+        why: "`TIOCGWINSZ` is a terminal query; on a pipe it fails with ENOTTY ('Inappropriate ioctl for device')."
+      - text: "It returns the size of the terminal the pipe was launched from."
+        why: The call acts on fd 1, the pipe, which is not a terminal and has no size to report.
+      - text: "It returns 0 and fills `ws` with 80 by 24 as a default."
+        why: There is no automatic default; the call fails and you supply a fallback yourself.
+      - text: "The program receives SIGPIPE."
+        why: SIGPIPE is for writing to a closed pipe, not for an ioctl on one.
+    explain: "The window size is a terminal property. On a pipe `ioctl` fails with ENOTTY, which is why a drawing program checks `isatty` and the `ioctl` return."
+
+  - id: e-sigwinch-handler
+    question: "A `SIGWINCH` handler should do what, so the program stays correct?"
+    options:
+      - text: "Set a `volatile sig_atomic_t` flag and return; the main loop re-reads the size and redraws."
+        correct: true
+        why: A handler stays async-signal-safe by setting a flag; the non-safe work happens in the loop.
+      - text: "Call `ioctl` for the new size and redraw the screen immediately."
+        why: Doing I/O and redrawing in a handler is unsafe; defer it to the main loop via a flag.
+      - text: "Call `exit` so the program restarts with the new size."
+        why: A resize should redraw, not end the program.
+      - text: "Nothing; `SIGWINCH` is delivered to the terminal, not the program."
+        why: The terminal sends `SIGWINCH` to the foreground program, which must handle it to notice.
+    explain: "As in the signals module, the handler sets a flag and returns. The main loop sees the flag, calls `ioctl` for the new size, and redraws where that work is safe."
+
+  - id: e-pty-ends
+    question: "A child runs under `forkpty`. It calls `printf(\"hi\\n\")`. Where do those bytes come out?"
+    options:
+      - text: "Out of the master descriptor, for the parent to read."
+        correct: true
+        why: The child's stdout is the pty slave; its output flows to the master the parent reads.
+      - text: "Straight to the parent's standard output, bypassing the pty."
+        why: The child writes the slave; bytes reach the parent only when it reads the master.
+      - text: "To the real terminal the parent was launched from."
+        why: The child has no real terminal; only the pty slave, whose output appears on the master.
+      - text: "Nowhere until the parent writes to the master first."
+        why: The child may write at any time; the master read returns that data.
+    explain: "The slave is the child's stdout, so what it writes appears on the master. The parent reads the master to collect the child's output."
+
+  - id: e-pty-crlf
+    question: "Why does output read from a pty master carry `\\r\\n` line endings when the child printed only `\\n`?"
+    options:
+      - text: "The slave is a terminal, and a terminal's output processing turns `\\n` into `\\r\\n`."
+        correct: true
+        why: The pty slave applies the same OPOST/ONLCR translation a real terminal does.
+      - text: "`forkpty` adds a carriage return to every line it forwards."
+        why: "`forkpty` does no such rewriting; the slave's terminal line discipline does."
+      - text: "The master descriptor is opened in text mode."
+        why: There is no text mode on Linux; the `\\r` comes from the slave's output processing.
+      - text: "The child's `printf` emits `\\r\\n` on a pty automatically."
+        why: The child prints a plain `\\n`; the terminal slave is what adds the `\\r`.
+    explain: "A pty slave is a terminal, so its output processing maps `\\n` to `\\r\\n`. Data read from the master is in terminal form, and a parser strips the `\\r`."
+
+  - id: e-pty-eio
+    question: "A parent reads a pty master in a loop. The child exits. What does the next `read` on the master return on Linux?"
+    options:
+      - text: "-1 with errno EIO, which here just means the child's slave has closed."
+        correct: true
+        why: A pty master returns EIO, not a clean 0, when the slave side is gone.
+      - text: "0, a clean end of file, exactly as a pipe would."
+        why: A pipe returns 0, but a pty master reports the slave's departure as an EIO -1.
+      - text: "It blocks forever, since the master never reaches end of file."
+        why: The read returns promptly with EIO once the slave closes.
+      - text: "The last line again, re-read from a buffer."
+        why: There is no re-read; the read reports the slave is gone with EIO.
+    explain: "Treat both a 0 and an EIO -1 on a pty master as the end of the child's output. A loop of `while ((n = read(...)) > 0)` handles both by stopping on any non-positive return."
+
+  - id: e-foreground-signal
+    question: "You run a program in your shell and press Ctrl-C. The program and the shell are in different process groups. Who gets `SIGINT`?"
+    options:
+      - text: "The foreground process group, which is the program's, so the program dies and the shell survives."
+        correct: true
+        why: A keyboard signal goes to the terminal's foreground group only; the shell is in another group.
+      - text: "The shell, which forwards it to the program."
+        why: The terminal delivers the signal directly to the foreground group, not through the shell.
+      - text: "Every process attached to the terminal, shell included."
+        why: Only the foreground group receives it, which is why the shell lives on.
+      - text: "Only the single newest process."
+        why: It reaches the whole foreground group, not just one process.
+    explain: "The terminal turns Ctrl-C into `SIGINT` for the foreground process group. The shell put the program in front, so its group gets the signal and the shell's does not."
+
+  - id: e-sigstop-uncatchable
+    question: "`sigaction(SIGSTOP, &sa, NULL)` returns -1 with errno EINVAL. Why?"
+    options:
+      - text: "`SIGSTOP` cannot be caught, blocked or handled; it and `SIGKILL` always take their default action."
+        correct: true
+        why: The two are deliberately uncatchable so a stuck process can always be stopped or killed.
+      - text: "`SIGSTOP` is not a real signal number."
+        why: "`SIGSTOP` is a real signal; it simply cannot have a handler installed."
+      - text: "A handler for `SIGSTOP` must be set with `signal`, not `sigaction`."
+        why: Neither call can install one; the signal is uncatchable by design.
+      - text: "The `sa_mask` was not initialized."
+        why: The failure is intrinsic to `SIGSTOP`; no struct setup would make it succeed.
+    explain: "`SIGSTOP` and `SIGKILL` are the two signals a program cannot catch or block, so there is always a way to stop or kill it. To run code before suspending, catch `SIGTSTP` instead."
+
+  - id: e-sigtstp-catch
+    question: "Which signal does Ctrl-Z send, and why can an editor use it to restore the terminal before suspending?"
+    options:
+      - text: "`SIGTSTP`, which is catchable, so a handler runs cleanup and then suspends."
+        correct: true
+        why: Ctrl-Z sends SIGTSTP; a program may catch it to clean up before stopping itself.
+      - text: "`SIGSTOP`, caught by a handler installed first."
+        why: "`SIGSTOP` cannot be caught; Ctrl-Z sends the catchable `SIGTSTP`."
+      - text: "`SIGCONT`, which fires just before the stop."
+        why: "`SIGCONT` fires on resume, not before the stop."
+      - text: "`SIGINT`, the same as Ctrl-C."
+        why: Ctrl-C sends `SIGINT`; Ctrl-Z sends `SIGTSTP`.
+    explain: "Ctrl-Z sends `SIGTSTP`, which is catchable. The editor handles it, restores the terminal, then re-raises it with the default action to actually suspend."
+
+  - id: e-cmd-compile
+    kind: command
+    question: "Compile `main.c` to a program named `prog` under C23 with all the usual warnings on, using gcc."
+    accept:
+      - gcc -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^(gcc|cc) -std=c23 -Wall -Wextra main\.c -o prog$'
+    explain: "`-std=c23` selects the standard, `-Wall -Wextra` turn on the warnings, and `-o prog` names the output."
+
+  - id: e-cmd-catv
+    kind: command
+    question: "Run `./prog` and show the raw escape bytes it writes, with the ESC byte visible, by piping through a filter."
+    accept:
+      - ./prog | cat -v
+    pattern: '^\./prog \| cat -v$'
+    explain: "`cat -v` renders non-printing bytes visibly, showing the ESC byte as `^[` so you can read the escape sequences."
+
+  - id: e-cmd-reset
+    kind: command
+    question: "Your shell was left in raw mode by a crashed program and no longer echoes. Restore it to a sane state with one command."
+    accept:
+      - reset
+      - stty sane
+    pattern: '^(reset|stty sane)$'
+    explain: "`reset` reinitializes the terminal; `stty sane` restores sensible line settings. Either brings echo and line editing back."
+
+  - id: e-cmd-stty-size
+    kind: command
+    question: "Print the terminal's number of rows and columns using `stty`."
+    accept:
+      - stty size
+    pattern: '^stty size$'
+    explain: "`stty size` prints the current terminal's rows and columns, the same numbers `TIOCGWINSZ` returns."
+
+  - id: e-cmd-clear
+    kind: command
+    question: "Clear the terminal screen with a single command."
+    accept:
+      - clear
+      - tput clear
+    pattern: '^(clear|tput clear)$'
+    explain: "`clear` (and `tput clear`) sends the escape sequences that erase the screen and home the cursor."
+
+  - id: e-cmd-man-termios
+    kind: command
+    question: "Open the manual page for the `termios` interface, in section 3."
+    accept:
+      - man 3 termios
+    pattern: '^man 3 termios$'
+    explain: "The `termios` functions and the `struct termios` flags are documented in section 3 of the manual."
+
+  - id: e-cmd-man-pty
+    kind: command
+    question: "Open the overview manual page for pseudo-terminals, in section 7."
+    accept:
+      - man 7 pty
+    pattern: '^man 7 pty$'
+    explain: "`pty(7)` is the overview of how the master and slave ends of a pseudo-terminal work."
+
+  - id: e-cmd-tput-cols
+    kind: command
+    question: "Print just the number of columns of the current terminal using `tput`."
+    accept:
+      - tput cols
+    pattern: '^tput cols$'
+    explain: "`tput cols` queries the terminal and prints its column count, one of the values `TIOCGWINSZ` reports."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks drive your programs in a real terminal with scripted keys, as the lessons' checks did.
+  tasks:
+    - id: p-arrows
+      title: Respond to the arrow keys
+      goal: |
+        `~/lab/terminals/exam/arrows` ships a stub that reads lines in canonical mode.
+        Rewrite `main.c` so it turns off canonical mode and echo, reads bytes one at a
+        time, and recognises the arrow keys. Each arrow sends three bytes: ESC, `[`, then
+        one of `A` (up), `B` (down), `C` (right), `D` (left). Print the direction's name
+        on its own line for each arrow, and quit on `q`. Restore the terminal on exit.
+        Driven with Up, Right, Down, Left, then `q`, the screen must read exactly:
+
+        ```
+        up
+        right
+        down
+        left
+        ```
+      hints:
+        - "Clear `ECHO | ICANON`, then `read` one byte at a time; an arrow arrives as ESC, then `[`, then a letter."
+        - "When you read `\\x1b`, read the next two bytes and switch on the third: `A`, `B`, `C`, `D`."
+        - "Register a restore with `atexit`, and break the loop on `q`."
+      folder: /home/learner/lab/terminals/exam/arrows
+      setup: |
+        mkdir -p /home/learner/lab/terminals/exam/arrows
+        cd /home/learner/lab/terminals/exam/arrows
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            /* TODO: raw mode, then print up/down/left/right for the arrow keys, q quits */
+            int c;
+            while ((c = getchar()) != EOF) {
+                if (c == 'q') break;
+            }
+            return 0;
+        }
+        C
+      checks:
+        - name: each arrow prints its direction
+          run: |
+            cy-tty /home/learner/lab/terminals/exam/arrows "Up
+            Right
+            Down
+            Left
+            q"
+          expect: |-
+            up
+            right
+            down
+            left
+      solution: |
+        cd /home/learner/lab/terminals/exam/arrows
+        cat > main.c <<'C'
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <termios.h>
+        #include <unistd.h>
+
+        static struct termios orig;
+        static void restore(void) { tcsetattr(STDIN_FILENO, TCSAFLUSH, &orig); }
+
+        int main(void) {
+            tcgetattr(STDIN_FILENO, &orig);
+            atexit(restore);
+            struct termios raw = orig;
+            raw.c_lflag &= ~(ECHO | ICANON);
+            tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
+
+            char c;
+            while (read(STDIN_FILENO, &c, 1) == 1) {
+                if (c == 'q') break;
+                if (c == '\x1b') {
+                    char seq[2];
+                    if (read(STDIN_FILENO, &seq[0], 1) != 1) continue;
+                    if (read(STDIN_FILENO, &seq[1], 1) != 1) continue;
+                    if (seq[0] == '[') {
+                        switch (seq[1]) {
+                            case 'A': printf("up\n");    break;
+                            case 'B': printf("down\n");  break;
+                            case 'C': printf("right\n"); break;
+                            case 'D': printf("left\n");  break;
+                        }
+                    }
+                }
+            }
+            return 0;
+        }
+        C
+        cy-build .
+
+    - id: p-clear-home
+      title: Clear the screen and home the cursor
+      goal: |
+        `~/lab/terminals/exam/clear-home` ships a program that prints `DONE` with no
+        escape sequences. Rewrite `main.c` so it, in order: clears the whole screen, moves
+        the cursor to the top-left, and prints `DONE`. Write nothing else. The exact bytes
+        it must emit, with the ESC byte shown as `^[`, are:
+
+        ```
+        ^[[2J^[[HDONE
+        ```
+      hints:
+        - "Clear with `\\x1b[2J`, home the cursor with `\\x1b[H`, then print the word."
+        - "`\\x1b` is the escape byte; `cat -v` shows it as `^[`."
+        - "Print only those two sequences and `DONE`, with no trailing newline."
+      folder: /home/learner/lab/terminals/exam/clear-home
+      setup: |
+        mkdir -p /home/learner/lab/terminals/exam/clear-home
+        cd /home/learner/lab/terminals/exam/clear-home
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            /* TODO: clear the screen, home the cursor, then print DONE */
+            printf("DONE\n");
+            return 0;
+        }
+        C
+      checks:
+        - name: it emits the clear and home sequences then DONE
+          run: cy-run /home/learner/lab/terminals/exam/clear-home | cat -v
+          expect: "^[[2J^[[HDONE"
+      solution: |
+        cd /home/learner/lab/terminals/exam/clear-home
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            printf("\x1b[2J");
+            printf("\x1b[H");
+            printf("DONE");
+            return 0;
+        }
+        C
+        cy-build .
+
+    - id: p-winsize
+      title: Report the terminal size
+      goal: |
+        `~/lab/terminals/exam/winsize` ships a stub that prints `rows=0 cols=0`. Rewrite
+        `main.c` to read the real terminal size with the `TIOCGWINSZ` ioctl on standard
+        output and print it as `rows=<rows> cols=<cols>` followed by a newline. Checked in
+        an 80 by 24 terminal, the output must be exactly:
+
+        ```
+        rows=24 cols=80
+        ```
+      hints:
+        - "Fill a `struct winsize` with `ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws)` from `<sys/ioctl.h>`."
+        - "Print `ws.ws_row` then `ws.ws_col`."
+        - "Check the `ioctl` return; it needs a terminal to succeed."
+      folder: /home/learner/lab/terminals/exam/winsize
+      setup: |
+        mkdir -p /home/learner/lab/terminals/exam/winsize
+        cd /home/learner/lab/terminals/exam/winsize
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            /* TODO: read the real size with TIOCGWINSZ */
+            printf("rows=0 cols=0\n");
+            return 0;
+        }
+        C
+      checks:
+        - name: it prints the live terminal size
+          run: cy-tty /home/learner/lab/terminals/exam/winsize ""
+          expect: "rows=24 cols=80"
+      solution: |
+        cd /home/learner/lab/terminals/exam/winsize
+        cat > main.c <<'C'
+        #include <stdio.h>
+        #include <unistd.h>
+        #include <sys/ioctl.h>
+
+        int main(void) {
+            struct winsize ws;
+            if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == -1)
+                return 1;
+            printf("rows=%d cols=%d\n", ws.ws_row, ws.ws_col);
+            return 0;
+        }
+        C
+        cy-build .
