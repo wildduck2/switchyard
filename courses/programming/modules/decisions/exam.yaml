@@ -1,0 +1,572 @@
+id: decisions-exam
+title: "[[decisions]] exam: Decisions"
+intro: |
+  Many of the questions are short programs to trace by hand. The practical part asks you to fix a leap-year rule, put FizzBuzz's conditions in the right order, and turn a chain that sets a season into a `match` that gives one.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-if-skipped
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let stock = 0;
+
+          if stock > 0 {
+              println!("In stock");
+          }
+          println!("Done");
+      }
+      ```
+    options:
+      - text: "Only `Done`"
+        correct: true
+      - "`In stock`, then `Done`"
+      - Nothing
+    explain: "`0 > 0` is `false`, so the block is skipped, and the line after it runs either way."
+
+  - id: e-equal-price
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let mut balance = 100;
+          let price = 100;
+
+          if price < balance {
+              balance = balance - price;
+              println!("paid");
+          } else {
+              println!("declined");
+          }
+          println!("{balance}");
+      }
+      ```
+    options:
+      - text: "`declined`, then `100`"
+        correct: true
+      - "`paid`, then `0`"
+      - "`declined`, then `0`"
+    explain: "`100 < 100` is `false`, so the `else` block runs and the balance is never changed. A shop would want `<=` here."
+
+  - id: e-number-condition
+    question: "`let count = 2;` and then `if count { println!(\"not empty\"); }`. What happens?"
+    options:
+      - text: "It does not build: E0308, expected `bool`, found integer"
+        correct: true
+      - "It prints `not empty`, since 2 is not 0"
+      - It builds, and prints nothing
+    explain: "A condition must be a `bool`. Write the question you mean: `if count > 0`."
+
+  - id: e-assign-in-condition
+    question: "`if level = 3 { ... }` What does rustc say?"
+    options:
+      - text: "E0308, expected `bool`, found `()`, with help: you might have meant to compare for equality"
+        correct: true
+      - Nothing; it sets `level` to 3 and runs the block
+      - "E0384, cannot assign twice to an immutable variable"
+    explain: "One `=` gives a variable a value and produces `()`. `==` asks whether two values are equal."
+
+  - id: e-boundary-slip
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let score = 80;
+
+          if score > 80 {
+              println!("B or better");
+          } else if score > 60 {
+              println!("pass");
+          } else {
+              println!("fail");
+          }
+      }
+      ```
+    options:
+      - text: "`pass`"
+        correct: true
+      - "`B or better`"
+      - "`B or better`, then `pass`"
+    explain: "`80 > 80` is `false`, so a score of exactly 80 falls to the next rung. `>=` would include it."
+
+  - id: e-wide-first
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let temperature = 30;
+
+          if temperature > 10 {
+              println!("warm");
+          } else if temperature > 25 {
+              println!("hot");
+          } else {
+              println!("cold");
+          }
+      }
+      ```
+    options:
+      - text: "`warm`"
+        correct: true
+      - "`hot`"
+      - "`warm`, then `hot`"
+    explain: "The first true condition wins, and `30 > 10` is true. The narrower `temperature > 25` must come first."
+
+  - id: e-separate-ifs
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let n = 12;
+
+          if n % 2 == 0 {
+              println!("even");
+          }
+          if n % 3 == 0 {
+              println!("divisible by 3");
+          }
+          if n > 10 {
+              println!("big");
+          }
+      }
+      ```
+    options:
+      - text: "`even`, `divisible by 3` and `big`, on three lines"
+        correct: true
+      - "Only `even`"
+      - "`even` and `divisible by 3`"
+    explain: "These are three separate decisions, and all three conditions are true for 12."
+
+  - id: e-chain-stops
+    question: |
+      The same three conditions, joined into one chain with `else if`. What does it print now?
+
+      ```rust
+      fn main() {
+          let n = 12;
+
+          if n % 2 == 0 {
+              println!("even");
+          } else if n % 3 == 0 {
+              println!("divisible by 3");
+          } else if n > 10 {
+              println!("big");
+          }
+      }
+      ```
+    options:
+      - text: "Only `even`"
+        correct: true
+      - "`even`, `divisible by 3` and `big`"
+      - Nothing, because there is no final `else`
+    explain: "A chain runs at most one block: the first whose condition is true."
+
+  - id: e-nested-trace
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let is_member = false;
+          let total = 70;
+
+          if is_member {
+              if total > 50 {
+                  println!("free delivery and a gift");
+              } else {
+                  println!("free delivery");
+              }
+          } else {
+              if total > 50 {
+                  println!("free delivery");
+              } else {
+                  println!("delivery costs 5");
+              }
+          }
+      }
+      ```
+    options:
+      - text: "`free delivery`"
+        correct: true
+      - "`free delivery and a gift`"
+      - "`delivery costs 5`"
+    explain: "`is_member` is `false`, so the outer `else` block runs, and inside it `70 > 50` is `true`."
+
+  - id: e-nest-is-and
+    question: "`if is_open { if has_stock { println!(\"Buy now\"); } }`, and neither `if` has an `else`. Which one condition does the same?"
+    options:
+      - text: "`if is_open && has_stock`"
+        correct: true
+      - "`if is_open || has_stock`"
+      - "`if !is_open && !has_stock`"
+    explain: "The inner line runs only when both are true, which is what `&&` asks."
+
+  - id: e-precedence
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let a = true;
+          let b = false;
+          let c = false;
+
+          if a || b && c {
+              println!("yes");
+          } else {
+              println!("no");
+          }
+      }
+      ```
+    options:
+      - text: "`yes`"
+        correct: true
+      - "`no`"
+    explain: "`&&` is worked out before `||`, so this is `a || (b && c)`, which is `true || false`. With brackets as `(a || b) && c`, it would be `no`."
+
+  - id: e-de-morgan
+    question: "Which condition is the same as `!(is_open && has_stock)`?"
+    options:
+      - text: "`!is_open || !has_stock`"
+        correct: true
+      - "`!is_open && !has_stock`"
+      - "`is_open || has_stock`"
+    explain: "\"Not both\" means at least one is missing. Put `!` on each part and swap `&&` for `||`."
+
+  - id: e-opposite
+    question: "Which condition is true exactly when `age >= 18` is false?"
+    options:
+      - text: "`age < 18`"
+        correct: true
+      - "`age <= 18`"
+      - "`age > 18`"
+    explain: "The opposite of `>=` is `<`. An age of exactly 18 makes `age >= 18` true, so its opposite must leave 18 out."
+
+  - id: e-rows
+    question: "A condition is built from three `bool` parts. How many rows does its truth table have?"
+    options:
+      - text: "8"
+        correct: true
+      - "6"
+      - "3"
+      - "9"
+    explain: "Each part doubles the rows: 2 × 2 × 2 is 8."
+
+  - id: e-chained-comparison
+    question: "`if 1 <= n <= 9 { println!(\"one digit\"); }` What happens?"
+    options:
+      - text: "It does not build: comparison operators cannot be chained"
+        correct: true
+      - It builds, and is true when `n` is from 1 to 9
+      - It builds, and is always true
+    explain: "Write it as two comparisons joined by `&&`: `1 <= n && n <= 9`."
+
+  - id: e-match-codes
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let code = 404;
+
+          match code {
+              200 => println!("OK"),
+              301 | 302 => println!("moved"),
+              400..=499 => println!("a mistake in the request"),
+              500..=599 => println!("a mistake on the server"),
+              _ => println!("unknown"),
+          }
+      }
+      ```
+    options:
+      - text: "`a mistake in the request`"
+        correct: true
+      - "`unknown`"
+      - "`a mistake on the server`"
+    explain: "404 is in the range `400..=499`, both ends included."
+
+  - id: e-match-overlap
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let n = 15;
+
+          match n {
+              1..=20 => println!("a"),
+              10..=30 => println!("b"),
+              _ => println!("c"),
+          }
+      }
+      ```
+    options:
+      - text: "`a`"
+        correct: true
+      - "`b`"
+      - "`a`, then `b`"
+      - It does not build, because the ranges overlap
+    explain: "15 fits both ranges, and the first arm that fits is the one that runs."
+
+  - id: e-match-exhaustive
+    question: "`let volume: u8 = 7;` and `match volume { 0 => println!(\"muted\"), 1..=10 => println!(\"on\"), }`. What happens?"
+    options:
+      - text: "It does not build: E0004, `11_u8..=u8::MAX` not covered"
+        correct: true
+      - "It prints `on`"
+      - It builds, and does nothing for a volume over 10
+    explain: "A `match` must cover every value its type can hold, and a `u8` goes up to 255. Add an arm for `11..=255`, or `_`."
+
+  - id: e-fare-value
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let km = 12;
+
+          let fare = if km <= 5 { 3 } else { 3 + (km - 5) * 2 };
+
+          println!("{fare}");
+      }
+      ```
+    options:
+      - text: "`17`"
+        correct: true
+      - "`3`"
+      - "`20`"
+      - "`14`"
+    explain: "`12 <= 5` is `false`, so `fare` is the `else` block's value: `3 + 7 * 2`, and `*` comes before `+`, so 17."
+
+  - id: e-points-value
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let grade = 'B';
+
+          let points = match grade {
+              'A' => 4,
+              'B' => 3,
+              'C' => 2,
+              _ => 0,
+          };
+
+          println!("{points}");
+      }
+      ```
+    options:
+      - text: "`3`"
+        correct: true
+      - "`B`"
+      - "`0`"
+    explain: "The `match` is the value of the arm that fits, and `'B' => 3` fits."
+
+  - id: e-missing-else
+    question: "`let price = if is_member { 8 };` What does rustc say?"
+    options:
+      - text: "E0317: `if` may be missing an `else` clause"
+        correct: true
+      - Nothing; `price` is 8 or 0
+      - Nothing; `price` is 8, or the program panics
+    explain: "When `is_member` is `false` there is no value for `price`. An `if` without `else` gives `()`."
+
+  - id: e-semicolon
+    question: "`let price = if is_member { 8; } else { 10 };` Why does it not build?"
+    options:
+      - text: "The semicolon makes the first block's value `()`, and the `else` block gives a number"
+        correct: true
+      - "An `if` cannot be on the right of `let`"
+      - The `else` block needs a semicolon too
+    explain: "rustc says `if` and `else` have incompatible types, and helps: consider removing this semicolon."
+
+  - id: e-between
+    kind: command
+    question: "Type the condition, with no `if` and no brackets, that is true when `age` is from 13 to 19, both included."
+    accept:
+      - age >= 13 && age <= 19
+      - 13 <= age && age <= 19
+    pattern: '^((age >= 13|13 <= age|age > 12|12 < age) && (age <= 19|19 >= age|age < 20|20 > age)|(age <= 19|19 >= age|age < 20|20 > age) && (age >= 13|13 <= age|age > 12|12 < age))$'
+    placeholder: age ...
+
+  - id: e-weekend-pattern
+    kind: command
+    question: "In `match day { ... }`, type the pattern for an arm that fits both 6 and 7, and nothing else."
+    accept:
+      - 6 | 7
+      - 6..=7
+    pattern: '^(6 ?\| ?7|7 ?\| ?6|6 ?\.\.= ?7)$'
+    placeholder: "6 ..."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task's **Prepare the sandbox for this task** button makes its project in `~/lab/decisions/exam`. As in the lessons, the checks also run your programs with other values in their `let` lines, so keep those lines.
+  tasks:
+    - id: p-leap-year
+      title: Leap years
+      goal: |
+        A year is a leap year when it divides by 4, except that a year dividing by 100 is a leap year only if it also divides by 400. So 2024 and 2000 are leap years, and 2023 and 1900 are not. `~/lab/decisions/exam/leap_year` only checks the 4, and calls 1900 a leap year. Fix its condition so that it prints `1900 is not a leap year`, and is right for every year. Keep the line `let year = 1900;` and leave no warnings.
+      hints:
+        - "\"Divides by 4\" is `year % 4 == 0`."
+        - "Write the rule as a truth table first: which of 2024, 2023, 1900 and 2000 divide by 4, by 100, by 400?"
+      folder: /home/learner/lab/decisions/exam/leap_year
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: 1900 is not a leap year
+          run: sy-run /home/learner/lab/decisions/exam/leap_year
+          expect: 1900 is not a leap year
+        - name: Every kind of year is right
+          run: |
+            @include shared/cases.sh
+            cases /home/learner/lab/decisions/exam/leap_year year=2024 year=2023 year=1900 year=2000 year=2100 year=2400 year=1996 year=1
+          expect: |-
+            when year is 2024: 2024 is a leap year
+            when year is 2023: 2023 is not a leap year
+            when year is 1900: 1900 is not a leap year
+            when year is 2000: 2000 is a leap year
+            when year is 2100: 2100 is not a leap year
+            when year is 2400: 2400 is a leap year
+            when year is 1996: 1996 is a leap year
+            when year is 1: 1 is not a leap year
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/decisions/exam/leap_year
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/decisions/exam/leap_year
+        cat > src/main.rs <<'RS'
+        fn main() {
+            let year = 1900;
+
+            if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) {
+                println!("{year} is a leap year");
+            } else {
+                println!("{year} is not a leap year");
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-fizzbuzz
+      title: FizzBuzz for one number
+      goal: |
+        FizzBuzz is a counting game: say `Fizz` for a number that divides by 3, `Buzz` for one that divides by 5, `FizzBuzz` for one that divides by both, and the number itself otherwise. `~/lab/decisions/exam/fizzbuzz` says `Fizz` for 15. Fix its chain so that it prints `FizzBuzz` for the 15 in the program, and the right word, or the number, for every number. Keep the line `let number = 15;` and leave no warnings.
+      hints:
+        - "The first true condition wins. Which of the three conditions is the narrowest?"
+      folder: /home/learner/lab/decisions/exam/fizzbuzz
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: 15 is FizzBuzz
+          run: sy-run /home/learner/lab/decisions/exam/fizzbuzz
+          expect: FizzBuzz
+        - name: Every number gets the right answer
+          run: |
+            @include shared/cases.sh
+            cases /home/learner/lab/decisions/exam/fizzbuzz number=1 number=3 number=5 number=7 number=9 number=10 number=15 number=30 number=45
+          expect: |-
+            when number is 1: 1
+            when number is 3: Fizz
+            when number is 5: Buzz
+            when number is 7: 7
+            when number is 9: Fizz
+            when number is 10: Buzz
+            when number is 15: FizzBuzz
+            when number is 30: FizzBuzz
+            when number is 45: FizzBuzz
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/decisions/exam/fizzbuzz
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/decisions/exam/fizzbuzz
+        cat > src/main.rs <<'RS'
+        fn main() {
+            let number = 15;
+
+            if number % 15 == 0 {
+                println!("FizzBuzz");
+            } else if number % 3 == 0 {
+                println!("Fizz");
+            } else if number % 5 == 0 {
+                println!("Buzz");
+            } else {
+                println!("{number}");
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-season
+      title: The season as a value
+      goal: |
+        `~/lab/decisions/exam/season` sets a `mut` variable in a chain of `if` and `else if`. Rewrite it so that `season` gets its value from one `match` on `month`, with no `mut` and no `if` left in the program, printing the same as now for every month: 12, 1 and 2 are `winter`, 3 to 5 `spring`, 6 to 8 `summer`, 9 to 11 `autumn`, and any other number `unknown`. For the 7 in the program that is `month 7: summer`. Keep the line `let month = 7;` and leave no warnings.
+      hints:
+        - "`let season = match month { 12 | 1 | 2 => \"winter\", 3..=5 => \"spring\", ... };`"
+        - "The `\"unknown\"` the chain started with becomes the `_` arm."
+      folder: /home/learner/lab/decisions/exam/season
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Month 7 is summer
+          run: sy-run /home/learner/lab/decisions/exam/season
+          expect: "month 7: summer"
+        - name: Every month has its season, and other numbers are unknown
+          run: |
+            @include shared/cases.sh
+            cases /home/learner/lab/decisions/exam/season month=1 month=2 month=3 month=5 month=6 month=8 month=9 month=11 month=12 month=0 month=13
+          expect: |-
+            when month is 1: month 1: winter
+            when month is 2: month 2: winter
+            when month is 3: month 3: spring
+            when month is 5: month 5: spring
+            when month is 6: month 6: summer
+            when month is 8: month 8: summer
+            when month is 9: month 9: autumn
+            when month is 11: month 11: autumn
+            when month is 12: month 12: winter
+            when month is 0: month 0: unknown
+            when month is 13: month 13: unknown
+        - name: The lines with mut, with if, and with match
+          run: |
+            grep -c -w mut /home/learner/lab/decisions/exam/season/src/main.rs
+            grep -c -w if /home/learner/lab/decisions/exam/season/src/main.rs
+            grep -c -w match /home/learner/lab/decisions/exam/season/src/main.rs
+          expect: |-
+            0
+            0
+            1
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/decisions/exam/season
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/decisions/exam/season
+        cat > src/main.rs <<'RS'
+        fn main() {
+            let month = 7;
+
+            let season = match month {
+                12 | 1 | 2 => "winter",
+                3..=5 => "spring",
+                6..=8 => "summer",
+                9..=11 => "autumn",
+                _ => "unknown",
+            };
+
+            println!("month {month}: {season}");
+        }
+        RS
+        cargo run
