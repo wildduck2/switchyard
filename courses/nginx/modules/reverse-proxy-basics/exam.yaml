@@ -333,6 +333,9 @@ practical:
             location /admin/ {
                 allow 203.0.113.0/24;
                 deny  all;
+                try_files /nothing-here @admin;
+            }
+            location @admin {
                 return 200 "admin for $remote_addr\n";
             }
         }
@@ -373,6 +376,9 @@ practical:
             location /admin/ {
                 allow 203.0.113.0/24;
                 deny  all;
+                try_files /nothing-here @admin;
+            }
+            location @admin {
                 return 200 "admin for $remote_addr\n";
             }
         }

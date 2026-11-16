@@ -103,7 +103,7 @@ The replacement happens early: configured in `http` or `server`, as soon as the 
 ## Logs and access rules follow
 
 ```console runnable
-$ sudo sed -i 's|^    location = /port {|    location /office/ {\n        allow 203.0.113.0/24;\n        deny  all;\n        return 200 "welcome $remote_addr\\n";\n    }\n&|' /etc/nginx/conf.d/whoami.conf; sudo nginx -t && sudo nginx -s reload
+$ sudo sed -i 's|^    location = /port {|    location /office/ {\n        allow 203.0.113.0/24;\n        deny  all;\n        try_files /nothing-here @office;\n    }\n    location @office {\n        return 200 "welcome $remote_addr\\n";\n    }\n&|' /etc/nginx/conf.d/whoami.conf; sudo nginx -t && sudo nginx -s reload
 nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
 nginx: configuration file /etc/nginx/nginx.conf test is successful
 
@@ -115,7 +115,7 @@ welcome 203.0.113.7
 ```
 <!-- capture: welcome for the forwarded client, its address first in the access log, 403 for the proxy itself and for the untrusted 127.0.0.2 -->
 
-The `sed` adds an `/office/` location, open to 203.0.113.0/24 only ([[access-control-and-auth]] teaches `allow` and `deny`); `\\n` in the sed command becomes `\n` in the file, the newline of the `return` text.
+The `sed` adds an `/office/` location, open to 203.0.113.0/24 only ([[access-control-and-auth]] teaches `allow` and `deny`); `\\n` in the sed command becomes `\n` in the file, the newline of the `return` text. The answer comes from a named location that `try_files` passes to: `return` runs before the access checks, so a `return` in `/office/` itself would answer everyone, `allow` and `deny` never consulted ([[access-control-and-auth]] shows the trap).
 
 - **`welcome 203.0.113.7`**: `allow` checked the replaced address.
 - **The access log line** starts with `$remote_addr`, now the client's. The stock `main` format ends with `"$http_x_forwarded_for"`, which shows the header as it came.
@@ -370,6 +370,9 @@ setup: |
       location /office/ {
           allow 203.0.113.0/24;
           deny  all;
+          try_files /nothing-here @office;
+      }
+      location @office {
           return 200 "welcome $remote_addr\n";
       }
   }
@@ -413,6 +416,9 @@ solution: |
       location /office/ {
           allow 203.0.113.0/24;
           deny  all;
+          try_files /nothing-here @office;
+      }
+      location @office {
           return 200 "welcome $remote_addr\n";
       }
   }
