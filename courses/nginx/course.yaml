@@ -657,12 +657,50 @@ modules:
         objective: "Read nginx.org's security advisories and the 2024-2026 history, decide from nginx -V, the package version and the configuration whether a server is affected, patch nginx and its modules from held packages, and know what a WAF adds: ModSecurity v3 with the ModSecurity-nginx connector and the OWASP Core Rule Set 4, paranoia levels, anomaly scoring, DetectionOnly and false positives, Coraza, and a virtual patch in plain nginx; then compare hardening in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: stream-tcp-and-udp
     part: "Beyond HTTP"
-    title: "Stream tcp and udp"
-    lessons: []
+    title: "Stream: TCP, UDP and mail"
+    outcome: "Proxy protocols nginx does not parse: the stream block beside http, its seven phases from post-accept to content, return as a content handler that runs after the access rules, sessions read in the stream access and error logs with their 200, 400, 403, 500, 502 and 503 statuses; TCP balanced over a stream upstream with a shared zone, round robin, hash with consistent, least_conn, least_time (1.31.0) and random, failures counted only when connecting, proxy_next_upstream, the connect and idle timeouts, proxy_half_close and per-connection byte rates; UDP sessions built from datagrams that end with proxy_responses, proxy_requests or proxy_timeout, reuseport, a dead UDP server found only by a timeout, and DNS put behind nginx with dig; TLS routed by SNI and ALPN without decrypting it through ssl_preread and a map, stream virtual servers with server_name (1.25.5), the directives that come from the default server, and the preread trap for server-speaks-first protocols; the PROXY protocol v1 and v2 (v2 sent since 1.31.4) read with set_real_ip_from and sent to back ends, TLS terminated in stream and re-encrypted with proxy_ssl, pass (1.25.5) to hand a connection to another listener; per-client connection limits with limit_conn, session logs filtered with if=, map, geo, split_clients, set and njs in stream; the mail proxy run for POP3 with an auth_http server, its request and response headers, PROXY and realip for mail, IMAP, SMTP, STARTTLS and XCLIENT as configuration; and compare with HAProxy, Envoy, Traefik, Caddy, Apache httpd, NGINX Plus and the cloud layer 4 load balancers."
+    lessons:
+      - id: how-stream-works
+        title: "How nginx handles TCP and UDP"
+        objective: "Place the stream block in the main context through an included file and keep to one of it, find the stream modules in nginx -V and the dynamic .so files, proxy a TCP echo server with listen and proxy_pass, follow a session through the post-accept, pre-access, access, SSL, preread, content and log phases, refuse clients with allow and deny and see that a refused client gets only a closed connection, answer with return as a content handler that runs after access, and read the stream access log and the error log's while initializing session lines."
+      - id: tcp-proxying-and-balancing
+        title: "TCP proxying and balancing"
+        objective: "Balance TCP connections over a stream upstream group and explain its zone, choose round robin, weights, hash with consistent, least_conn, least_time (1.31.0) or random, stop a back end and watch nginx try the next one with proxy_next_upstream, know that max_fails counts only connect errors and timeouts in stream, set proxy_connect_timeout and proxy_timeout, keep the reply of a request-then-FIN protocol with proxy_half_close, cap bytes per second with proxy_upload_rate and proxy_download_rate, and name the NGINX Plus health checks and their open-source substitutes."
+      - id: udp-and-dns
+        title: "UDP proxying and DNS"
+        objective: "Proxy UDP with listen ... udp, see how nginx builds sessions from datagrams and ends them with proxy_responses, proxy_requests or proxy_timeout, explain why multi-datagram sessions want reuseport, watch a dead UDP back end found only by a timeout that ends in 502 with no retry, put the lab DNS server behind nginx on UDP and TCP from one server and query it with dig, list several resolvers with a short proxy_timeout so a dead one is found quickly, and know that QUIC can be carried but not routed by name."
+      - id: ssl-preread-and-sni-routing
+        title: "ssl_preread and SNI routing"
+        objective: "Read the ClientHello with ssl_preread and route TLS connections by $ssl_preread_server_name through a map without decrypting them, route on ALPN and on $ssl_preread_protocol to share one port between TLS and plain TCP, name stream virtual servers with server_name (1.25.5) and know which directives come from the default server, size preread_buffer_size and preread_timeout, keep server-speaks-first protocols away from preread, and know what Encrypted Client Hello leaves to read."
+      - id: proxy-protocol-tls-and-pass
+        title: "The PROXY protocol, TLS termination and pass"
+        objective: "Send the PROXY protocol v1 and v2 (1.31.4) to back ends and read their headers on the echo servers, accept it with listen ... proxy_protocol and trust senders with set_real_ip_from, read $proxy_protocol_addr and the v2 TLVs, terminate TLS in stream with listen ... ssl and the stream ssl directives, re-encrypt to a back end with proxy_ssl and verify it, and hand a connection to a local http server with pass (1.25.5) so the client address survives."
+      - id: limits-logs-and-mail
+        title: "Limits, logs and the mail proxy"
+        objective: "Limit the connections each client address may hold with the stream limit_conn and read the refused session as 503 in the logs, keep only failed sessions with access_log if=, place map, geo, split_clients, set and the njs directives in stream, run nginx's mail proxy for POP3 with an nginx auth_http server and read the request headers it sends and the response headers it obeys, carry the client address to the mail proxy with the PROXY protocol and set_real_ip_from, configure IMAP and SMTP with STARTTLS, XCLIENT and the mail timeouts, and compare stream and mail proxying in HAProxy, Envoy, Traefik, Caddy, Apache httpd and the cloud load balancers."
   - id: njs-scripting
     part: "Beyond HTTP"
-    title: "Njs scripting"
-    lessons: []
+    title: "njs scripting"
+    outcome: "Program nginx in JavaScript with njs 1.0 on the QuickJS engine: load the njs modules with load_module, choose js_engine qjs over the deprecated njs engine, import ES modules with js_path and js_import, answer requests with js_content and the request object (arguments, headers, bodies, variables, redirects, streaming, logging and exceptions), compute variables lazily with js_set and keep state with js_var, decide access with js_access (an HMAC JWT check in open source), call internal locations with r.subrequest and hand over with r.internalRedirect, change responses with js_header_filter and js_body_filter and know their limits, call other services with ngx.fetch and its resolver and TLS directives, share counters and caches between workers with js_shared_dict_zone and ngx.shared, run timers with js_periodic, script TCP sessions in stream with js_access, js_preread and js_filter, test modules with the njs command-line tool and know when not to script at all; with a comparison with OpenResty's Lua, Angie, Apache httpd's mod_lua, HAProxy's Lua and SPOE, Envoy's Lua, Wasm and ext_proc, Caddy and Traefik plugins and the CDNs' edge functions."
+    lessons:
+      - id: njs-and-quickjs
+        title: "njs, QuickJS and a first handler"
+        objective: "Say what njs is and is not, tell the njs engine from QuickJS and why 1.0 deprecates the first, find the njs packages, modules and command-line tool on the node, load the module with load_module at the top of nginx.conf, write a first ES module and answer a location with js_content, name imports with js_import and find them with js_path, see a syntax error stop nginx -t, read the ngx and njs objects, and know how a handler runs: a context per request, reused under QuickJS, no threads and which integration points may wait."
+      - id: the-request-object
+        title: "Content handlers and the request object"
+        objective: "Read a request in js_content through r.method, r.uri, r.args, r.headersIn, r.rawHeadersIn, r.remoteAddress and r.httpVersion, answer with r.return, redirects and multi-value headers, stream a response with r.sendHeader, r.send and r.finish, read a JSON body with r.requestText, read and write nginx variables through r.variables, log with r.log, r.warn, r.error and ngx.log at the right error_log level, and read the 500 and the error log line an exception leaves."
+      - id: variables-access-and-subrequests
+        title: "js_set, js_var, js_access and subrequests"
+        objective: "Compute a variable in JavaScript with js_set, prove it runs once per request only where it is referenced and every time with nocache, route an A/B split to upstream groups with it, keep a writable variable with js_var, check an HMAC-signed JWT with js_access and pass its subject upstream, ask an auth service through r.subrequest and continue in a named location with r.internalRedirect, and say when auth_request or split_clients does the job without code."
+      - id: header-and-body-filters
+        title: "Header and body filters"
+        objective: "Change response headers with js_header_filter (remove, add, rewrite every Set-Cookie), change the body with js_body_filter, r.sendBuffer and the last flag, clear Content-Length when the length changes, choose buffer_type, stop filtering with r.done, and know the limits: no waiting, chunks that split a match, compressed bodies, the cost, and sub_filter for plain replacements."
+      - id: fetch-shared-dicts-and-timers
+        title: "ngx.fetch, shared dictionaries and timers"
+        objective: "Call back ends from a handler with ngx.fetch and Promise.all, read the Response object, give fetch a resolver for names and a trusted CA for HTTPS, read the js_fetch_* directives, count and cache in shared memory with js_shared_dict_zone and ngx.shared (types, timeouts, evict, ttl and state files), know NGINX Plus's keyval and the open-source equivalent, and run a health poller every two seconds with js_periodic."
+      - id: stream-cli-and-testing
+        title: "njs in stream, the CLI and testing"
+        objective: "Load njs for stream, refuse clients with js_access, route a TCP session from its first bytes with js_preread and js_var, rewrite the bytes with js_filter, run code in the njs command-line tool on the QuickJS engine, test a module's pure functions and a mocked request object with it, debug from the error log, decide when not to use njs, and compare scripting in OpenResty, Angie, Apache httpd, HAProxy, Envoy, Caddy, Traefik and the CDNs."
   - id: modules-and-building-from-source
     part: "Beyond HTTP"
     title: "Modules and building from source"
