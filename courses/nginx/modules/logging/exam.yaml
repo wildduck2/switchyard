@@ -1,0 +1,389 @@
+id: logging-exam
+title: "[[logging]] exam: Logging"
+intro: |
+  The theory part asks about the access log and its formats, escaping and JSON, buffers, conditions and log paths, the error log and its levels, syslog, rotation and the debug log. The practical part asks you to write a JSON access log that always parses, a log of failed requests only, and an error log sent to syslog.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-combined
+    question: '`access_log /var/log/nginx/a.log;` names no format. Which one is used?'
+    options:
+      - text: '`combined`, which nginx always has'
+        correct: true
+      - '`main`, from the stock `nginx.conf`'
+      - 'The format of the `http` level''s `access_log`'
+      - 'None: a format is required'
+    explain: '`combined` cannot be redefined; `main` is `combined` with `$http_x_forwarded_for`.'
+
+  - id: e-replace
+    question: 'A server sets `access_log /var/log/nginx/shop.log main;`. Does it still write to the `http` level''s `/var/log/nginx/access.log`?'
+    options:
+      - text: 'No: an `access_log` at a level replaces the ones it would inherit'
+        correct: true
+      - 'Yes: logs add up across levels'
+      - 'Only for errors'
+      - 'Only if both use `main`'
+    explain: 'List both in the server to keep both; several at one level all apply.'
+
+  - id: e-ends
+    question: 'A request starts in `location /a/ { access_log off; rewrite ^ /b/ last; }` and ends in `/b/`, which logs. Is it logged?'
+    options:
+      - text: 'Yes, in `/b/`''s log: a request is logged where processing ends'
+        correct: true
+      - 'No: its first location turned logging off'
+      - 'Twice'
+      - 'Only with `log_subrequest on`'
+    explain: '`$request` still shows the original line; `$uri` shows `/b/`.'
+
+  - id: e-request-time
+    question: 'What does `$request_time` measure?'
+    options:
+      - text: 'From the first byte read from the client to the log write after the last byte was sent, so a slow client makes it long'
+        correct: true
+      - 'Only the time nginx spent before the first byte of the response'
+      - 'The upstream''s response time'
+      - 'The time the request waited in the accept queue'
+    explain: '`$upstream_response_time` is the back end''s share.'
+
+  - id: e-escape-default
+    question: 'With the default escaping, what does a user agent of `a"b` look like in the log?'
+    options:
+      - text: '`a\x22b`'
+        correct: true
+      - '`a\"b`'
+      - '`a"b`'
+      - '`-`'
+    explain: 'Quotes, backslashes and bytes below 32 or above 126 become `\xXX`, which is not valid JSON.'
+
+  - id: e-json-quote
+    question: 'Why must `$upstream_response_time` be quoted in a JSON format?'
+    options:
+      - text: 'It is empty without an upstream and a list such as `0.002, 1.003` after a retry, neither a JSON number'
+        correct: true
+      - 'It is always a string of letters'
+      - 'nginx refuses it otherwise'
+      - 'It contains a newline'
+    explain: '`$status`, `$body_bytes_sent` and `$request_time` are safe as bare numbers.'
+
+  - id: e-buffer
+    question: '`access_log /var/log/nginx/a.log main buffer=64k flush=5s;` When are buffered lines written?'
+    options:
+      - text: 'When the next line does not fit, when the oldest is 5 s old, and when the worker reopens its logs or shuts down'
+        correct: true
+      - 'Only when the buffer is full'
+      - 'At every request'
+      - 'Only at a reload'
+    explain: 'Each worker has its own buffer, so the lines are not in time order.'
+
+  - id: e-buffer-var
+    question: 'What does `nginx -t` say about `access_log /var/log/nginx/$host.log main buffer=32k;`?'
+    options:
+      - text: 'It refuses it: buffered logs cannot have variables in their name'
+        correct: true
+      - 'It accepts it and buffers per host'
+      - 'It warns and ignores the buffer'
+      - 'It asks for `open_log_file_cache`'
+    explain: 'A file whose name comes from the request is opened for each line.'
+
+  - id: e-if
+    question: '`access_log ... if=$log_it;` When is the request skipped?'
+    options:
+      - text: 'When `$log_it` is `0` or empty'
+        correct: true
+      - 'When `$log_it` is `off` or `false`'
+      - 'When `$log_it` is set'
+      - 'When the `if` directive of the location is false'
+    explain: 'A map read at log time can test `$status` or `$request_time`.'
+
+  - id: e-path-owner
+    question: '`access_log /var/log/nginx/$host.log;` logs nothing and the error log has `Permission denied`. What fixes it?'
+    options:
+      - text: 'A directory the worker user can write to, such as `install -d -o nginx -m 750 /var/log/nginx/hosts`, with `root` set in the same server'
+        correct: true
+      - 'Running the workers as root'
+      - '`open_log_file_cache on`'
+      - 'Quoting the path'
+    explain: 'Logs with fixed names are opened by the master as root; these by the worker.'
+
+  - id: e-stream
+    question: 'What is the stream module''s default `access_log`?'
+    options:
+      - text: '`off`, and there is no predefined format: `access_log` must name one'
+        correct: true
+      - '`logs/access.log combined`'
+      - 'The http access log'
+      - 'syslog'
+    explain: 'Stream sessions are logged only when you ask.'
+
+  - id: e-levels
+    question: 'Which list goes from least to most severe?'
+    options:
+      - text: '`debug`, `info`, `notice`, `warn`, `error`, `crit`, `alert`, `emerg`'
+        correct: true
+      - '`emerg`, `alert`, `crit`, `error`, `warn`, `notice`, `info`, `debug`'
+      - '`info`, `debug`, `notice`, `warn`, `error`, `alert`, `crit`, `emerg`'
+      - '`debug`, `notice`, `info`, `warn`, `error`, `crit`, `emerg`, `alert`'
+    explain: 'A level writes its own messages and the more severe ones.'
+
+  - id: e-error-off
+    question: 'What does `error_log off;` do?'
+    options:
+      - text: 'Writes the error log to a file named `off` under the prefix'
+        correct: true
+      - 'Turns the error log off'
+      - 'Fails `nginx -t`'
+      - 'Sends errors to syslog'
+    explain: 'Raise the level instead, or use `/dev/null`.'
+
+  - id: e-pri
+    question: 'What priority does an access log message sent with `facility=local5` and the default severity carry? (`local5` is 21, `info` is 6.)'
+    options:
+      - text: '`<174>`'
+        correct: true
+      - '`<27>`'
+      - '`<190>`'
+      - '`<126>`'
+    explain: 'Facility times 8 plus severity: 21 × 8 + 6.'
+
+  - id: e-syslog-loss
+    question: 'nginx sends its access log to a syslog server over UDP, and the server is down for a minute. What happens to those lines?'
+    options:
+      - text: 'They are lost: nginx does not buffer, queue or retry them'
+        correct: true
+      - 'nginx keeps them in a buffer and sends them later'
+      - 'nginx writes them to the access log file instead'
+      - 'nginx refuses requests until the server is back'
+    explain: '`buffer=` is not even allowed with `syslog:`.'
+
+  - id: e-reopen-create
+    question: 'Why does the package''s logrotate file say `create 640 nginx adm`?'
+    options:
+      - text: 'A log nginx creates itself at a reopen is mode 644 with group root, readable by everyone; logrotate makes the new file with the right mode and owner first'
+        correct: true
+      - 'nginx cannot create files'
+      - 'So that nginx does not need the `USR1` signal'
+      - 'It compresses the new file'
+    explain: 'nginx opens the existing file at the reopen and keeps its mode.'
+
+  - id: e-debug-stock
+    question: '`error_log /var/log/nginx/e.log debug;` on the stock `/usr/sbin/nginx` writes no `[debug]` lines. Why?'
+    options:
+      - text: 'The binary was built without `--with-debug`; `nginx-debug` has the debug code'
+        correct: true
+      - 'The level must be `debug_http`'
+      - '`debug` needs `debug_connection`'
+      - 'Debug lines go to syslog only'
+    explain: '`nginx -V` shows the configure arguments.'
+
+  - id: e-debug-connection
+    question: 'What does `debug_connection 192.0.2.10;` in `events` do on `nginx-debug`?'
+    options:
+      - text: 'Logs connections from 192.0.2.10 at `debug`, and the others at the `error_log` level'
+        correct: true
+      - 'Logs only connections from 192.0.2.10'
+      - 'Blocks 192.0.2.10'
+      - 'Nothing without `error_log ... debug`'
+    explain: 'The stock binary accepts it with a warning and ignores it.'
+
+  - id: e-plus
+    question: 'Which of these are NGINX Plus only?'
+    options:
+      - text: '`session_log_zone` and `session_log`'
+        correct: true
+      - text: '`error_log ... json` and `error_log_tag` (1.29.8)'
+        correct: true
+      - '`log_format ... escape=json`'
+      - '`access_log ... if=`'
+    explain: 'Open-source nginx logs each request in JSON and aggregates or correlates afterwards.'
+
+  - id: e-haproxy
+    question: 'How does HAProxy write its logs?'
+    options:
+      - text: 'It sends them to a syslog server, or to `stdout`/`stderr`; it writes no files itself'
+        correct: true
+      - 'To files it rotates itself'
+      - 'Only to its runtime API'
+      - 'In JSON files by default'
+    explain: 'Caddy is the one that rotates its own files.'
+
+  - id: e-cmd-reopen
+    kind: command
+    question: 'Make the system nginx reopen its log files with `kill` and its pid file, `/run/nginx.pid`, as logrotate''s `postrotate` does.'
+    accept:
+      - sudo kill -USR1 $(cat /run/nginx.pid)
+    pattern: '^(sudo )?kill -(s )?USR1 (\$\(cat /run/nginx\.pid\)|"\$\(cat /run/nginx\.pid\)"|`cat /run/nginx\.pid`)$'
+    explain: '`nginx -s reopen` sends the same signal after reading the configuration.'
+
+  - id: e-cmd-debug-v
+    kind: command
+    question: 'Print the version and configure arguments of the debug binary, to see `--with-debug`.'
+    accept:
+      - nginx-debug -V
+    pattern: '^(sudo )?(/usr/sbin/)?nginx-debug -V$'
+    explain: 'The stock `nginx -V` has the same arguments without `--with-debug`.'
+
+practical:
+  intro: |
+    Three tasks on the system nginx. Each says which file to write; test with `sudo nginx -t` and apply with `sudo nginx -s reload`.
+  tasks:
+    - id: p-json
+      title: A JSON log that always parses
+      goal: |
+        Write `/etc/nginx/conf.d/api.conf`: a server on port 80 for `api.example.test` that answers `api` and a newline, and logs every request to `/var/log/nginx/api.json` in a format named `apijson`, one JSON object per line, with the keys `status` (a number), `method`, `uri`, `agent` (`$http_user_agent`), `request_id` and `upstream` (`$upstream_addr`), all strings but `status`. Every line must parse, whatever the client sends.
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/api.conf
+        sudo nginx -s reload
+      hints:
+        - "`log_format apijson escape=json '{\"status\":$status,\"method\":\"$request_method\",...}';`"
+        - "`$upstream_addr` is empty here: keep it in quotes."
+      checks:
+        - name: A request is logged with all six keys
+          run: |
+            curl -sS -m 5 -o /dev/null 'http://api.example.test/exam?x=1' 2>&1
+            tail -n 1 /var/log/nginx/api.json 2>&1 | jq -c '{status, method, uri, upstream, id: (.request_id | test("^[0-9a-f]{32}$"))}' 2>&1
+          expect: '{"status":200,"method":"GET","uri":"/exam","upstream":"","id":true}'
+          within: 30
+        - name: An awkward user agent parses and comes back the same
+          run: |
+            curl -sS -m 5 -o /dev/null -A 'q "x" \ y' http://api.example.test/agent 2>&1
+            tail -n 1 /var/log/nginx/api.json | jq -r .agent 2>&1
+          expect: 'q "x" \ y'
+        - name: status is a number
+          run: tail -n 1 /var/log/nginx/api.json | jq -r '.status | type' 2>&1
+          expect: number
+      solution: |
+        sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+        log_format  apijson  escape=json
+            '{"status":$status,"method":"$request_method","uri":"$uri",'
+            '"agent":"$http_user_agent","request_id":"$request_id","upstream":"$upstream_addr"}';
+
+        server {
+            listen        80;
+            server_name   api.example.test;
+            access_log    /var/log/nginx/api.json  apijson;
+            default_type  text/plain;
+            return        200 "api\n";
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-failures
+      title: Failures only, and no health checks
+      goal: |
+        Write `/etc/nginx/conf.d/shop.conf`: a server on port 80 for `shop.example.test` that answers `shop` and a newline for every path, except that paths under `/broken/` answer 500 and `/health` answers `ok` and a newline. It writes, in `main`, only the requests whose status is 500 or more to `/var/log/nginx/shop-failures.log`, writes nothing to the shared `access.log`, and never logs `/health`.
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/shop.conf /var/log/nginx/shop-failures.log
+        sudo nginx -s reload
+      hints:
+        - "`map $status $failed { ~^5 1; default 0; }` and `access_log /var/log/nginx/shop-failures.log main if=$failed;`"
+        - "`location = /health { access_log off; return 200 \"ok\\n\"; }`"
+      checks:
+        - name: A 500 is logged in shop-failures.log
+          run: |
+            p=/broken/b-$$
+            curl -sS -m 5 -o /dev/null -w '%{http_code}\n' "http://shop.example.test$p" 2>&1
+            grep -c "GET $p HTTP/1.1\" 500 " /var/log/nginx/shop-failures.log 2>&1
+          expect: |
+            500
+            1
+          within: 30
+        - name: A 200 is logged nowhere
+          run: |
+            p=/fine-$$
+            curl -sS -m 5 "http://shop.example.test$p" 2>&1
+            echo "failures $(grep -c "GET $p " /var/log/nginx/shop-failures.log) access $(grep -c "GET $p " /var/log/nginx/access.log)"
+          expect: |
+            shop
+            failures 0 access 0
+        - name: /health answers ok and is logged nowhere
+          run: |
+            b=$(cat /var/log/nginx/shop-failures.log /var/log/nginx/access.log 2>/dev/null | grep -c 'GET /health')
+            curl -sS -m 5 http://shop.example.test/health 2>&1
+            a=$(cat /var/log/nginx/shop-failures.log /var/log/nginx/access.log 2>/dev/null | grep -c 'GET /health')
+            if [ "$a" = "$b" ]; then echo "not logged"; else echo "logged $((a - b)) time(s)"; fi
+          expect: |
+            ok
+            not logged
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        map $status $failed {
+            ~^5      1;
+            default  0;
+        }
+
+        server {
+            listen        80;
+            server_name   shop.example.test;
+            access_log    /var/log/nginx/shop-failures.log  main  if=$failed;
+            default_type  text/plain;
+
+            location / {
+                return  200 "shop\n";
+            }
+            location /broken/ {
+                return  500;
+            }
+            location = /health {
+                access_log  off;
+                return      200 "ok\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-syslog-errors
+      title: Errors to syslog
+      goal: |
+        The setup starts a syslog listener on UDP `127.0.0.1:5514` that appends each message to `~/lab/syslog/received.txt`. Write `/etc/nginx/conf.d/static.conf`: a server on port 80 for `static.example.test` that serves `/usr/share/nginx/html` and sends its error log, from `error` up, to that listener with the tag `web_err` and the default facility, instead of to the main error log file.
+      setup: |
+        mkdir -p /home/learner/lab/syslog
+        cat > /home/learner/lab/syslog/listen.py <<'EOF'
+        import socket, sys
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("127.0.0.1", int(sys.argv[1])))
+        with open(sys.argv[2], "a", encoding="utf-8") as out:
+            while True:
+                data, peer = s.recvfrom(65535)
+                out.write(data.decode("utf-8", "replace") + "\n")
+                out.flush()
+        EOF
+        fuser -k 5514/udp > /dev/null 2>&1
+        i=0; while ss -Hlun 'sport = :5514' | grep -q . && [ $i -lt 40 ]; do i=$((i + 1)); sleep 0.25; done
+        setsid -f timeout 3600 python3 /home/learner/lab/syslog/listen.py 5514 /home/learner/lab/syslog/received.txt > /dev/null 2>&1 < /dev/null
+        i=0; until ss -Hlun 'sport = :5514' | grep -q . || [ $i -ge 40 ]; do i=$((i + 1)); sleep 0.25; done
+        sudo rm -f /etc/nginx/conf.d/static.conf
+        sudo nginx -s reload
+      hints:
+        - "`error_log syslog:server=127.0.0.1:5514,tag=web_err error;` in the server."
+        - "The default facility is `local7` (23), and `error` is severity 3."
+      checks:
+        - name: The listener runs
+          run: |
+            if ss -Hlun 'sport = :5514' | grep -q .; then echo listening; else echo "nothing on udp 5514: run the setup again"; fi
+          expect: listening
+        - name: A missing file arrives as local7.err, tagged web_err
+          run: |
+            p=nothere-$$.html
+            curl -sS -m 5 -o /dev/null "http://static.example.test/$p" 2>&1
+            i=0; until grep -q "$p" /home/learner/lab/syslog/received.txt || [ $i -ge 20 ]; do i=$((i + 1)); sleep 0.25; done
+            grep "$p" /home/learner/lab/syslog/received.txt | tail -n 1
+          match: '<187>[A-Z][a-z]{2} [ 0-9][0-9] [0-9:]{8} [^ ]+ web_err: [0-9/]+ [0-9:]+ \[error\] [0-9]+#[0-9]+: \*[0-9]+ open\(\) "/usr/share/nginx/html/nothere-[0-9]+\.html" failed \(2: No such file or directory\).*'
+          within: 30
+        - name: It is not in the main error log file
+          run: |
+            p=gone-$$.html
+            curl -sS -m 5 -o /dev/null "http://static.example.test/$p" 2>&1
+            grep -c "$p" /var/log/nginx/error.log
+          expect: "0"
+      solution: |
+        sudo tee /etc/nginx/conf.d/static.conf > /dev/null <<'EOF'
+        server {
+            listen       80;
+            server_name  static.example.test;
+            root         /usr/share/nginx/html;
+            error_log    syslog:server=127.0.0.1:5514,tag=web_err  error;
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

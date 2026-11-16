@@ -233,7 +233,23 @@ modules:
   - id: connections-and-limits
     part: "HTTP in depth"
     title: "Connections and limits"
-    lessons: []
+    outcome: "Keep client connections open as long as they are worth it with keepalive_timeout, keepalive_requests, keepalive_time and the 1.27.4 keepalive_min_timeout, stop slow and stalled clients with the header, body and send timeouts, size and place request bodies and headers with client_max_body_size, the body buffers and temporary files, the header buffers and the 1.29.8 max_headers, produce and read every 4xx code nginx gives while it reads a request (400, 408, 413, 414, 494 and 499, and why it never sends 431), close connections safely with lingering close and reset_timedout_connection, accept Multipath TCP with the 1.29.7 listen parameter, and see how Apache, HAProxy, Caddy, Traefik and Envoy set the same limits."
+    lessons:
+      - id: keep-alive-connections
+        title: "Keep-alive connections"
+        objective: "Follow one connection with $connection and $connection_requests while keepalive_timeout, keepalive_requests and keepalive_time end it, read the Connection and Keep-Alive headers, know keepalive_disable, keep a reload from cutting a busy connection with keepalive_min_timeout (1.27.4), and tell HTTP keep-alive from the TCP probes that so_keepalive sets."
+      - id: client-timeouts
+        title: "Client timeouts, 408 and 499"
+        objective: "Stop silent, slow and stalled clients with client_header_timeout, client_body_timeout and send_timeout, see that a 408 is written to the access log but never sent, find a stalled download as a short 200, and produce a 499 and a 400 for a body cut short."
+      - id: request-bodies
+        title: "Request bodies and 413"
+        objective: "Limit bodies with client_max_body_size per location, see the Content-Length check, Expect: 100-continue and chunked bodies behave differently, follow a body from client_body_buffer_size into a temporary file under client_body_temp_path, keep it with client_body_in_file_only, read $request_body and $request_body_file, know client_body_in_single_buffer, and switch off chunked responses with chunked_transfer_encoding."
+      - id: request-headers-and-errors
+        title: "Request headers, 414, 494 and the 400s"
+        objective: "Size the header buffers with client_header_buffer_size and large_client_header_buffers, produce a 414 and the 400 Request Header Or Cookie Too Large, count header lines with max_headers (1.29.8), catch nginx's internal 494 with error_page to send the standard 431, know connection_pool_size and request_pool_size, and read every 4xx nginx gives while reading a request in both logs."
+      - id: closing-connections
+        title: "Closing connections"
+        objective: "Close a connection the client is still writing to without destroying its answer, with lingering_close, lingering_time and lingering_timeout, reset timed-out and 444 connections with reset_timedout_connection instead of leaving them in FIN-WAIT-1, accept Multipath TCP with listen ... multipath (1.29.7) after checking net.mptcp.enabled, and compare the limits with Apache, HAProxy, Caddy, Traefik and Envoy."
   - id: headers-and-cors
     part: "HTTP in depth"
     title: "Headers and cors"
