@@ -1,0 +1,451 @@
+id: linkers-loaders-and-elf-exam
+title: "[[linkers-loaders-and-elf]] exam: Linkers, loaders and ELF"
+intro: |
+  The practical part asks you to build a static archive and prove the linker leaves
+  unused members out, link a shared library a program finds at run time, and write a
+  plugin that a host loads with dlopen.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-section-vs-segment
+    question: "What is the difference between an ELF section and a segment?"
+    options:
+      - text: "A section is a unit the linker works in; a segment is a run of sections with one permission set that the loader maps."
+        correct: true
+      - text: "A section is for the loader and a segment is for the linker."
+      - text: "Sections hold code and segments hold data."
+      - text: "They are the same table shown by two commands."
+    explain: "`readelf -S` shows sections (the linker's view); `readelf -l` shows segments (the loader's view). An object file has sections but no segments."
+
+  - id: e-bss-on-disk
+    question: "A global `int table[1000];` shows in `readelf -S` as `.bss`, type `NOBITS`. How much space does it take in the file?"
+    options:
+      - text: "None; the file records only the size, and the loader zeroes that memory at startup."
+        correct: true
+      - text: "4000 bytes, the same as in memory."
+      - text: "4000 bytes, but only in a static build."
+      - text: "It depends on whether the program writes the array."
+    explain: "`.bss` holds zero-initialized data. `NOBITS` means no file bytes; only the size is stored. Initializing it to a nonzero value would move it to `.data` and cost file space."
+
+  - id: e-nm-u-t
+    question: "`nm main.o` shows `U helper` and `T main`. What do `U` and `T` mean?"
+    options:
+      - text: "`U` is undefined (used here, defined elsewhere); `T` is defined here in the text section."
+        correct: true
+      - text: "`U` is unsigned; `T` is a typedef."
+      - text: "`U` is a local symbol; `T` is a global one."
+      - text: "`U` means unused and will be dropped."
+    explain: "`nm` reports linkage. An undefined `U` symbol is what the linker must resolve; a `T` symbol is a code definition it can resolve with."
+
+  - id: e-undefined-reference
+    question: "A link fails with `undefined reference to 'encode'` at `.text+0x18`. What does that mean?"
+    options:
+      - text: "The relocation for the `encode` call at that offset had no definition to patch in; the object or library defining `encode` was left off the link."
+        correct: true
+      - text: "`encode` is defined twice, so the linker cannot choose."
+      - text: "`encode` is spelled wrong in its own definition."
+      - text: "The call to `encode` is at source line 0x18."
+    explain: "The message names a relocation (a hole) the linker could not fill. Supply the object or library that defines `encode`, placed after the code that uses it."
+
+  - id: e-archive-granularity
+    question: "`libcodec.a` holds `encode.o` and `decode.o`. A program calls only `encode`. Is `decode` in the final executable?"
+    options:
+      - text: "No; the linker pulls in only archive members that resolve a referenced symbol."
+        correct: true
+      - text: "Yes; linking an archive copies all members in."
+      - text: "Yes, but only its symbol table."
+      - text: "Only in an optimized build."
+    explain: "The unit of static linking is the object file, pulled in whole and only on demand. An unreferenced member never enters the binary."
+
+  - id: e-link-order
+    question: "`gcc -lcodec app.c -o app` fails to resolve `encode`, but `gcc app.c -lcodec -o app` works. Why?"
+    options:
+      - text: "The linker scans left to right and takes archive members only for symbols undefined so far; a library must come after the code that needs it."
+        correct: true
+      - text: "`-L.` must follow `-lcodec`."
+      - text: "The archive members are in the wrong order."
+      - text: "Sources must always come first for every compiler."
+    explain: "Put `-l` flags last. When the linker reaches `-lcodec` it must already have `encode` outstanding, or it takes nothing from the archive."
+
+  - id: e-what-app-contains
+    question: "You link `app` against `libgeom.so` dynamically. Where does the library's code live in `app`?"
+    options:
+      - text: "Not in `app`; it records a `NEEDED libgeom.so` note, and the loader maps the library's code at startup."
+        correct: true
+      - text: "Copied into `app`'s `.text`."
+      - text: "Embedded in `app`'s `.data`."
+      - text: "Both in `app` and in the `.so`."
+    explain: "A dynamic link leaves the code in the shared object. `app` holds only the soname it needs and the relocation notes the loader fills."
+
+  - id: e-ldd-not-found
+    question: "`ldd app` prints `libgeom.so => not found`. What happens on `./app`?"
+    options:
+      - text: "It fails at startup with `error while loading shared libraries`; the `NEEDED` note has no file behind it."
+        correct: true
+      - text: "It runs anyway, since `ldd` is only advisory."
+      - text: "It runs but the library's functions return zero."
+      - text: "It rebuilds the library automatically."
+    explain: "A missing `NEEDED` library aborts the launch before `main`. Make it findable with a runpath (`-Wl,-rpath,'$ORIGIN'`), on the system path, or via `LD_LIBRARY_PATH`."
+
+  - id: e-soname
+    question: "Why give a shared library a soname like `libgeom.so.1` with `-Wl,-soname`?"
+    options:
+      - text: "So programs record that stable name and a fixed-bug `libgeom.so.1.1` can replace `libgeom.so.1.0` under it without relinking."
+        correct: true
+      - text: "So the library loads faster."
+      - text: "So the linker can find it with `-lgeom`."
+      - text: "So the symbols inside it become hidden."
+    explain: "The soname is the name recorded in each program's `NEEDED` list and searched at run time, which is what lets a compatible update drop in under the same major version."
+
+  - id: e-fpic
+    question: "Why must a shared library be compiled with `-fPIC`?"
+    options:
+      - text: "Because it may be mapped at a different address in each process, so its code has to work wherever it lands."
+        correct: true
+      - text: "Because `-fPIC` makes the library smaller."
+      - text: "Because without it the library cannot export symbols."
+      - text: "Because `-fPIC` is required to use `dlopen`."
+    explain: "Position-independent code addresses data and calls relative to the instruction pointer, so one shared copy works at any load address."
+
+  - id: e-plt-target
+    question: "In `objdump -d`, a function contains `call 401040 <puts@plt>`. What is at `401040`?"
+    options:
+      - text: "`puts`'s PLT stub, which jumps through `puts`'s GOT slot to the real address the loader filled in."
+        correct: true
+      - text: "The `puts` function itself, copied into the executable."
+      - text: "The GOT slot, as data."
+      - text: "The dynamic loader's entry point."
+    explain: "A call to an imported function targets its PLT stub. The GOT slot holds the resolved address; the PLT is the code that jumps through it."
+
+  - id: e-bind-now
+    question: "Why do modern toolchains default to `BIND_NOW` (full RELRO) instead of lazy binding?"
+    options:
+      - text: "Resolving every symbol at startup lets the GOT be made read-only afterward, removing a writable, jumpable table an attacker could abuse."
+        correct: true
+      - text: "Lazy binding gives wrong results."
+      - text: "`BIND_NOW` makes programs start faster."
+      - text: "Lazy binding does not work with shared libraries."
+    explain: "`BIND_NOW` trades a slower startup for a GOT that is resolved and then frozen read-only; it also turns a missing symbol into a clean startup failure."
+
+  - id: e-preload
+    question: "`LD_PRELOAD=./fake.so ./app` makes `app` call `fake.so`'s version of a function with no recompile. Why does it win?"
+    options:
+      - text: "The loader searches preloaded libraries first, so a dynamic reference binds to the earliest matching definition."
+        correct: true
+      - text: "`fake.so` overwrites the other library's code in memory."
+      - text: "`app` was relinked against `fake.so`."
+      - text: "`fake.so` is larger, so it takes priority."
+    explain: "Interposition is about search order. `LD_PRELOAD` loads a library ahead of the rest; the reference must go through the PLT for it to be redirectable."
+
+  - id: e-visibility
+    question: "A library built with `-fvisibility=hidden` has a global `helper` with no marker and a global `api` marked `visibility(\"default\")`. What does `nm -D` show?"
+    options:
+      - text: "Only `api`; `helper` is not exported, though it still exists and is callable inside the library."
+        correct: true
+      - text: "Both, since `nm -D` lists every global."
+      - text: "Neither, since hidden removes the symbols."
+      - text: "Only `helper`."
+    explain: "`-fvisibility=hidden` keeps every symbol out of the dynamic table unless it is marked default, so you opt the ABI in one symbol at a time."
+
+  - id: e-dlopen
+    question: "What does `dlopen(path, RTLD_NOW)` let a program do that a `NEEDED` dependency does not?"
+    options:
+      - text: "Load a shared object chosen at run time and get a handle to look up symbols in it."
+        correct: true
+      - text: "Run the library's code faster."
+      - text: "Skip building the library with `-fPIC`."
+      - text: "Call `static` functions inside the library."
+    explain: "`dlopen`/`dlsym` move library loading into the running program, so a host can load plugins it never named at build time and call them by name."
+
+  - id: e-constructor-order
+    question: |
+      A program has `__attribute__((constructor)) void a(void){ puts("A"); }`,
+      `__attribute__((destructor)) void z(void){ puts("Z"); }`, and
+      `int main(void){ puts("M"); }`. What does it print?
+    options:
+      - text: "A, then M, then Z"
+        correct: true
+      - text: "M, then A, then Z"
+      - text: "A, then Z, then M"
+      - text: "Only M"
+    explain: "Constructors run before `main` (via `.init_array`); destructors run after it (via `.fini_array`). So A, then M, then Z."
+
+  - id: e-dlsym-null
+    question: "`dlsym(h, \"plugin_run\")` returns `NULL`. What does that mean and what should the host do?"
+    options:
+      - text: "The object has no exported symbol by that name; check the pointer and read `dlerror()` instead of calling it."
+        correct: true
+      - text: "The plugin crashed; restart it."
+      - text: "`NULL` is a valid function pointer; call it anyway."
+      - text: "The handle `h` was closed; reopen it."
+    explain: "`dlsym` reports a missing or non-exported symbol by returning `NULL`. Calling a `NULL` function pointer crashes; test every `dlsym` result."
+
+  - id: e-obj-no-segments
+    question: "`readelf -l main.o` prints `There are no program headers in this file`. Is something wrong?"
+    options:
+      - text: "No; an object file is linked, never loaded, so it has sections but no segments."
+        correct: true
+      - text: "Yes; the object is corrupt."
+      - text: "Yes; it must be compiled with `-fPIC`."
+      - text: "Yes; segments appear only after stripping."
+    explain: "Segments (program headers) exist only in executables and shared libraries, the files the loader maps. Use `readelf -S` to see an object's sections."
+
+  - id: e-cmd-sections
+    kind: command
+    question: "Print the section headers of the binary `prog`."
+    accept:
+      - readelf -S prog
+      - readelf --sections prog
+    pattern: '^readelf (-S|--sections|--section-headers) prog$'
+    explain: "`readelf -S` (or `--sections`) lists the section header table: name, type, address, size and flags."
+
+  - id: e-cmd-dynamic
+    kind: command
+    question: "Print the dynamic section of `prog` to see its NEEDED libraries and runpath."
+    accept:
+      - readelf -d prog
+      - readelf --dynamic prog
+    pattern: '^readelf (-d|--dynamic) prog$'
+    explain: "`readelf -d` prints the `.dynamic` entries: the `NEEDED` sonames, the runpath, and the symbol and relocation table pointers the loader uses."
+
+  - id: e-cmd-ldd
+    kind: command
+    question: "List the shared libraries `prog` needs and whether each is found."
+    accept:
+      - ldd prog
+    pattern: '^ldd \.?/?prog$'
+    explain: "`ldd` runs the loader's search and prints what each `NEEDED` soname resolves to, or `not found`."
+
+  - id: e-cmd-archive
+    kind: command
+    question: "Pack `encode.o` and `decode.o` into a static archive `libcodec.a` with a symbol index."
+    accept:
+      - ar rcs libcodec.a encode.o decode.o
+    pattern: '^ar rcs libcodec\.a encode\.o decode\.o$'
+    explain: "`ar rcs` replaces members, creates the archive quietly, and writes the `s`ymbol index the linker reads to find names inside it."
+
+  - id: e-cmd-pic
+    kind: command
+    question: "Compile `geom.c` to a position-independent object `geom.o` for a shared library."
+    accept:
+      - gcc -fPIC -c geom.c -o geom.o
+      - gcc -fPIC -c geom.c
+      - cc -fPIC -c geom.c -o geom.o
+    pattern: '^(gcc|cc) -fPIC -c geom\.c( -o geom\.o)?$'
+    explain: "`-fPIC` makes the code position-independent, required for anything that goes into a shared object. `-c` stops at the object file."
+
+  - id: e-cmd-shared
+    kind: command
+    question: "Build a shared library `libgeom.so` from the object `geom.o`."
+    accept:
+      - gcc -shared -o libgeom.so geom.o
+      - cc -shared -o libgeom.so geom.o
+    pattern: '^(gcc|cc) -shared -o libgeom\.so geom\.o$'
+    explain: "`-shared` tells the compiler driver to produce a shared object rather than an executable."
+
+  - id: e-cmd-exports
+    kind: command
+    question: "List the exported (dynamic) symbols of `libgeom.so`."
+    accept:
+      - nm -D libgeom.so
+      - nm --dynamic libgeom.so
+    pattern: '^nm (-D|--dynamic) libgeom\.so$'
+    explain: "`nm -D` lists the dynamic symbol table, the symbols other programs can link against or `dlsym`."
+
+practical:
+  intro: |
+    Each task starts from a folder under `~/lab/linkers-loaders-and-elf/exam/`. The
+    checks use `readelf`, `nm` and the `cy-*` graders, as the lessons did.
+  tasks:
+    - id: p-archive
+      title: Keep an unused archive member out
+      goal: |
+        In `~/lab/linkers-loaders-and-elf/exam/archive`, `encode.c`, `decode.c`,
+        `codec.h` and `app.c` are written. `app.c` calls only `encode`. Build an
+        archive from both units and link `app` against it:
+
+        - compile: `gcc -std=c23 -c encode.c decode.c`,
+        - pack: `ar rcs libcodec.a encode.o decode.o`,
+        - link last: `gcc -std=c23 app.c -L. -lcodec -o app`, then run `./app`.
+
+        `app` must print `encoded 3`. The checks confirm the archive holds both
+        functions but the executable pulled in `encode` and not `decode`.
+      hints:
+        - "Name the library `libcodec.a` so `-lcodec` finds it."
+        - "Put `app.c` before `-lcodec` on the link line."
+        - "`nm app` lists the symbols that actually landed in the executable."
+      folder: /home/learner/lab/linkers-loaders-and-elf/exam/archive
+      setup: |
+        mkdir -p /home/learner/lab/linkers-loaders-and-elf/exam/archive
+        cd /home/learner/lab/linkers-loaders-and-elf/exam/archive
+        [ -f codec.h ] || cat > codec.h <<'C'
+        int encode(int x);
+        int decode(int x);
+        C
+        [ -f encode.c ] || cat > encode.c <<'C'
+        #include "codec.h"
+        int encode(int x) { return x + 1; }
+        C
+        [ -f decode.c ] || cat > decode.c <<'C'
+        #include "codec.h"
+        int decode(int x) { return x - 1; }
+        C
+        [ -f app.c ] || cat > app.c <<'C'
+        #include <stdio.h>
+        #include "codec.h"
+        int main(void) {
+            printf("encoded %d\n", encode(2));
+            return 0;
+        }
+        C
+      checks:
+        - name: the program prints the encoded value
+          run: |
+            cd /home/learner/lab/linkers-loaders-and-elf/exam/archive
+            ./app
+          expect: "encoded 3"
+        - name: the archive defines both functions
+          run: nm /home/learner/lab/linkers-loaders-and-elf/exam/archive/libcodec.a 2>/dev/null | grep -cE ' T (encode|decode)'
+          expect: "2"
+        - name: the executable pulled in encode but not decode
+          run: |
+            cd /home/learner/lab/linkers-loaders-and-elf/exam/archive
+            echo "encode $(nm app | grep -c ' T encode')"
+            echo "decode $(nm app | grep -c ' T decode')"
+          expect: |-
+            encode 1
+            decode 0
+      solution: |
+        cd /home/learner/lab/linkers-loaders-and-elf/exam/archive
+        gcc -std=c23 -Wall -Wextra -c encode.c decode.c
+        ar rcs libcodec.a encode.o decode.o
+        gcc -std=c23 -Wall -Wextra app.c -L. -lcodec -o app
+        ./app
+
+    - id: p-shared
+      title: Link a shared library found at run time
+      goal: |
+        In `~/lab/linkers-loaders-and-elf/exam/shared`, `geom.h`, `geom.c` and
+        `app.c` are written. Build a shared library and an executable that loads it:
+
+        - compile with `-fPIC`: `gcc -std=c23 -fPIC -c geom.c -o geom.o`,
+        - build the `.so` with a soname: `gcc -shared -Wl,-soname,libgeom.so.1 -o libgeom.so.1 geom.o`,
+        - make the link name: `ln -sf libgeom.so.1 libgeom.so`,
+        - link with a runpath: `gcc -std=c23 app.c -L. -lgeom -Wl,-rpath,'$ORIGIN' -o app`, then run `./app`.
+
+        `app` must print `area 50`. The checks confirm it runs and records a `NEEDED`
+        note for your library and a runpath.
+      hints:
+        - "Keep the single quotes in `-Wl,-rpath,'$ORIGIN'`."
+        - "Give the `.so` a soname with `-Wl,-soname,libgeom.so.1`."
+        - "`readelf -d app` shows the `NEEDED` libraries and the `RUNPATH`."
+      folder: /home/learner/lab/linkers-loaders-and-elf/exam/shared
+      setup: |
+        mkdir -p /home/learner/lab/linkers-loaders-and-elf/exam/shared
+        cd /home/learner/lab/linkers-loaders-and-elf/exam/shared
+        [ -f geom.h ] || cat > geom.h <<'C'
+        int rect_area(int w, int h);
+        C
+        [ -f geom.c ] || cat > geom.c <<'C'
+        #include "geom.h"
+        int rect_area(int w, int h) { return w * h; }
+        C
+        [ -f app.c ] || cat > app.c <<'C'
+        #include <stdio.h>
+        #include "geom.h"
+        int main(void) {
+            printf("area %d\n", rect_area(10, 5));
+            return 0;
+        }
+        C
+      checks:
+        - name: the program loads the library and prints the area
+          run: |
+            cd /home/learner/lab/linkers-loaders-and-elf/exam/shared
+            ./app
+          expect: "area 50"
+        - name: app needs the shared library by soname
+          run: readelf -d /home/learner/lab/linkers-loaders-and-elf/exam/shared/app 2>/dev/null | grep -c 'NEEDED.*libgeom.so.1'
+          expect: "1"
+        - name: app carries a runpath
+          run: readelf -d /home/learner/lab/linkers-loaders-and-elf/exam/shared/app 2>/dev/null | grep -cE 'RUNPATH|RPATH'
+          expect: "1"
+      solution: |
+        cd /home/learner/lab/linkers-loaders-and-elf/exam/shared
+        gcc -std=c23 -Wall -Wextra -fPIC -c geom.c -o geom.o
+        gcc -shared -Wl,-soname,libgeom.so.1 -o libgeom.so.1 geom.o
+        ln -sf libgeom.so.1 libgeom.so
+        gcc -std=c23 -Wall -Wextra app.c -L. -lgeom -Wl,-rpath,'$ORIGIN' -o app
+        ./app
+
+    - id: p-plugin
+      title: Write a plugin a host loads with dlopen
+      goal: |
+        In `~/lab/linkers-loaders-and-elf/exam/plugin`, `host.c` is written: it
+        `dlopen`s the `.so` path you pass, `dlsym`s `plugin_run`, and calls
+        `plugin_run(6)`. Build the host and write a plugin:
+
+        - build the host: `gcc -std=c23 host.c -o host`,
+        - write `square.c` defining `int plugin_run(int x)` that returns `x * x`, with
+          a `__attribute__((constructor))` that prints `[square loaded]`,
+        - build it: `gcc -std=c23 -fPIC -shared square.c -o square.so`, then run
+          `./host ./square.so`.
+
+        It must print `[square loaded]` then `plugin_run(6) = 36`. One check runs the
+        host on your plugin; another confirms `square.so` exports `plugin_run`.
+      hints:
+        - "`plugin_run` must be a non-`static` global so `dlsym` finds it."
+        - "The constructor runs when the plugin is dlopened, before `plugin_run`."
+        - "Build the plugin with `-fPIC -shared`."
+      folder: /home/learner/lab/linkers-loaders-and-elf/exam/plugin
+      setup: |
+        mkdir -p /home/learner/lab/linkers-loaders-and-elf/exam/plugin
+        cd /home/learner/lab/linkers-loaders-and-elf/exam/plugin
+        [ -f host.c ] || cat > host.c <<'C'
+        #include <stdio.h>
+        #include <dlfcn.h>
+
+        int main(int argc, char **argv) {
+            if (argc < 2) { fprintf(stderr, "usage: %s PLUGIN.so\n", argv[0]); return 1; }
+
+            void *h = dlopen(argv[1], RTLD_NOW);
+            if (!h) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
+
+            int (*run)(int) = dlsym(h, "plugin_run");
+            if (!run) { fprintf(stderr, "dlsym: %s\n", dlerror()); return 1; }
+
+            printf("plugin_run(6) = %d\n", run(6));
+            dlclose(h);
+            return 0;
+        }
+        C
+      checks:
+        - name: the host loads the plugin, its constructor runs, and the call returns 36
+          run: |
+            cd /home/learner/lab/linkers-loaders-and-elf/exam/plugin
+            ./host ./square.so
+          expect: |-
+            [square loaded]
+            plugin_run(6) = 36
+        - name: the plugin exports plugin_run
+          run: nm -D /home/learner/lab/linkers-loaders-and-elf/exam/plugin/square.so 2>/dev/null | grep -c ' T plugin_run'
+          expect: "1"
+      solution: |
+        cd /home/learner/lab/linkers-loaders-and-elf/exam/plugin
+        gcc -std=c23 -Wall -Wextra host.c -o host
+        cat > square.c <<'C'
+        #include <stdio.h>
+
+        __attribute__((constructor))
+        static void on_load(void) {
+            printf("[square loaded]\n");
+        }
+
+        int plugin_run(int x) {
+            return x * x;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra -fPIC -shared square.c -o square.so
+        ./host ./square.so
