@@ -1,0 +1,499 @@
+id: searching-and-sorting-exam
+title: "[[searching-and-sorting]] exam: Searching and sorting"
+intro: |
+  The theory part asks you to trace searches and sorts by hand, to count the comparisons they make, and to read what the standard library's sorts and searches answer. The practical part asks you to count prices below a limit with a binary search, to sort a leaderboard with the standard library, and to fix a merge sort that loses marks.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-linear-first
+    question: "`find` loops over the indexes and does `return Some(i);` at the first item equal to `wanted`, and `None` after the loop. What does `println!(\"{:?} {:?}\", find(&[5, 3, 5, 1], 5), find(&[5, 3, 5, 1], 9));` print?"
+    options:
+      - text: "`Some(0) None`"
+        correct: true
+      - text: "`Some(2) None`"
+        why: "The `return` leaves at the first match, index 0; the 5 at index 2 is never looked at."
+      - text: "`Some(5) None`"
+        why: "The answer is a position, not the item."
+      - text: "`Some(0) Some(3)`"
+        why: "9 is not in the list, so the loop ends and the answer is `None`."
+    explain: "A linear search with an early `return` gives the first match, or `None` after looking at everything."
+
+  - id: e-linear-worst
+    kind: command
+    question: "A linear search looks for a name in an unsorted list of 2,000 names, and the name is not there. How many comparisons does it make? Type the number."
+    accept: ["2000"]
+    pattern: '^2,?000$'
+    explain: "A missing item is the worst case: one comparison for every item."
+
+  - id: e-position
+    question: "What does `let temps = [3, 1, -2, 4, -5]; println!(\"{:?}\", temps.iter().position(|t| *t < 0));` print?"
+    options:
+      - text: "`Some(2)`"
+        correct: true
+      - text: "`Some(-2)`"
+        why: "`position` gives the index of the first match, not the item."
+      - text: "`Some(4)`"
+        why: "`position` stops at the first item that passes, the -2 at index 2."
+      - text: "`[2, 4]`"
+        why: "`position` finds one index; collecting every match takes a loop or a filter."
+    explain: "`position` is the standard library's linear search for the first item that passes a test."
+
+  - id: e-binary-needs
+    question: What must be true of a list before a binary search can be used on it?
+    options:
+      - text: It must be sorted
+        correct: true
+      - text: Its length must be a power of 2
+        why: "Any length works: the middle is found with whole-number division."
+      - text: It must have no repeated items
+        why: "Repeats are fine; the search finds one of them."
+      - text: It must be a vector, not an array
+        why: "A binary search works on any slice, from an array or a vector."
+    explain: "Each look throws away a half on the promise that the items are in order. Without that, it throws away halves that hold the item."
+
+  - id: e-binary-mids
+    question: "A binary search with `low = 0`, `high = list.len()`, `mid = low + (high - low) / 2`, `low = mid + 1` and `high = mid` prints each `mid`, then the answer. On `[1, 3, 5, 7, 9, 11, 13, 15]` looking for 13, what does it print?"
+    options:
+      - text: "`4 6 Some(6)`"
+        correct: true
+      - text: "`3 5 6 Some(6)`"
+        why: "With `low` 0 and `high` 8, the first middle is 0 + 8 / 2 = 4, which holds 9."
+      - text: "`4 5 6 Some(6)`"
+        why: "After index 4, the range is 5 to 7 (`low` 5, `high` 8), and its middle is 5 + 3 / 2 = 6."
+      - text: "`6 Some(6)`"
+        why: "A binary search always starts in the middle of the whole list."
+    explain: "9 is smaller than 13, so the right half is kept, and its middle, index 6, holds 13."
+
+  - id: e-binary-looks
+    kind: command
+    question: "A binary search on a sorted list of 2,000 items, counting one look per middle it compares. What is the most looks any search can take? Type the number."
+    accept: ["11"]
+    pattern: '^11$'
+    explain: "2,000 can be halved about 11 times before one item is left: 2 to the power 11 is 2,048."
+
+  - id: e-high-start
+    question: "A binary search starts with `high = list.len() - 1` but keeps `while low < high` and `high = mid`. What goes wrong?"
+    options:
+      - text: "The last item is never looked at, and an empty list panics with `attempt to subtract with overflow`"
+        correct: true
+      - text: Nothing; the two ways of starting `high` are the same
+        why: "`high` is one past the last index in play, so starting it at the last index leaves that index out."
+      - text: The loop never ends
+        why: "The range still shrinks every turn; it just never contained the last item."
+    explain: "Keep all three lines in one style: `high = list.len()`, `while low < high` and `high = mid`."
+
+  - id: e-cmp
+    question: "What does `println!(\"{:?} {:?}\", 3.cmp(&7), \"b\".cmp(\"a\"));` print?"
+    options:
+      - text: "`Less Greater`"
+        correct: true
+      - text: "`Greater Less`"
+        why: "`a.cmp(&b)` is `Less` when `a` comes first: 3 comes before 7."
+      - text: "`-4 1`"
+        why: "`cmp` answers an `Ordering`, not a difference."
+      - text: "`true false`"
+        why: "`cmp` has three answers, `Less`, `Equal` and `Greater`, not two."
+    explain: "\"b\" comes after \"a\" in dictionary order, so it is `Greater`."
+
+  - id: e-selection-pass
+    question: "One pass of selection sort on `[7, 3, 9, 1]` finds the smallest item and swaps it into index 0. What is the list after that pass?"
+    options:
+      - text: "`[1, 3, 9, 7]`"
+        correct: true
+      - text: "`[1, 7, 3, 9]`"
+        why: "A swap exchanges two items: the 1 and the 7. The 3 and 9 do not move."
+      - text: "`[3, 7, 9, 1]`"
+        why: "That swaps the first two; selection sort swaps the first with the smallest."
+      - text: "`[1, 3, 7, 9]`"
+        why: "One pass places one item; the 9 and the 7 are still out of order."
+    explain: "The smallest, 1 at index 3, trades places with the 7 at index 0."
+
+  - id: e-selection-count
+    kind: command
+    question: "Selection sort compares each item after position `i` with the smallest so far, for every `i`. How many comparisons does it make to sort 6 items? Type the number."
+    accept: ["15"]
+    pattern: '^15$'
+    explain: "5 + 4 + 3 + 2 + 1 + 0 = 15, which is 6 × 5 / 2, whatever order the items are in."
+
+  - id: e-sorted-input
+    question: "A list of 100 items is already sorted. How many comparisons do insertion sort and selection sort each make on it?"
+    options:
+      - text: "Insertion sort 99, selection sort 4,950"
+        correct: true
+      - text: "Both 99"
+        why: "Selection sort never notices the list is sorted: every pass searches all the items after it."
+      - text: "Both 4,950"
+        why: "Insertion sort compares each new item once with its neighbour, sees it is in place, and stops."
+      - text: "Both 0"
+        why: "Both need comparisons to find out that nothing has to move."
+    explain: "Insertion sort's best case is one comparison per item; selection sort always makes n × (n - 1) / 2."
+
+  - id: e-insertion-trace
+    question: "Insertion sort on `[6, 2, 8, 1]` prints the list after each item is inserted. What are the three lines?"
+    options:
+      - text: "`[2, 6, 8, 1]`, `[2, 6, 8, 1]`, `[1, 2, 6, 8]`"
+        correct: true
+      - text: "`[2, 6, 8, 1]`, `[2, 6, 1, 8]`, `[1, 2, 6, 8]`"
+        why: "The 8 is bigger than the 6 before it, so it stays; each turn inserts only the next item."
+      - text: "`[1, 6, 8, 2]`, `[1, 2, 8, 6]`, `[1, 2, 6, 8]`"
+        why: "That is selection sort. Insertion sort moves the next item left past bigger neighbours."
+      - text: "`[2, 6, 8, 1]`, `[2, 6, 8, 1]`, `[2, 6, 1, 8]`"
+        why: "The 1 keeps stepping left while the item before it is bigger, all the way to the front."
+    explain: "2 steps in front of 6, 8 stays, and 1 travels to the front."
+
+  - id: e-insertion-order
+    question: "`while list[j - 1] > list[j] && j > 0 { list.swap(j - 1, j); j -= 1; }`. What happens when an item needs to reach the front?"
+    options:
+      - text: "It panics with `attempt to subtract with overflow`"
+        correct: true
+      - text: "Nothing goes wrong; `&&` checks both sides at the same time"
+        why: "`&&` checks its left side first, and here the left side reads `list[j - 1]` when `j` is 0."
+      - text: "It does not compile"
+        why: "It compiles; the problem only shows when `j` reaches 0 while running."
+      - text: The item stops one place short of the front
+        why: "It never gets the chance: working out `0 - 1` for a `usize` panics first."
+    explain: "Write `j > 0` first: `&&` skips its right side when the left is `false`."
+
+  - id: e-stable-meaning
+    question: What makes a sort stable?
+    options:
+      - text: Items with equal keys keep the order they came in
+        correct: true
+      - text: It never panics
+        why: "No correct sort panics. Stable is about equal items."
+      - text: It takes the same time whatever the input
+        why: "That describes selection sort's comparisons, which has nothing to do with stability; selection sort is not stable."
+      - text: It sorts in place without extra memory
+        why: "That is in place. Merge sort is stable and needs extra memory."
+    explain: "With a stable sort, sorting a register by mark keeps the students with the same mark in their original order."
+
+  - id: e-stable-predict
+    question: "What does `let mut parcels = vec![(\"box\", 2), (\"bag\", 5), (\"tube\", 2), (\"crate\", 1)]; parcels.sort_by_key(|p| p.1); println!(\"{:?}\", parcels);` print?"
+    options:
+      - text: "`[(\"crate\", 1), (\"box\", 2), (\"tube\", 2), (\"bag\", 5)]`"
+        correct: true
+      - text: "`[(\"crate\", 1), (\"tube\", 2), (\"box\", 2), (\"bag\", 5)]`"
+        why: "`sort_by_key` is stable, so box stays in front of tube, as in the list."
+      - text: "`[(\"bag\", 5), (\"box\", 2), (\"crate\", 1), (\"tube\", 2)]`"
+        why: "The key is the weight, `p.1`, not the name."
+      - text: "`[(\"bag\", 5), (\"box\", 2), (\"tube\", 2), (\"crate\", 1)]`"
+        why: "Sorts put the smallest key first."
+    explain: "Lightest first, and the two parcels of weight 2 keep their order."
+
+  - id: e-merge
+    question: "A merge takes the smaller front item of two sorted lists until one runs out, then adds the rest of both with `extend_from_slice`. What does it give for `[1, 4, 9]` and `[2, 3, 10]`?"
+    options:
+      - text: "`[1, 2, 3, 4, 9, 10]`"
+        correct: true
+      - text: "`[1, 4, 9, 2, 3, 10]`"
+        why: "A merge interleaves the lists by comparing their fronts; it does not join them end to end."
+      - text: "`[1, 2, 3, 4, 9]`"
+        why: "The 10 is added by the leftovers step after the loop."
+      - text: "`[1, 2, 4, 3, 9, 10]`"
+        why: "Every step takes the smaller front item: 3 comes before 4."
+    explain: "Merging two sorted lists gives one sorted list with every item of both."
+
+  - id: e-merge-leftovers
+    question: "A merge forgets the leftovers step, so it stops as soon as one list runs out. What does it give for `[5, 6]` and `[1]`?"
+    options:
+      - text: "`[1]`"
+        correct: true
+      - text: "`[1, 5, 6]`"
+        why: "That is the right answer, which needs the leftovers step to add 5 and 6."
+      - text: "`[5, 6]`"
+        why: "The first comparison takes 1 from the right list, which is then empty, and the loop stops."
+      - text: It panics
+        why: "Nothing reads past the end; the items are just lost."
+    explain: "Without `extend_from_slice` after the loop, whatever is left of the other list is lost."
+
+  - id: e-merge-base
+    question: "A merge sort's base case is `if list.len() == 0`. What happens when it sorts a list of 7?"
+    options:
+      - text: "It overflows its stack: a one-item list splits into an empty list and itself, forever"
+        correct: true
+      - text: "It works; an empty list is the only list that is sorted already"
+        why: "A one-item list is sorted too, and with `== 0` it is split again into itself."
+      - text: It does not compile
+        why: "The compiler does not check that recursion ends."
+    explain: "The base case must be `len() <= 1`, so every recursive call is on a smaller list."
+
+  - id: e-merge-cost
+    question: "About how many comparisons does merge sort make on 1,000 mixed-up items?"
+    options:
+      - text: "About 10,000, around n × log₂ n"
+        correct: true
+      - text: "About 500,000, like selection sort"
+        why: "That is n × (n - 1) / 2. Merge sort does about n comparisons on each of about log₂ n levels."
+      - text: "About 1,000"
+        why: "Each item is merged once on every level, and there are about 10 levels."
+      - text: "About 20"
+        why: "That is the looks of a binary search on a million items, not a sort."
+    explain: "1,000 × log₂ 1,000 is about 10,000. A run in the lesson counted 8,816."
+
+  - id: e-strategies
+    question: "Which algorithm is divide and conquer: split into smaller problems of the same kind, solve each, and combine the answers?"
+    options:
+      - text: Merge sort
+        correct: true
+      - text: Linear search
+        why: "That is brute force: it checks every item."
+      - text: Selection sort
+        why: "That is brute force too: each pass searches everything that is left."
+      - text: Insertion sort
+        why: "That is decrease and conquer: it grows a sorted part one item at a time."
+    explain: "Merge sort splits the list in half, sorts both halves the same way, and merges them."
+
+  - id: e-sort-text
+    question: "What does `let mut kinds = vec![\"kiwi\", \"Fig\", \"apple\"]; kinds.sort(); println!(\"{:?}\", kinds);` print?"
+    options:
+      - text: "`[\"Fig\", \"apple\", \"kiwi\"]`"
+        correct: true
+      - text: "`[\"apple\", \"Fig\", \"kiwi\"]`"
+        why: "`sort` compares the bytes of the text, and every capital letter comes before every small one."
+      - text: "`[\"kiwi\", \"apple\", \"Fig\"]`"
+        why: "`sort` puts the smallest first, and capital `F` is the smallest first byte."
+    explain: "Text sorts by its bytes, so capitalized words come before the rest."
+
+  - id: e-binary-search-err
+    question: "What does `println!(\"{:?} {:?}\", [2, 4, 6].binary_search(&5), [2, 4, 6].binary_search(&2));` print?"
+    options:
+      - text: "`Err(2) Ok(0)`"
+        correct: true
+      - text: "`None Some(0)`"
+        why: "The standard library's `binary_search` answers a `Result`, not an `Option`."
+      - text: "`Err(1) Ok(0)`"
+        why: "`Err` holds the place 5 would go to keep the list sorted: after 4, at index 2."
+      - text: "`Err(5) Ok(2)`"
+        why: "Both answers hold an index, not the item."
+    explain: "`Ok(i)` is where the item is; `Err(i)` is where it would be inserted."
+
+  - id: e-sort-f64
+    question: "`let mut temps: Vec<f64> = vec![2.5, 1.0]; temps.sort();` What does rustc say?"
+    options:
+      - text: "E0277: the trait bound `f64: Ord` is not satisfied"
+        correct: true
+      - text: Nothing; it sorts the decimals
+        why: "`sort` needs `Ord`, and `f64` cannot keep that promise because of `NaN`."
+      - text: "E0599: no method named `sort` found"
+        why: "The method exists; its requirement on the item type is what fails."
+    explain: "Sort decimals with `temps.sort_by(|a, b| a.total_cmp(b))`."
+
+  - id: e-sort-desc
+    question: "What does `let mut s = vec![3, 8, 1]; s.sort_by(|a, b| b.cmp(a)); println!(\"{:?}\", s);` print?"
+    options:
+      - text: "`[8, 3, 1]`"
+        correct: true
+      - text: "`[1, 3, 8]`"
+        why: "That is `a.cmp(b)`. With `b` first, the order is turned around."
+      - text: "`[3, 8, 1]`"
+        why: "`sort_by` sorts the vector in place before it is printed."
+    explain: "`b.cmp(a)` sorts largest first."
+
+  - id: e-cmd-sort-unstable
+    kind: command
+    question: "Write the line that sorts a vector of numbers named `v` in place with the standard library's faster sort that may reorder equal items."
+    accept:
+      - v.sort_unstable();
+    pattern: '^v\.sort_unstable\(\);?$'
+    placeholder: v.…
+    explain: "`sort_unstable` needs no extra memory and is usually faster than `sort`; for plain numbers, nobody can tell equal items apart."
+
+practical:
+  intro: Starting the practical part resets the sandbox, which empties `~/lab`. Each task's **Prepare** button makes its project in `~/lab/searching-and-sorting/exam`, and the checks build your code without a network, as in the lessons.
+  tasks:
+    - id: p-count-below
+      title: Prices below a limit
+      goal: |
+        `~/lab/searching-and-sorting/exam/prices` is a library. `count_below(prices, limit)` should say how many prices are below `limit`, in a list of prices sorted from the lowest to the highest, which may hold the same price more than once. So `count_below(&[100, 250, 250, 400, 999], 251)` is 3, and with a limit of 250 it is 1. Write it as a binary search by hand, with `low`, `high` and their middle as in the lessons, and no `for` loop: the answer is the first position whose price is not below `limit`, which is also how many prices come before it. No warnings.
+      hints:
+        - "Keep `low = 0` and `high = prices.len()`, and `while low < high` as in the lesson."
+        - "When `prices[mid] < limit`, `mid` and everything before it are below: `low = mid + 1`. Otherwise the answer is at `mid` or before: `high = mid`."
+        - "There is no early `return`: when the loop ends, `low` is the answer."
+      folder: /home/learner/lab/searching-and-sorting/exam/prices
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: count_below counts the prices below the limit
+          run: |
+            sy-test /home/learner/lab/searching-and-sorting/exam/prices <<'RS'
+            use prices::count_below;
+
+            #[test]
+            fn with_repeats() {
+                let p = [100, 250, 250, 400, 999];
+                assert_eq!(count_below(&p, 251), 3);
+                assert_eq!(count_below(&p, 250), 1);
+                assert_eq!(count_below(&p, 400), 3);
+            }
+
+            #[test]
+            fn at_the_ends() {
+                let p = [100, 250, 250, 400, 999];
+                assert_eq!(count_below(&p, 100), 0);
+                assert_eq!(count_below(&p, 50), 0);
+                assert_eq!(count_below(&p, 1000), 5);
+                assert_eq!(count_below(&[], 10), 0);
+                assert_eq!(count_below(&[7, 7, 7], 7), 0);
+                assert_eq!(count_below(&[7, 7, 7], 8), 3);
+            }
+
+            #[test]
+            fn a_long_list() {
+                let mut p = Vec::new();
+                for i in 0..100_000 {
+                    p.push(i * 3);
+                }
+                assert_eq!(count_below(&p, 0), 0);
+                assert_eq!(count_below(&p, 1), 1);
+                assert_eq!(count_below(&p, 3), 1);
+                assert_eq!(count_below(&p, 4), 2);
+                assert_eq!(count_below(&p, 299_998), 100_000);
+            }
+            RS
+          expect: ok
+        - name: src/lib.rs works out a middle with / 2 and has no for loop
+          run: |
+            grep -c -E '/ *2' /home/learner/lab/searching-and-sorting/exam/prices/src/lib.rs
+            grep -c -E '^[[:space:]]*for ' /home/learner/lab/searching-and-sorting/exam/prices/src/lib.rs
+          match: '[1-9][0-9]*\s+0'
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/searching-and-sorting/exam/prices
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/searching-and-sorting/exam/prices
+        cat > src/lib.rs <<'RS'
+        // How many of the prices are below `limit`. `prices` is sorted from the
+        // lowest to the highest, and may hold the same price more than once.
+        pub fn count_below(prices: &[u32], limit: u32) -> usize {
+            let mut low = 0;
+            let mut high = prices.len();
+            while low < high {
+                let mid = low + (high - low) / 2;
+                if prices[mid] < limit {
+                    low = mid + 1;
+                } else {
+                    high = mid;
+                }
+            }
+            low
+        }
+        RS
+        cargo build
+
+    - id: p-leaderboard
+      title: Sort the leaderboard
+      goal: |
+        `~/lab/searching-and-sorting/exam/leaderboard` prints a game's players in the order they signed up. Sort them with the standard library's sorts, where the comment is, so that they print highest score first, and players with the same score by name: `1. Ben 920`, `2. Mia 920`, `3. Ana 870`, `4. Eve 870`, `5. Zoe 870`, `6. Leo 610`, `7. Kai 450`. No warnings.
+      hints:
+        - "Each player is a tuple: `p.0` is the name and `p.1` the score."
+        - "Sort by the second key, the name, first; then by the score, highest first, with a stable sort."
+        - "`players.sort_by(|a, b| b.1.cmp(&a.1));` sorts by score, highest first, and keeps ties in order."
+      folder: /home/learner/lab/searching-and-sorting/exam/leaderboard
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The players print highest score first, ties by name
+          run: sy-run /home/learner/lab/searching-and-sorting/exam/leaderboard
+          expect: |-
+            1. Ben 920
+            2. Mia 920
+            3. Ana 870
+            4. Eve 870
+            5. Zoe 870
+            6. Leo 610
+            7. Kai 450
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/searching-and-sorting/exam/leaderboard
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/searching-and-sorting/exam/leaderboard
+        cat > src/main.rs <<'RS'
+        fn main() {
+            // the players and their scores, in the order they signed up
+            let mut players = vec![
+                ("Zoe", 870),
+                ("Ben", 920),
+                ("Ana", 870),
+                ("Kai", 450),
+                ("Mia", 920),
+                ("Leo", 610),
+                ("Eve", 870),
+            ];
+
+            // by name first, then by score, highest first, with a stable sort that keeps the name order
+            players.sort_by(|a, b| a.0.cmp(b.0));
+            players.sort_by(|a, b| b.1.cmp(&a.1));
+
+            for (place, p) in players.iter().enumerate() {
+                println!("{}. {} {}", place + 1, p.0, p.1);
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-merge-marks
+      title: Fix the merge sort
+      goal: |
+        `~/lab/searching-and-sorting/exam/merge_marks` sorts a class's 9 marks with a merge sort, but prints `2 marks: [22, 29]`: marks are lost. There are two bugs, one in `merge` and one in `merge_sort`. Fix both, so that the program prints `9 marks: [10, 13, 14, 18, 22, 29, 35, 37, 40]`, with no warnings.
+      hints:
+        - "When the loop in `merge` ends, one list has run out. What happens to what is left of the other one?"
+        - "In `merge_sort`, do `&list[..mid]` and the right half between them hold every index once?"
+      folder: /home/learner/lab/searching-and-sorting/exam/merge_marks
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints all 9 marks, sorted
+          run: sy-run /home/learner/lab/searching-and-sorting/exam/merge_marks
+          expect: "9 marks: [10, 13, 14, 18, 22, 29, 35, 37, 40]"
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/searching-and-sorting/exam/merge_marks
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/searching-and-sorting/exam/merge_marks
+        cat > src/main.rs <<'RS'
+        // merges two sorted lists into one sorted list
+        fn merge(left: &[u32], right: &[u32]) -> Vec<u32> {
+            let mut merged = Vec::new();
+            let mut i = 0;
+            let mut j = 0;
+            while i < left.len() && j < right.len() {
+                if left[i] <= right[j] {
+                    merged.push(left[i]);
+                    i += 1;
+                } else {
+                    merged.push(right[j]);
+                    j += 1;
+                }
+            }
+            merged.extend_from_slice(&left[i..]);
+            merged.extend_from_slice(&right[j..]);
+            merged
+        }
+
+        // sorts a list by splitting it, sorting both halves and merging them
+        fn merge_sort(list: &[u32]) -> Vec<u32> {
+            if list.len() <= 1 {
+                return list.to_vec();
+            }
+            let mid = list.len() / 2;
+            let left = merge_sort(&list[..mid]);
+            let right = merge_sort(&list[mid..]);
+            merge(&left, &right)
+        }
+
+        fn main() {
+            // a class's marks out of 40
+            let marks = [29, 10, 14, 37, 13, 22, 35, 18, 40];
+            let sorted = merge_sort(&marks);
+            println!("{} marks: {:?}", sorted.len(), sorted);
+        }
+        RS
+        cargo run

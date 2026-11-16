@@ -1,0 +1,441 @@
+id: expressions-and-operators-exam
+title: "[[expressions-and-operators]] exam: Expressions and operators"
+intro: |
+  Most questions show a line or two of Rust and ask what it prints, so trace each one by hand. The practical part asks you to split a bill with division and remainder, write a condition for free museum entry, and fix a program with three mistakes from this module.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-precedence
+    question: "What does `println!(\"{}\", 4 + 6 / 2 * 3);` print?"
+    options:
+      - text: "13"
+        correct: true
+      - text: "15"
+        why: "That is `(4 + 6) / 2 * 3`. Without parentheses, `/` and `*` go before `+`."
+      - text: "5"
+        why: "That is `4 + 6 / (2 * 3)`. `/` and `*` are on the same level, so they run left to right."
+    explain: "6 / 2 is 3, 3 * 3 is 9, and 4 + 9 is 13."
+
+  - id: e-parentheses
+    question: "What does `println!(\"{}\", (4 + 6) / 2 * 3);` print?"
+    options:
+      - text: "15"
+        correct: true
+      - text: "13"
+        why: The parentheses make the addition go first.
+      - text: "1"
+        why: "That divides by `2 * 3`. After the parentheses, `/` and `*` run left to right."
+    explain: "4 + 6 is 10, 10 / 2 is 5, and 5 * 3 is 15."
+
+  - id: e-integer-division
+    question: "What does `println!(\"{}\", 19 / 4);` print?"
+    options:
+      - text: "4"
+        correct: true
+      - text: "4.75"
+        why: Both operands are integers, so the answer is an integer and the fraction is dropped.
+      - text: "5"
+        why: Integer division never rounds up; it cuts the fraction off.
+    explain: "4 fits into 19 four whole times. Write `19.0 / 4.0` to get 4.75."
+
+  - id: e-remainder
+    question: "What does `println!(\"{}\", 19 % 4);` print?"
+    options:
+      - text: "3"
+        correct: true
+      - text: "4"
+        why: "That is `19 / 4`, how many times 4 fits. `%` is what is left over."
+      - text: "0.75"
+        why: "`%` gives the whole number left over, not a fraction."
+    explain: "4 times 4 is 16, and 19 - 16 leaves 3."
+
+  - id: e-negative-remainder
+    question: "What does `println!(\"{}\", -19 % 4);` print?"
+    options:
+      - text: "-3"
+        correct: true
+      - text: "3"
+        why: A remainder takes the sign of the number on the left, which is negative here.
+      - text: "1"
+        why: "That counts up from -20, the next multiple of 4 below. `%` instead keeps the sign of the number on the left."
+    explain: "-19 / 4 is -4, with the fraction cut off toward zero. -4 times 4 is -16, and -19 is 3 further down: -3."
+
+  - id: e-digit
+    question: "`let price = 5280;` and then `println!(\"{}\", price / 100 % 10);`. What does it print?"
+    options:
+      - text: "2"
+        correct: true
+      - text: "52"
+        why: That is `price / 100` alone. The `% 10` then keeps only its last digit.
+      - text: "80"
+        why: That is `price % 100`, the last two digits.
+      - text: "8"
+        why: That is the tens digit, `price / 10 % 10`.
+    explain: "5280 / 100 is 52, and 52 % 10 is 2, the hundreds digit."
+
+  - id: e-week-wrap
+    question: "Days are numbered 0 to 6. `let day = 4;` and then `println!(\"{}\", (day + 12) % 7);`. What does it print?"
+    options:
+      - text: "2"
+        correct: true
+      - text: "16"
+        why: "The `% 7` takes away the full weeks."
+      - text: "9"
+        why: "That is `day + 12 % 7`, without the parentheses: 12 % 7 is 5, plus 4."
+    explain: "4 + 12 is 16, which is two full weeks of 7 and 2 more."
+
+  - id: e-mixed-types
+    question: "`let width = 3;` and then `let area = width * 2.5;`. What happens?"
+    options:
+      - text: "It does not build: E0277, cannot multiply `{integer}` by `{float}`"
+        correct: true
+      - text: It prints 7.5
+        why: Rust never turns a whole number into a decimal by itself; both operands must have the same type.
+      - text: It prints 6, because the decimal is dropped
+        why: Rust does not convert either side; it refuses to build.
+    explain: "Write `let width = 3.0;` so that both sides are `f64`."
+
+  - id: e-cast-truncates
+    question: "`let temperature = -3.7;` and then `println!(\"{}\", temperature as i32);`. What does it print?"
+    options:
+      - text: "-3"
+        correct: true
+      - text: "-4"
+        why: "That rounds -3.7. `as` from a decimal to a whole number cuts the fraction off toward zero instead."
+      - text: "-3.7"
+        why: "`as i32` turns the value into a whole number, which has no fraction."
+    explain: "Casting a decimal to an integer type drops the fraction, toward zero, so -3.7 becomes -3."
+
+  - id: e-compound
+    question: "`let mut points = 7;`, then `points *= 3;`, then `points %= 5;`. What is `points` now?"
+    options:
+      - text: "1"
+        correct: true
+      - text: "21"
+        why: "That is after `*= 3` only. `%= 5` then keeps the remainder by 5."
+      - text: "2"
+        why: "That is 7 % 5, as if the `*= 3` had not happened. Each line starts from the value the line before left."
+    explain: "7 * 3 is 21, and 21 % 5 is 1."
+
+  - id: e-comparison-after-arithmetic
+    question: "What does `println!(\"{}\", 2 * 5 >= 10);` print?"
+    options:
+      - text: "true"
+        correct: true
+      - text: "false"
+        why: "10 is not greater than 10, but `>=` also accepts equal."
+      - text: Nothing, it does not build
+        why: Arithmetic runs before comparison, so this compares 10 with 10.
+    explain: "2 * 5 is 10, and `10 >= 10` is true."
+
+  - id: e-text-order
+    question: "What does `println!(\"{}\", \"Bob\" < \"alice\");` print?"
+    options:
+      - text: "true"
+        correct: true
+      - text: "false"
+        why: "In a dictionary, alice comes first, but computers compare the characters' numbers, and every uppercase letter comes before every lowercase one."
+    explain: "`B` is uppercase and `a` lowercase, and uppercase letters are stored as the smaller numbers, so \"Bob\" comes first."
+
+  - id: e-decimal-equality
+    question: "`let sum: f64 = 0.1 + 0.2;` and then `println!(\"{}\", sum == 0.3);`. What does it print?"
+    options:
+      - text: "false"
+        correct: true
+      - text: "true"
+        why: "`sum` is 0.30000000000000004, a tiny bit more than 0.3."
+    explain: "Most decimals cannot be stored exactly in an `f64`. Check that the difference is tiny instead: `(sum - 0.3).abs() < 0.000001`."
+
+  - id: e-or
+    question: "`let age = 70;` and then `println!(\"{}\", age < 12 || age >= 65);`. What does it print?"
+    options:
+      - text: "true"
+        correct: true
+      - text: "false"
+        why: "`||` needs only one side to be true, and 70 is 65 or older."
+    explain: "`age < 12` is false and `age >= 65` is true, and `false || true` is true."
+
+  - id: e-and-before-or
+    question: "What does `println!(\"{}\", false && true || true);` print?"
+    options:
+      - text: "true"
+        correct: true
+      - text: "false"
+        why: "That is `false && (true || true)`. `&&` goes before `||`, so this is `(false && true) || true`."
+    explain: "`false && true` is false, then `false || true` is true."
+
+  - id: e-not
+    question: "`let raining = false;`, `let cold = true;`, and then `println!(\"{}\", !raining && !cold);`. What does it print?"
+    options:
+      - text: "false"
+        correct: true
+      - text: "true"
+        why: "`!cold` is false, because `cold` is true, and `&&` needs both sides true."
+    explain: "`!raining` is true and `!cold` is false, and `true && false` is false."
+
+  - id: e-short-circuit
+    question: "`let count = 0;`, `let ok = count != 0 && 50 / count > 2;`, then `println!(\"{ok}\");`. What happens?"
+    options:
+      - text: It prints false
+        correct: true
+      - text: "It panics with attempt to divide by zero"
+        why: "`count != 0` is false, so `&&` skips its right side and the division never runs."
+      - text: It does not build, because it divides by zero
+        why: rustc can see that the division is skipped, so it has nothing to stop.
+    explain: "When the left side of `&&` is false, the answer is false and the right side is skipped. The left side guards the division."
+
+  - id: e-guard-order
+    question: "`count` may be 0. Which of these never divides by zero?"
+    options:
+      - text: "`count > 0 && total / count > 5`"
+        correct: true
+      - text: "`total / count > 5 && count > 0`"
+        why: The division is on the left, so it runs before anything checks `count`.
+      - text: "`total / count > 5 || count == 0`"
+        why: "`||` works out its left side first too, and the left side is the division."
+    explain: "Put the guard on the left of `&&`: when it is false, the right side is skipped."
+
+  - id: e-debug-overflow
+    question: "`let mut stock: u8 = 250;`, `println!(\"{stock}\");`, `stock += 10;`, `println!(\"{stock}\");`. What does `cargo run` show?"
+    options:
+      - text: "`250`, then a panic: attempt to add with overflow"
+        correct: true
+      - text: "`250` and `260`"
+        why: "A `u8` holds at most 255."
+      - text: "`250` and `4`"
+        why: "That is a release build, which wraps around. `cargo run` makes a debug build, which checks every addition."
+    explain: "260 does not fit in a `u8`, and a debug build stops the program the moment that happens."
+
+  - id: e-release-overflow
+    question: "The same program, `let mut stock: u8 = 250;`, `println!(\"{stock}\");`, `stock += 10;`, `println!(\"{stock}\");`, run with `cargo run --release`. What does it print?"
+    options:
+      - text: "`250` and `4`"
+        correct: true
+      - text: "`250`, then a panic: attempt to add with overflow"
+        why: That is the debug build. A release build leaves the overflow checks out.
+      - text: "`250` and `255`"
+        why: "That is what `saturating_add` would give. Plain `+=` in a release build wraps around."
+    explain: "Past 255 a `u8` starts again from 0: 260 - 256 is 4. A wrong answer, and no message."
+
+  - id: e-saturating
+    question: "`let level: u8 = 250;` and then `println!(\"{}\", level.saturating_add(10));`. What does it print?"
+    options:
+      - text: "255"
+        correct: true
+      - text: "4"
+        why: "That is `wrapping_add`, which goes round. `saturating_add` stops at the top."
+      - text: "260"
+        why: "A `u8` cannot hold 260."
+    explain: "`saturating_add` adds, and stops at the largest value the type can hold."
+
+  - id: e-block-value
+    question: "`let seats = { let rows = 5; let per_row = 4; rows * per_row - 2 };` and then `println!(\"{seats}\");`. What does it print?"
+    options:
+      - text: "18"
+        correct: true
+      - text: "()"
+        why: The last expression has no semicolon after it, so it is the block's value.
+      - text: "10"
+        why: "`*` goes before `-`: 5 * 4 is 20, minus 2."
+    explain: "A block's value is its last expression: 5 * 4 - 2, which is 18."
+
+  - id: e-block-semicolon
+    question: "`let total = { let price = 5; price * 2; };` and then `println!(\"{total}\");`. What happens?"
+    options:
+      - text: "It does not build: E0277, `()` doesn't implement `std::fmt::Display`"
+        correct: true
+      - text: It prints 10
+        why: "The semicolon after `price * 2` turns it into a statement, so the block has no final expression."
+      - text: It prints ()
+        why: "`{}` cannot print `()`; only `{:?}` can."
+    explain: "With the semicolon, the block's value is `()`. Remove it to make `price * 2` the value."
+
+  - id: e-scope
+    question: "`let guests = { let adults = 2; adults + 1 };` and then `println!(\"{guests} {adults}\");`. What happens?"
+    options:
+      - text: "It does not build: E0425, cannot find value `adults` in this scope"
+        correct: true
+      - text: It prints 3 2
+        why: "`adults` was made inside the block and ends at its `}`."
+      - text: It prints 3 3
+        why: "`adults` is 2 inside the block, and outside it does not exist at all."
+    explain: "A variable made in a block can only be used inside it. Only the block's value, through `guests`, gets out."
+
+  - id: e-release-command
+    kind: command
+    question: Type the command that builds the package in the current folder as a release build and runs it.
+    accept: [cargo run --release, cargo run -r]
+    pattern: '^cargo run (--release|-r)$'
+    placeholder: cargo …
+    explain: "`cargo run` makes a debug build, with the overflow checks; `--release` makes an optimized build without them."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task's **Prepare the sandbox for this task** makes its package in `~/lab/expressions-and-operators/exam`, and the checks build and run it as the lessons' checks did.
+  tasks:
+    - id: p-split-bill
+      title: Split the bill
+      goal: |
+        `~/lab/expressions-and-operators/exam/split_bill` shares a restaurant bill of 8650 cents equally among 4 friends. Replace the two `0`s with expressions built from `bill` and `friends`, so that the program prints `each pays 2162 cents` and then `2 cents left over`, with no warnings. The check changes the bill and the number of friends and runs it again.
+      hints:
+        - "Each friend's share in whole cents is an integer division."
+        - "The cents that do not divide evenly are the remainder."
+      folder: /home/learner/lab/expressions-and-operators/exam/split_bill
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints each pays 2162 cents and 2 cents left over
+          run: sy-run /home/learner/lab/expressions-and-operators/exam/split_bill
+          expect: |-
+            each pays 2162 cents
+            2 cents left over
+        - name: It works for 3 friends, and for a bill of 9000
+          run: |
+            p=/home/learner/lab/expressions-and-operators/exam/split_bill
+            [ -e $p/Cargo.toml ] || { echo "There is no Cargo.toml in $p"; exit 0; }
+            d=/var/cache/sy-grade/eo-exam-split-bill
+            for v in 8650:3 9000:4; do
+              mkdir -p $d && rm -rf $d/src && cp -r $p/Cargo.toml $p/src $d/
+              sed -i "s/let bill = 8650;/let bill = ${v%:*};/; s/let friends = 4;/let friends = ${v#*:};/" $d/src/main.rs
+              sy-run $d
+            done
+          expect: |-
+            each pays 2883 cents
+            1 cents left over
+            each pays 2250 cents
+            0 cents left over
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/expressions-and-operators/exam/split_bill
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/expressions-and-operators/exam/split_bill
+        cat > src/main.rs <<'RS'
+        fn main() {
+            // a restaurant bill in cents, shared equally by a group of friends
+            let bill = 8650;
+            let friends = 4;
+
+            let share = bill / friends;
+            let left_over = bill % friends;
+
+            println!("each pays {share} cents");
+            println!("{left_over} cents left over");
+        }
+        RS
+        cargo run
+
+    - id: p-free-entry
+      title: Free entry
+      goal: |
+        A museum is free for children under 6, for people aged 65 or older, and for everyone on day 7, a Sunday. In `~/lab/expressions-and-operators/exam/free_entry`, replace the value of `free` with a condition built from `age` and `day` that follows that rule, so that the program prints `age 40 on day 7, free: true`, with no warnings. The check runs it again with other ages and days.
+      hints:
+        - "Each of the three parts of the rule is one comparison."
+        - "Any one of the three is enough for free entry."
+        - "Check the limits: is someone aged 6 free? Someone aged 65?"
+      folder: /home/learner/lab/expressions-and-operators/exam/free_entry
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints age 40 on day 7, free true
+          run: sy-run /home/learner/lab/expressions-and-operators/exam/free_entry
+          expect: "age 40 on day 7, free: true"
+        - name: It follows the rule for ages 40, 4, 6, 65 and 64 on other days
+          run: |
+            p=/home/learner/lab/expressions-and-operators/exam/free_entry
+            [ -e $p/Cargo.toml ] || { echo "There is no Cargo.toml in $p"; exit 0; }
+            d=/var/cache/sy-grade/eo-exam-free-entry
+            for v in 40:3 4:3 6:1 65:1 64:6; do
+              mkdir -p $d && rm -rf $d/src && cp -r $p/Cargo.toml $p/src $d/
+              sed -i "s/let age = 40;/let age = ${v%:*};/; s/let day = 7;/let day = ${v#*:};/" $d/src/main.rs
+              sy-run $d
+            done
+          expect: |-
+            age 40 on day 3, free: false
+            age 4 on day 3, free: true
+            age 6 on day 1, free: false
+            age 65 on day 1, free: true
+            age 64 on day 6, free: false
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/expressions-and-operators/exam/free_entry
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/expressions-and-operators/exam/free_entry
+        cat > src/main.rs <<'RS'
+        fn main() {
+            // a museum is free for children under 6, for people aged 65 or older,
+            // and for everyone on day 7, a Sunday
+            let age = 40;
+            let day = 7;
+
+            let free = age < 6 || age >= 65 || day == 7;
+
+            println!("age {age} on day {day}, free: {free}");
+        }
+        RS
+        cargo run
+
+    - id: p-phone-plan
+      title: Three mistakes
+      goal: |
+        `~/lab/expressions-and-operators/exam/phone_plan` works out what a year of a phone plan costs, how much data it allows and how many loyalty points it earns. It does not build: it has three mistakes, each from a lesson in this module. Fix them so that it prints `a year costs 20390 cents`, `data: 730000000000 bytes` and `points: 203`, one per line, with no warnings. Keep the calculations: the check changes the monthly price and runs it again.
+      hints:
+        - "Fix the first error, build again, and repeat: rustc reports some mistakes only once the ones before them are fixed."
+        - "A `()` where a number should be means a block's last line ends with a semicolon."
+        - "730000000000 does not fit in an `i32`."
+      folder: /home/learner/lab/expressions-and-operators/exam/phone_plan
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the cost, the data and the points
+          run: sy-run /home/learner/lab/expressions-and-operators/exam/phone_plan
+          expect: |-
+            a year costs 20390 cents
+            data: 730000000000 bytes
+            points: 203
+        - name: At 1000 cents a month, it prints 10200 cents and 102 points
+          run: |
+            p=/home/learner/lab/expressions-and-operators/exam/phone_plan
+            [ -e $p/Cargo.toml ] || { echo "There is no Cargo.toml in $p"; exit 0; }
+            d=/var/cache/sy-grade/eo-exam-phone-plan
+            mkdir -p $d && rm -rf $d/src && cp -r $p/Cargo.toml $p/src $d/
+            sed -i 's/let price = 1999;/let price = 1000;/' $d/src/main.rs
+            sy-run $d
+          expect: |-
+            a year costs 10200 cents
+            data: 730000000000 bytes
+            points: 102
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/expressions-and-operators/exam/phone_plan
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/expressions-and-operators/exam/phone_plan
+        cat > src/main.rs <<'RS'
+        fn main() {
+            // a year of a phone plan: 12 months at 1999 cents, with 15 percent off
+            let yearly = {
+                let months = 12;
+                let price = 1999;
+                let full = months * price;
+                full - full * 15 / 100
+            };
+
+            // the data that 2 GB a day comes to in a year, in bytes
+            let bytes: i64 = 365 * 2 * 1_000_000_000;
+
+            // one loyalty point for every whole euro the year costs
+            let mut points = 0;
+            points += yearly / 100;
+
+            println!("a year costs {yearly} cents");
+            println!("data: {bytes} bytes");
+            println!("points: {points}");
+        }
+        RS
+        cargo run

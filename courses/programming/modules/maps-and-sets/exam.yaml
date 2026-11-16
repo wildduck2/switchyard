@@ -1,0 +1,583 @@
+id: maps-and-sets-exam
+title: "[[maps-and-sets]] exam: Maps and sets"
+intro: |
+  The theory part asks you to trace programs that use maps and sets and to choose a collection for a job. The practical part asks you to fix a sales count with three mistakes, finish two timetable functions with a BTreeMap, and find the first repeated reading with a set.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-insert-replaces
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut seats = HashMap::new();
+      seats.insert("Ana", 4);
+      seats.insert("Bo", 9);
+      let old = seats.insert("Ana", 12);
+      println!("{old:?} {:?} {}", seats.get("Ana"), seats.len());
+      ```
+    options:
+      - text: "`Some(4) Some(12) 2`"
+        correct: true
+      - "`None Some(12) 3`"
+      - "`Some(4) Some(4) 2`"
+      - "`Some(12) Some(12) 3`"
+    explain: "Inserting a key that is already there replaces its value and returns the old one, `Some(4)`. A key appears once, so there are still two pairs."
+
+  - id: e-get-missing
+    question: |
+      What does this program print?
+
+      ```rust
+      let fees = HashMap::from([("adult", 900), ("child", 450)]);
+      let total = match fees.get("senior") {
+          Some(fee) => *fee,
+          None => fees["adult"],
+      };
+      println!("{total}");
+      ```
+    options:
+      - text: "`900`"
+        correct: true
+      - "`450`"
+      - "`0`"
+      - It panics, because "senior" is not a key
+    explain: "`get` returns `None` for a missing key without panicking, so the `None` arm reads the adult fee. Square brackets are safe there, since \"adult\" is a key."
+
+  - id: e-count-letters
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut counts = HashMap::new();
+      for c in "letter".chars() {
+          *counts.entry(c).or_insert(0) += 1;
+      }
+      println!("{} {:?} {:?}", counts.len(), counts.get(&'t'), counts.get(&'r'));
+      ```
+    options:
+      - text: "`4 Some(2) Some(1)`"
+        correct: true
+      - "`6 Some(2) Some(1)`"
+      - "`4 Some(1) Some(1)`"
+      - "`3 Some(2) Some(1)`"
+    explain: "\"letter\" has four different letters, l, e, t and r, so four keys. t and e appear twice each, r once."
+
+  - id: e-or-insert-start
+    question: |
+      Each person starts with 100 points and pays for what they buy. What does this program print?
+
+      ```rust
+      let mut left = HashMap::new();
+      for (name, cost) in [("Ana", 30), ("Bo", 50), ("Ana", 25)] {
+          *left.entry(name).or_insert(100) -= cost;
+      }
+      println!("{:?} {:?}", left.get("Ana"), left.get("Bo"));
+      ```
+    options:
+      - text: "`Some(45) Some(50)`"
+        correct: true
+      - "`Some(75) Some(50)`"
+      - "`Some(70) Some(50)`"
+      - "`Some(-55) Some(-50)`"
+    explain: "`or_insert(100)` fills an empty entry once. Ana goes 100, 70, 45; Bo goes 100, 50."
+
+  - id: e-group-by-length
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut by_size: HashMap<usize, Vec<&str>> = HashMap::new();
+      for word in ["cat", "horse", "dog", "ox", "eel"] {
+          by_size.entry(word.len()).or_default().push(word);
+      }
+      println!("{} {:?}", by_size.len(), by_size.get(&3));
+      ```
+    options:
+      - text: "`3 Some([\"cat\", \"dog\", \"eel\"])`"
+        correct: true
+      - "`5 Some([\"cat\", \"dog\", \"eel\"])`"
+      - "`3 Some([\"eel\"])`"
+      - "`3 Some([\"cat\", \"eel\", \"dog\"])`"
+    explain: "The groups are lengths 3, 5 and 2. The 3 group holds its words in the order they were pushed."
+
+  - id: e-set-repeats
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut seen = HashSet::new();
+      let mut repeats = 0;
+      for code in [4, 8, 4, 15, 8, 4] {
+          if seen.insert(code) == false {
+              repeats += 1;
+          }
+      }
+      println!("{} {repeats}", seen.len());
+      ```
+    options:
+      - text: "`3 3`"
+        correct: true
+      - "`6 3`"
+      - "`3 2`"
+      - "`3 0`"
+    explain: "`insert` returns `false` for a value already in the set: the second 4, the second 8 and the third 4. The set holds 4, 8 and 15."
+
+  - id: e-set-operations
+    question: |
+      What does this program print?
+
+      ```rust
+      let a = HashSet::from([1, 2, 3, 4]);
+      let b = HashSet::from([3, 4, 5]);
+      let mut both = 0;
+      for _ in a.intersection(&b) {
+          both += 1;
+      }
+      let mut either = 0;
+      for _ in a.union(&b) {
+          either += 1;
+      }
+      println!("{both} {either} {:?}", b.difference(&a));
+      ```
+    options:
+      - text: "`2 5 [5]`"
+        correct: true
+      - "`2 7 [5]`"
+      - "`2 5 [1, 2]`"
+      - "`5 2 [5]`"
+    explain: "Both sets hold 3 and 4; together they hold 1 to 5; and `b.difference(&a)` is what is in `b` but not in `a`, just 5."
+
+  - id: e-btree-replace
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut heights = BTreeMap::new();
+      heights.insert(3, "Cy");
+      heights.insert(1, "Ana");
+      heights.insert(2, "Bo");
+      heights.insert(1, "Ali");
+      println!("{heights:?}");
+      ```
+    options:
+      - text: "`{1: \"Ali\", 2: \"Bo\", 3: \"Cy\"}`"
+        correct: true
+      - "`{3: \"Cy\", 1: \"Ali\", 2: \"Bo\"}`"
+      - "`{1: \"Ana\", 1: \"Ali\", 2: \"Bo\", 3: \"Cy\"}`"
+      - The order changes from run to run
+    explain: "A BTreeMap keeps its keys sorted, and the second insert for key 1 replaces \"Ana\" with \"Ali\"."
+
+  - id: e-text-order
+    question: |
+      What does this program print?
+
+      ```rust
+      let codes = BTreeSet::from(["b", "B", "a", "10", "2", "b"]);
+      println!("{codes:?}");
+      ```
+    options:
+      - text: "`{\"10\", \"2\", \"B\", \"a\", \"b\"}`"
+        correct: true
+      - "`{\"2\", \"10\", \"a\", \"b\", \"B\"}`"
+      - "`{\"a\", \"B\", \"b\", \"2\", \"10\"}`"
+      - "`{\"10\", \"2\", \"B\", \"a\", \"b\", \"b\"}`"
+    explain: "Text is compared character by character by the characters' numbers: digits, then capitals, then small letters. \"10\" starts with 1, so it comes before \"2\". The second \"b\" is not stored."
+
+  - id: e-btree-range
+    question: |
+      What does this program print?
+
+      ```rust
+      let ages = BTreeMap::from([(12, "Ana"), (7, "Bo"), (15, "Cy"), (9, "Dee"), (18, "Eli")]);
+      let mut names = Vec::new();
+      for (_, name) in ages.range(9..=15) {
+          names.push(name);
+      }
+      println!("{names:?}");
+      ```
+    options:
+      - text: "`[\"Dee\", \"Ana\", \"Cy\"]`"
+        correct: true
+      - "`[\"Dee\", \"Ana\"]`"
+      - "`[\"Ana\", \"Cy\", \"Dee\"]`"
+      - "`[\"Ana\", \"Dee\"]`"
+    explain: "`9..=15` includes both ends, and a BTreeMap walks its keys in order: 9, 12, 15. `_` skips the age, which the list does not need."
+
+  - id: e-first-key
+    question: |
+      What does this program print, on two lines?
+
+      ```rust
+      let mut scores: BTreeMap<&str, u32> = BTreeMap::new();
+      println!("{:?}", scores.first_key_value());
+      scores.insert("Zed", 4);
+      scores.insert("amy", 9);
+      scores.insert("Bea", 7);
+      println!("{:?}", scores.first_key_value());
+      ```
+    options:
+      - text: "`None`, then `Some((\"Bea\", 7))`"
+        correct: true
+      - "`None`, then `Some((\"amy\", 9))`"
+      - "`None`, then `Some((\"Zed\", 4))`"
+      - It panics on the first line, because the map is empty
+    explain: "An empty map has no first pair, so `None`. Capitals sort before small letters, so \"Bea\" comes before \"Zed\" and \"amy\"."
+
+  - id: e-remove
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut rooms = HashMap::from([("Ana", 12), ("Bo", 14)]);
+      let a = rooms.remove("Ana");
+      let c = rooms.remove("Cy");
+      println!("{a:?} {c:?} {}", rooms.contains_key("Ana"));
+      ```
+    options:
+      - text: "`Some(12) None false`"
+        correct: true
+      - "`12 None false`"
+      - "`Some(12) None true`"
+      - It panics, because "Cy" is not a key
+    explain: "`remove` returns the value it took out, in `Some`, or `None` when the key was not there."
+
+  - id: e-index-missing
+    question: |
+      What happens when this program runs?
+
+      ```rust
+      let prices = HashMap::from([("bread", 250), ("milk", 120)]);
+      println!("start");
+      println!("{}", prices["tea"]);
+      println!("end");
+      ```
+    options:
+      - text: "It prints `start`, then panics with `no entry found for key`"
+        correct: true
+      - "It prints `start`, `0` and `end`"
+      - It does not build, because "tea" is not a key
+      - "It prints `start`, an empty line and `end`"
+    explain: "Square brackets give the value itself, so they have nothing to give for a missing key and panic. Use `get` for a key that may be missing."
+
+  - id: e-toy-hash
+    question: |
+      The toy hash adds up the numbers of a key's bytes: "a" is 97, "b" 98, "c" 99, "d" 100. What does this print?
+
+      ```rust
+      println!("{} {} {}", toy_hash("ab") % 5, toy_hash("ba") % 5, toy_hash("cd") % 5);
+      ```
+    options:
+      - text: "`0 0 4`"
+        correct: true
+      - "`0 1 4`"
+      - "`195 195 199`"
+      - "`1 1 4`"
+    explain: "\"ab\" and \"ba\" both add up to 195, and 195 % 5 is 0, so they collide. \"cd\" is 199, and 199 % 5 is 4."
+
+  - id: e-why-order
+    question: Why does printing the same HashMap give a different order on different runs?
+    options:
+      - text: Its hash function starts from a random seed each run, so the keys land in different buckets
+        correct: true
+      - It sorts its keys with a random rule
+      - The pairs are stored in the order the computer's memory happens to be free
+      - It remembers the order of the last run and reverses it
+    explain: "The random seed protects programs from hash flooding: nobody outside the program can pick keys that all collide."
+
+  - id: e-collision
+    question: What is a collision in a hash table?
+    options:
+      - text: Two different keys landing in the same bucket
+        correct: true
+      - Inserting a key that is already in the table
+      - Two tables using the same hash function
+      - A lookup that finds no key
+    explain: "The table still finds the right pair by comparing the keys in that bucket. Inserting an existing key is not a collision; it replaces the value."
+
+  - id: e-growing
+    question: A HashMap is nearly full and you insert one more pair. What does it do?
+    options:
+      - text: It makes a bigger array of buckets and moves every pair into it
+        correct: true
+      - It refuses the pair and returns `None`
+      - It removes the oldest pair to make room
+      - It keeps adding to the same buckets, which get longer and longer
+    explain: "That move is called rehashing. Room roughly doubles each time, so it happens rarely and buckets stay short."
+
+  - id: e-one-step
+    question: Why does finding a key in a large HashMap usually take about one step?
+    options:
+      - text: The key's hash picks one bucket, and buckets are kept short, so only a key or two is compared
+        correct: true
+      - The map keeps its keys sorted and jumps to the middle
+      - It compares the key with every pair, but in parallel
+      - It remembers the last key you asked for
+    explain: "Computing the hash costs the same at any size, and going to a bucket by its number is as quick as reaching an element of a Vec by its index."
+
+  - id: e-float-key
+    question: "`let mut rooms = HashMap::new(); rooms.insert(21.5, \"kitchen\");` What does rustc say?"
+    options:
+      - text: "E0277: the trait bound `{float}: Eq` is not satisfied, and the same error for `Hash`"
+        correct: true
+      - It builds, and the key is rounded to 22
+      - "E0308: expected integer, found floating-point number"
+      - It builds, and `get(&21.5)` finds the pair
+    explain: "A key must keep the promises `Hash` and `Eq`. A decimal can be NaN, which is not equal even to itself, so decimals cannot be keys."
+
+  - id: e-star
+    question: "`counts.entry(word).or_insert(0) += 1;` gives E0368, \"`+=` cannot be applied to type `&mut {integer}`\". What is missing?"
+    options:
+      - text: "A `*` in front, so that `+=` works on the count itself"
+        correct: true
+      - "A `mut` on `counts`"
+      - "A `&` in front of `word`"
+      - "A `use std::collections::HashMap;` line"
+    explain: "`or_insert` hands back a changeable look at the count. `*` reaches the count, and `+= 1` adds to it there in the map."
+
+  - id: e-choose-set
+    question: A program must say, for each of 5,000 usernames people try, whether it is already taken. What should hold the taken names?
+    options:
+      - text: A `HashSet` of names, asked `contains`
+        correct: true
+      - A `Vec` of names, searched with a loop for each try
+      - A `BTreeMap` from each name to its position in the list
+      - A `Vec` of names, sorted by length
+    explain: "\"Is this in?\" is the question a set answers in about one step."
+
+  - id: e-choose-btree
+    question: A weather station records a reading every hour, with the hour as the key, and must print all readings from 9 to 17 in time order. What should hold them?
+    options:
+      - text: A `BTreeMap` from hour to reading, printed with `range(9..=17)`
+        correct: true
+      - A `HashMap` from hour to reading
+      - A `HashSet` of readings
+      - A `BTreeSet` of readings
+    explain: "Sorted keys and a range of keys are what a BTreeMap gives. A set would lose which hour each reading belongs to."
+
+  - id: e-dictionary-ops
+    question: Which three operations make up the map, or dictionary, abstract data type?
+    options:
+      - text: Insert a pair, find the value for a key, remove a pair
+        correct: true
+      - Push to the end, pop from the end, read by position
+      - Sort, search, reverse
+      - Hash, compare, grow
+    explain: "In a HashMap or BTreeMap they are `insert`, `get` and `remove`. Hashing and growing are how one kind of map does it inside."
+
+  - id: e-cmd-use
+    question: Write the line that lets a file use `HashMap` by its short name.
+    accept:
+      - use std::collections::HashMap;
+    pattern: '^use\s+std::collections::(HashMap|\{\s*HashMap\s*\});?$'
+    placeholder: use …
+    explain: "`HashMap` is in the standard library's `collections` part, and is not ready to use until a `use` line names it."
+
+  - id: e-cmd-entry
+    question: Write the line that adds 1 to the count for `word` in the map `counts`, starting the count at 0 when the word is new.
+    accept:
+      - "*counts.entry(word).or_insert(0) += 1;"
+    pattern: '^\*\s*counts\.entry\(\s*word\s*\)\.or_insert\(\s*0\s*\)\s*\+=\s*1\s*;?$'
+    placeholder: "*counts.entry(…"
+    explain: "`entry` finds the key's place, `or_insert(0)` fills it with 0 if it is empty and hands back the count, and `*` with `+= 1` adds one to it."
+
+practical:
+  intro: Starting the practical part resets the sandbox, which empties `~/lab`. Each task's **Prepare the sandbox for this task** button makes its project in `~/lab/maps-and-sets/exam`, and the checks build your code without a network, as in the lessons.
+  tasks:
+    - id: p-bookshop
+      title: Books sold by genre, in order
+      goal: |
+        `~/lab/maps-and-sets/exam/bookshop` counts the books a shop sold by genre. It has three mistakes from this module: it does not build, it counts every genre as 1, and it prints the genres in a changing order. Fix all three so that every run prints `art: 1`, `crime: 3`, `poetry: 2` and `travel: 1`, one per line in that order, with no warnings.
+      hints:
+        - "rustc's first error shows the `use` line it needs. Which map keeps its keys sorted?"
+        - "`insert(genre, 1)` replaces the count. `*counts.entry(genre).or_insert(0) += 1;` adds to it."
+      folder: /home/learner/lab/maps-and-sets/exam/bookshop
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Three runs each print the counts in alphabetical order
+          run: |
+            for run in 1 2 3; do sy-run /home/learner/lab/maps-and-sets/exam/bookshop; done
+          expect: |-
+            art: 1
+            crime: 3
+            poetry: 2
+            travel: 1
+            art: 1
+            crime: 3
+            poetry: 2
+            travel: 1
+            art: 1
+            crime: 3
+            poetry: 2
+            travel: 1
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/maps-and-sets/exam/bookshop
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/maps-and-sets/exam/bookshop
+        cat > src/main.rs <<'RS'
+        use std::collections::BTreeMap;
+
+        fn main() {
+            // the genre of each book sold today
+            let sold = ["poetry", "crime", "travel", "crime", "poetry", "crime", "art"];
+
+            let mut counts = BTreeMap::new();
+            for genre in sold {
+                *counts.entry(genre).or_insert(0) += 1;
+            }
+
+            for (genre, count) in &counts {
+                println!("{genre}: {count}");
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-timetable
+      title: A station timetable
+      goal: |
+        `~/lab/maps-and-sets/exam/timetable` is a library project. A timetable is a `BTreeMap<u32, String>` from a departure time, written as hours times 100 plus minutes (9:05 is `905`), to the train's destination. Replace both `todo!(...)`s:
+
+        - `trains_between(timetable, from, to)` returns the destinations of the trains that leave at `from` or later and before `to`, in the order they leave.
+        - `trains_per_destination(timetable)` returns a `BTreeMap` from each destination to how many trains go there.
+      hints:
+        - "`timetable.range(from..to)` walks only the times from `from` up to, not including, `to`, in order."
+        - "For the counts, walk `timetable` and count each `place.to_string()` with `entry` and `or_insert(0)`."
+      folder: /home/learner/lab/maps-and-sets/exam/timetable
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: trains_between gives the trains in the time range, in order
+          run: |
+            sy-test /home/learner/lab/maps-and-sets/exam/timetable <<'RS'
+            use std::collections::BTreeMap;
+            use timetable::trains_between;
+            fn day() -> BTreeMap<u32, String> {
+                let mut t = BTreeMap::new();
+                for (time, place) in [(1430, "Leeds"), (905, "York"), (1150, "Hull"), (1015, "Leeds"), (1710, "Selby"), (1500, "York")] {
+                    t.insert(time, place.to_string());
+                }
+                t
+            }
+            #[test]
+            fn between() {
+                let t = day();
+                assert_eq!(trains_between(&t, 1000, 1500), vec!["Leeds", "Hull", "Leeds"]);
+                assert_eq!(trains_between(&t, 905, 1016), vec!["York", "Leeds"]);
+                assert_eq!(trains_between(&t, 1500, 1501), vec!["York"]);
+                assert!(trains_between(&t, 1800, 2400).is_empty());
+            }
+            RS
+          expect: ok
+        - name: trains_per_destination counts the trains to each place
+          run: |
+            sy-test /home/learner/lab/maps-and-sets/exam/timetable <<'RS'
+            use std::collections::BTreeMap;
+            use timetable::trains_per_destination;
+            #[test]
+            fn counts() {
+                let mut t = BTreeMap::new();
+                for (time, place) in [(1430, "Leeds"), (905, "York"), (1150, "Hull"), (1015, "Leeds"), (1710, "Selby"), (1500, "York")] {
+                    t.insert(time, place.to_string());
+                }
+                let c = trains_per_destination(&t);
+                assert_eq!(c.get("Leeds"), Some(&2));
+                assert_eq!(c.get("York"), Some(&2));
+                assert_eq!(c.get("Hull"), Some(&1));
+                assert_eq!(c.get("Selby"), Some(&1));
+                assert_eq!(c.len(), 4);
+                assert!(trains_per_destination(&BTreeMap::new()).is_empty());
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/maps-and-sets/exam/timetable
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/maps-and-sets/exam/timetable
+        cat > src/lib.rs <<'RS'
+        use std::collections::BTreeMap;
+
+        // A timetable maps a departure time, written as hours * 100 + minutes (9:05 is 905), to the
+        // train's destination.
+
+        // The destinations of the trains that leave at `from` or later and before `to`, in the order
+        // they leave.
+        pub fn trains_between(timetable: &BTreeMap<u32, String>, from: u32, to: u32) -> Vec<String> {
+            let mut trains = Vec::new();
+            for (_, place) in timetable.range(from..to) {
+                trains.push(place.to_string());
+            }
+            trains
+        }
+
+        // How many trains go to each destination.
+        pub fn trains_per_destination(timetable: &BTreeMap<u32, String>) -> BTreeMap<String, u32> {
+            let mut counts = BTreeMap::new();
+            for (_, place) in timetable {
+                *counts.entry(place.to_string()).or_insert(0) += 1;
+            }
+            counts
+        }
+        RS
+
+    - id: p-first-repeat
+      title: The first repeated reading
+      goal: |
+        `~/lab/maps-and-sets/exam/repeats` is a library project. Replace the `todo!(...)` in `first_repeat(readings)` so it returns `Some` with the first reading that is the same as an earlier one, or `None` when no reading repeats. Use a `HashSet` to remember the readings seen so far. For `[5, 3, 8, 3, 5]` the answer is `Some(3)`: the second 3 comes before the second 5.
+      hints:
+        - "Walk the readings in order. `seen.insert(*reading)` returns `false` when the reading was already in the set: that is the first repeat."
+        - "Return `None` after the loop, when no reading repeated."
+      folder: /home/learner/lab/maps-and-sets/exam/repeats
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: first_repeat finds the first reading seen before
+          run: |
+            sy-test /home/learner/lab/maps-and-sets/exam/repeats <<'RS'
+            use repeats::first_repeat;
+            #[test]
+            fn finds() {
+                assert_eq!(first_repeat(&[5, 3, 8, 3, 5]), Some(3));
+                assert_eq!(first_repeat(&[7, 7]), Some(7));
+                assert_eq!(first_repeat(&[-2, 4, 9, 1, 4, -2]), Some(4));
+            }
+            #[test]
+            fn none() {
+                assert_eq!(first_repeat(&[1, 2, 3]), None);
+                assert_eq!(first_repeat(&[]), None);
+            }
+            RS
+          expect: ok
+        - name: src/lib.rs uses a HashSet
+          run: grep -c 'HashSet' /home/learner/lab/maps-and-sets/exam/repeats/src/lib.rs
+          match: '[1-9][0-9]*'
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/maps-and-sets/exam/repeats
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/maps-and-sets/exam/repeats
+        cat > src/lib.rs <<'RS'
+        use std::collections::HashSet;
+
+        // The first reading that is the same as an earlier reading, or None when no reading repeats.
+        pub fn first_repeat(readings: &[i32]) -> Option<i32> {
+            let mut seen = HashSet::new();
+            for reading in readings {
+                if seen.insert(*reading) == false {
+                    return Some(*reading);
+                }
+            }
+            None
+        }
+        RS

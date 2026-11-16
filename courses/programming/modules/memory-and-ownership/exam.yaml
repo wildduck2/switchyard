@@ -1,0 +1,487 @@
+id: memory-and-ownership-exam
+title: "[[memory-and-ownership]] exam: Memory and ownership"
+intro: |
+  The questions ask where values live, and what programs that move, copy, borrow and clone print or what rustc says about them. The practical part asks you to fix a program with three ownership mistakes, finish four playlist functions that borrow, change or keep what they are given, and keep a setting while making a changed copy of it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-string-size
+    question: "`let s = String::from(\"a very long shopping list\");` then `println!(\"{} {}\", s.len(), std::mem::size_of_val(&s));`. What does it print?"
+    options:
+      - text: "`25 24`"
+        correct: true
+      - "`25 25`"
+      - "`24 24`"
+      - "`25 49`"
+    explain: "`len()` is the 25 bytes of text on the heap. The `String` itself, in the stack frame, is always 24 bytes: a pointer, a length and a capacity."
+
+  - id: e-vec-capacity
+    question: "`let mut v = Vec::new();`, then `for n in 1..=5 { v.push(n); }`, then `println!(\"{} {}\", v.len(), v.capacity());`. What does it print?"
+    options:
+      - text: "`5 8`"
+        correct: true
+      - "`5 5`"
+      - "`5 4`"
+      - "`8 8`"
+    explain: "The first push makes room for 4. The fifth does not fit, so the list moves to a block with room for 8."
+
+  - id: e-with-capacity
+    question: "`let v: Vec<i32> = Vec::with_capacity(10);` then `println!(\"{} {}\", v.len(), v.capacity());`. What does it print?"
+    options:
+      - text: "`0 10`"
+        correct: true
+      - "`10 10`"
+      - "`0 0`"
+      - "`10 0`"
+    explain: "`with_capacity` reserves room for 10 items and puts none in, so the length is 0."
+
+  - id: e-string-on-heap
+    question: "Which part of a `String` is on the heap?"
+    options:
+      - text: The bytes of its text
+        correct: true
+      - Its pointer, length and capacity
+      - All of it
+      - None of it; a `String` lives on the stack
+    explain: "The pointer, length and capacity are in the stack frame, and the pointer holds the address of the text on the heap."
+
+  - id: e-frame-returns
+    question: "A function has returned. What happens to its stack frame?"
+    options:
+      - text: It is taken off the stack, and its memory is free for the next call
+        correct: true
+      - It stays until the program ends
+      - A garbage collector frees it later
+      - It moves to the heap
+    explain: "Frames are put on the stack when a function is called and taken off when it returns."
+
+  - id: e-move-let
+    question: "`let a = String::from(\"tea\"); let b = a; println!(\"{a} {b}\");` What does rustc say?"
+    options:
+      - text: "E0382, borrow of moved value: `a`"
+        correct: true
+      - "Nothing; it prints `tea tea`"
+      - "E0382, borrow of moved value: `b`"
+      - "E0505, cannot move out of `a` because it is borrowed"
+    explain: "`let b = a;` moves the text to `b`, and `a` can no longer be used."
+
+  - id: e-copy-number
+    question: "`let a = 7; let b = a; println!(\"{a} {b}\");` What does it print?"
+    options:
+      - text: "`7 7`"
+        correct: true
+      - "E0382, borrow of moved value: `a`"
+      - "`0 7`"
+      - "`7 0`"
+    explain: "A whole number is a Copy type: `let b = a;` copies it, and both names keep working."
+
+  - id: e-move-into-function
+    question: "`fn greet(name: String) { println!(\"hi {name}\"); }`, then in `main`: `let name = String::from(\"Ada\"); greet(name); println!(\"{name}\");`. What does rustc say?"
+    options:
+      - text: "E0382, borrow of moved value: `name`, with a note that the parameter takes ownership"
+        correct: true
+      - "Nothing; it prints `hi Ada`, then `Ada`"
+      - "E0596, cannot borrow `name` as mutable"
+      - "E0106, missing lifetime specifier"
+    explain: "The `String` moves into `greet`'s parameter and is dropped when `greet` returns. `fn greet(name: &str)` with `greet(&name)` lends it instead."
+
+  - id: e-for-moves-the-list
+    question: "`let words = vec![String::from(\"a\"), String::from(\"b\")];`, then `for w in words { n += w.len(); }`, then `println!(\"{n} {}\", words.len());`. What does rustc say?"
+    options:
+      - text: "E0382: `words` moved due to the `for` loop's implicit call to `.into_iter()`"
+        correct: true
+      - "Nothing; it prints `2 2`"
+      - "E0507, cannot move out of index of `Vec<String>`"
+      - "E0502, `words` is borrowed by the loop"
+    explain: "`for w in words` takes the whole list. `for w in &words` lends it, and the list is still there after the loop."
+
+  - id: e-move-out-by-index
+    question: "`let names = vec![String::from(\"Ada\"), String::from(\"Sam\")]; let first = names[0];` What does rustc say?"
+    options:
+      - text: "E0507, cannot move out of index of `Vec<String>`"
+        correct: true
+      - "Nothing; `first` is `Ada` and the list has one item left"
+      - "E0382, borrow of moved value: `names`"
+      - "A panic: index out of bounds"
+    explain: "Moving one item out would leave a hole in the list. Borrow it with `&names[0]`."
+
+  - id: e-move-into-vec
+    question: "`shelf.push(book);` then `println!(\"{book}\");`, where `book` is a `String`. What does rustc say?"
+    options:
+      - text: "E0382, borrow of moved value: `book`"
+        correct: true
+      - "Nothing; `push` copies the text into the list"
+      - "E0505, cannot move out of `book` because it is borrowed"
+      - "E0596, cannot borrow `shelf` as mutable"
+    explain: "`push` moves the `String` into the list, which owns it from then on."
+
+  - id: e-deref-count
+    question: "`let temps = vec![18, 25, 21];`, then `for t in &temps { if *t > 20 { warm += 1; } }` with `warm` starting at 0, then `println!(\"{warm} of {}\", temps.len());`. What does it print?"
+    options:
+      - text: "`2 of 3`"
+        correct: true
+      - "`1 of 3`"
+      - "E0382, `temps` moved into the loop"
+      - "E0308, expected `&i32`, found integer"
+    explain: "The loop borrows the list, each `t` is a reference, and `*t` is the number it points at. 25 and 21 are above 20."
+
+  - id: e-why-star
+    question: "In `for price in prices { if price < limit { ... } }`, where `prices` is a `&[u32]` and `limit` a `u32`, rustc says ``expected `&u32`, found `u32` ``. What is the fix?"
+    options:
+      - text: "`if *price < limit`"
+        correct: true
+      - "`if &price < limit`"
+      - "`if price < limit.clone()`"
+      - "`for mut price in prices`"
+    explain: "`price` is a reference to a number in the list. `*` follows it to the number, which can be compared with `limit`."
+
+  - id: e-add-one
+    question: "`fn add_one(n: &mut i32) { *n += 1; }`, then `let mut x = 0;` and `add_one(&mut x);` three times, then `println!(\"{x}\");`. What does it print?"
+    options:
+      - text: "`3`"
+        correct: true
+      - "`1`"
+      - "`0`"
+      - "E0499, `x` is borrowed as mutable more than once"
+    explain: "Each call borrows `x` to change it, and the borrow ends when the call returns, so the next call can borrow it again."
+
+  - id: e-mut-param-copy
+    question: "`fn add_five(mut n: u32) { n += 5; }`, then `let x = 1; add_five(x); println!(\"{x}\");`. What happens?"
+    options:
+      - text: "It prints `1`, with warnings that the value assigned to `n` is never read"
+        correct: true
+      - "It prints `6`"
+      - "E0384, cannot assign to immutable argument"
+      - "E0596, cannot borrow `x` as mutable"
+    explain: "`add_five` gets a copy of the number and changes only that. To change `x`, it needs `n: &mut u32` and `add_five(&mut x)`."
+
+  - id: e-two-writers
+    question: "`let a = &mut v; let b = &mut v; a.push(2);` What does rustc say?"
+    options:
+      - text: "E0499, cannot borrow `v` as mutable more than once at a time"
+        correct: true
+      - "E0502, cannot borrow `v` as mutable because it is also borrowed as immutable"
+      - "E0382, borrow of moved value: `v`"
+      - "Nothing; both push to `v`"
+    explain: "One writer at a time: `a` is still to be used when `b` is made."
+
+  - id: e-reader-across-push
+    question: "`let mut v = vec![1, 2, 3]; let first = &v[0]; v.push(4); println!(\"{first}\");` What does rustc say?"
+    options:
+      - text: "E0502, cannot borrow `v` as mutable because it is also borrowed as immutable"
+        correct: true
+      - "Nothing; it prints `1`"
+      - "E0499, cannot borrow `v` as mutable more than once at a time"
+      - "E0507, cannot move out of index"
+    explain: "The push may move the items to a bigger block and free the old one, which would leave `first` dangling, so no writer may come while a reader is still to be used."
+
+  - id: e-borrow-ends-in-time
+    question: "`let mut v = vec![1, 2, 3]; let first = &v[0]; println!(\"{first}\"); v.push(4); println!(\"{}\", v.len());` What does it print?"
+    options:
+      - text: "`1`, then `4`"
+        correct: true
+      - "E0502, `v` is borrowed by `first`"
+      - "`1`, then `3`"
+      - "`4`, then `4`"
+    explain: "A borrow lasts until its last use. `first` is last used before the push, so the push is allowed."
+
+  - id: e-clone-independent
+    question: "`let mut a = String::from(\"hi\"); let b = a.clone(); a.push('!'); println!(\"{a} {b}\");` What does it print?"
+    options:
+      - text: "`hi! hi`"
+        correct: true
+      - "`hi! hi!`"
+      - "`hi hi`"
+      - "E0382, borrow of moved value: `a`"
+    explain: "A clone is independent from the moment it is made. Changing `a` does not change `b`."
+
+  - id: e-which-copy
+    question: "Which of these types are Copy types? Pick every one."
+    options:
+      - text: "`u64`"
+        correct: true
+      - text: "`(f64, bool)`"
+        correct: true
+      - text: "`&String`"
+        correct: true
+        why: A shared reference only reads, so copying it is safe.
+      - text: "`String`"
+        why: It owns heap memory.
+      - text: "`Vec<u8>`"
+        why: It owns a heap block, even though its items are numbers.
+    explain: "A type is Copy when copying its bytes copies the whole value, which never holds for a type that owns heap memory."
+
+  - id: e-copy-with-string
+    question: "`#[derive(Clone, Copy)] struct Song { title: String, seconds: u32 }`. What does rustc say?"
+    options:
+      - text: "E0204, the trait `Copy` cannot be implemented for this type"
+        correct: true
+      - "Nothing; copying a `Song` clones its title"
+      - "E0277, the trait bound `Song: Clone` is not satisfied"
+      - "E0382, use of moved value"
+    explain: "The `String` field owns heap memory, so copying the struct's bytes would make two owners of the title. Derive `Clone` alone."
+
+  - id: e-dangling
+    question: "`fn latest() -> &String { let s = String::from(\"09:30\"); &s }`. What does rustc say, and what is the fix?"
+    options:
+      - text: "E0106, missing lifetime specifier; return `String` and `s` itself"
+        correct: true
+      - "Nothing; the caller gets a reference to `s`"
+      - "E0382, `s` was moved; clone it"
+      - "E0596, `s` is not mutable; make it `let mut s`"
+    explain: "`s` is dropped when `latest` returns, so there is nothing for the reference to borrow from. Return the owned value."
+
+  - id: e-choose-signature
+    question: "A function adds up the prices in a list, and the caller keeps the list. Which signature fits best?"
+    options:
+      - text: "`fn total(prices: &[u32]) -> u32`"
+        correct: true
+      - "`fn total(prices: Vec<u32>) -> u32`"
+      - "`fn total(prices: &mut Vec<u32>) -> u32`"
+      - "`fn total(prices: &Vec<u32>) -> &u32`"
+    explain: "It only reads, so it borrows, and `&[u32]` accepts a lent `Vec` and any slice of one. A number is returned as a value."
+
+  - id: e-self-receiver
+    question: "`impl Ticket { fn use_up(self) -> u32 { self.seat } }`, then `let seat = t.use_up(); println!(\"{seat} {}\", t.seat);`. What does rustc say?"
+    options:
+      - text: "E0382, borrow of moved value: `t`"
+        correct: true
+      - "Nothing; it prints the seat twice"
+      - "E0594, cannot assign to `self.seat`"
+      - "E0515, cannot return reference to local variable"
+    explain: "A method that takes `self` takes the whole value, which cannot be used afterwards. `&self` would only borrow it."
+
+  - id: e-cmd-explain
+    question: "Print the error index's explanation of E0502, a writer while a reader is in use, in the terminal."
+    accept:
+      - rustc --explain E0502
+    pattern: '^rustc --explain E0502$'
+    explain: "`rustc --explain` prints the same explanation, with examples and fixes, as the error's page in the online error index."
+
+practical:
+  intro: |
+    **Prepare the sandbox for this task** makes each task's package in `~/lab/memory-and-ownership/exam`, if it is not there yet.
+  tasks:
+    - id: p-fix-the-word-list
+      title: Three ownership mistakes
+      goal: |
+        `~/lab/memory-and-ownership/exam/word_list` adds a word to a list, prints the list, adds another word and reports the count and the first word, but it has three ownership mistakes, and rustc shows them one or two at a time. Keep every call, use no `clone`, and make it print:
+
+            tea
+            cake
+            jam
+            4 words, the first is tea
+      hints:
+        - "`add_word` changes the list, so it needs a mutable borrow, and the owner must agree to change: `let mut`."
+        - "`print_all` only reads the list. Once both functions borrow, look at where `first` is made and where it is last used."
+      folder: /home/learner/lab/memory-and-ownership/exam/word_list
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the words and the count
+          run: sy-run /home/learner/lab/memory-and-ownership/exam/word_list
+          expect: |-
+            tea
+            cake
+            jam
+            4 words, the first is tea
+        - name: It builds, with no clone
+          run: |
+            sy-build /home/learner/lab/memory-and-ownership/exam/word_list
+            grep -c clone /home/learner/lab/memory-and-ownership/exam/word_list/src/main.rs
+          expect: |-
+            ok
+            0
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/memory-and-ownership/exam/word_list
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/memory-and-ownership/exam/word_list
+        cat > src/main.rs <<'RS'
+        fn print_all(words: &[String]) {
+            for word in words {
+                println!("{word}");
+            }
+        }
+
+        fn add_word(words: &mut Vec<String>, word: &str) {
+            words.push(String::from(word));
+        }
+
+        fn main() {
+            let mut words = vec![String::from("tea"), String::from("cake")];
+            add_word(&mut words, "jam");
+            print_all(&words);
+            add_word(&mut words, "scones");
+            let first = &words[0];
+            println!("{} words, the first is {first}", words.len());
+        }
+        RS
+        cargo run
+
+    - id: p-playlist
+      title: A playlist
+      goal: |
+        `~/lab/memory-and-ownership/exam/playlist` is a library with a `Song` struct and four functions whose signatures are written and whose bodies are `todo!()`. Write each body:
+
+        - `new_song(title, seconds)` returns a new `Song` with that title and length;
+        - `total_seconds(&playlist)` returns the lengths of all the songs added up;
+        - `add_song(&mut playlist, song)` puts the song at the end of the playlist;
+        - `lengthen_all(&mut playlist, extra)` makes every song `extra` seconds longer.
+      hints:
+        - "A `Song` owns its title, so `new_song` makes a `String` from the `&str` it is lent."
+        - "`for song in playlist` over a `&mut [Song]` hands out a `&mut Song` each turn, and `song.seconds += extra;` changes the song on the list."
+      folder: /home/learner/lab/memory-and-ownership/exam/playlist
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: new_song makes a song
+          run: |
+            sy-test /home/learner/lab/memory-and-ownership/exam/playlist <<'RS'
+            use playlist::new_song;
+            #[test]
+            fn makes_a_song() {
+                let song = new_song("Blue Moon", 185);
+                assert_eq!(song.title, "Blue Moon");
+                assert_eq!(song.seconds, 185);
+            }
+            RS
+          expect: ok
+        - name: total_seconds adds the lengths and keeps the playlist
+          run: |
+            sy-test /home/learner/lab/memory-and-ownership/exam/playlist <<'RS'
+            use playlist::{total_seconds, Song};
+            fn song(title: &str, seconds: u32) -> Song {
+                Song { title: String::from(title), seconds }
+            }
+            #[test]
+            fn adds_up() {
+                let list = vec![song("Intro", 60), song("Blue Moon", 185), song("Outro", 90)];
+                assert_eq!(total_seconds(&list), 335);
+                assert_eq!(list.len(), 3);
+                let empty: Vec<Song> = Vec::new();
+                assert_eq!(total_seconds(&empty), 0);
+            }
+            RS
+          expect: ok
+        - name: add_song puts the song at the end
+          run: |
+            sy-test /home/learner/lab/memory-and-ownership/exam/playlist <<'RS'
+            use playlist::{add_song, Song};
+            fn song(title: &str, seconds: u32) -> Song {
+                Song { title: String::from(title), seconds }
+            }
+            #[test]
+            fn adds_at_the_end() {
+                let mut list = vec![song("Intro", 60)];
+                add_song(&mut list, song("Outro", 90));
+                assert_eq!(list.len(), 2);
+                assert_eq!(list[1].title, "Outro");
+            }
+            RS
+          expect: ok
+        - name: lengthen_all changes every song in place
+          run: |
+            sy-test /home/learner/lab/memory-and-ownership/exam/playlist <<'RS'
+            use playlist::{lengthen_all, Song};
+            fn song(title: &str, seconds: u32) -> Song {
+                Song { title: String::from(title), seconds }
+            }
+            #[test]
+            fn lengthens() {
+                let mut list = vec![song("Intro", 60), song("Outro", 90)];
+                lengthen_all(&mut list, 15);
+                assert_eq!(list[0].seconds, 75);
+                assert_eq!(list[1].seconds, 105);
+                assert_eq!(list[1].title, "Outro");
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/memory-and-ownership/exam/playlist
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/memory-and-ownership/exam/playlist
+        cat > src/lib.rs <<'RS'
+        pub struct Song {
+            pub title: String,
+            pub seconds: u32,
+        }
+
+        /// A new song with this title and length.
+        pub fn new_song(title: &str, seconds: u32) -> Song {
+            Song { title: String::from(title), seconds }
+        }
+
+        /// The lengths of all the songs on the playlist added up, in seconds.
+        pub fn total_seconds(playlist: &[Song]) -> u32 {
+            let mut total = 0;
+            for song in playlist {
+                total += song.seconds;
+            }
+            total
+        }
+
+        /// Puts the song at the end of the playlist.
+        pub fn add_song(playlist: &mut Vec<Song>, song: Song) {
+            playlist.push(song);
+        }
+
+        /// Makes every song on the playlist `extra` seconds longer.
+        pub fn lengthen_all(playlist: &mut [Song], extra: u32) {
+            for song in playlist {
+                song.seconds += extra;
+            }
+        }
+        RS
+
+    - id: p-keep-the-day-setting
+      title: Keep the day setting
+      goal: |
+        `~/lab/memory-and-ownership/exam/thermostat` makes an evening setting two degrees warmer than the day setting, and then prints both, but it does not build: `warmer` takes the day setting. A `Setting` owns a `String`, so it cannot be a Copy type. Make the program keep the day setting, and print:
+
+            day: kitchen at 19
+            evening: kitchen at 21
+      hints:
+        - "The evening setting needs a room name of its own, so one copy of the text is needed somewhere."
+        - "Either derive `Clone` and call `warmer(day.clone())`, or make `warmer` borrow, `setting: &Setting`, and build the new one with `setting.room.clone()`."
+      folder: /home/learner/lab/memory-and-ownership/exam/thermostat
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints both settings
+          run: sy-run /home/learner/lab/memory-and-ownership/exam/thermostat
+          expect: |-
+            day: kitchen at 19
+            evening: kitchen at 21
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/memory-and-ownership/exam/thermostat
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/memory-and-ownership/exam/thermostat
+        cat > src/main.rs <<'RS'
+        struct Setting {
+            room: String,
+            celsius: i32,
+        }
+
+        fn warmer(setting: &Setting) -> Setting {
+            Setting { room: setting.room.clone(), celsius: setting.celsius + 2 }
+        }
+
+        fn main() {
+            let day = Setting { room: String::from("kitchen"), celsius: 19 };
+            let evening = warmer(&day);
+            println!("day: {} at {}", day.room, day.celsius);
+            println!("evening: {} at {}", evening.room, evening.celsius);
+        }
+        RS
+        cargo run

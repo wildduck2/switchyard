@@ -1,0 +1,392 @@
+id: errors-and-debugging-exam
+title: "[[errors-and-debugging]] exam: Errors and debugging"
+intro: |
+  The questions ask you to read compiler errors, warnings, panics and backtraces, to predict what dbg! and the debugger print, and to choose the next step in finding a bug. The practical part asks you to make a program build cleanly, stop a score from overflowing, and find a counting bug.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-error-code
+    question: "In `` error[E0425]: cannot find value `prise` in this scope ``, what is `E0425`?"
+    options:
+      - text: The error code, a short name for this kind of mistake that you can look up
+        correct: true
+      - The line where the mistake is
+      - The number of errors in the program
+      - A warning number; the program still runs
+    explain: "`rustc --explain E0425` prints its long explanation. The location is on the next line, after `-->`."
+
+  - id: e-location
+    question: "An error's location is `--> src/main.rs:7:46`. Where do you look?"
+    options:
+      - text: "Line 7 of `src/main.rs`, 46 characters from the left"
+        correct: true
+      - "Line 46, character 7"
+      - "Lines 7 to 46"
+      - "The 7th error, of 46"
+    explain: "A location is always the file, the line and then the column."
+
+  - id: e-first-error
+    question: "`cargo run` prints five errors. Which do you fix first, and what do you do then?"
+    options:
+      - text: The first one printed; then run `cargo run` again and read the new list
+        correct: true
+      - All five at once, then run again
+      - The last one, since it is the closest to the prompt
+      - The shortest one, since it is the easiest
+    explain: "Later errors often follow from earlier ones, and one fix can make several disappear."
+
+  - id: e-semicolon
+    question: "`fn area(width: u32, height: u32) -> u32 { width * height; }` What does rustc say?"
+    options:
+      - text: "E0308, mismatched types: expected `u32`, found `()`, with a help to remove the semicolon"
+        correct: true
+      - It builds, and `area` returns 0
+      - "E0425: cannot find value `width`"
+      - It builds, with a warning about the semicolon
+    explain: "With the semicolon, `width * height` is a statement, and a body that ends in a statement gives back `()`."
+
+  - id: e-help-choice
+    question: "A misspelled `let mut totl = 0;` gives three E0425 errors for `total`, each with a help that renames that use to `totl`. What is the best fix?"
+    options:
+      - text: "Rename the declaration to `total`: one change instead of three"
+        correct: true
+      - Follow all three helps, since rustc suggested them
+      - Add a second `let mut total = 0;` and keep `totl`
+      - Delete the three lines that use `total`
+    explain: "A help is the compiler's best guess. You know what the program means, so you choose the fix."
+
+  - id: e-predict-shadow
+    question: "`let total = 10;`, then `let total = total * 2;`, then `println!(\"{}\", total);`. What happens?"
+    options:
+      - text: "It prints `20`"
+        correct: true
+      - "E0384: cannot assign twice to immutable variable"
+      - "It prints `10`"
+      - "E0425: cannot find value `total`"
+    explain: "The second `let` makes a new `total` that shadows the first. Nothing is assigned twice."
+
+  - id: e-explain
+    kind: command
+    question: Type the command that prints the long explanation of error code E0308.
+    accept: [rustc --explain E0308]
+    pattern: '^rustc --explain E0308$'
+    explain: "In the terminal it opens in a pager; `q` quits."
+
+  - id: e-warning-runs
+    question: "`cargo run` prints three warnings and no errors. What happens next?"
+    options:
+      - text: The program is built and runs, mistakes and all
+        correct: true
+      - The build stops until the warnings are fixed
+      - Cargo fixes the warnings, then runs the program
+      - The program runs, but only the lines without warnings
+    explain: "Only errors stop a build. A warning is a report, not a stop."
+
+  - id: e-predict-tax
+    question: "`let price = 50;`, `let with_tax = price + price / 10;`, then `println!(\"to pay: {}\", price);`. It builds with `` warning: unused variable: `with_tax` ``. What does it print?"
+    options:
+      - text: "`to pay: 50`"
+        correct: true
+      - "`to pay: 55`"
+      - Nothing; a warning stops the program
+      - "`to pay: 5`"
+    explain: "It prints `price`. The warning was the bug: the price with tax is computed and never used."
+
+  - id: e-underscore
+    question: "`for lap in 1..=3 { println!(\"one more lap\"); }` gets `unused variable: lap`. What is the right fix?"
+    options:
+      - text: "`for _ in 1..=3`, since the loop really does not need the number"
+        correct: true
+      - "`#[allow(unused_variables)]` above `main`"
+      - "`let mut lap` instead"
+      - Leave it; warnings do not matter
+    explain: "`_`, or a name starting with `_`, says a value is unused on purpose. Use it only after asking whether the name should have been used."
+
+  - id: e-useless-comparison
+    question: "`count` is a `u32`, and `if count >= 0 { ... }` gets `comparison is useless due to type limits`. What does it mean?"
+    options:
+      - text: "The condition is always true: a `u32` is never below 0"
+        correct: true
+      - The condition is always false
+      - "`count` is never used"
+      - "`>=` cannot compare whole numbers"
+    explain: "A test that always gives the same answer cannot do its job. Fix the test or the type."
+
+  - id: e-unreachable
+    question: "A `loop` with no `break` in it is followed by a `println!`. Which warning does rustc give for the `println!`?"
+    options:
+      - text: "`unreachable statement`"
+        correct: true
+      - "`unused variable`"
+      - "`function is never used`"
+      - None; the `println!` runs when the loop ends
+    explain: "A `loop` without `break` never ends, so nothing after it can run. The warning finds a runaway loop before you run it."
+
+  - id: e-exit-code
+    question: "A Rust program panics in `main`. What does `echo $?` print right after?"
+    options:
+      - text: "101"
+        correct: true
+      - "0"
+      - "1"
+      - Nothing; a panic also ends the terminal
+    explain: "0 means a program finished normally; 101 is the code a Rust program ends with after a panic."
+
+  - id: e-predict-seats
+    question: "`let mut seats: u32 = 2;` then `for guest in 1..=4 { seats = seats - 1; println!(\"guest {}: {} seats left\", guest, seats); }`. What does it print before it stops?"
+    options:
+      - text: "`guest 1: 1 seats left` and `guest 2: 0 seats left`, then it panics with `attempt to subtract with overflow`"
+        correct: true
+      - "Four lines, the last `guest 4: -2 seats left`"
+      - "Three lines, the last `guest 3: -1 seats left`"
+      - "Nothing; rustc refuses to build it"
+    explain: "Guest 3 would take `seats` from 0 to -1, and a `u32` cannot hold -1, so the subtraction panics before its `println!`."
+
+  - id: e-backtrace-frame
+    question: "A backtrace's frames 0 to 2 are in `/rustc/.../library/...`, frame 3 is `shop::discount at ./src/main.rs:4:5` and frame 4 is `shop::main at ./src/main.rs:12:20`. Where did the panic start in your code, and who called it?"
+    options:
+      - text: "In `discount` at line 4, called from `main` at line 12"
+        correct: true
+      - "In frame 0, the standard library"
+      - "In `main` at line 12, called from `discount`"
+      - "In `discount` at line 12"
+    explain: "Read from the top to the first frame you wrote; the frames below it are the calls that led there."
+
+  - id: e-backtrace-command
+    kind: command
+    question: Type the command that runs the current Cargo project and prints a backtrace if it panics.
+    accept: [RUST_BACKTRACE=1 cargo run]
+    pattern: '^RUST_BACKTRACE=(1|full) cargo run( -q)?$'
+    explain: "The setting goes in front of the command and lasts for that one command."
+
+  - id: e-known-zero
+    question: "`let count = 0;` and then `println!(\"{}\", 12 / count);`. What happens?"
+    options:
+      - text: "It does not build: `this operation will panic at runtime`"
+        correct: true
+      - It builds, and panics when it runs
+      - "It prints `0`"
+      - "It prints `12`"
+    explain: "rustc can see that the division can only panic, and its deny-by-default lint `unconditional_panic` makes that an error."
+
+  - id: e-dbg-line
+    question: "Line 3 of `src/main.rs` is `dbg!(x * 3);`, indented by four spaces, and `x` is 4. What does it print?"
+    options:
+      - text: "`[src/main.rs:3:5] x * 3 = 12`"
+        correct: true
+      - "`12`"
+      - "`x * 3 = 12`"
+      - "`[src/main.rs:3:5] 12`"
+    explain: "`dbg!` prints where it is, the code inside it, and the value."
+
+  - id: e-dbg-returns
+    question: "`let y = dbg!(2 + 3) * 10;` then `println!(\"{}\", y);`. What does the program print on standard output?"
+    options:
+      - text: "`50`"
+        correct: true
+      - "`5`"
+      - "`[src/main.rs:2:13] 2 + 3 = 5` and then `50`"
+      - "Nothing; `dbg!` takes the value away"
+    explain: "`dbg!` hands its value back, so `y` is 5 * 10. Its own line goes to standard error, not standard output."
+
+  - id: e-gdb-next-step
+    question: "In rust-gdb, paused at `let temp = reading(hour);`. What is the difference between `next` and `step`?"
+    options:
+      - text: "`next` runs the whole line and pauses at the next line here; `step` goes into `reading` and pauses at its first line"
+        correct: true
+      - "`next` goes into `reading`; `step` runs the whole line"
+      - "They are the same command"
+      - "`step` runs the program to its end"
+    explain: "`finish` brings you back out of a function you stepped into, and prints what it returned."
+
+  - id: e-gdb-break-name
+    question: "In rust-gdb, `break reading` answers `Function \"reading\" not defined.` The package is called `thermo`. What works?"
+    options:
+      - text: "`break thermo::reading`"
+        correct: true
+      - "`break reading()`"
+      - "`break main.rs:reading`"
+      - "`run reading`"
+    explain: "A function is named with its package in front. A line is named with its file: `break main.rs:11`."
+
+  - id: e-gdb-condition
+    question: "Which gdb command pauses at line 9 only on the turn where `day` is 3?"
+    options:
+      - text: "`break main.rs:9 if day == 3`"
+        correct: true
+      - "`break main.rs:9 when day = 3`"
+      - "`break day == 3`"
+      - "`print day == 3`"
+    explain: "A condition is a Rust expression after `if`; gdb checks it each time the line is reached."
+
+  - id: e-method-first
+    question: "A program prints a wrong total for one input. What is the first step of the method?"
+    options:
+      - text: "Reproduce it: run it, and write down the input, the expected output and the actual output"
+        correct: true
+      - Change the line most likely to be wrong
+      - Add `dbg!` to every line
+      - Rewrite the function
+    explain: "Reproduce, shrink, guess, check, then fix and confirm. Every later step compares against the first one's notes."
+
+  - id: e-hypothesis
+    question: "Which is a hypothesis you can check?"
+    options:
+      - text: "`hours` is 1 for 61 minutes, because integer division drops the extra minute"
+        correct: true
+      - The maths is wrong somewhere
+      - The compiler made a mistake
+      - The program does not like 61
+    explain: "It names a variable and predicts its value, so one `dbg!(hours)` confirms or kills it."
+
+  - id: e-confirm
+    question: "Your fix makes the failing case right. What do you still have to do?"
+    options:
+      - text: Run every case again, to make sure the fix broke nothing that worked, and remove your `dbg!` lines
+        correct: true
+      - Nothing; the bug is fixed
+      - Keep the `dbg!` lines in case the bug comes back
+      - Run only the case that failed, a few more times
+    explain: "A change that breaks something that used to work is a regression. Only running every case shows there is none."
+
+practical:
+  intro: "Starting resets the sandbox, which empties `~/lab`. Each task's **Prepare the sandbox for this task** button makes the three packages in `~/lab/errors-and-debugging/exam`, if they are not there yet. The checks build your packages without a network, as the lessons' checks did."
+  tasks:
+    - id: p-clean-build
+      title: Build it cleanly
+      goal: |
+        `~/lab/errors-and-debugging/exam/fuel` works out a car's fuel use on three trips, but it does not build. Fix its errors and its warning, so that it prints `trip 1: 8 litres per 100 km`, `trip 2: 5 litres per 100 km`, `trip 3: 3 litres per 100 km` and then `driven: 720 km`, with no warnings.
+      hints:
+        - "Fix the errors in the order rustc prints them, and run `cargo run` after each fix."
+        - "A variable that is never used is a leftover: delete it."
+      folder: /home/learner/lab/errors-and-debugging/exam/fuel
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program builds and prints the three trips and the distance
+          run: sy-run /home/learner/lab/errors-and-debugging/exam/fuel
+          expect: |-
+            trip 1: 8 litres per 100 km
+            trip 2: 5 litres per 100 km
+            trip 3: 3 litres per 100 km
+            driven: 720 km
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/errors-and-debugging/exam/fuel
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/errors-and-debugging/exam/fuel
+        cat > src/main.rs <<'RS'
+        // litres of fuel used per 100 km, rounded down
+        fn per_100_km(litres: u32, km: u32) -> u32 {
+            litres * 100 / km
+        }
+
+        fn main() {
+            let mut total_km = 0;
+            for trip in 1..=3 {
+                let km = trip * 120;
+                let litres = 8 + trip * 2;
+                total_km = total_km + km;
+                println!("trip {}: {} litres per 100 km", trip, per_100_km(litres, km));
+            }
+            println!("driven: {} km", total_km);
+        }
+        RS
+        cargo run
+
+    - id: p-score
+      title: A score that does not fit
+      goal: |
+        `~/lab/errors-and-debugging/exam/game` adds a bonus of 30 points per level to a score, for levels 1 to 5, and panics before the end. Read the panic, and make the program print `level 1: 30 points` through `level 5: 450 points`, one line per level, with no warnings. `level_bonus` must work for levels up to 50, where it gives 1500.
+      hints:
+        - "The panic message names the line and the reason. What is the largest number a `u8` can hold?"
+        - "Every place that holds a score or a bonus needs a type big enough for it, `level_bonus`'s parameter and return type included."
+      folder: /home/learner/lab/errors-and-debugging/exam/game
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints all five levels
+          run: sy-run /home/learner/lab/errors-and-debugging/exam/game
+          expect: |-
+            level 1: 30 points
+            level 2: 90 points
+            level 3: 180 points
+            level 4: 300 points
+            level 5: 450 points
+        - name: level_bonus works up to level 50
+          run: |
+            @include shared/hidden.sh
+            hidden /home/learner/lab/errors-and-debugging/exam/game <<'RS'
+            #[test]
+            fn high_levels() {
+                assert_eq!(level_bonus(9), 270);
+                assert_eq!(level_bonus(50), 1500);
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/errors-and-debugging/exam/game
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/errors-and-debugging/exam/game
+        cat > src/main.rs <<'RS'
+        fn level_bonus(level: u32) -> u32 {
+            level * 30
+        }
+
+        fn main() {
+            let mut score: u32 = 0;
+            for level in 1..=5 {
+                score = score + level_bonus(level);
+                println!("level {}: {} points", level, score);
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-count
+      title: One year short
+      goal: |
+        `~/lab/errors-and-debugging/exam/leaps` should count the leap years from 2000 to 2024, both years included, and print `leap years from 2000 to 2024: 7`. It prints 6. Find the bug and fix it, and leave no `dbg!` and no warnings in the program.
+      hints:
+        - "Write down which years should be counted: 2000, 2004, and so on. Which one is missing?"
+        - "`dbg!(year)` inside the loop shows every year the loop visits. What is the last one?"
+      folder: /home/learner/lab/errors-and-debugging/exam/leaps
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program counts 7 leap years
+          run: sy-run /home/learner/lab/errors-and-debugging/exam/leaps
+          expect: "leap years from 2000 to 2024: 7"
+        - name: No dbg! is left and the build has no warnings
+          run: |
+            @include shared/warns.sh
+            echo "dbg left: $(grep -c 'dbg!' /home/learner/lab/errors-and-debugging/exam/leaps/src/main.rs)"
+            warns /home/learner/lab/errors-and-debugging/exam/leaps
+          expect: |-
+            dbg left: 0
+            no warnings
+      solution: |
+        cd /home/learner/lab/errors-and-debugging/exam/leaps
+        cat > src/main.rs <<'RS'
+        fn is_leap_year(year: u32) -> bool {
+            (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+        }
+
+        fn main() {
+            let mut count = 0;
+            for year in 2000..=2024 {
+                if is_leap_year(year) {
+                    count = count + 1;
+                }
+            }
+            println!("leap years from 2000 to 2024: {}", count);
+        }
+        RS
+        cargo run
