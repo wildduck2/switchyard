@@ -1,0 +1,531 @@
+id: routing-and-request-paths-exam
+title: "[[routing-and-request-paths]] exam: Routing a request to its partition"
+intro: |
+  This module's lessons answer the one question every request to a partitioned store faces before it
+  can do any work: given a key, which node holds its partition right now. The practical part rebuilds
+  the module's routing labs -- resolve a key by two paths and show they agree, reroute a shard with an
+  atomic map swap while the client command never changes, and move a shard's data live with a reader
+  watching so not one request is dropped.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-routing-question
+    question: 'A dataset is already partitioned and a fixed function maps a key to its partition. What does request routing still have to solve?'
+    options:
+      - text: 'Which physical node currently holds the key''s partition, and how to get the request there, given that the partition-to-node assignment changes as nodes join, leave, and rebalance'
+        correct: true
+      - 'Which partition a key belongs to, since the hash function alone cannot answer that'
+      - 'How to keep a partition''s replicas consistent with each other'
+      - 'Nothing: once the partition is known the client already holds a connection to its node'
+    explain: 'The key-to-partition function answers which partition and never changes. Routing answers the moving half -- which node holds that partition at this instant -- because nodes come and go and partitions rebalance, so the partition-to-node map is a table that changes underneath you.'
+
+  - id: e-three-places
+    question: 'The lesson says there are exactly three places to put the knowledge of which node owns a key''s partition. What are they?'
+    options:
+      - text: 'In the client, in a routing tier inserted between client and nodes, or in the nodes themselves'
+        correct: true
+      - 'In the client, in the coordination service, or in a DNS record'
+      - 'In the hash function, in the load balancer, or in the kernel routing table'
+      - 'In the primary node, in a replica, or in a backup copy'
+    explain: 'There are only three parties in the conversation -- the client, the nodes, and anything you insert between them -- so the map lives in the client, in a routing tier, or in the nodes. Moving it around trades hop count against client weight but never removes the map.'
+
+  - id: e-client-side
+    question: 'What does client-side routing -- partition-aware clients that connect straight to the owning node, as in Dynamo -- buy, and what does it cost?'
+    options:
+      - text: 'It buys the lowest latency, one hop with no middleman, and costs a thick client in every language that holds a copy of the map and must handle it going stale when partitions move'
+        correct: true
+      - 'It buys thin, simple clients and costs one extra network hop on every request'
+      - 'It removes the need for a partition map because the client discovers the owner by broadcasting'
+      - 'It makes stale routing impossible because the client always holds the authoritative map'
+    explain: 'Connecting straight to the owner is the fewest hops you can pay, which is why Dynamo clients are partition-aware. The bill is distributed: every client carries routing logic and a map copy that can lag the real topology, so a moved partition misroutes until the client refreshes or is told the key is not here.'
+
+  - id: e-routing-tier-trade
+    question: 'A routing tier -- a partition-aware proxy like Vitess''s vtgate -- makes the opposite trade from client-side routing. What is it?'
+    options:
+      - text: 'Clients become trivial with no map, hash function, or invalidation logic, at the price of an extra hop per request and a new component you must run, scale, and keep available'
+        correct: true
+      - 'Clients stay thick but the hop count drops to zero'
+      - 'The partition map is no longer needed because the tier recomputes ownership on every request'
+      - 'The tier removes the single point of failure that client-side routing has'
+    explain: 'The tier absorbs all the routing complexity so clients hold nothing and nothing redeploys when the topology changes. You pay a hop on every request and gain a component that, if it is down, makes every healthy data node unreachable.'
+
+  - id: e-node-forwarding
+    question: 'In node-side forwarding, as Cassandra roughly does, how does a request reach the node that owns its key?'
+    options:
+      - text: 'The client sends it to any node; if that node owns the key it answers, otherwise it computes the owner, forwards the request there, and relays the reply'
+        correct: true
+      - 'The client asks a routing tier which node to use, then connects directly'
+      - 'Every node broadcasts the request to all others and the owner replies'
+      - 'The client always connects to a fixed primary node that stores all partitions'
+    explain: 'There is no separate tier: the client talks to any node, and every node knows the map and will act as a router for a request that is not its own. The cost is an internal hop on a miss, and the hard part is keeping every node''s view of the map agreed, usually by gossip.'
+
+  - id: e-all-share-map
+    question: 'Moving the partition map from the client to a tier to the nodes changes the hop count and the client weight. What does it not change?'
+    options:
+      - text: 'That a map exists and must be kept current -- every router, wherever it sits, has to learn promptly when a partition moves, which is why a coordination service often holds the authoritative map'
+        correct: true
+      - 'The need to hash keys, since only client-side routing uses a hash function'
+      - 'Whether stale routing is possible: only client-side routing can misroute'
+      - 'The number of network hops, which is the same in all three models'
+    explain: 'All three models need the map and all three misroute if it is stale. That shared need is why systems lean on a coordination service like ZooKeeper or etcd to hold the authoritative assignment and notify subscribers the instant it changes; the model only decides who subscribes.'
+
+  - id: e-coordination-watch
+    question: 'In production, how does a routing tier keep its map current and avoid being a single point of failure?'
+    options:
+      - text: 'The authoritative map lives in a coordination service like ZooKeeper or etcd; each router watches it and is pushed changes, so you run several stateless routers behind a load balancer and they all agree'
+        correct: true
+      - 'Each router polls every data node once a second to discover which shards it holds'
+      - 'The map is baked into the router image, so a rebalance requires redeploying the routers'
+      - 'There can be only one router, which is why the map lives inside it'
+    explain: 'The mover writes the new assignment once to the coordination service and every watching router is notified -- no polling, no guessing. Because the authoritative state is in one logical place and routers only cache it, any router can serve any request and they stay in agreement.'
+
+  - id: e-two-lookups
+    question: 'A good routing tier does two lookups, not one: key to shard by a fixed hash, then shard to node by a map it owns. Why the extra level of indirection?'
+    options:
+      - text: 'The fixed key-to-shard hash pins every key to a shard forever, so rebalancing moves whole shards with a one-line map edit and never rehashes or relocates a single key'
+        correct: true
+      - 'Two smaller tables each fit in cache, so two lookups are faster than one'
+      - 'Hashing keys straight to nodes is impossible when there are more keys than nodes'
+      - 'The shard layer lets the tier encrypt the key before it reaches the node'
+    explain: 'If keys hashed straight to nodes, changing the node count would rehash and relocate a large fraction of all keys. Freezing the key-to-shard mapping means keys never move; rebalancing is just reassigning a shard''s line in the shard-to-node map.'
+
+  - id: e-more-shards
+    question: 'Why do Vitess keyspaces, Kafka, and Elasticsearch all run far more shards than nodes?'
+    options:
+      - text: 'The shard count is the unit of future movement chosen up front: keys stay pinned to their shards forever, and you move whole shards between nodes without ever rehashing a key'
+        correct: true
+      - 'More shards mean smaller files, which read faster from disk'
+      - 'A node can only serve one shard at a time, so you need a shard per expected request'
+      - 'Extra shards are kept empty as hot spares for failover'
+    explain: 'With a fixed key-to-shard hash and many shards over few nodes, there is room to reassign a shard to a different node by editing a map, with the keys never moving. The number of shards you pick decides how finely you can rebalance later.'
+
+  - id: e-atomic-swap
+    question: 'The tier updates a live routing map by writing a new file and renaming it over the old one, not by editing the file in place. Why?'
+    options:
+      - text: 'A rename on the same filesystem is atomic, so a concurrent request reads either the whole old map or the whole new map, never a half-written line that would be a dropped or misrouted request'
+        correct: true
+      - 'mv is faster than sed -i, so the map is unavailable for less time'
+      - 'Editing in place would change the file''s permissions and the router could no longer read it'
+      - 'The rename forces every router to re-read the map, which an in-place edit does not'
+    explain: 'Routers read the map on every request. An in-place edit has a window where a reader can catch the file empty or partial, and that window is a request sent to the wrong node or nowhere. The rename swaps the whole map in one indivisible step.'
+
+  - id: e-client-unchanged
+    question: 'A shard is reassigned from one node to another by rewriting its line in the map. What happens to the client command that fetched a key in that shard?'
+    options:
+      - text: 'It does not change by a single character: the client still runs sh /route.sh <key> against the router, which now resolves the shard to the new node'
+        correct: true
+      - 'The client must be redeployed with the new node''s address'
+      - 'The client has to add the new node to its own local map before the next request'
+      - 'The client command changes but only its port number'
+    explain: 'That knowledge lives in one place now -- the map. A client that only ever routes by key knows nothing about shards, hashing, or which node owns what, so moving a shard is invisible to it.'
+
+  - id: e-router-spof
+    question: 'The tier is one more component to keep alive. How do you run it without it being a single point of failure?'
+    options:
+      - text: 'Run several stateless routers behind a plain load balancer, all watching the same authoritative map; they are replaceable because the only state they hold is the cached map'
+        correct: true
+      - 'Run a single router but restart it quickly when it crashes'
+      - 'Give each data node its own private router that only it uses'
+      - 'Store the map inside each client as a backup for when the router is down'
+    explain: 'Because the authoritative map is in the coordination service and the routers only cache it, any router can serve any request. Several of them behind a load balancer give availability, and they stay in agreement by all watching the same source of truth.'
+
+  - id: e-copy-before-flip
+    question: 'During a live shard move, why must you copy the data to the new node before flipping the routing map, never the other way round?'
+    options:
+      - text: 'Until the flip the map still points at the old node, which has all the data and keeps serving; the new node fills up unread in the background, so a read is always served by a node that has the data'
+        correct: true
+      - 'Copying first is faster because the new node can accept writes during the copy'
+      - 'The order does not matter as long as the flip is atomic'
+      - 'Flipping first reserves the new node so the copy has somewhere to land'
+    explain: 'Only copy-then-flip keeps a node-with-the-data in the request path at every instant. The flip happens only once the new owner has everything, so its first request is a hit. Flip-first points live traffic at an empty node.'
+
+  - id: e-flip-first-outage
+    question: 'What goes wrong if you flip the map to the new node first and then start copying the data?'
+    options:
+      - text: 'The instant you flip, requests go to the new node and it is empty: every read misses and every write lands where the data will not end up -- an outage, even though both nodes are healthy'
+        correct: true
+      - 'Nothing, as long as the copy finishes within a few seconds'
+      - 'The old node keeps serving, so reads are fine but writes are lost'
+      - 'The copy runs twice, doubling the bandwidth but dropping no requests'
+    explain: 'Flipping first sends live traffic to a node that has nothing yet. That is the obvious disaster the ordering discipline exists to prevent, which is why the copy always comes first and the flip always comes last.'
+
+  - id: e-flip-atomic-move
+    question: 'The live cutover flips the map with an atomic rename. What would go wrong if it edited the map file in place instead?'
+    options:
+      - text: 'A read evaluating the map mid-edit could catch a torn or empty file and resolve the shard to no node -- a dropped request. The rename guarantees every read sees the whole old map or the whole new map'
+        correct: true
+      - 'Nothing: in-place edits are also atomic on modern filesystems'
+      - 'The file''s inode would change and the router would need restarting'
+      - 'In-place editing is slower, so the shard would be unavailable for longer'
+    explain: 'The whole no-downtime guarantee rests on the swap being a single indivisible step. A truncate-then-write edit has a window where a reader sees a partial file and resolves the shard to nothing, which is a dropped request even though both nodes are healthy.'
+
+  - id: e-dual-write
+    question: 'The bulk copy has already streamed a key to the new node when a client updates that key. The update lands on the old node, since the map still points there. Without dual-writing, what happens at cutover, and what is the fix?'
+    options:
+      - text: 'The update is lost: the copy already passed that key, so the new node never sees it, and at the flip the shard silently drops a write it acknowledged. The fix is to apply every write during the move to both the old and the new owner'
+        correct: true
+      - 'Nothing is lost, because the copy runs again at cutover and picks up the change'
+      - 'The read path breaks, because the two nodes now disagree on that key''s value'
+      - 'The update is rejected, because a shard being moved is read-only'
+    explain: 'A one-shot bulk copy is a snapshot; a change to an already-copied key never reaches the target, so the flip loses it -- a silent lost write while every read still succeeds. Dual-writing during the move keeps the target caught up with changes the copy missed.'
+
+  - id: e-dual-write-reads
+    question: 'During the copy window, writes are dual-written to both owners but reads still come only from the old owner. Why does dual-writing not change what anyone reads?'
+    options:
+      - text: 'Until the flip the map routes reads to the old owner, so dual-writing only keeps the new owner''s copy current; it changes nothing a reader sees until the cutover makes the new owner authoritative'
+        correct: true
+      - 'Reads are served from both owners and merged, so they always agree'
+      - 'Dual-writing pauses reads until both owners acknowledge the write'
+      - 'The new owner serves reads as soon as it has received its first dual-write'
+    explain: 'The reader keeps hitting the old owner, which has the full, current data the whole time. The second write to the new owner is only there to make the new owner caught up, not stale, at the moment the map flips to it.'
+
+  - id: e-bulk-plus-stream
+    question: 'Why is a live rebalance more than an scp of the shard''s files?'
+    options:
+      - text: 'It is a bulk copy plus a change stream: copy the existing state, then keep the target current with every write that arrives during the copy, and cut over only once the target has caught up -- the shape of Vitess MoveTables copying rows then tailing the binlog'
+        correct: true
+      - 'It needs to compress the data first, which scp cannot do'
+      - 'scp cannot reach a container on a user-defined network'
+      - 'The files must be encrypted in transit, which a plain copy skips'
+    explain: 'A single copy is only a snapshot and loses changes made after it starts. Pairing the bulk copy with a change stream -- dual-writes or a tailed log -- is what lets the target catch up and the cutover drop nothing, which is exactly what Vitess MoveTables does.'
+
+  - id: e-prove-no-drops
+    question: 'How does the lab prove that a live shard move dropped no request?'
+    options:
+      - text: 'A reader loop fetches the moving key again and again, recording each read as ok=1 on a hit and ok=0 otherwise, and then it asserts on the captured evidence that zero reads were ok=0 and that reads happened across the move'
+        correct: true
+      - 'It greps the router logs for the string DROPPED and checks the count is zero'
+      - 'It compares the old and new node''s file counts and asserts they are equal'
+      - 'It times the cutover and asserts it took under one millisecond'
+    explain: 'Which node answers a live request depends on timing, so you do not grade the live read. The reader captures each outcome as it happens, and the check asserts the invariant -- no ok=0 read, and reads did occur -- over the stable record.'
+
+  - id: e-never-dark
+    question: 'Across the states of a correct live move -- on the old owner, copying, flipped, on the new owner -- what is true of the shard the whole time?'
+    options:
+      - text: 'It is serving in every one of them: the old owner serves until the flip and the new owner serves after, so the shard is never dark'
+        correct: true
+      - 'It is read-only during the copy and writable only after the flip'
+      - 'It goes offline for the single instant of the atomic flip'
+      - 'It serves from both owners at once for the whole move'
+    explain: 'The ordering discipline keeps a node-with-the-data in the request path at every instant, so there is no moment where the shard stops answering. That is the point of copy-first, flip-last with an atomic swap.'
+
+  - id: e-capture-not-race
+    question: 'Why does the routing lab capture the resolved owner to evidence and assert on that, rather than have a check send its own live request?'
+    options:
+      - text: 'Which node answers a live request depends on timing, mid-restart state, and the network at that instant, so grading a live request races the schedule; capturing the verdict makes a stable record to assert an invariant over'
+        correct: true
+      - 'Checks are forbidden from running docker commands'
+      - 'assert-evidence runs faster than a live request, so it finishes before the shard moves'
+      - 'The evidence file is required to release the shard back to the client'
+    explain: 'The owner a key routes to is a function of the map at an instant, so a live observation can catch the system mid-change and grade on luck. The capture-then-assert discipline records each outcome as it occurs and asserts the stable fact.'
+
+  - id: e-owner-is-function
+    question: 'A key is resolved two ways -- directly from a client and by forwarding through a node -- and both land on the same partition. Why?'
+    options:
+      - text: 'Routing is a function: every router evaluates the same key-to-owner computation on the same key, so the path differs in hop count and in who holds the map, but the owner it chooses does not'
+        correct: true
+      - 'The client and the node share a cache of recent lookups'
+      - 'The node copies the client''s answer before forwarding'
+      - 'Only one of the two paths actually computes the owner; the other asks it'
+    explain: 'Both paths run the same owner computation on the same key, so they must agree. The models relocate the map and trade hops against client weight, but the answer -- the owning partition -- is a property of the key, not of the path.'
+
+  - id: e-shard-hash-fixed
+    question: 'In the routing tier, a key maps to a shard with cksum(key) mod 6. When a shard is rebalanced to a new node, what happens to that key-to-shard mapping?'
+    options:
+      - text: 'It does not change at all: the key-to-shard hash is fixed, so the key stays in the same shard forever, and only the shard-to-node line in the map is rewritten'
+        correct: true
+      - 'It is recomputed with the new node count, moving the key to a different shard'
+      - 'It is recomputed only for keys in the moved shard'
+      - 'It changes to mod 3 because one node now owns two shards'
+    explain: 'The fixed hash is the whole point of the indirection: keys are pinned to shards once and never rehashed. Rebalancing edits the moving map from shard to node, so the key keeps its shard and the shard gets a new node.'
+
+  - id: e-stale-map-misroute
+    question: 'Across all three routing models, what is the failure a stale map causes?'
+    options:
+      - text: 'A request is sent to a node that no longer owns the data, giving a wrong answer or a miss -- which is why every model needs its map updated promptly when a partition moves'
+        correct: true
+      - 'The request is duplicated and applied twice'
+      - 'The client loses its connection and must reconnect'
+      - 'The coordination service rejects the request until the map is refreshed'
+    explain: 'Get the map wrong and the routing model does not matter: a stale assignment points the request at the old owner. That is the shared risk behind using a coordination service that notifies every subscriber the instant an assignment changes.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `shards` that the partition nodes and the router share.'
+    accept:
+      - docker network create shards
+    pattern: '^docker network create shards$'
+    explain: 'A user-defined network lets the router reach the partition nodes by name (p0, p1, p2) rather than by address.'
+
+  - id: e-cmd-run-router
+    kind: command
+    question: 'Start the `router` container in the background on the `shards` network, from `alpine:3.21`, running `tail -f /dev/null` so it stays alive.'
+    accept:
+      - docker run -d --name router --network shards alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name router --network shards alpine:3\.21 tail -f /dev/null$'
+    explain: 'tail -f /dev/null keeps the container running with nothing to do; -d detaches so the command returns and you exec the routing script into it.'
+
+  - id: e-cmd-run-app
+    kind: command
+    question: 'Start a thin client container named `app` in the background on the `shards` network, from `alpine:3.21`, running `tail -f /dev/null`.'
+    accept:
+      - docker run -d --name app --network shards alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name app --network shards alpine:3\.21 tail -f /dev/null$'
+    explain: 'The client holds no routing logic; it is just a box on the network from which you run the resolve-and-fetch, so a plain idle container is enough.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before routing anything, wait up to 30 seconds for partition node `p0` to answer an HTTP GET from the router, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec router wget -q -T 2 -O- http://p0/" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec router wget -q -T 2 -O- http://p0/"'
+    pattern: '^wait-for ("docker exec router wget -q -T 2 -O- http://p0/" --timeout 30|--timeout 30 "docker exec router wget -q -T 2 -O- http://p0/")$'
+    explain: 'A fixed sleep bets on how fast httpd starts; wait-for polls the condition and fails loudly if it never comes true instead of hanging.'
+
+  - id: e-cmd-cat-map
+    kind: command
+    question: 'Print the router''s routing map, which lives at `/etc/route.map`, to see each shard''s current node.'
+    accept:
+      - docker exec router cat /etc/route.map
+      - docker container exec router cat /etc/route.map
+    pattern: '^docker (container )?exec router cat /etc/route\.map$'
+    explain: 'The map is six lines, one per shard, mapping each shard to the node that currently owns it; it is the one piece of state the tier holds.'
+
+  - id: e-cmd-route-key
+    kind: command
+    question: 'From the router, route the key `user-42` through the routing script `/route.sh`.'
+    accept:
+      - docker exec router sh /route.sh user-42
+      - docker container exec router sh /route.sh user-42
+    pattern: '^docker (container )?exec router sh /route\.sh user-42$'
+    explain: 'The script hashes the key to a shard, looks the shard up in the map, and forwards to that node, so a client only ever needs to run it with a key.'
+
+  - id: e-cmd-fetch-p1
+    kind: command
+    question: 'From the `app` client, fetch partition node `p1` directly by name over HTTP, quiet, to standard output, with a 3 second timeout.'
+    accept:
+      - docker exec app wget -q -T 3 -O- http://p1/
+      - docker container exec app wget -q -T 3 -O- http://p1/
+    pattern: '^docker (container )?exec app wget -q -T 3 -O- http://p1/$'
+    explain: 'Each node serves one line, its own name, so fetching it directly confirms the node is up and which partition answered.'
+
+  - id: e-cmd-assert-nofail
+    kind: command
+    question: 'Assert on the captured evidence that no read failed during the move -- that the event `req` has zero records with `ok=0`.'
+    accept:
+      - assert-evidence req --where ok=0 --count 0
+    pattern: '^assert-evidence req --where ok=0 --count 0$'
+    explain: 'The reader captured each read as ok=1 or ok=0; asserting zero ok=0 records is the no-dropped-request invariant, read from the stable evidence rather than a live request.'
+
+  - id: e-cmd-rm-containers
+    kind: command
+    question: 'Remove the three partition nodes and the router in one command, forcing them even if running.'
+    accept:
+      - docker rm -f p0 p1 p2 router
+    pattern: '^docker rm -f p0 p1 p2 router$'
+    explain: 'The lab cleans up by force-removing every container it stood up so the node is left clean for the next item.'
+
+  - id: e-cmd-net-rm
+    kind: command
+    question: 'Remove the `shards` network after the containers are gone.'
+    accept:
+      - docker network rm shards
+    pattern: '^docker network rm shards$'
+    explain: 'A network can only be removed once nothing is attached to it, so this runs after the containers are deleted.'
+
+practical:
+  intro: |
+    Each task rebuilds a routing lab from this module on the one sandbox node: three partition nodes
+    serving their own names and a router that holds the map. The transient part -- which node a key
+    resolves to, whether a read was dropped -- is captured with `cap`, so the checks assert an
+    invariant over the evidence rather than racing a live request.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-two-paths-agree
+      title: "Two paths, one owner"
+      goal: |
+        The setup has built a network `shards`, three partition nodes `p0`, `p1`, `p2` -- each serving
+        its own name as a single line -- and a thin client `app`, all reachable. The evidence file is
+        fresh.
+
+        For each of the keys `user-1`, `user-2`, and `user-3`, resolve the owning partition two ways and
+        show the two paths agree.
+
+        1. Client-side: from `app`, compute the owner as `cksum(key) mod 3` and fetch that partition
+           directly. Record the name it served.
+        2. Node-side: from the fixed entry node `p0`, compute the same owner and fetch that partition.
+           Record the name it served.
+        3. Decide whether the two names match, and capture the event `agree` with field `match=yes` when
+           they are equal and `match=no` when they differ.
+
+        The owner each path chose is a property of the key, so capture the verdict to evidence rather
+        than letting a check race a live request.
+      hints:
+        - "The owner is `o=$((s % 3))` where `s=$(printf '%s' \"$k\" | cksum | cut -d' ' -f1)`; run the same two lines in `app` and in `p0`."
+        - "`docker exec app sh -c '...'` returns the served body on stdout; capture it with command substitution and compare the two strings with `[ \"$c\" = \"$n\" ]`."
+        - "`cap agree key=$k match=yes` appends one line to /tmp/evidence.jsonl; assert it back with `assert-evidence agree --where match=yes --min 3`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f p0 p1 p2 app >/dev/null 2>&1 || true
+        docker network rm shards >/dev/null 2>&1 || true
+        docker network create shards >/dev/null
+        for i in 0 1 2; do
+          docker run -d --name p$i --network shards -w /www alpine:3.21 \
+            sh -c "echo p$i > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www" >/dev/null
+        done
+        docker run -d --name app --network shards alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec app wget -q -T 2 -O- http://p0/" --timeout 30
+      checks:
+        - name: "all three keys agreed across the two paths"
+          run: assert-evidence agree --where match=yes --min 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "no key disagreed"
+          run: assert-evidence agree --where match=no --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the evidence records the keys that were resolved"
+          run: assert-evidence agree --min 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        for k in user-1 user-2 user-3; do
+          c=$(docker exec app sh -c "s=\$(printf '%s' '$k' | cksum | cut -d' ' -f1); o=\$((s % 3)); wget -q -O- http://p\$o/")
+          n=$(docker exec p0  sh -c "s=\$(printf '%s' '$k' | cksum | cut -d' ' -f1); o=\$((s % 3)); wget -q -O- http://p\$o/")
+          if [ "$c" = "$n" ]; then cap agree key=$k match=yes; else cap agree key=$k match=no; fi
+        done
+
+    - id: p-reroute-shard
+      title: "Reroute a shard, leave the client alone"
+      goal: |
+        The setup has built a network `shards`, three partition nodes `p0`, `p1`, `p2` -- each serving
+        its own name -- and a `router` holding `/etc/route.map` (six shards `s0`..`s5`, with `s3`
+        assigned to `p0`) and the routing script `/route.sh`. Clients route only with
+        `sh /route.sh <key>`. The evidence file is fresh.
+
+        Move shard `s3` from `p0` to `p2` by editing the map alone, and prove the key followed.
+
+        1. Find a key that hashes into shard `s3` (`cksum(key) mod 6 == 3`).
+        2. Route it through the router and record which partition served it -- it will be `p0`.
+        3. Reassign shard `s3` to `p2` by rewriting its line in `/etc/route.map` atomically: write a new
+           file and `mv` it over the old one. Do not edit in place.
+        4. Route the same key again and record which partition serves it now -- it will be `p2`.
+
+        Capture the event `moved` with fields `before=<name>`, `after=<name>`, and `changed=yes` when
+        the two differ (`changed=no` otherwise). Capture the verdict rather than sending a live request
+        from a check.
+      hints:
+        - "To find a key in shard 3, loop `k0`, `k1`, ... inside the router computing `s=$(( $(printf 'k%s' $i | cksum | cut -d' ' -f1) % 6 ))` until `s` equals 3, so the hash matches the script."
+        - "Route with `docker exec router sh /route.sh \"$K\"` and capture the served body with command substitution."
+        - "Rewrite the map atomically: `sed 's/^s3 .*/s3 p2/' /etc/route.map > /etc/route.map.new && mv /etc/route.map.new /etc/route.map` inside the router."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f p0 p1 p2 router >/dev/null 2>&1 || true
+        docker network rm shards >/dev/null 2>&1 || true
+        docker network create shards >/dev/null
+        for i in 0 1 2; do
+          docker run -d --name p$i --network shards -w /www alpine:3.21 \
+            sh -c "echo p$i > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www" >/dev/null
+        done
+        docker run -d --name router --network shards alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec router wget -q -T 2 -O- http://p0/" --timeout 30
+        docker exec router sh -c 'printf "%s\n" "s0 p0" "s1 p1" "s2 p2" "s3 p0" "s4 p1" "s5 p2" > /etc/route.map'
+        docker exec router sh -c 'echo az0iJDEiCnM9JCgoICQocHJpbnRmICclcycgIiRrIiB8IGNrc3VtIHwgY3V0IC1kJyAnIC1mMSkgJSA2ICkpCnA9JChncmVwICJecyRzICIgL2V0Yy9yb3V0ZS5tYXAgfCBjdXQgLWQnICcgLWYyKQp3Z2V0IC1xIC1PLSAiaHR0cDovLyRwLyIK | base64 -d > /route.sh'
+      checks:
+        - name: "the moved key routed to p0 before the change"
+          run: assert-evidence moved --where before=p0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the same key routes to p2 after the change"
+          run: assert-evidence moved --where after=p2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the owner changed"
+          run: assert-evidence moved --where changed=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the map now assigns shard s3 to p2"
+          run: docker exec router awk '$1=="s3"{print $2}' /etc/route.map
+          expect: p2
+          within: 15
+      solution: |
+        K=$(docker exec router sh -c 'i=0; while :; do s=$(( $(printf "k%s" "$i" | cksum | cut -d" " -f1) % 6 )); [ "$s" -eq 3 ] && { echo "k$i"; break; }; i=$((i+1)); done')
+        before=$(docker exec router sh /route.sh "$K")
+        docker exec router sh -c "sed 's/^s3 .*/s3 p2/' /etc/route.map > /etc/route.map.new && mv /etc/route.map.new /etc/route.map"
+        after=$(docker exec router sh /route.sh "$K")
+        if [ "$before" != "$after" ]; then ch=yes; else ch=no; fi
+        cap moved key="$K" before="$before" after="$after" changed="$ch"
+
+    - id: p-move-shard-live
+      title: "Move a shard live, drop nothing"
+      goal: |
+        The setup has built a network `shards`, three nodes `p0`, `p1`, `p2` serving files by key, and a
+        `router` with `/etc/route.map` (six shards, `s3` on `p0`) and the per-key script `/route.sh`
+        (`sh /route.sh <key>` reads a key through the tier). The moving key is in `/tmp/movekey`, seeded
+        on `p0` with value `hello`. A second shard-`s3` key is in `/tmp/writekey` and is stored nowhere
+        yet -- it stands for a write that arrives during the move. The evidence file is fresh.
+
+        Move shard `s3` from `p0` to `p2` with the shard serving the whole time, and drop nothing:
+
+        1. Start a reader loop that fetches the moving key through the router at least 20 times,
+           recording each read as event `req` with `ok=1` when it returns `hello` and `ok=0` otherwise.
+        2. While it runs, copy the moving key''s value from `p0` to `p2` (state transfer).
+        3. A write for the second key arrives mid-move with value `world`: apply it to both `p0` and `p2`
+           (dual-write).
+        4. Flip the map for `s3` from `p0` to `p2` atomically -- write a new file and `mv` it over the
+           old one, only after the copy is complete.
+        5. After the cutover, read the second key through the router and capture event `writedemo` with
+           `survived=yes` when it returns `world`, else `survived=no`.
+
+        Assert on the captured evidence, not on a live read.
+      hints:
+        - "Background the reader with `( ... ) &` and `wait` for it after the flip; each read is `r=$(docker exec router sh /route.sh \"$K\" 2>/dev/null)` then `[ \"$r\" = hello ] && cap req ok=1 || cap req ok=0`."
+        - "Copy with a pipe: `docker exec p0 cat /www/\"$K\" | docker exec -i p2 sh -c \"cat > /www/$K\"`; flip atomically with `sed 's/^s3 .*/s3 p2/' ... > ...new && mv ...new ...map`."
+        - "Dual-write the second key to both owners before the flip: `echo world > /www/$K2` on `p0` and on `p2`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f p0 p1 p2 router >/dev/null 2>&1 || true
+        docker network rm shards >/dev/null 2>&1 || true
+        docker network create shards >/dev/null
+        for i in 0 1 2; do
+          docker run -d --name p$i --network shards -w /www alpine:3.21 \
+            sh -c "echo p$i > /www/ping && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www" >/dev/null
+        done
+        docker run -d --name router --network shards alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec router sh -c 'printf "%s\n" "s0 p0" "s1 p1" "s2 p2" "s3 p0" "s4 p1" "s5 p2" > /etc/route.map'
+        docker exec router sh -c 'echo az0iJDEiCnM9JCgoICQocHJpbnRmICclcycgIiRrIiB8IGNrc3VtIHwgY3V0IC1kJyAnIC1mMSkgJSA2ICkpCnA9JChncmVwICJecyRzICIgL2V0Yy9yb3V0ZS5tYXAgfCBjdXQgLWQnICcgLWYyKQp3Z2V0IC1xIC1PLSAiaHR0cDovLyRwLyRrIgo= | base64 -d > /route.sh'
+        wait-for "docker exec router wget -q -T 2 -O- http://p0/ping" --timeout 30
+        docker exec router sh -c 'n=0; i=0; while [ $n -lt 2 ]; do s=$(( $(printf "k%s" "$i" | cksum | cut -d" " -f1) % 6 )); if [ "$s" -eq 3 ]; then n=$((n+1)); echo "k$i"; fi; i=$((i+1)); done' > /tmp/s3keys
+        sed -n 1p /tmp/s3keys > /tmp/movekey
+        sed -n 2p /tmp/s3keys > /tmp/writekey
+        docker exec p0 sh -c "echo hello > /www/$(cat /tmp/movekey)"
+      checks:
+        - name: "no read failed during the move"
+          run: assert-evidence req --where ok=0 --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "reads were served continuously across the move"
+          run: assert-evidence req --where ok=1 --min 20 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the write that arrived mid-move survived the cutover"
+          run: assert-evidence writedemo --where survived=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the shard is now owned by the new node"
+          run: docker exec router awk '$1=="s3"{print $2}' /etc/route.map
+          expect: p2
+          within: 15
+        - name: "the moving key reads correctly from the new owner"
+          run: docker exec router sh /route.sh "$(cat /tmp/movekey)"
+          expect: hello
+          within: 15
+      solution: |
+        K=$(cat /tmp/movekey)
+        K2=$(cat /tmp/writekey)
+        ( i=0; while [ $i -lt 30 ]; do
+            r=$(docker exec router sh /route.sh "$K" 2>/dev/null)
+            if [ "$r" = "hello" ]; then cap req ok=1; else cap req ok=0; fi
+            i=$((i+1))
+          done ) &
+        RPID=$!
+        docker exec p0 cat /www/"$K" | docker exec -i p2 sh -c "cat > /www/$K"
+        docker exec p0 sh -c "echo world > /www/$K2"
+        docker exec p2 sh -c "echo world > /www/$K2"
+        docker exec router sh -c "sed 's/^s3 .*/s3 p2/' /etc/route.map > /etc/route.map.new && mv /etc/route.map.new /etc/route.map"
+        wait $RPID
+        w=$(docker exec router sh /route.sh "$K2" 2>/dev/null)
+        if [ "$w" = "world" ]; then cap writedemo key="$K2" survived=yes; else cap writedemo key="$K2" survived=no; fi

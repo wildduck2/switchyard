@@ -1,0 +1,558 @@
+id: acid-exam
+title: "[[acid]] exam: ACID, and what it promises"
+intro: |
+  This module's lessons take ACID apart: atomicity, isolation and durability are things a database does
+  and you can test, while consistency is a property of your data the database only helps you keep. The
+  practical part rebuilds the module's Postgres labs -- an aborted overdraw against a CHECK, a crash that
+  catches a half-transfer and a committed one, and two concurrent transactions that prove the default
+  level hides an uncommitted write.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-c-is-yours
+    question: 'In the ACID sense, who owns consistency and what does the database actually contribute to it?'
+    options:
+      - text: 'The application owns it; the database contributes only the invariants you declared as constraints plus the guarantee that your transaction logic runs atomically and in isolation'
+        correct: true
+      - 'The database owns it and automatically rejects any write that would make the data incorrect'
+      - 'It is shared equally and automatic, so neither side has to do anything special'
+      - 'It is a durability concern, satisfied the moment the write reaches disk'
+    explain: 'The database has no built-in notion of what your application calls valid -- that a balance may not go negative, that an order needs a customer. It enforces exactly the rules you expressed as constraints and otherwise trusts the logic inside each transaction. That is why DDIA says the C does not really belong with the other three.'
+
+  - id: e-c-pronounceable
+    question: 'The lesson says one letter of ACID was added for a reason the other three were not. Which, and why?'
+    options:
+      - text: 'C, consistency: Haerder and Reuter had A, I and D as the substance in 1983 and added C so the initials would spell a word'
+        correct: true
+      - 'D, durability: it was added later once write-ahead logs existed'
+      - 'I, isolation: it was added to acknowledge concurrency, which the original three ignored'
+      - 'A, atomicity: it was added to distinguish ACID from the concurrency meaning of atomic'
+    explain: 'A, I and D were the real fault-tolerance guarantees; C was folded in to make the acronym pronounceable. Knowing that is the single most useful fact about ACID, because C is the letter people reach for when they mean "my data will be correct," which is the one promise no database makes for you.'
+
+  - id: e-atomicity-abortability
+    question: 'ACID atomicity is sometimes said to be badly named, and that "abortability" would be clearer. Why?'
+    options:
+      - text: 'It is about what happens when a transaction is aborted -- a failed transaction leaves no partial writes, so a retry is safe -- not about hiding a transaction''s progress from concurrent observers, which is isolation'
+        correct: true
+      - 'It actually means the smallest possible transaction, and abortability would convey that it cannot be subdivided'
+      - 'It means writes are instantaneous, and abortability would stress that they never take time'
+      - 'There is no difference; the two words mean the same thing in every context'
+    explain: 'The word atomic is overloaded. In concurrent programming it means an operation other threads cannot observe midway through -- a statement about isolation. ACID atomicity is different: if a transaction cannot finish, the database discards its partial writes and leaves the data as though it never ran, which is what makes a retry safe.'
+
+  - id: e-isolation-hard-letter
+    question: 'When a vendor claims to be ACID, which letter carries the most consequential fine print, and why?'
+    options:
+      - text: 'Isolation, because real databases offer a ladder of weaker levels that trade specific anomalies for speed, so having isolation at READ COMMITTED and at SERIALIZABLE are very different promises'
+        correct: true
+      - 'Durability, because the exact disk hardware changes the guarantee entirely'
+      - 'Atomicity, because most databases implement it incorrectly'
+      - 'Consistency, because it is the only letter the database fully controls'
+    explain: 'Serializable isolation is expensive, so every real database offers weaker levels that run faster by permitting named anomalies. A claim of isolation is underspecified until you know the level -- the same word covers a weak bargain and a strong guarantee. The rest of Part 6 is essentially an expansion of the I.'
+
+  - id: e-durability-not-absolute
+    question: 'The lesson insists durability is never absolute. What does that mean in practice?'
+    options:
+      - text: 'Durability is always against a specified set of faults -- a single disk, a single node, a rack -- never against all conceivable loss; disks fail, replicas share a power domain, firmware corrupts pages'
+        correct: true
+      - 'Durability holds only until the next checkpoint, after which the write may be dropped'
+      - 'Durability applies to committed reads but not to committed writes'
+      - 'Durability means the write is in memory on two nodes, which is enough for any fault'
+    explain: 'A returned COMMIT is a promise against the faults the system was built to survive, not a promise against every one. Knowing which faults your durability covers -- one disk, one node, one rack -- is the working form of the guarantee, rather than treating a committed write as safe against all possible loss.'
+
+  - id: e-rule-not-engine
+    question: 'In the first lesson the same 2000 overdraw is refused with a CHECK and accepted after the CHECK is dropped. What changed between the refusal and the acceptance?'
+    options:
+      - text: 'Only whether the rule existed; nothing about the storage engine changed, and the rule was yours -- the database never had an opinion about overdrafts of its own'
+        correct: true
+      - 'The isolation level dropped, so the second write was no longer serialized'
+      - 'The transaction became durable, so the negative balance survived where it had not before'
+      - 'The engine switched from atomic to non-atomic writes when the constraint was removed'
+    explain: 'With the CHECK, the debit violated a rule you declared and atomicity threw the whole transaction away. Without it, the database wrote -1100 without complaint. The notion of a valid balance was never the database''s -- it was yours, expressed as a constraint.'
+
+  - id: e-half-transfer-crash
+    question: 'A transfer debits account 1 and the server is hard-killed before the matching credit and before any commit. After recovery, what do you find and why?'
+    options:
+      - text: 'Both accounts are unchanged and the sum is conserved: the transaction never committed, so recovery makes all of its writes -- including the debit -- invisible, which is atomicity across a crash'
+        correct: true
+      - 'Account 1 is debited and account 2 is not credited, because the debit had already been written to disk'
+      - 'Both writes are present, because recovery completes any transaction that had started'
+      - 'The database refuses to start, because the data is now inconsistent'
+    explain: 'The one state that breaks the invariant -- debited but not credited -- is exactly the state you never find after recovery. The transaction had no commit record, so its changes are treated as work that must not survive, and the books balance.'
+
+  - id: e-uncommitted-on-disk
+    question: 'Why is it wrong to explain the vanished debit by saying the uncommitted write never reached disk?'
+    options:
+      - text: 'Postgres may write an uncommitted transaction''s changes to the WAL or a data page before commit; the debit vanishes because there was no commit record, so recovery and the visibility rules never make those changes visible -- not because they stayed off disk'
+        correct: true
+      - 'The uncommitted write is always kept in memory until commit, so it genuinely never reaches disk'
+      - 'The operating system erases uncommitted pages during the crash'
+      - 'Postgres writes uncommitted changes to a separate disk that is wiped on restart'
+    explain: 'A database does not hold all of a transaction''s changes in memory until commit -- that would not scale. Uncommitted changes can and do reach durable storage. What makes them disappear is the absence of a commit record: atomicity is a statement about visibility, which is why it survives the fact that the write may have touched disk.'
+
+  - id: e-durability-source
+    question: 'A committed transfer survives a hard kill even though its data pages were still dirty in memory at the crash. Where did its durability come from?'
+    options:
+      - text: 'The commit''s write-ahead-log record was fsynced to disk before COMMIT returned, and recovery replayed it forward to rebuild the pages the crash lost'
+        correct: true
+      - 'The data pages were secretly flushed to disk at commit time'
+      - 'The operating system preserved the dirty pages across the crash in its cache'
+      - 'The container kept the memory alive between docker kill and docker start'
+    explain: 'With synchronous_commit on, the commit path fsyncs the WAL record before returning, so the change is durable in the log the instant COMMIT comes back, regardless of whether its pages reached the data files. Recovery replays the committed record forward to rebuild them. Durability is a property of the log being flushed, not of the pages being written.'
+
+  - id: e-two-halves
+    question: 'Why does it make sense to treat atomicity and durability as two halves of one recovery guarantee?'
+    options:
+      - text: 'A single recovery pass must leave every committed transaction fully present (durability) and every uncommitted one fully absent (atomicity); the outcome for each transaction is decided by one fact -- whether it has a commit record'
+        correct: true
+      - 'They are the same property under two names, so any system with one automatically has the other'
+      - 'Both are provided by isolation levels, so configuring isolation configures both at once'
+      - 'Durability is only needed when atomicity fails, so they never apply at the same time'
+    explain: 'A crash catches transactions committed, never-started, or in flight. Recovery resolves all of them by asking one question of each: is there a commit record? If yes, replay it forward and keep it. If no, drop its changes. Committed present, uncommitted invisible is the same guarantee read from two sides.'
+
+  - id: e-kill-not-stop
+    question: 'Why does the durability test use docker kill rather than docker stop?'
+    options:
+      - text: 'docker kill sends SIGKILL, which cannot be caught, so Postgres dies instantly with dirty pages still in memory -- a real power loss; a clean stop flushes everything and writes a shutdown checkpoint, so nothing recovers and the test proves nothing'
+        correct: true
+      - 'docker stop is slower, so the test would take too long to run'
+      - 'docker kill preserves the container''s memory across the restart, which the test needs'
+      - 'docker stop deletes the data directory, so there would be nothing left to read'
+    explain: 'A clean stop flushes buffers and checkpoints, leaving no crash to recover from, so the test cannot distinguish durability from an ordinary shutdown. SIGKILL reproduces a data-centre power loss with dirty pages still in memory, which is the only condition under which recovery actually runs.'
+
+  - id: e-poll-not-sleep
+    question: 'To catch the transfer parked mid-way before crashing the server, the lesson polls pg_stat_activity rather than sleeping a fixed amount. Why?'
+    options:
+      - text: 'A fixed sleep is a bet on timing that fails under load; polling for a backend that is active on the pg_sleep statement proves the debit already ran, so you crash at exactly the right moment'
+        correct: true
+      - 'A sleep would commit the transaction early, defeating the test'
+      - 'pg_stat_activity is faster to query than issuing a sleep'
+      - 'The sleep would be rolled back by recovery, so it cannot be relied on'
+    explain: 'Timing-based tests race the scheduler and grade at random. Waiting until a backend is active on pg_sleep is proof that the debit has run and the transaction is parked, so the hard kill lands in the dangerous intermediate state every time rather than by luck.'
+
+  - id: e-isolation-question
+    question: 'Stated in one sentence, what is the isolation question the whole of Part 6 answers?'
+    options:
+      - text: 'When transactions run concurrently, what is one transaction allowed to see of another''s in-flight, uncommitted work?'
+        correct: true
+      - 'How quickly can a transaction be made durable once it commits?'
+      - 'How does a single transaction recover its own partial writes after a crash?'
+      - 'How many transactions can the database run per second before it runs out of memory?'
+    explain: 'Isolation only exists because transactions overlap in time. Every isolation level, and every anomaly it does or does not permit, is a different answer to what one transaction may observe of another''s uncommitted or concurrently-committing work. Durability and atomicity are about one transaction meeting a crash; isolation is about two transactions meeting each other.'
+
+  - id: e-serializability
+    question: 'What does serializable isolation guarantee, and why do most systems run below it?'
+    options:
+      - text: 'It guarantees the concurrent result equals some serial order of the transactions run one at a time, so concurrency becomes invisible to correctness; it is costly in locking, aborts or retries, so systems drop to weaker levels whose permitted anomalies do not hurt their workload'
+        correct: true
+      - 'It guarantees transactions never block each other, which is why it is the fastest level and the usual default'
+      - 'It guarantees writes reach disk in commit order, which is only needed for durability-sensitive workloads'
+      - 'It guarantees each transaction gets its own copy of the database, which is too much memory for most systems'
+    explain: 'Serializability means the outcome matches some order of running the transactions serially, so you can reason about each as if it had the database alone. Achieving it means heavy locking or optimistic aborts -- both cost throughput, latency or wasted work -- so databases offer a ladder of weaker levels and most traffic runs several rungs down.'
+
+  - id: e-no-dirty-read-floor
+    question: 'Transaction B read 100 while A had uncommitted a change to 999, then read 999 after A committed. What guarantee did the default level demonstrate?'
+    options:
+      - text: 'No dirty read: a transaction never sees another''s uncommitted writes, though it may see committed changes that land while it runs'
+        correct: true
+      - 'Repeatable read: a transaction always sees the same value no matter what others commit'
+      - 'Serializability: the two transactions behaved as if run one at a time'
+      - 'A dirty read: B saw A''s work before A committed'
+    explain: 'B never observed A''s uncommitted 999 -- it read the last committed value, 100 -- and only saw 999 after A committed. That is the no-dirty-read floor that even READ COMMITTED provides. It is not repeatable read, because B''s value did change once A committed, and it is not serializability, which forbids far more.'
+
+  - id: e-acid-not-enough
+    question: 'A colleague says the database is ACID, so concurrent transactions are automatically safe. What is the flaw?'
+    options:
+      - text: 'ACID''s I is satisfied at every rung of the isolation ladder, including low rungs that permit anomalies which can corrupt concurrent transactions; the isolation level, not the ACID label, determines what is actually prevented'
+        correct: true
+      - 'ACID does not include any isolation guarantee at all, so the colleague has the acronym wrong'
+      - 'ACID guarantees isolation only for read-only transactions, so writes are the problem'
+      - 'There is no flaw; an ACID database is always serializable by definition'
+    explain: 'The I is present at READ COMMITTED just as much as at SERIALIZABLE, and the default on Postgres and Oracle is READ COMMITTED, which permits read skew, lost updates and write skew. ACID compliance tells you nothing about which anomalies your concurrent code is exposed to -- only the isolation level does.'
+
+  - id: e-default-read-committed
+    question: 'What does Postgres''s default isolation level, READ COMMITTED, actually guarantee about the data a running transaction reads?'
+    options:
+      - text: 'Only that it never sees uncommitted work; committed changes from other transactions can appear mid-transaction, so a value read twice can differ'
+        correct: true
+      - 'That the data it reads is frozen for the whole transaction, so a value read twice is always identical'
+      - 'That no other transaction can write the same rows until it commits'
+      - 'That the transaction runs as if it were the only one in the database'
+    explain: 'READ COMMITTED forbids dirty reads but lets committed changes from other transactions become visible mid-transaction, so re-reading a row can return a new value. Freezing your read view for the whole transaction is a higher rung -- repeatable read or snapshot -- which the next modules build.'
+
+  - id: e-rollback-vs-crash
+    question: 'The lesson shows a ROLLBACK undoing a debit and a crash undoing a debit. How do the two relate?'
+    options:
+      - text: 'ROLLBACK is atomicity you asked for; the crash is atomicity you did not ask for, when the server is killed mid-transaction and never gets to run rollback at all -- the same all-or-nothing outcome by a different path'
+        correct: true
+      - 'ROLLBACK is durable but the crash is not, so only the crash can lose committed data'
+      - 'They are unrelated: ROLLBACK is an isolation feature and the crash tests durability'
+      - 'ROLLBACK keeps the debit in the WAL while the crash erases it, so the outcomes differ'
+    explain: 'Both leave no half-change. ROLLBACK is the easy case -- you explicitly abort. The hard case is the crash, where the process is killed before it can run any rollback, and recovery must produce the same all-or-nothing result by dropping the changes of a transaction with no commit record.'
+
+  - id: e-dangerous-moment
+    question: 'In the transfer example, where is the dangerous moment a crash must be survived?'
+    options:
+      - text: 'Between the two writes: after the debit and before the credit, where a crash would leave money debited but not credited and the books unbalanced'
+        correct: true
+      - 'After the commit returns, where the pages may not yet have reached disk'
+      - 'Before the transaction begins, where the balances are still being read'
+      - 'During the fsync, where the WAL record is only half written'
+    explain: 'A transfer is two writes and the invariant is that the sum never changes. The gap between the debit and the credit is the only state that breaks it, so atomicity is precisely the promise that this intermediate state is never durable: either both writes survive or neither does.'
+
+  - id: e-atomicity-is-visibility
+    question: 'The lesson says atomicity is a promise about visibility, not about disk. What exactly does it promise?'
+    options:
+      - text: 'That the changes of a transaction with no commit record never become visible to anyone, whatever disk they touched'
+        correct: true
+      - 'That a transaction''s writes are held entirely in memory until it commits'
+      - 'That uncommitted writes are physically erased from disk the moment a transaction aborts'
+      - 'That a committed transaction''s pages reach disk before COMMIT returns'
+    explain: 'Uncommitted changes can and do reach the WAL or data pages. Atomicity does not keep them off disk; it guarantees that recovery and the multi-version visibility rules never show a row version created by a transaction that did not commit. All-or-nothing is enforced at the level of visibility.'
+
+  - id: e-unclean-recovery
+    question: 'Why does Postgres run crash recovery before accepting connections on the restart after a hard kill?'
+    options:
+      - text: 'It sees it was not shut down cleanly, so it replays the WAL to make every committed change present and every uncommitted one invisible before any client can read'
+        correct: true
+      - 'It rebuilds the entire database from scratch because the data files are assumed lost'
+      - 'It waits for an administrator to confirm the data is consistent before serving'
+      - 'It re-runs every transaction that was open at the crash, committing each one'
+    explain: 'An unclean shutdown leaves the data files in a state where committed changes may be only in the log and uncommitted ones may be on pages. Recovery replays forward from the WAL to resolve both before serving, which is why the books read correctly the instant connections are accepted.'
+
+  - id: e-constraint-limits
+    question: 'The CHECK expresses one rule. What does the lesson say about the invariants a constraint cannot express?'
+    options:
+      - text: 'They rest entirely on the transactions you write being correct -- that a shipment matches an invoice, that a booking does not double-sell a seat -- which is why isolation matters so much'
+        correct: true
+      - 'They are enforced automatically by the storage engine once the table exists'
+      - 'They do not count as consistency, so the database is not responsible for them at any level'
+      - 'They can always be rewritten as a CHECK, so every invariant is declarable'
+    explain: 'The database helps with the subset of your invariants you managed to express as constraints; everything beyond that depends on your transaction logic preserving the rules. And a correct transaction can still produce an invalid state if a concurrent one interferes, which is exactly why the isolation letter is the module''s destination.'
+
+  - id: e-durability-single-vs-replicated
+    question: 'What does durability mean on a single node versus in a replicated system?'
+    options:
+      - text: 'On a single node it means the commit''s WAL record was fsynced to non-volatile storage before COMMIT returned; in a replicated system it means the write reached enough other nodes to survive the loss of any one of them'
+        correct: true
+      - 'On a single node it means the write is in memory; in a replicated system it means it is on disk somewhere'
+      - 'It means the same thing in both: the data pages were written to disk at commit time'
+      - 'On a single node it is impossible; durability only exists once the data is replicated'
+    explain: 'Durability is always "the write reached storage that survives the faults you care about." On one box that is the fsynced WAL record. Across a cluster it is the write landing on enough replicas that losing one node does not lose it. Either way it is durability against a specified set of faults, which is the storage and replication parts'' main concern.'
+
+  - id: e-isolation-needs-concurrency
+    question: 'Why would a database that served exactly one client at a time never need the isolation letter?'
+    options:
+      - text: 'Isolation only appears when more than one transaction runs at the same time; run each one start to finish before the next begins and none can ever interfere with another -- isolation is the price of running many at once for throughput'
+        correct: true
+      - 'A single client cannot issue a transaction, so there is nothing to isolate'
+      - 'Isolation is a durability property, which a single client does not need'
+      - 'A single client always runs at SERIALIZABLE, so isolation is automatic and free'
+    explain: 'Isolation governs what concurrent transactions may see of each other''s in-flight work, so it only exists because transactions overlap in time. A one-at-a-time database runs each transaction to completion before the next, which is serial by construction. Isolation is the set of rules for recovering that safety while still running many transactions at once for speed.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start PostgreSQL in the background, named pg, with the password pw, from the postgres:17-alpine image.'
+    accept:
+      - docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine
+    pattern: '^docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine$'
+    explain: 'The server is detached with -d so the command returns, and the password is passed as an environment variable the image reads on first start.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before using the database, wait up to 60 seconds for it to accept connections, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec -u postgres pg pg_isready -q"'
+    pattern: '^wait-for ("docker exec -u postgres pg pg_isready -q" --timeout 60|--timeout 60 "docker exec -u postgres pg pg_isready -q")$'
+    explain: 'pg_isready reports when the server is up; wait-for polls it and fails loudly if it never becomes ready, where a fixed sleep is a bet on how fast Postgres starts.'
+
+  - id: e-cmd-read-balances
+    kind: command
+    question: 'Read both accounts ordered by id, as a plain tab-separated result, from the pg container as the postgres user.'
+    accept:
+      - docker exec -u postgres pg psql -tAc "SELECT id, balance FROM accounts ORDER BY id"
+    pattern: '^docker exec -u postgres pg psql -tAc "SELECT id, balance FROM accounts ORDER BY id"$'
+    explain: 'The -tAc flags give tuples-only, unaligned output from one command, so the reading is bare values the task can compare.'
+
+  - id: e-cmd-read-sum
+    kind: command
+    question: 'Read the sum of all balances as a bare number from the pg container as the postgres user.'
+    accept:
+      - docker exec -u postgres pg psql -tAc "SELECT sum(balance) FROM accounts"
+    pattern: '^docker exec -u postgres pg psql -tAc "SELECT sum\(balance\) FROM accounts"$'
+    explain: 'The conserved sum is the invariant the crash labs assert: 2000 before and after every crash, whatever the individual balances did.'
+
+  - id: e-cmd-read-one
+    kind: command
+    question: 'Read account 1''s balance as a bare number from the pg container as the postgres user.'
+    accept:
+      - docker exec -u postgres pg psql -tAc "SELECT balance FROM accounts WHERE id = 1"
+    pattern: '^docker exec -u postgres pg psql -tAc "SELECT balance FROM accounts WHERE id = 1"$'
+    explain: 'Reading one balance is how the labs turn a restored or surviving value into a verdict -- 1000 restored after the aborted debit, 800 surviving the committed transfer.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'Hard-kill the server the way a data centre loses power, so the process dies instantly without a clean shutdown.'
+    accept:
+      - docker kill pg
+    pattern: '^docker kill pg$'
+    explain: 'docker kill sends SIGKILL, which the process cannot catch, so Postgres dies with dirty pages still in memory -- the only condition under which crash recovery runs.'
+
+  - id: e-cmd-start
+    kind: command
+    question: 'Bring the killed server back up so it runs crash recovery.'
+    accept:
+      - docker start pg
+    pattern: '^docker start pg$'
+    explain: 'On restart Postgres sees it was not shut down cleanly and replays the WAL before accepting connections, which is where committed changes are restored and uncommitted ones dropped.'
+
+  - id: e-cmd-drop-check
+    kind: command
+    question: 'Remove the balance CHECK named accounts_balance_check from the accounts table, as the postgres user.'
+    accept:
+      - docker exec -u postgres pg psql -q -c "ALTER TABLE accounts DROP CONSTRAINT accounts_balance_check"
+    pattern: '^docker exec -u postgres pg psql -q -c "ALTER TABLE accounts DROP CONSTRAINT accounts_balance_check"$'
+    explain: 'Dropping the rule is how the lesson shows the C is yours: with the constraint gone the database accepts the same overdraw it refused a moment earlier.'
+
+  - id: e-cmd-read-counter
+    kind: command
+    question: 'In the isolation lab, read the counter value n for id 1 as a bare number from the pg container as the postgres user.'
+    accept:
+      - docker exec -u postgres pg psql -tAc "SELECT n FROM counter WHERE id = 1"
+    pattern: '^docker exec -u postgres pg psql -tAc "SELECT n FROM counter WHERE id = 1"$'
+    explain: 'This read is transaction B: a fresh connection that sees 100 while A''s change is uncommitted and 999 once A commits, which is the no-dirty-read floor made visible.'
+
+  - id: e-cmd-rm
+    kind: command
+    question: 'Remove the pg container when the lab is done, even though it is running.'
+    accept:
+      - docker rm -f pg
+    pattern: '^docker rm -f pg$'
+    explain: 'The course runs one heavy system at a time; -f removes the running container so the next lab starts from nothing.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's Postgres labs -- an aborted overdraw against a declared rule, a
+    crash that catches a half-transfer and then a committed one, and two concurrent transactions -- and
+    captures the transient readings with cap so the checks assert an invariant rather than a value taken
+    live against the race.
+  setup: docker pull -q postgres:17-alpine
+  tasks:
+    - id: p-c-is-yours
+      title: "Atomicity holds the line; the rule is yours"
+      goal: |
+        The setup has started PostgreSQL in a container named `pg` and built `accounts (id int primary key,
+        balance int not null check (balance >= 0))` with two rows, id 1 and id 2, each holding 1000.
+        `/tmp/evidence.jsonl` is truncated.
+
+        Show that an aborted transaction leaves no half-change, and that the database only calls a state
+        invalid because you declared the rule.
+
+        1. Run one transaction that transfers 100 from account 1 to account 2 and commits. Read the two
+           balances afterward and capture `cap transfer acct1=<v> acct2=<v>`.
+        2. Run one transaction that tries to debit 2000 from account 1 (a statement that violates the
+           CHECK) and then credit account 2, and commits. It will abort on the first statement. Read the
+           two balances again and capture `cap verdict no_half_change=<true|false>`, true when account 1 is
+           still 900 and account 2 is still 1100.
+        3. Drop the CHECK constraint `accounts_balance_check`, run the same 2000 debit on account 1 as a
+           plain statement, read account 1, and capture `cap verdict without_rule_negative=<true|false>`,
+           true when account 1 is now negative.
+
+        The pair of verdicts is the whole point: with the rule the overdraw is refused and atomicity keeps
+        the books balanced; without the rule the database writes the corrupt state without complaint.
+      hints:
+        - "A multi-statement transaction is one `docker exec -u postgres pg psql` call fed a heredoc with BEGIN, the UPDATEs and COMMIT; the CHECK violation aborts it and the COMMIT then rolls back."
+        - "Read a single balance with `docker exec -u postgres pg psql -tAc \"SELECT balance FROM accounts WHERE id = 1\"`."
+        - "Turn a number into a verdict with awk: `awk -v a=\"$A\" -v b=\"$B\" 'BEGIN{print (a==900 && b==1100)?\"true\":\"false\"}'`."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg psql -q -c "CREATE TABLE accounts (id int PRIMARY KEY, balance int NOT NULL CHECK (balance >= 0))"
+        docker exec -u postgres pg psql -q -c "INSERT INTO accounts VALUES (1, 1000), (2, 1000)"
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the committed transfer moved 100 from account 1 to account 2"
+          run: assert-evidence transfer --where acct1=900 >/dev/null 2>&1 && assert-evidence transfer --where acct2=1100 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the aborted overdraw left no half-change"
+          run: assert-evidence verdict --where no_half_change=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "without the declared rule the database accepted the corrupt state"
+          run: assert-evidence verdict --where without_rule_negative=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "account 1 is actually negative after the rule was dropped"
+          run: docker exec -u postgres pg psql -tAc "SELECT balance < 0 FROM accounts WHERE id = 1"
+          expect: "t"
+          within: 20
+      solution: |
+        bal() { docker exec -u postgres pg psql -tAc "SELECT balance FROM accounts WHERE id = $1"; }
+        docker exec -i -u postgres pg psql -q <<'SQL'
+        BEGIN;
+        UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+        UPDATE accounts SET balance = balance + 100 WHERE id = 2;
+        COMMIT;
+        SQL
+        cap transfer acct1="$(bal 1)" acct2="$(bal 2)"
+        docker exec -i -u postgres pg psql -q <<'SQL'
+        BEGIN;
+        UPDATE accounts SET balance = balance - 2000 WHERE id = 1;
+        UPDATE accounts SET balance = balance + 2000 WHERE id = 2;
+        COMMIT;
+        SQL
+        A=$(bal 1); B=$(bal 2)
+        nh=$(awk -v a="$A" -v b="$B" 'BEGIN{print (a==900 && b==1100)?"true":"false"}')
+        cap verdict no_half_change="$nh"
+        docker exec -u postgres pg psql -q -c "ALTER TABLE accounts DROP CONSTRAINT accounts_balance_check"
+        docker exec -u postgres pg psql -q -c "UPDATE accounts SET balance = balance - 2000 WHERE id = 1"
+        N=$(bal 1)
+        neg=$(awk -v n="$N" 'BEGIN{print (n<0)?"true":"false"}')
+        cap verdict without_rule_negative="$neg"
+
+    - id: p-crash-atomicity-durability
+      title: "Crash a half-transfer, then crash a committed one"
+      goal: |
+        The setup has started PostgreSQL in a container named `pg` and built `accounts (id int primary key,
+        balance int not null)` with two rows holding 1000 each, so the total is 2000. `/tmp/evidence.jsonl`
+        is truncated.
+
+        Prove atomicity across a crash, then durability across a crash.
+
+        1. In the background, run one transaction that debits 500 from account 1, then `SELECT pg_sleep(30)`,
+           then credits account 2, then commits -- so the transfer is parked after the debit and before the
+           commit.
+        2. Wait until the debit has run by polling `pg_stat_activity` for a backend that is `state='active'`
+           with a query containing `pg_sleep`. Do not sleep a fixed amount and hope.
+        3. Hard-kill the server with `docker kill pg`, restart with `docker start pg`, and wait for it to
+           accept connections again.
+        4. Read the balances and capture `cap atom sum=<v> acct1=<v>`, then capture
+           `cap verdict no_half_change=<true|false>`, true when the sum is 2000 and account 1 is back to
+           1000.
+        5. Now run a transaction that transfers 200 from account 1 to account 2 and commits. Hard-kill,
+           restart and wait again.
+        6. Read the balances and capture `cap verdict durable=<true|false>`, true when the sum is still
+           2000 and account 1 is 800 and account 2 is 1200.
+
+        Every assertion is a relationship -- a conserved sum, a restored value, a surviving value -- never a
+        reading taken live during the race.
+      hints:
+        - "Park the transfer with a heredoc in the background: `docker exec -i -u postgres pg psql -q <<'SQL' &` with BEGIN, the debit, SELECT pg_sleep(30), the credit and COMMIT, then SQL on its own line."
+        - "Readiness, not sleep: `wait-for \"docker exec -u postgres pg psql -tAc \\\"SELECT count(*) FROM pg_stat_activity WHERE state='active' AND query LIKE '%pg_sleep%' AND pid <> pg_backend_pid()\\\" | grep -qx 1\" --timeout 30`."
+        - "After `docker start pg`, poll `wait-for \"docker exec -u postgres pg pg_isready -q\" --timeout 60` before you query."
+        - "Turn readings into a verdict with awk: `awk -v s=\"$S\" -v a=\"$A\" 'BEGIN{print (s==2000 && a==1000)?\"true\":\"false\"}'`."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg psql -q -c "CREATE TABLE accounts (id int PRIMARY KEY, balance int NOT NULL)"
+        docker exec -u postgres pg psql -q -c "INSERT INTO accounts VALUES (1, 1000), (2, 1000)"
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the half-applied transfer left no trace after the crash"
+          run: assert-evidence verdict --where no_half_change=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the committed transfer survived the crash"
+          run: assert-evidence verdict --where durable=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the books balance at the end"
+          run: docker exec -u postgres pg psql -tAc "SELECT sum(balance) FROM accounts"
+          expect: "2000"
+          within: 20
+        - name: "the committed transfer is actually present"
+          run: docker exec -u postgres pg psql -tAc "SELECT balance FROM accounts WHERE id = 1"
+          expect: "800"
+          within: 20
+      solution: |
+        bal() { docker exec -u postgres pg psql -tAc "SELECT balance FROM accounts WHERE id = $1"; }
+        total() { docker exec -u postgres pg psql -tAc "SELECT sum(balance) FROM accounts"; }
+        docker exec -i -u postgres pg psql -q <<'SQL' &
+        BEGIN;
+        UPDATE accounts SET balance = balance - 500 WHERE id = 1;
+        SELECT pg_sleep(30);
+        UPDATE accounts SET balance = balance + 500 WHERE id = 2;
+        COMMIT;
+        SQL
+        wait-for "docker exec -u postgres pg psql -tAc \"SELECT count(*) FROM pg_stat_activity WHERE state='active' AND query LIKE '%pg_sleep%' AND pid <> pg_backend_pid()\" | grep -qx 1" --timeout 30
+        docker kill pg
+        docker start pg
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        S=$(total); A=$(bal 1)
+        cap atom sum="$S" acct1="$A"
+        nh=$(awk -v s="$S" -v a="$A" 'BEGIN{print (s==2000 && a==1000)?"true":"false"}')
+        cap verdict no_half_change="$nh"
+        docker exec -i -u postgres pg psql -q <<'SQL'
+        BEGIN;
+        UPDATE accounts SET balance = balance - 200 WHERE id = 1;
+        UPDATE accounts SET balance = balance + 200 WHERE id = 2;
+        COMMIT;
+        SQL
+        docker kill pg
+        docker start pg
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        S2=$(total); A2=$(bal 1); B2=$(bal 2)
+        dur=$(awk -v s="$S2" -v a="$A2" -v b="$B2" 'BEGIN{print (s==2000 && a==800 && b==1200)?"true":"false"}')
+        cap verdict durable="$dur"
+
+    - id: p-no-dirty-read
+      title: "A concurrent reader cannot see uncommitted work"
+      goal: |
+        The setup has started PostgreSQL in a container named `pg` and built `counter (id int primary key,
+        n int not null)` with one row, id 1, holding 100. `/tmp/evidence.jsonl` is truncated.
+
+        Run two concurrent transactions and show that the default isolation level hides an uncommitted
+        write.
+
+        1. In the background, run transaction A: begin, `UPDATE counter SET n = 999 WHERE id = 1`,
+           `SELECT pg_sleep(20)`, then commit -- so A's change sits uncommitted during the sleep.
+        2. Wait until A's update has run by polling `pg_stat_activity` for a backend that is `state='active'`
+           with a query containing `pg_sleep`.
+        3. From a separate connection (transaction B), read `n` while A is still uncommitted and capture
+           `cap read phase=during n=<v>`.
+        4. Wait until A has committed (no backend is active on `pg_sleep` anymore), read `n` again, and
+           capture `cap read phase=after n=<v>`.
+        5. Capture `cap verdict no_dirty_read=<true|false>`, true when the during-read was 100 and the
+           after-read was 999.
+
+        Assert the invariant -- uncommitted work unseen, committed work seen -- not a reading taken live
+        against the race.
+      hints:
+        - "Park A in the background with a heredoc: `docker exec -i -u postgres pg psql -q <<'SQL' &` holding BEGIN, the UPDATE, SELECT pg_sleep(20), COMMIT, then SQL on its own line."
+        - "Readiness for the during-read waits for the pg_sleep backend count to be 1; for the after-read, wait for the same count to be 0."
+        - "Read n with `docker exec -u postgres pg psql -tAc \"SELECT n FROM counter WHERE id = 1\"` -- a fresh connection, so it is transaction B."
+        - "Verdict with awk: `awk -v d=\"$D\" -v a=\"$A\" 'BEGIN{print (d==100 && a==999)?\"true\":\"false\"}'`."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg psql -q -c "CREATE TABLE counter (id int PRIMARY KEY, n int NOT NULL)"
+        docker exec -u postgres pg psql -q -c "INSERT INTO counter VALUES (1, 100)"
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the during-read saw the committed value, not the uncommitted one"
+          run: assert-evidence read --where phase=during >/dev/null 2>&1 && assert-evidence read --where n=100 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the verdict confirms no dirty read and a visible commit"
+          run: assert-evidence verdict --where no_dirty_read=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the committed value is present at the end"
+          run: docker exec -u postgres pg psql -tAc "SELECT n FROM counter WHERE id = 1"
+          expect: "999"
+          within: 30
+      solution: |
+        read_n() { docker exec -u postgres pg psql -tAc "SELECT n FROM counter WHERE id = 1"; }
+        docker exec -i -u postgres pg psql -q <<'SQL' &
+        BEGIN;
+        UPDATE counter SET n = 999 WHERE id = 1;
+        SELECT pg_sleep(20);
+        COMMIT;
+        SQL
+        wait-for "docker exec -u postgres pg psql -tAc \"SELECT count(*) FROM pg_stat_activity WHERE state='active' AND query LIKE '%pg_sleep%' AND pid <> pg_backend_pid()\" | grep -qx 1" --timeout 30
+        D=$(read_n)
+        cap read phase=during n="$D"
+        wait-for "docker exec -u postgres pg psql -tAc \"SELECT count(*) FROM pg_stat_activity WHERE state='active' AND query LIKE '%pg_sleep%' AND pid <> pg_backend_pid()\" | grep -qx 0" --timeout 30
+        A=$(read_n)
+        cap read phase=after n="$A"
+        ndr=$(awk -v d="$D" -v a="$A" 'BEGIN{print (d==100 && a==999)?"true":"false"}')
+        cap verdict no_dirty_read="$ndr"

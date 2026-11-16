@@ -1,0 +1,496 @@
+id: vitess-over-mysql-exam
+title: "[[vitess-over-mysql]] exam: Vitess over MySQL"
+intro: |
+  This module's lessons put Vitess in front of a fleet of plain MySQL servers: the application speaks
+  ordinary SQL to vtgate and never names a shard, a vindex maps a row's sharding key to the shard that
+  owns it, and a query is cheap or expensive depending on whether it pins that key. The practical part
+  rebuilds the module's single-container cluster -- reading the live topology, sharding a table and
+  proving the split, and telling a single-shard route from a scatter with the query plan.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-is-vtgate
+    question: 'Your application connects to a Vitess cluster with an ordinary MySQL driver and runs ordinary SQL. What is it actually connected to, and what does that component store?'
+    options:
+      - text: 'vtgate, a stateless proxy that speaks the MySQL protocol, stores no data, and routes each query to the shards that own the rows by reading the topology service'
+        correct: true
+      - 'The primary mysqld of shard -80, which forwards any query for other shards to its peers'
+      - 'vtctld, the admin server, which holds the sharding metadata and answers queries from it'
+      - 'The topology service directly, which stores both the metadata and the table rows'
+    explain: 'vtgate is the only thing the application talks to on the request path. It presents the MySQL wire protocol so the driver cannot tell it from a real server, but it holds no data -- it reads routing metadata from the topology service and forwards each query to the right tablets, then combines the answers. Because it is stateless you run many of them.'
+
+  - id: e-keyspace-shard-tablet
+    question: 'What is the difference between a keyspace, a shard, and a tablet?'
+    options:
+      - text: 'A keyspace is the logical database the application sees; a shard is a horizontal slice of it owning a range of keyspace IDs; a tablet is one mysqld plus its vttablet sidecar, and a shard has several'
+        correct: true
+      - 'A keyspace is a single MySQL server, a shard is a table within it, and a tablet is a row'
+      - 'They are three names for the same thing at different layers of the stack'
+      - 'A tablet is the logical database, a shard is a replica of it, and a keyspace is the whole cluster'
+    explain: 'The keyspace is the unit the application addresses -- it writes commerce.customer and never names a shard. The shard is the unit of data: a contiguous range of keyspace IDs, physically an independent MySQL database. The tablet is the unit of process: one mysqld and the vttablet that manages it, with one primary for writes and replicas for reads and failover.'
+
+  - id: e-metadata-home
+    question: 'Where does the authoritative sharding metadata live, and why does that let you run many vtgates?'
+    options:
+      - text: 'In the topology service (etcd/ZooKeeper/Consul); every vtgate reads the same metadata to route, so any vtgate routes identically and losing one costs nothing'
+        correct: true
+      - 'Baked into each vtgate''s image, so all vtgates agree because they were built from the same config'
+      - 'In the application''s connection string, which every vtgate parses the same way'
+      - 'In the primary mysqld of each shard, which vtgate queries on every request'
+    explain: 'The metadata -- keyspaces, shard ranges, which tablet is primary, the VSchema -- lives in the topology service, the cluster''s single source of truth. Every vtgate reads the same source, so they all make the same routing decision, which is exactly why they can be stateless and horizontally scaled behind a load balancer.'
+
+  - id: e-two-hops
+    question: 'A row''s sharding-key value is turned into a shard in two hops. What are they, and why keep them separate?'
+    options:
+      - text: 'Value to keyspace ID by the vindex, then keyspace ID to shard by the shard''s range; keeping them separate lets resharding re-cut ranges without ever rehashing a row'
+        correct: true
+      - 'Value to table by the schema, then table to shard by the query; separate so each table can use a different proxy'
+      - 'Value to shard by a hash, then shard to tablet by election; separate so reads and writes can use different shards'
+      - 'Value to row ID by auto-increment, then row ID to shard by modulo; separate so IDs stay sequential'
+    explain: 'The vindex maps the value to a fixed-width keyspace ID, and a shard''s contiguous range claims it. The vindex is permanent, so when you reshard you only move the range boundaries -- split -80 into -40 and 40-80 -- and no keyspace ID changes. The vindex is the permanent address; the range is the movable assignment.'
+
+  - id: e-no-primary-vindex
+    question: 'You CREATE a table on a sharded keyspace and immediately INSERT a row, before defining any vindex for it. What happens and why?'
+    options:
+      - text: 'The insert is refused because the table has no primary vindex; with no vindex the row has no keyspace ID, so no range and no shard own it, and Vitess will not guess a placement'
+        correct: true
+      - 'The row is placed on shard -80 by default, since it is the first shard'
+      - 'The row is written to every shard, and later queries deduplicate it'
+      - 'The insert succeeds and Vitess assigns a vindex automatically from the primary key'
+    explain: 'On a sharded keyspace a table needs a primary vindex before it can take writes. The vindex produces the keyspace ID that a shard range claims; without it there is no principled place for the row, and Vitess refuses rather than inventing one. Defining the hash vindex gives every row an address and the identical insert then routes.'
+
+  - id: e-one-shard-invariant
+    question: 'After sharding a table on a hash vindex and inserting many rows, you query each shard directly. What is guaranteed, and what is not?'
+    options:
+      - text: 'Guaranteed: each row lives on exactly one shard, and the shards together hold every row. Not guaranteed in advance: which specific shard any given id lands on, since that is the hash''s output'
+        correct: true
+      - 'Guaranteed: the rows split exactly evenly, 50/50, between the two shards'
+      - 'Guaranteed: sequential ids land on the same shard, so 1..12 are on -80 and 13..24 on 80-'
+      - 'Nothing is guaranteed; a row may appear on both shards until the next rebalance'
+    explain: 'The hash sends each value to one keyspace ID and each keyspace ID sits in one range, so every row has exactly one home and nothing is duplicated or lost -- the invariant you assert. Where a particular id lands is the hash''s business and looks random, which is the whole point: it stops sequential ids from piling onto one shard.'
+
+  - id: e-route-or-scatter
+    question: 'What decides whether a query is a cheap single-shard route or an expensive scatter-gather?'
+    options:
+      - text: 'Whether the sharding key is pinned to a value in the predicate: if it is, vtgate routes to the one shard whose range holds that key; if not, it must send the query to every shard'
+        correct: true
+      - 'Whether the query is a SELECT or a write, since writes always scatter'
+      - 'Whether the table is large enough to span more than one shard on disk'
+      - 'Whether the application connects to vtgate or directly to a tablet'
+    explain: 'The sharding key in the predicate is the hinge. WHERE customer_id = 42 lets vtgate hash the value, find the single shard whose range holds it, and route there. A query with no sharding key (COUNT(*), a filter on email) could match rows on any shard, so vtgate has no choice but to scatter to all of them and gather.'
+
+  - id: e-what-vtgate-does
+    question: 'On a scatter query like `SELECT COUNT(*) FROM customer`, what does vtgate actually do?'
+    options:
+      - text: 'Sends a count to every shard, waits for all of them, and sums the partial counts itself -- finishing aggregation, sorting and limiting at the gateway'
+        correct: true
+      - 'Picks one shard at random and trusts its count, since all shards hold roughly equal data'
+      - 'Asks the topology service for a cached total it keeps up to date'
+      - 'Forwards the query to the primary of shard -80, which coordinates with the other shards'
+    explain: 'vtgate is a real query engine for the cross-shard part. It fans the query out to every shard, each shard computes its local piece, and vtgate combines them -- summing counts, merging sorted streams for ORDER BY ... LIMIT, joining rows for a cross-shard join. The application sees one correct answer, but it cost a round-trip to every shard.'
+
+  - id: e-scatter-cost
+    question: 'Why does scatter get more expensive as you add shards, and what is the design response?'
+    options:
+      - text: 'A scatter touches every shard and waits for the slowest, so more shards means more fan-out, more tail-latency exposure, and load on the whole cluster; the response is to shard on the key the hot queries filter by so they route to one shard'
+        correct: true
+      - 'Each new shard halves the data, so scatter queries get faster, and the response is to add shards freely'
+      - 'Scatter cost is fixed regardless of shard count; the response is to add vtgates'
+      - 'More shards reduce scatter cost because the topology service caches more; the response is to grow the topology service'
+    explain: 'Scatter fans out to all shards, so its fan-out and its exposure to the slowest shard grow with the shard count, and it consumes a slot on every shard -- multiplying load rather than dividing it. Sharding is meant to divide load; scatter undivides it. The response is to choose the sharding key so the hot queries pin it and route to a single shard.'
+
+  - id: e-vttablet-role
+    question: 'What is vttablet and what is it responsible for?'
+    options:
+      - text: 'A sidecar process next to each mysqld, one per MySQL server, and the only thing that talks to that mysqld directly -- managing the connection pool, enforcing query limits, handling backups and replication wiring, and answering the gateway'
+        correct: true
+      - 'The proxy the application connects to, which routes queries across shards'
+      - 'The admin server an operator uses to create keyspaces and start resharding'
+      - 'The topology store that holds the shard ranges and the VSchema'
+    explain: 'A mysqld and its vttablet together are a tablet. vttablet is the local manager for exactly one MySQL server: it owns the connection to it, enforces limits, handles backups and replication, and answers vtgate''s requests. vtgate is the proxy, vtctld is the admin server, and the topology service holds metadata.'
+
+  - id: e-mysqld-unmodified
+    question: 'What is the role of mysqld in a Vitess cluster?'
+    options:
+      - text: 'It is plain, unmodified MySQL storing your actual data; Vitess does not replace it, so InnoDB, replication and the binlog are all still true underneath'
+        correct: true
+      - 'It is a Vitess-patched MySQL fork that understands keyspaces and shards natively'
+      - 'It is an in-memory cache in front of the real storage, which lives in the topology service'
+      - 'It is the proxy layer; the data itself lives in vttablet'
+    explain: 'Vitess stores your data in real, unmodified MySQL servers, so everything you know about InnoDB, replication and the binlog still holds. The sharding knowledge lives above mysqld -- in the VSchema and the topology service -- never inside it; a plain mysqld has never heard of a keyspace.'
+
+  - id: e-vtctld-off-path
+    question: 'What is vtctld, and where does it sit relative to a query?'
+    options:
+      - text: 'The admin server an operator uses to change the topology -- create keyspaces, start resharding, reparent a shard -- and it is off the request path entirely, so a query never touches it'
+        correct: true
+      - 'The proxy on the request path that routes every query to its shard'
+      - 'The per-mysqld sidecar that answers the gateway''s requests'
+      - 'The topology store the gateway reads to route each query'
+    explain: 'vtctld is how an operator changes the cluster''s shape, writing to the topology service. It is not on the path a query takes -- a query goes application to vtgate to tablets and never involves vtctld. That separation is why resharding is an admin action coordinated by vtctld rather than something the request path performs.'
+
+  - id: e-topology-service
+    question: 'What does the topology service hold, and what does it not?'
+    options:
+      - text: 'It holds the metadata -- which keyspaces exist, how they are sharded, which tablet is primary per shard, the VSchema -- and it does not hold the table rows, which live in the mysqld servers'
+        correct: true
+      - 'It holds both the metadata and the table rows, so losing it loses the data'
+      - 'It holds only the primary election and nothing about sharding'
+      - 'It holds a copy of every query so vtgate can replay them'
+    explain: 'The topology service (etcd, ZooKeeper or Consul) is the cluster''s source of truth for metadata: keyspaces, shard ranges, tablet roles and the VSchema. vtgate reads it to route and tablets read it to learn their role. The rows themselves are in the mysqld servers; the topology holds metadata, not data.'
+
+  - id: e-hash-scatters
+    question: 'Why does the common hash vindex run the sharding key through a hash rather than using it directly as the keyspace ID?'
+    options:
+      - text: 'So that adjacent values like customer_id 1 and 2 scatter to wildly different keyspace IDs, which keeps sequential ids from piling onto one shard'
+        correct: true
+      - 'So that the keyspace ID can be reversed back into the original value on read'
+      - 'So that the keyspace ID is always smaller than the original value and fits in one shard'
+      - 'So that every row gets the same keyspace ID and lands on shard -80'
+    explain: 'The hash produces an 8-byte keyspace ID that scatters even adjacent inputs across the space, which is the point: without it, sequential customer_ids would cluster into one range and overload a single shard. The scattering spreads rows evenly even when the keys themselves are not spread out.'
+
+  - id: e-vschema-home
+    question: 'A plain MySQL `CREATE TABLE` describes columns and types but says nothing about shards. Where does the sharding mapping for a table live?'
+    options:
+      - text: 'In the VSchema, a separate document stored in the topology service, which declares that the keyspace is sharded, names the vindex, and says which column each table is sharded on'
+        correct: true
+      - 'In the table''s own CREATE statement, as a special SHARD clause MySQL understands'
+      - 'In the application''s connection string, passed on every query'
+      - 'In the primary key definition, which Vitess reads as the sharding key automatically'
+    explain: 'MySQL has no notion of shards, so Vitess keeps the mapping in the VSchema alongside the shard ranges in the topology service. The VSchema is where you declare the keyspace sharded, define the hash vindex, and attach it to a table''s column as that table''s primary vindex.'
+
+  - id: e-ddl-every-shard
+    question: 'You run one CREATE TABLE through vtgate against a sharded keyspace. What happens across the shards?'
+    options:
+      - text: 'vtgate applies the DDL to every shard, so both -80 and 80- end up with an identical, empty copy of the table'
+        correct: true
+      - 'vtgate creates the table only on shard -80 and lets it replicate to 80-'
+      - 'vtgate rejects the DDL until you say which shard it belongs to'
+      - 'vtgate creates the table once in the topology service, not in any mysqld'
+    explain: 'A table''s schema is the same on every shard -- each shard is a complete MySQL database holding only its slice of the rows -- so DDL on a sharded keyspace is applied to all shards. The rows differ by shard; the table structure does not.'
+
+  - id: e-use-shard
+    question: 'What does `USE commerce:-80` do before a query, and why does the lesson use it?'
+    options:
+      - text: 'It pins the session to a single shard, sending the next query to only that shard''s MySQL with no routing and no gather, so you can see what one shard physically holds under the seam'
+        correct: true
+      - 'It switches the application to a different keyspace named -80'
+      - 'It tells vtgate to replicate the next write to shard -80 as well'
+      - 'It changes the sharding key so the next query hashes differently'
+    explain: 'USE keyspace:shard bypasses routing and talks to one shard directly, which is how the lesson proves where rows actually landed: ask -80 and ask 80- separately and you get two disjoint lists that together are every id inserted. The gathered view through vtgate cannot see that seam.'
+
+  - id: e-vexplain-variants
+    question: 'In `vexplain plan`, the route operator comes back with a Variant. What do EqualUnique and Scatter tell you?'
+    options:
+      - text: 'EqualUnique means the query pins the sharding key to one value through a unique vindex and hits exactly one shard; Scatter means it names no sharding key and vtgate sends it to every shard'
+        correct: true
+      - 'EqualUnique means the result rows are unique; Scatter means duplicates are possible'
+      - 'EqualUnique means one row is returned; Scatter means many rows are returned'
+      - 'EqualUnique means the query ran on the primary; Scatter means it ran on replicas'
+    explain: 'The variant names the shape vtgate chose. A predicate that pins the sharding key plans as EqualUnique -- one shard, scales perfectly. A query with no sharding key, like COUNT(*) or a filter on a non-sharding column, plans as Scatter -- every shard, usually under an aggregation operator that finishes the work at the gateway.'
+
+  - id: e-vexplain-queries
+    question: 'What does `vexplain queries` show that `vexplain plan` does not?'
+    options:
+      - text: 'What was really sent, one row per query that hit a shard -- so a scatter count shows two rows, one count(*) per shard, where plan shows only the intended operators'
+        correct: true
+      - 'The estimated cost in milliseconds of each operator'
+      - 'The rows the query returned, shard by shard'
+      - 'The replication lag on each shard at query time'
+    explain: 'vexplain plan shows intent -- the operators and the route variant. vexplain queries shows the actual per-shard queries dispatched: run it on the scatter and you see the count sent to both shards, and on the single-shard query only one shard appears, which makes the fan-out concrete.'
+
+  - id: e-resharding-metadata
+    question: 'Why is resharding in Vitess a change to metadata plus a data move, rather than a redeploy of your application?'
+    options:
+      - text: 'Because placement lives in the topology service that vtgate reads on the request path, not in the application; vtctld coordinates re-cutting the ranges and moving the data, and the application keeps speaking plain SQL to vtgate'
+        correct: true
+      - 'Because the application caches the shard map and only needs a restart to refresh it'
+      - 'Because each shard re-elects a primary that tells the application where to go'
+      - 'Because the vindex is recomputed in the application layer on every query'
+    explain: 'The whole point of putting the sharding knowledge in the topology service is that the application never has to know it. Resharding changes the shard ranges in that metadata and moves the data, coordinated by vtctld off the request path. vtgate reads the new metadata and routes accordingly; nothing in the application changes.'
+
+  - id: e-key-is-decision
+    question: 'Adding a vindex to a table is two statements. What does the lesson say is the real, expensive design decision?'
+    options:
+      - text: 'Choosing the sharding key, because a key that spreads rows evenly and matches how you query keeps most queries on one shard, and a key your queries rarely mention forces a scatter on every read'
+        correct: true
+      - 'Choosing the number of shards, because it cannot be changed once set'
+      - 'Choosing the topology service, because etcd and ZooKeeper route differently'
+      - 'Choosing the hash function, because a weak hash corrupts rows'
+    explain: 'The vindex is easy; living with the key you chose it on is the rest of your life with the cluster. A sharding key that matches the hot query lets those queries pin the key and route to one shard; a key the queries rarely name signs you up for a scatter on every read. The number of shards and the hash are far less consequential than the key.'
+
+  - id: e-cross-shard-sharp
+    question: 'Which two query shapes does the lesson call especially sharp, and what do they signal?'
+    options:
+      - text: 'A cross-shard join on something other than the shared sharding key, and a cross-shard aggregate with grouping -- both force vtgate to pull and combine rows itself, and both signal the data was sharded on a key the query does not use'
+        correct: true
+      - 'A single-row INSERT and a primary-key SELECT, because both must lock every shard'
+      - 'A COUNT(*) and a LIMIT 1, because both return a single row'
+      - 'A CREATE TABLE and a DROP TABLE, because both run on every shard'
+    explain: 'A cross-shard join can drag large intermediate results across the network for vtgate to join, and a cross-shard grouped aggregate makes each shard compute partial groups vtgate must merge. Vitess does both correctly, but every one is a sign the sharding key does not match the access pattern -- the case the design rule is written to avoid.'
+
+  - id: e-multirow-split
+    question: 'You send one multi-row INSERT through vtgate on a sharded table. How is it handled?'
+    options:
+      - text: 'vtgate groups the VALUES by the shard each row hashes to and sends each group to that shard''s primary in one trip, so rows land on the shard their sharding key chooses'
+        correct: true
+      - 'vtgate writes every row to every shard and lets the shards discard the ones they do not own'
+      - 'vtgate rejects a multi-row insert that would span shards'
+      - 'vtgate writes all rows to shard -80 and rebalances them later'
+    explain: 'A multi-row insert is split by target shard automatically: vtgate hashes each row''s sharding key, groups the VALUES by the shard that owns them, and sends each group to its primary. The application writes one statement; the rows end up distributed across the shards by the same vindex that routes reads.'
+
+  - id: e-app-never-names-shard
+    question: 'The application runs `SELECT ... FROM commerce.customer WHERE customer_id = 42` and never writes a shard anywhere. How does the right shard get chosen?'
+    options:
+      - text: 'vtgate looks it up: it hashes 42 to a keyspace ID, finds the one shard whose range holds it from the topology, and routes there -- the application names a keyspace, never a shard'
+        correct: true
+      - 'The application''s driver computes the shard and connects to it directly'
+      - 'Every shard receives the query and the one holding customer 42 answers'
+      - 'The topology service rewrites the query to include the shard name'
+    explain: 'The indirection is the whole point: the application addresses the keyspace, and vtgate resolves the shard by reading the topology and hashing the key. The shard never appears in the SQL, which is what lets the sharding change underneath without the application being touched.'
+
+  - id: e-cmd-show-keyspaces
+    kind: command
+    question: 'Ask vtgate for the list of keyspaces, running a plain mysql client in the vttest container against port 33577.'
+    accept:
+      - "docker exec vttest mysql -h127.0.0.1 -P33577 -e 'SHOW keyspaces'"
+    pattern: '^docker exec vttest mysql -h127.0.0.1 -P33577 -e ''SHOW keyspaces''$'
+    explain: 'SHOW keyspaces is a vtgate extension answered from the topology service, not a plain MySQL statement; port 33577 is vtgate''s MySQL port, the application''s view.'
+
+  - id: e-cmd-show-shards
+    kind: command
+    question: 'Ask vtgate for the shards, each printed as keyspace/shard, from the vttest container against port 33577.'
+    accept:
+      - "docker exec vttest mysql -h127.0.0.1 -P33577 -e 'SHOW vitess_shards'"
+    pattern: '^docker exec vttest mysql -h127.0.0.1 -P33577 -e ''SHOW vitess_shards''$'
+    explain: 'SHOW vitess_shards reads the shard list from the topology, so a two-shard commerce keyspace prints commerce/-80 and commerce/80-.'
+
+  - id: e-cmd-show-tablets
+    kind: command
+    question: 'Ask vtgate for the running tablets from the vttest container against port 33577.'
+    accept:
+      - "docker exec vttest mysql -h127.0.0.1 -P33577 -e 'SHOW vitess_tablets'"
+    pattern: '^docker exec vttest mysql -h127.0.0.1 -P33577 -e ''SHOW vitess_tablets''$'
+    explain: 'SHOW vitess_tablets lists the real MySQL-plus-sidecar processes and their types, which is where you see the PRIMARY that takes writes for each shard.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 180 seconds for vtgate to answer SHOW keyspaces before using the cluster, polling rather than sleeping.'
+    accept:
+      - "wait-for \"docker exec vttest mysql -h127.0.0.1 -P33577 -e 'SHOW keyspaces'\" --timeout 180"
+    pattern: '^wait-for "docker exec vttest mysql -h127.0.0.1 -P33577 -e ''SHOW keyspaces''" (--timeout 180)$'
+    explain: 'Vitess initialises two mysqld data directories, elects a primary per shard and starts vtgate, so it is not ready the instant the container exists; wait-for polls until vtgate answers and gives up loudly if it never does.'
+
+  - id: e-cmd-create-vindex
+    kind: command
+    question: 'Create a hash vindex named hash in the commerce keyspace, through vtgate on port 33577.'
+    accept:
+      - 'docker exec vttest mysql -h127.0.0.1 -P33577 -e "ALTER VSCHEMA CREATE VINDEX commerce.hash USING hash"'
+    pattern: '^docker exec vttest mysql -h127.0.0.1 -P33577 -e "ALTER VSCHEMA CREATE VINDEX commerce\.hash USING hash"$'
+    explain: 'ALTER VSCHEMA edits the sharding document in the topology; this declares a reusable hash vindex that a table can then attach to a column.'
+
+  - id: e-cmd-add-vindex
+    kind: command
+    question: 'Attach the hash vindex to the customer table on its customer_id column, making it the primary vindex, through vtgate on port 33577.'
+    accept:
+      - 'docker exec vttest mysql -h127.0.0.1 -P33577 -e "ALTER VSCHEMA ON commerce.customer ADD VINDEX hash (customer_id)"'
+    pattern: '^docker exec vttest mysql -h127.0.0.1 -P33577 -e "ALTER VSCHEMA ON commerce\.customer ADD VINDEX hash \(customer_id\)"$'
+    explain: 'This makes customer_id the table''s primary vindex, so every row gets a keyspace ID and the insert that was refused a moment earlier now routes to exactly one shard.'
+
+  - id: e-cmd-use-shard
+    kind: command
+    question: 'Pin the session to shard -80 and read its customer_id values in order, through vtgate on port 33577.'
+    accept:
+      - 'docker exec vttest mysql -h127.0.0.1 -P33577 -e "USE commerce:-80; SELECT customer_id FROM customer ORDER BY customer_id"'
+    pattern: '^docker exec vttest mysql -h127.0.0.1 -P33577 -e "USE commerce:-80; SELECT customer_id FROM customer ORDER BY customer_id"$'
+    explain: 'USE commerce:-80 sends the next query to only that shard''s MySQL with no routing or gather, which is how you prove what one shard physically holds under the seam.'
+
+  - id: e-cmd-vexplain-plan
+    kind: command
+    question: 'Get the routing plan for a query that pins the sharding key: SELECT * FROM commerce.customer WHERE customer_id = 7, through vtgate on port 33577.'
+    accept:
+      - 'docker exec vttest mysql -h127.0.0.1 -P33577 -e "VEXPLAIN PLAN SELECT * FROM commerce.customer WHERE customer_id = 7"'
+    pattern: '^docker exec vttest mysql -h127.0.0.1 -P33577 -e "VEXPLAIN PLAN SELECT \* FROM commerce\.customer WHERE customer_id = 7"$'
+    explain: 'VEXPLAIN PLAN shows the operators vtgate will run; a pinned sharding key plans as a Route with variant EqualUnique -- one shard.'
+
+  - id: e-cmd-vexplain-queries
+    kind: command
+    question: 'Show the per-shard queries actually sent for SELECT COUNT(*) FROM commerce.customer, through vtgate on port 33577.'
+    accept:
+      - 'docker exec vttest mysql -h127.0.0.1 -P33577 -e "VEXPLAIN QUERIES SELECT COUNT(*) FROM commerce.customer"'
+    pattern: '^docker exec vttest mysql -h127.0.0.1 -P33577 -e "VEXPLAIN QUERIES SELECT COUNT\(\*\) FROM commerce\.customer"$'
+    explain: 'VEXPLAIN QUERIES prints one row per query that hit a shard, so a scatter count shows a count(*) sent to each of the two shards, which vtgate then sums.'
+
+  - id: e-cmd-rm
+    kind: command
+    question: 'Remove the vttest container when the lab is done, even though it is running.'
+    accept:
+      - docker rm -f vttest
+    pattern: '^docker rm -f vttest$'
+    explain: 'The course runs one heavy system at a time; -f removes the running cluster container so the next lab starts clean.'
+
+practical:
+  intro: |
+    Each task rebuilds the module's single-container Vitess cluster -- one keyspace `commerce` split into
+    two shards -- and reads a fact straight out of the running cluster: its shape from the topology, which
+    shard each row physically landed on, and the plan vtgate builds for a route versus a scatter. The
+    cluster takes real work to start, so each task waits for vtgate rather than sleeping.
+  setup: docker pull -q vitess/vttestserver:mysql80
+  tasks:
+    - id: p-read-topology
+      title: "Read a cluster's shape out of the topology"
+      goal: |
+        The setup has started a Vitess cluster in a container named `vttest` with one keyspace, `commerce`,
+        split into two shards, and has waited until vtgate answers. Connect to vtgate with
+        `docker exec vttest mysql -h127.0.0.1 -P33577` and read the topology into three files, all in
+        `/home/learner/lab/exam-topology`.
+
+        1. `keyspaces.txt`: the keyspace names, one per line, with no column header and no borders.
+        2. `shards.txt`: the shards as `keyspace/shard`, one per line, sorted.
+        3. `tablets.txt`: one line, the number of tablets the cluster is running.
+
+        Use `mysql -N -B` (skip the header row, plain tab-separated, no box drawing) so the files hold
+        values and nothing else.
+      folder: /home/learner/lab/exam-topology
+      hints:
+        - "`SHOW keyspaces`, `SHOW vitess_shards` and `SHOW vitess_tablets` are vtgate extensions answered from the topology, not plain MySQL."
+        - "`mysql -N -B` drops the header line and the ASCII box, leaving bare values; redirect the output into each file."
+        - "Sort the shard list with `sort` so the two halves come out in a stable order; count the tablet lines with `wc -l`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-topology
+        rm -f /home/learner/lab/exam-topology/*.txt
+        docker rm -f vttest >/dev/null 2>&1
+        docker run -d --name vttest \
+          -e PORT=33574 -e KEYSPACES=commerce -e NUM_SHARDS=2 \
+          -e MYSQL_BIND_HOST=0.0.0.0 -e VSCHEMA_DDL_AUTHORIZED_USERS='%' \
+          vitess/vttestserver:mysql80 >/dev/null
+        wait-for "docker exec vttest mysql -h127.0.0.1 -P33577 -e 'SHOW keyspaces'" --timeout 180
+      checks:
+        - name: "the one keyspace is named"
+          run: cd /home/learner/lab/exam-topology && test -s keyspaces.txt && cat keyspaces.txt
+          expect: commerce
+        - name: "the keyspace is split into the two ID-range halves"
+          run: cd /home/learner/lab/exam-topology && test -s shards.txt && cat shards.txt
+          expect: |
+            commerce/-80
+            commerce/80-
+        - name: "the cluster is running tablets"
+          run: cd /home/learner/lab/exam-topology && test -s tablets.txt && test "$(cat tablets.txt)" -ge 2 && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-topology
+        docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e 'SHOW keyspaces' > keyspaces.txt
+        docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e 'SHOW vitess_shards' | sort > shards.txt
+        docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e 'SHOW vitess_tablets' | wc -l | tr -d ' ' > tablets.txt
+
+    - id: p-shard-a-table
+      title: "Give a table a vindex and prove the split"
+      goal: |
+        The setup has started a Vitess cluster `vttest` with a sharded `commerce` keyspace (shards `-80` and
+        `80-`) and has already created an empty table `commerce.product` with columns `product_id BIGINT`
+        and `name VARCHAR(128)`, primary key `product_id`. No vindex is defined yet. Connect with
+        `docker exec vttest mysql -h127.0.0.1 -P33577` and work in `/home/learner/lab/exam-shard`.
+
+        1. Create a hash vindex named `hash` in the `commerce` keyspace, then add it to the `product` table
+           on the `product_id` column, making that the table's primary vindex.
+        2. Insert 24 rows with `product_id` 1 through 24 and any `name`.
+        3. Write `lo.txt`: the `product_id` values that physically live on shard `-80`, one per line, sorted
+           numerically. Query that shard directly with `USE commerce:-80`.
+        4. Write `hi.txt`: the same for shard `80-`, using `USE commerce:80-`.
+
+        Use `mysql -N -B` for the shard queries so the files hold bare numbers.
+      folder: /home/learner/lab/exam-shard
+      hints:
+        - "`ALTER VSCHEMA CREATE VINDEX commerce.hash USING hash` then `ALTER VSCHEMA ON commerce.product ADD VINDEX hash (product_id)`."
+        - "Build one multi-row INSERT in a shell loop; vtgate splits the VALUES across shards for you."
+        - "`USE commerce:-80; SELECT product_id FROM product ORDER BY product_id` pins the query to one shard; `mysql -N -B` strips the header and the box."
+      setup: |
+        mkdir -p /home/learner/lab/exam-shard
+        rm -f /home/learner/lab/exam-shard/*.txt
+        docker rm -f vttest >/dev/null 2>&1
+        docker run -d --name vttest \
+          -e PORT=33574 -e KEYSPACES=commerce -e NUM_SHARDS=2 \
+          -e MYSQL_BIND_HOST=0.0.0.0 -e VSCHEMA_DDL_AUTHORIZED_USERS='%' \
+          vitess/vttestserver:mysql80 >/dev/null
+        wait-for "docker exec vttest mysql -h127.0.0.1 -P33577 -e 'SHOW keyspaces'" --timeout 180
+        docker exec vttest mysql -h127.0.0.1 -P33577 -e \
+          "CREATE TABLE commerce.product (product_id BIGINT NOT NULL, name VARCHAR(128), PRIMARY KEY (product_id))"
+      checks:
+        - name: "the table is sharded on product_id"
+          run: docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e "SHOW vschema vindexes ON commerce.product" | grep -qi hash && echo CONFIRMED
+          expect: CONFIRMED
+          within: 20
+        - name: "both shards physically hold rows"
+          run: cd /home/learner/lab/exam-shard && test -s lo.txt && test -s hi.txt && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "every id landed on exactly one shard, all 24 present"
+          run: cd /home/learner/lab/exam-shard && test "$(cat lo.txt hi.txt | wc -l | tr -d ' ')" = "24" && test "$(cat lo.txt hi.txt | sort -nu | wc -l | tr -d ' ')" = "24" && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "vtgate's gathered count is the whole 24"
+          run: docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e "SELECT COUNT(*) FROM commerce.product"
+          expect: "24"
+          within: 20
+      solution: |
+        cd /home/learner/lab/exam-shard
+        docker exec vttest mysql -h127.0.0.1 -P33577 -e "ALTER VSCHEMA CREATE VINDEX commerce.hash USING hash"
+        docker exec vttest mysql -h127.0.0.1 -P33577 -e "ALTER VSCHEMA ON commerce.product ADD VINDEX hash (product_id)"
+        docker exec vttest sh -c 'vals=; for i in $(seq 1 24); do vals="$vals($i,\"p$i\"),"; done; \
+          mysql -h127.0.0.1 -P33577 -e "INSERT INTO commerce.product (product_id, name) VALUES ${vals%,}"'
+        docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e "USE commerce:-80; SELECT product_id FROM product ORDER BY product_id" > lo.txt
+        docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e "USE commerce:80-; SELECT product_id FROM product ORDER BY product_id" > hi.txt
+
+    - id: p-route-vs-scatter
+      title: "Tell a route from a scatter, with the plan"
+      goal: |
+        The setup has started a Vitess cluster `vttest` with a `commerce.customer` table sharded on
+        `customer_id` (hash vindex) and 24 rows loaded. Connect with
+        `docker exec vttest mysql -h127.0.0.1 -P33577` and work in `/home/learner/lab/exam-query`.
+
+        1. Get the routing plan for `SELECT * FROM commerce.customer WHERE customer_id = 7` and write it to
+           `route.txt`. This query pins the sharding key.
+        2. Get the routing plan for `SELECT COUNT(*) FROM commerce.customer` and write it to `scatter.txt`.
+           This query names no sharding key.
+        3. Run the count query for real and write the single number it returns to `count.txt`.
+
+        Use `VEXPLAIN PLAN <query>` for the two plans and `mysql -N -B` so the files hold the plan text and
+        the bare number.
+      folder: /home/learner/lab/exam-query
+      hints:
+        - "`VEXPLAIN PLAN <query>` returns the plan vtgate builds; redirect it into the file with `mysql -N -B`."
+        - "A query that pins the sharding key to one value plans as a unique-equal route; a query with no sharding key plans as a scatter."
+        - "`SELECT COUNT(*) FROM commerce.customer` through vtgate gathers across shards and returns one number."
+      setup: |
+        mkdir -p /home/learner/lab/exam-query
+        rm -f /home/learner/lab/exam-query/*.txt
+        docker rm -f vttest >/dev/null 2>&1
+        docker run -d --name vttest \
+          -e PORT=33574 -e KEYSPACES=commerce -e NUM_SHARDS=2 \
+          -e MYSQL_BIND_HOST=0.0.0.0 -e VSCHEMA_DDL_AUTHORIZED_USERS='%' \
+          vitess/vttestserver:mysql80 >/dev/null
+        wait-for "docker exec vttest mysql -h127.0.0.1 -P33577 -e 'SHOW keyspaces'" --timeout 180
+        docker exec vttest mysql -h127.0.0.1 -P33577 -e \
+          "CREATE TABLE commerce.customer (customer_id BIGINT NOT NULL, email VARCHAR(128), PRIMARY KEY (customer_id))"
+        docker exec vttest mysql -h127.0.0.1 -P33577 -e "ALTER VSCHEMA CREATE VINDEX commerce.hash USING hash"
+        docker exec vttest mysql -h127.0.0.1 -P33577 -e "ALTER VSCHEMA ON commerce.customer ADD VINDEX hash (customer_id)"
+        docker exec vttest sh -c 'vals=; for i in $(seq 1 24); do vals="$vals($i,\"u$i@x.io\"),"; done; \
+          mysql -h127.0.0.1 -P33577 -e "INSERT INTO commerce.customer (customer_id, email) VALUES ${vals%,}"'
+      checks:
+        - name: "the pinned-key query plans as a single-shard (unique equal) route"
+          run: cd /home/learner/lab/exam-query && test -s route.txt && grep -qi EqualUnique route.txt && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the count query plans as a scatter"
+          run: cd /home/learner/lab/exam-query && test -s scatter.txt && grep -qi Scatter scatter.txt && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the scatter still returns the right total"
+          run: cd /home/learner/lab/exam-query && test "$(cat count.txt)" = "24" && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-query
+        docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e \
+          "VEXPLAIN PLAN SELECT * FROM commerce.customer WHERE customer_id = 7" > route.txt
+        docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e \
+          "VEXPLAIN PLAN SELECT COUNT(*) FROM commerce.customer" > scatter.txt
+        docker exec vttest mysql -N -B -h127.0.0.1 -P33577 -e \
+          "SELECT COUNT(*) FROM commerce.customer" > count.txt

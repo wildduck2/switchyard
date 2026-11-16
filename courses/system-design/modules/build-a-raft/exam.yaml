@@ -1,0 +1,1713 @@
+id: build-a-raft-exam
+title: "[[build-a-raft]] exam: Build a Raft"
+intro: |
+  This module's lessons build a Raft in Rust as a deterministic state machine: terms and votes that
+  elect one leader, a replicated log that commits on a majority, the two safety rules that keep a
+  committed entry across leader changes, and a persistence layer that survives a restart. The practical
+  part rebuilds three of those crates -- make an election elect exactly one leader, replicate the log and
+  commit on a majority, and persist the term, vote and log so a restarted node refuses a second vote.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-term-clock
+    question: 'A node receives a message carrying a term higher than its own. Before it processes the message, what must it do, and why?'
+    options:
+      - text: 'Adopt the higher term and revert to follower, because the term is Raft''s logical clock and a higher term means this node is stale -- the rule is unconditional'
+        correct: true
+      - 'Reject the message, because a term may only advance by one at a time'
+      - 'Keep its own term and process the message normally'
+      - 'Ask the other nodes whether the higher term is legitimate before acting'
+    explain: 'The term is a logical clock that only goes up, and every message carries its sender''s term. A message from a higher term means the receiver has fallen behind, so it adopts the term and steps down to follower before doing anything else. A node can jump forward several terms at once; clinging to the old term is the classic Raft bug the rule prevents.'
+
+  - id: e-three-roles
+    question: 'What are the three roles in Raft and what drives the transition out of follower?'
+    options:
+      - text: 'Follower, candidate, leader; a follower that goes an election timeout without hearing from a leader promotes itself to candidate'
+        correct: true
+      - 'Primary, secondary, arbiter; a timer on the primary triggers failover'
+      - 'Proposer, acceptor, learner; a quorum of acceptors drives the transition'
+      - 'Reader, writer, coordinator; the coordinator assigns roles each round'
+    explain: 'A follower is passive and waits; if its election timeout elapses with no leader heard, it becomes a candidate, increments the term, votes for itself, and asks for votes. A candidate that wins a majority becomes leader; one that hears a legitimate leader reverts to follower.'
+
+  - id: e-one-leader-per-term
+    question: 'Why can at most one leader be elected in a given term?'
+    options:
+      - text: 'Each node casts at most one vote per term and a winner needs a majority; any two majorities overlap in at least one node, which cannot have voted for two candidates'
+        correct: true
+      - 'The node with the lowest id always wins ties, so only one can win'
+      - 'A leader holds a lease that physically blocks other elections'
+      - 'Candidates coordinate beforehand so only one of them stands'
+    explain: 'Election safety is exactly one-vote-per-term plus quorum overlap. Two majorities of the same cluster share a node, and that node voted for only one candidate that term, so two candidates cannot both reach a majority. No lease, no lowest-id tiebreak, no pre-coordination.'
+
+  - id: e-majority-quorum
+    question: 'How many votes does a candidate need to win in a three-node cluster, and in a five-node cluster?'
+    options:
+      - text: 'A strict majority counting itself: two of three, three of five'
+        correct: true
+      - 'All of them: three of three, five of five'
+      - 'Exactly half: one of two counts, two of four counts'
+      - 'Any single other vote, since the self-vote plus one is enough in any cluster'
+    explain: 'A majority is strictly more than half, counting the candidate''s own vote: two of three, three of five. Exactly half is not a majority, which is why even node counts buy nothing and clusters are sized odd.'
+
+  - id: e-random-timeout
+    question: 'The simulation gives each node a fixed election timeout instead of a random one. What does the randomness buy a real Raft that the fixed version gives up?'
+    options:
+      - text: 'Liveness: random timeouts make it unlikely two followers time out together and split the vote, so elections terminate; the fixed timeout is only for deterministic tests'
+        correct: true
+      - 'Safety: without randomness two leaders could be elected in the same term'
+      - 'Nothing -- randomness is cosmetic and the two behave identically'
+      - 'Durability: random timeouts ensure votes are written to disk before they are sent'
+    explain: 'Randomized timeouts are a liveness mechanism: a shared timeout makes many followers become candidates at once, split the vote, and repeat. Spreading them out means one node usually times out first and wins. Safety -- at most one leader per term -- holds regardless of the timeout, which is why a deterministic test can pin them.'
+
+  - id: e-split-vote
+    question: 'A term produces a split vote: no candidate reaches a majority. What happens, and what is at risk?'
+    options:
+      - text: 'That term simply elects no leader and the cluster moves to the next term and tries again; only liveness is delayed, never safety'
+        correct: true
+      - 'Two leaders are elected, one per half of the split'
+      - 'The cluster is permanently stuck until an operator intervenes'
+      - 'The lowest-id candidate is declared the winner to break the tie'
+    explain: 'A split vote is normal and safe: no majority means no leader, and the cluster advances to the next term. Randomized timeouts make splits rare, but the algorithm is correct even when they happen -- only progress is delayed.'
+
+  - id: e-higher-term-vote
+    question: 'A follower at term 4 receives a RequestVote stamped term 7. What does it do before deciding the vote?'
+    options:
+      - text: 'Adopt term 7 and revert to follower (clearing its vote for the new term), then evaluate the vote -- and since it has not voted in term 7, it may grant it'
+        correct: true
+      - 'Reject the message, because 7 is more than one greater than 4'
+      - 'Keep term 4 and grant only if it has not voted in term 4'
+      - 'Grant the vote without changing its term'
+    explain: 'A higher term always wins: the node adopts term 7 and becomes a follower before processing the message. Terms need not advance by one at a node -- it can miss several elections and jump forward. Only after adopting term 7 does it evaluate the vote, which it may grant since it has not voted in 7.'
+
+  - id: e-appendentries-two-jobs
+    question: 'What two jobs does the single AppendEntries RPC do?'
+    options:
+      - text: 'It carries new log entries from the leader to a follower, and an AppendEntries with no entries is the heartbeat that keeps the leader in power and resets the follower''s election timer'
+        correct: true
+      - 'It elects the leader and then commits entries, replacing RequestVote'
+      - 'It replicates data and also runs the consistency check on the leader''s own log'
+      - 'It sends heartbeats only; a separate RPC ships entries'
+    explain: 'Folding heartbeat and replication into one message is one of Raft''s elegances: the same AppendEntries ships entries or, when empty, serves as the heartbeat, and either way resets the follower''s timer. There is no separate liveness protocol to get wrong.'
+
+  - id: e-consistency-check
+    question: 'A follower receives AppendEntries with prevLogIndex=5, prevLogTerm=3, but its own entry at index 5 has term 2. What does it do?'
+    options:
+      - text: 'Reject the request; the leader then decrements nextIndex for this follower and retries from an earlier index until the logs are found to agree'
+        correct: true
+      - 'Accept the entries and overwrite index 5 onward, since the leader is always right'
+      - 'Accept the entries at index 6 onward without touching index 5'
+      - 'Reply success with matchIndex=5, since it does have an entry there'
+    explain: 'The log-matching check requires the follower to hold prevLogIndex at exactly prevLogTerm. Index 5 has term 2, not 3, so the logs disagree and the follower rejects. On rejection the leader walks nextIndex backward and retries from earlier until it finds the last matching index, then overwrites the divergent suffix.'
+
+  - id: e-next-vs-match
+    question: 'What is the difference between nextIndex and matchIndex, and which one does commitment count?'
+    options:
+      - text: 'nextIndex is the leader''s guess of what to send next and backs off on rejection; matchIndex is the confirmed highest replicated index. Commitment counts matchIndex, because only confirmed facts make an entry durable'
+        correct: true
+      - 'They are always equal, so it does not matter which one commitment uses'
+      - 'matchIndex is the guess and nextIndex is the confirmed value; commitment counts nextIndex'
+      - 'nextIndex is for heartbeats and matchIndex is for real entries; neither is used for commitment'
+    explain: 'nextIndex starts optimistically at the leader''s last index + 1 and is decremented until an AppendEntries succeeds. matchIndex starts at 0 and only advances when a follower confirms it holds up to some index. Commitment counts matchIndex: acting on the optimistic guess could commit an entry a follower does not actually have.'
+
+  - id: e-commit-majority
+    question: 'In a five-node cluster the leader has replicated entry 8 to itself and two followers (three of five). Is entry 8 committed?'
+    options:
+      - text: 'Yes: three of five is a majority, so the entry is on enough nodes that any future leader must also have it, which is what committed means'
+        correct: true
+      - 'No: an entry is committed only when all five nodes hold it'
+      - 'No: the leader must wait for the two remaining followers before committing'
+      - 'Only if the two slow followers are in the same datacentre as the leader'
+    explain: 'Committed means stored on a majority, not on everyone. Three of five is a majority, and any future election also needs a majority, and two majorities of five overlap, so a committed entry is guaranteed to be in the next leader''s log. Waiting for all five would let one slow node stall every write.'
+
+  - id: e-majority-without-laggard
+    question: 'Node 3 is unreachable while the leader proposes two commands to nodes 1 and 2. What does the leader do with the commits?'
+    options:
+      - text: 'It commits both, because nodes 1 and 2 are a majority of three; commitment waits for a majority, not every node, and node 3 catches up on the next heartbeats'
+        correct: true
+      - 'It blocks until node 3 is reachable, since every node must hold an entry to commit it'
+      - 'It commits nothing and aborts the two commands'
+      - 'It commits only the first command and holds the second until node 3 returns'
+    explain: 'Commitment waits for a majority, not everyone, which is the whole point of replicating to an odd number of nodes: you can lose a minority and keep taking writes. When node 3 returns, the next heartbeat''s consistency check lets it accept the log it missed.'
+
+  - id: e-follower-told-commit
+    question: 'How does a follower learn that an entry is committed?'
+    options:
+      - text: 'It is told: the follower reads the commit index from the leaderCommit field on a later AppendEntries and never advances it on its own'
+        correct: true
+      - 'It commits an entry as soon as it appends it to its log'
+      - 'It counts how many peers reply to its own heartbeats'
+      - 'It asks a majority of peers whether they hold the entry'
+    explain: 'A follower does not know whether an entry is on a majority -- only the leader does. The follower learns the commit index from the leaderCommit field on a later AppendEntries. Commitment is a leader decision, carried to followers after the fact, never one a follower makes itself.'
+
+  - id: e-conflict-suffix
+    question: 'When a follower accepts AppendEntries, how much of its existing log may it delete?'
+    options:
+      - text: 'Only entries that actually conflict: where an incoming entry''s term differs from the one already at that position, truncate from there and append the rest; matching entries are left in place'
+        correct: true
+      - 'Its whole log suffix from prevLogIndex onward, every time'
+      - 'Nothing: a follower may only append, never delete'
+      - 'Everything, then re-replicate the full log from the leader'
+    explain: 'Delete only the conflicting suffix. Walk the incoming entries against the log; where terms differ, truncate and append the rest; where they match, leave them. Blindly truncating can throw away committed entries that a delayed or duplicate heartbeat arrives ahead of.'
+
+  - id: e-leader-completeness
+    question: 'What is the Leader Completeness property that the two safety rules protect?'
+    options:
+      - text: 'If an entry is committed, it is present in the log of every leader elected afterward, for all higher terms -- so a committed entry can never be lost, because only leaders create entries and every future leader already has it'
+        correct: true
+      - 'Every leader eventually holds every entry any node ever created, committed or not'
+      - 'A leader is complete only once it has replicated to every follower'
+      - 'The leader with the longest log is always elected'
+    explain: 'Leader Completeness says a committed entry survives into every future leader''s log. If it holds, a committed entry can never be lost or overwritten, because leaders are the only source of entries and every future leader already holds it. The election restriction and the commit restriction exist to guarantee it.'
+
+  - id: e-election-restriction
+    question: 'What is the election restriction, and how is "up-to-date" defined?'
+    options:
+      - text: 'A voter grants its vote only if the candidate''s log is at least as up-to-date as its own: the log whose last entry has the higher term is more up-to-date, and if the last terms are equal, the longer log is -- term first, then length'
+        correct: true
+      - 'A voter grants its vote only to the candidate with the lowest node id'
+      - 'A candidate may only stand if it was the previous leader'
+      - 'A voter grants its vote only to a candidate in a strictly higher term, ignoring the log'
+    explain: 'The election restriction puts the comparison on the voter: it refuses any candidate whose log is behind its own, judged by last term first and then length. Because a committed entry is on a majority and a winner needs a majority, at least one voter holds that entry and refuses a candidate missing it -- which is the argument for Leader Completeness.'
+
+  - id: e-commit-restriction
+    question: 'What is the commit restriction a leader must obey, beyond "a majority holds the entry"?'
+    options:
+      - text: 'A leader only ever marks an entry committed by counting replicas of an entry from its own current term; earlier-term entries commit only indirectly, once a current-term entry above them commits'
+        correct: true
+      - 'A leader may commit any entry a majority holds, from any term'
+      - 'A leader commits only entries it created, never ones inherited from a previous leader'
+      - 'A leader waits for all followers before committing any entry'
+    explain: 'Committing an old entry on a count alone is the Figure 8 bug: a later leader could still legally overwrite it. The fix is to require a current-term entry on a majority before anything commits; that proves the leader''s own leadership reaches a majority this term and locks out any node that could overwrite the old entry. Entries below the current-term commit then commit with it.'
+
+  - id: e-figure8-bug
+    question: 'Why is it unsafe for a new leader to commit an older-term entry just because it sits on a majority?'
+    options:
+      - text: 'The entry was replicated but never truly committed, so a different node could still be legally elected in a later term with a log missing that entry and overwrite it -- an entry you called committed would be erased'
+        correct: true
+      - 'Older-term entries are corrupt and cannot be trusted'
+      - 'A majority of an older term is not a majority of the current term'
+      - 'It is safe; the lesson commits old entries on a count alone'
+    explain: 'This is Figure 8 in the Raft paper. A term-2 entry on a majority, seen by a term-3 leader, looks committable by the count-alone rule, but a node whose log lacks it could still win a later election and overwrite it, because it was never truly committed. The current-term commit rule is what forbids acting on "probably safe".'
+
+  - id: e-persist-three
+    question: 'Which pieces of a Raft node''s state must be persisted to stable storage?'
+    options:
+      - text: 'currentTerm, votedFor, and the log: the clock must never go backward, a node must not vote twice in a term, and the log is its share of the majority that holds a committed entry'
+        correct: true
+      - 'Everything, since any forgotten state could cause a bug'
+      - 'commitIndex and the log; the term and vote can be re-derived from the log'
+      - 'Only the log; the term and vote are recovered from other nodes on restart'
+    explain: 'Exactly three fields persist. currentTerm so the clock never goes backward; votedFor so a node cannot vote twice in a term; the log because it is the node''s share of the majority holding a committed entry. The term and vote cannot be re-derived from the log or safely fetched from peers, which is why they must be on local disk.'
+
+  - id: e-volatile
+    question: 'Why are commitIndex, role, nextIndex and matchIndex deliberately NOT persisted?'
+    options:
+      - text: 'They can be safely rebuilt after a restart -- role resets to follower, commitIndex is relearned from the leader''s leaderCommit, and the leader cursors are rebuilt on the next election -- so persisting them adds nothing and could cause drift'
+        correct: true
+      - 'They are persisted, just in a separate file from the term and vote'
+      - 'They are too large to fit on disk alongside the log'
+      - 'They never change, so there is nothing to persist'
+    explain: 'The volatile fields are derivable, so Raft rebuilds them: a restarted node resets role to follower, relearns commitIndex from the leader''s next leaderCommit, and rebuilds nextIndex/matchIndex if it becomes leader. Persisting commitIndex could let it drift ahead of a log a crash left shorter.'
+
+  - id: e-write-before-reply
+    question: 'A node grants a vote in term 7, replies "granted", then crashes before the vote reaches disk. Why is that ordering a bug?'
+    options:
+      - text: 'On restart it has forgotten the vote and can grant a second one in term 7, so two candidates could each win a majority and two leaders could be elected in one term'
+        correct: true
+      - 'It will restart in term 8, skipping term 7 and stalling the election'
+      - 'The candidate it voted for will crash in sympathy and lose'
+      - 'There is no bug: a vote that was sent is binding even if it was not written down'
+    explain: 'The persistence rule is to write before you reply. If the reply outruns the disk write and the node crashes, it restarts believing it has not voted in term 7 and can grant a second vote, letting two candidates each reach a majority -- two leaders in one term. Persist and fsync votedFor, then send the reply.'
+
+  - id: e-commit-volatile
+    question: 'Why is commitIndex kept volatile rather than persisted, and how does a restarted node recover it?'
+    options:
+      - text: 'It is rebuilt from the leader''s next AppendEntries, whose leaderCommit tells the node how far to advance; persisting it could let it point past the end of a log a crash left shorter'
+        correct: true
+      - 'It is persisted, just in a separate file from the term and vote'
+      - 'A restarted node recovers it by counting replies to its first heartbeat'
+      - 'commitIndex never changes, so there is nothing to persist'
+    explain: 'commitIndex is derivable, so Raft keeps it volatile and relearns it from the leaderCommit field on the next AppendEntries. Persisting it risks pointing past a log that a crash truncated, asserting an entry is committed that the node no longer holds. Rebuilding from the authoritative source is simpler and safer.'
+
+  - id: e-restart-follower
+    question: 'A node restarts after a crash. What role does it come back in, and what does it do about its commit index?'
+    options:
+      - text: 'It comes back a follower regardless of what it was, and its commit index resets to zero and is relearned from the leader''s next heartbeat'
+        correct: true
+      - 'It resumes as leader if it was leader, using its persisted cursors'
+      - 'It stays a candidate and immediately starts an election'
+      - 'It comes back a follower but keeps its old commit index from disk'
+    explain: 'A node always restarts as a follower, with no live leader cursors and no proof it still leads; it waits for a heartbeat or times out, and the cluster re-establishes leadership through a normal election. Its commit index resets to zero and is rebuilt from the next leaderCommit.'
+
+  - id: e-heartbeat-shuts-elections
+    question: 'Once a candidate becomes leader, how does it stop the other nodes from starting their own elections?'
+    options:
+      - text: 'It immediately sends heartbeats (empty AppendEntries), which reset the followers'' election timers so they never reach their own timeout'
+        correct: true
+      - 'It sends a RequestVote of its own to cancel theirs'
+      - 'It raises the term so high that no other node can ever time out'
+      - 'It deletes the other nodes'' election timeouts over the network'
+    explain: 'The new leader heartbeats at once, and every heartbeat resets a follower''s election timer. As long as the heartbeats keep arriving, the followers never reach their timeout and never campaign, so leadership stays stable until the leader fails.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the crate''s tests quietly, the way the lessons build and check each Raft crate.'
+    accept:
+      - cargo test -q
+    pattern: '^cargo test -q$'
+    explain: 'cargo test compiles the crate and runs its tests; -q keeps the output to the pass/fail summary, which is how every lesson in this module confirms its state machine works.'
+
+  - id: e-cmd-is-majority
+    question: 'Write the Rust boolean expression for "n votes is a majority", given the whole cluster is `self.cluster_size()`.'
+    accept:
+      - n * 2 > self.cluster_size()
+    pattern: '^n \* 2 > self\.cluster_size\(\)$'
+    explain: 'n * 2 > cluster_size is true exactly when n is strictly more than half, which is a majority counting this node -- two of three, three of five. It avoids integer division and its rounding.'
+
+  - id: e-cmd-incr-term
+    question: 'In become_candidate, write the Rust statement that advances the node to a new term by one.'
+    accept:
+      - self.current_term += 1
+    pattern: '^self\.current_term \+= 1$'
+    explain: 'Standing for election starts a new term, so the candidate increments current_term by one. The term is Raft''s logical clock and only ever goes up.'
+
+  - id: e-cmd-vote-self
+    question: 'In become_candidate, write the Rust statement that records this node''s vote for itself.'
+    accept:
+      - self.voted_for = Some(self.id)
+    pattern: '^self\.voted_for = Some\(self\.id\)$'
+    explain: 'A candidate votes for itself first, setting voted_for to its own id so it will refuse any other candidate in this term -- one vote per node per term.'
+
+  - id: e-cmd-insert-self-vote
+    question: 'In become_candidate, write the Rust statement that seeds the vote set with this node''s own vote.'
+    accept:
+      - self.votes.insert(self.id)
+    pattern: '^self\.votes\.insert\(self\.id\)$'
+    explain: 'The vote set counts granted votes toward a majority, and the candidate''s own vote is the first member. Inserting self.id means a one-node cluster is already a majority of one.'
+
+  - id: e-cmd-last-index
+    question: 'Write the Rust expression for the node''s last log index (1-based, zero when the log is empty), from `self.log`.'
+    accept:
+      - self.log.len() as u64
+    pattern: '^self\.log\.len\(\) as u64$'
+    explain: 'The log is a Vec, so its length is the highest 1-based index, and 0 for an empty log. The cast to u64 matches the index type used throughout the RPCs.'
+
+  - id: e-cmd-backoff
+    question: 'When an AppendEntries is rejected, write the Rust expression that backs nextIndex `ni` off by one without dropping below 1.'
+    accept:
+      - ni.saturating_sub(1).max(1)
+    pattern: '^ni\.saturating_sub\(1\)\.max\(1\)$'
+    explain: 'On a rejection the leader walks nextIndex backward a step and retries from earlier. saturating_sub(1) avoids underflow and .max(1) keeps it at the first index at least, so the leader never sends a prevLogIndex below the start of the log.'
+
+  - id: e-cmd-commit-term-check
+    question: 'Write the Rust condition for the commit restriction: an entry at index `n` counts toward commitment only if it was created in the current term.'
+    accept:
+      - self.term_at(n) == self.current_term
+    pattern: '^self\.term_at\(n\) == self\.current_term$'
+    explain: 'This is the fix for the Figure 8 bug. A leader only commits by counting replicas of a current-term entry, so an index counts only when term_at(n) equals the current term; older entries commit indirectly once a current-term entry above them commits.'
+
+  - id: e-cmd-push-entry
+    question: 'In the follower''s AppendEntries handler, write the Rust statement that appends a new entry `e` to the log.'
+    accept:
+      - self.log.push(e.clone())
+    pattern: '^self\.log\.push\(e\.clone\(\)\)$'
+    explain: 'Where the incoming entry is past the end of the follower''s log (or replaces a conflicting slot), it is appended with push. The clone gives the log an owned LogEntry since e is borrowed from the message.'
+
+  - id: e-cmd-grep-stub
+    question: 'Quietly check whether `src/lib.rs` still contains a `todo!`, the way each task''s check confirms the stub was replaced.'
+    accept:
+      - grep -q 'todo!' src/lib.rs
+    pattern: '^grep -q ''todo!'' src/lib\.rs$'
+    explain: 'grep -q is silent and sets its exit status, so the check can branch on whether the stub is still there. A crate that still has a todo! has not been implemented, so the check reports it unfinished.'
+
+practical:
+  intro: |
+    Each task rebuilds one crate of the Raft the lessons built, named `raftcore`, with the key methods
+    stubbed. The checks compile a test against your crate with `sy-test`, so they assert the algorithm''s
+    behaviour -- one leader elected, a majority commits, a restarted node keeps its vote -- rather than
+    inspecting the code.
+  tasks:
+    - id: p-leader-election
+      title: "Make the election elect exactly one leader"
+      goal: |
+        The crate at `/home/learner/lab/exam-raft/election` is the election state machine from the
+        lessons, with two methods stubbed with `todo!()`:
+
+        - `become_candidate` -- stand for election: switch to candidate, increment the term, vote for
+          self, reset the vote set to just this node and reset the election clock, become leader at once
+          if the self-vote already makes a majority (a one-node cluster), otherwise return a
+          `RequestVote` to every peer carrying the new term.
+        - `on_vote` -- count an incoming granted vote: only while still a candidate and only for the
+          current term, add the voter to the vote set, and become leader (returning its first
+          heartbeats) the moment the set is a majority.
+
+        Everything else -- the term rule, vote granting, heartbeats -- is written. Implement the two
+        methods so an election produces exactly one leader.
+      folder: /home/learner/lab/exam-raft/election
+      hints:
+        - "become_candidate: self.role = Role::Candidate; self.current_term += 1; self.voted_for = Some(self.id); self.leader = None; self.votes.clear(); self.votes.insert(self.id); self.election_elapsed = 0;"
+        - "Still in become_candidate: if self.is_majority(self.votes.len()) { return self.become_leader(); } then map over self.peers building a RequestVote Envelope to each."
+        - "on_vote: if self.role == Role::Candidate && term == self.current_term && granted { self.votes.insert(from); if self.is_majority(self.votes.len()) { return self.become_leader(); } } then Vec::new()."
+      setup: |
+        mkdir -p /home/learner/lab/exam-raft/election/src
+        cd /home/learner/lab/exam-raft/election
+        printf '[package]\nname = "raftcore"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        use std::collections::HashSet;
+
+        pub type NodeId = u64;
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Role { Follower, Candidate, Leader }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Msg {
+            RequestVote { term: u64, candidate: NodeId },
+            RequestVoteReply { term: u64, granted: bool },
+            Heartbeat { term: u64, leader: NodeId },
+            HeartbeatReply { term: u64 },
+        }
+
+        impl Msg {
+            pub fn term(&self) -> u64 {
+                match self {
+                    Msg::RequestVote { term, .. }
+                    | Msg::RequestVoteReply { term, .. }
+                    | Msg::Heartbeat { term, .. }
+                    | Msg::HeartbeatReply { term } => *term,
+                }
+            }
+        }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Envelope { pub from: NodeId, pub to: NodeId, pub msg: Msg }
+
+        pub struct Node {
+            pub id: NodeId,
+            pub peers: Vec<NodeId>,
+            pub role: Role,
+            pub current_term: u64,
+            pub voted_for: Option<NodeId>,
+            pub leader: Option<NodeId>,
+            pub election_elapsed: u64,
+            pub election_timeout: u64,
+            votes: HashSet<NodeId>,
+        }
+
+        impl Node {
+            pub fn new(id: NodeId, peers: Vec<NodeId>, election_timeout: u64) -> Node {
+                Node { id, peers, role: Role::Follower, current_term: 0, voted_for: None,
+                    leader: None, election_elapsed: 0, election_timeout, votes: HashSet::new() }
+            }
+
+            fn cluster_size(&self) -> usize { self.peers.len() + 1 }
+            fn is_majority(&self, n: usize) -> bool { n * 2 > self.cluster_size() }
+
+            pub fn tick(&mut self) -> Vec<Envelope> {
+                if self.role == Role::Leader { return self.broadcast_heartbeat(); }
+                self.election_elapsed += 1;
+                if self.election_elapsed >= self.election_timeout { self.become_candidate() }
+                else { Vec::new() }
+            }
+
+            fn become_follower(&mut self, term: u64) {
+                self.current_term = term;
+                self.role = Role::Follower;
+                self.voted_for = None;
+                self.leader = None;
+                self.votes.clear();
+                self.election_elapsed = 0;
+            }
+
+            fn become_candidate(&mut self) -> Vec<Envelope> {
+                todo!("new term, vote self, reset votes to self, majority -> leader, else RequestVote to peers")
+            }
+
+            fn become_leader(&mut self) -> Vec<Envelope> {
+                self.role = Role::Leader;
+                self.leader = Some(self.id);
+                self.broadcast_heartbeat()
+            }
+
+            fn broadcast_heartbeat(&self) -> Vec<Envelope> {
+                self.peers.iter().map(|&p| Envelope { from: self.id, to: p,
+                    msg: Msg::Heartbeat { term: self.current_term, leader: self.id } }).collect()
+            }
+
+            fn on_vote(&mut self, from: NodeId, term: u64, granted: bool) -> Vec<Envelope> {
+                todo!("if candidate && term == current && granted: record vote; majority -> become_leader")
+            }
+
+            pub fn step(&mut self, env: Envelope) -> Vec<Envelope> {
+                let from = env.from;
+                if env.msg.term() > self.current_term { self.become_follower(env.msg.term()); }
+                match env.msg {
+                    Msg::RequestVote { term, candidate } => {
+                        let can_vote = self.voted_for.is_none() || self.voted_for == Some(candidate);
+                        let granted = term == self.current_term && can_vote;
+                        if granted { self.voted_for = Some(candidate); self.election_elapsed = 0; }
+                        vec![Envelope { from: self.id, to: from,
+                            msg: Msg::RequestVoteReply { term: self.current_term, granted } }]
+                    }
+                    Msg::RequestVoteReply { term, granted } => self.on_vote(from, term, granted),
+                    Msg::Heartbeat { term, leader } => {
+                        if term < self.current_term {
+                            return vec![Envelope { from: self.id, to: from,
+                                msg: Msg::HeartbeatReply { term: self.current_term } }];
+                        }
+                        self.role = Role::Follower;
+                        self.current_term = term;
+                        self.leader = Some(leader);
+                        self.election_elapsed = 0;
+                        vec![Envelope { from: self.id, to: from,
+                            msg: Msg::HeartbeatReply { term: self.current_term } }]
+                    }
+                    Msg::HeartbeatReply { .. } => Vec::new(),
+                }
+            }
+        }
+        RS
+      checks:
+        - name: "an election elects exactly one leader and everyone agrees on it"
+          run: |
+            sy-test /home/learner/lab/exam-raft/election <<'RS'
+            use raftcore::*;
+            use std::collections::VecDeque;
+
+            fn drain(nodes: &mut [Node], seed: Vec<Envelope>) {
+                let mut q: VecDeque<Envelope> = seed.into_iter().collect();
+                while let Some(env) = q.pop_front() {
+                    let to = env.to;
+                    let i = nodes.iter().position(|n| n.id == to).unwrap();
+                    for out in nodes[i].step(env) { q.push_back(out); }
+                }
+            }
+            fn run(nodes: &mut [Node], rounds: usize) {
+                for _ in 0..rounds {
+                    let mut seed = Vec::new();
+                    for n in nodes.iter_mut() { seed.extend(n.tick()); }
+                    drain(nodes, seed);
+                }
+            }
+
+            #[test]
+            fn elects_one_leader() {
+                let mut nodes = vec![
+                    Node::new(1, vec![2, 3], 3),
+                    Node::new(2, vec![1, 3], 8),
+                    Node::new(3, vec![1, 2], 9),
+                ];
+                run(&mut nodes, 12);
+                let leaders: Vec<&Node> = nodes.iter().filter(|n| n.role == Role::Leader).collect();
+                assert_eq!(leaders.len(), 1);
+                assert_eq!(leaders[0].id, 1);
+                let term = nodes[0].current_term;
+                for n in &nodes {
+                    assert_eq!(n.current_term, term);
+                    assert_eq!(n.leader, Some(1));
+                }
+            }
+
+            #[test]
+            fn single_node_elects_itself() {
+                let mut only = Node::new(1, vec![], 2);
+                for _ in 0..3 { only.tick(); }
+                assert_eq!(only.role, Role::Leader);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the stubbed methods are implemented"
+          run: |
+            cd /home/learner/lab/exam-raft/election
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED; else echo WIRED; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-raft/election
+        cat > src/lib.rs <<'RS'
+        use std::collections::HashSet;
+
+        pub type NodeId = u64;
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Role { Follower, Candidate, Leader }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Msg {
+            RequestVote { term: u64, candidate: NodeId },
+            RequestVoteReply { term: u64, granted: bool },
+            Heartbeat { term: u64, leader: NodeId },
+            HeartbeatReply { term: u64 },
+        }
+
+        impl Msg {
+            pub fn term(&self) -> u64 {
+                match self {
+                    Msg::RequestVote { term, .. }
+                    | Msg::RequestVoteReply { term, .. }
+                    | Msg::Heartbeat { term, .. }
+                    | Msg::HeartbeatReply { term } => *term,
+                }
+            }
+        }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Envelope { pub from: NodeId, pub to: NodeId, pub msg: Msg }
+
+        pub struct Node {
+            pub id: NodeId,
+            pub peers: Vec<NodeId>,
+            pub role: Role,
+            pub current_term: u64,
+            pub voted_for: Option<NodeId>,
+            pub leader: Option<NodeId>,
+            pub election_elapsed: u64,
+            pub election_timeout: u64,
+            votes: HashSet<NodeId>,
+        }
+
+        impl Node {
+            pub fn new(id: NodeId, peers: Vec<NodeId>, election_timeout: u64) -> Node {
+                Node { id, peers, role: Role::Follower, current_term: 0, voted_for: None,
+                    leader: None, election_elapsed: 0, election_timeout, votes: HashSet::new() }
+            }
+
+            fn cluster_size(&self) -> usize { self.peers.len() + 1 }
+            fn is_majority(&self, n: usize) -> bool { n * 2 > self.cluster_size() }
+
+            pub fn tick(&mut self) -> Vec<Envelope> {
+                if self.role == Role::Leader { return self.broadcast_heartbeat(); }
+                self.election_elapsed += 1;
+                if self.election_elapsed >= self.election_timeout { self.become_candidate() }
+                else { Vec::new() }
+            }
+
+            fn become_follower(&mut self, term: u64) {
+                self.current_term = term;
+                self.role = Role::Follower;
+                self.voted_for = None;
+                self.leader = None;
+                self.votes.clear();
+                self.election_elapsed = 0;
+            }
+
+            fn become_candidate(&mut self) -> Vec<Envelope> {
+                self.role = Role::Candidate;
+                self.current_term += 1;
+                self.voted_for = Some(self.id);
+                self.leader = None;
+                self.votes.clear();
+                self.votes.insert(self.id);
+                self.election_elapsed = 0;
+                if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                self.peers.iter().map(|&p| Envelope { from: self.id, to: p,
+                    msg: Msg::RequestVote { term: self.current_term, candidate: self.id } }).collect()
+            }
+
+            fn become_leader(&mut self) -> Vec<Envelope> {
+                self.role = Role::Leader;
+                self.leader = Some(self.id);
+                self.broadcast_heartbeat()
+            }
+
+            fn broadcast_heartbeat(&self) -> Vec<Envelope> {
+                self.peers.iter().map(|&p| Envelope { from: self.id, to: p,
+                    msg: Msg::Heartbeat { term: self.current_term, leader: self.id } }).collect()
+            }
+
+            fn on_vote(&mut self, from: NodeId, term: u64, granted: bool) -> Vec<Envelope> {
+                if self.role == Role::Candidate && term == self.current_term && granted {
+                    self.votes.insert(from);
+                    if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                }
+                Vec::new()
+            }
+
+            pub fn step(&mut self, env: Envelope) -> Vec<Envelope> {
+                let from = env.from;
+                if env.msg.term() > self.current_term { self.become_follower(env.msg.term()); }
+                match env.msg {
+                    Msg::RequestVote { term, candidate } => {
+                        let can_vote = self.voted_for.is_none() || self.voted_for == Some(candidate);
+                        let granted = term == self.current_term && can_vote;
+                        if granted { self.voted_for = Some(candidate); self.election_elapsed = 0; }
+                        vec![Envelope { from: self.id, to: from,
+                            msg: Msg::RequestVoteReply { term: self.current_term, granted } }]
+                    }
+                    Msg::RequestVoteReply { term, granted } => self.on_vote(from, term, granted),
+                    Msg::Heartbeat { term, leader } => {
+                        if term < self.current_term {
+                            return vec![Envelope { from: self.id, to: from,
+                                msg: Msg::HeartbeatReply { term: self.current_term } }];
+                        }
+                        self.role = Role::Follower;
+                        self.current_term = term;
+                        self.leader = Some(leader);
+                        self.election_elapsed = 0;
+                        vec![Envelope { from: self.id, to: from,
+                            msg: Msg::HeartbeatReply { term: self.current_term } }]
+                    }
+                    Msg::HeartbeatReply { .. } => Vec::new(),
+                }
+            }
+        }
+        RS
+        cargo test -q
+
+    - id: p-log-replication
+      title: "Replicate the log and commit on a majority"
+      goal: |
+        The crate at `/home/learner/lab/exam-raft/replication` is the Raft with a replicated log, with
+        the leader''s commit rule and the follower''s append logic stubbed with `todo!()`:
+
+        - `advance_commit` -- walk every index above the current commit index up to the last; for each,
+          count the leader plus every peer whose matchIndex reaches that index, and raise commitIndex to
+          the highest such index that a majority hold.
+        - `on_append` -- the follower side. Reject (success false, matchIndex 0) if the leader''s term is
+          behind ours. Otherwise follow the leader and reset the election clock; reject if the
+          log-matching check on prevLogIndex/prevLogTerm fails; otherwise append the new entries
+          (deleting only a conflicting suffix), adopt leader_commit clamped to the last new index, and
+          reply success with the new last index.
+
+        Everything else -- election, AppendEntries construction, the reply handler -- is written.
+        Implement the two methods so entries replicate and a majority commits.
+      folder: /home/learner/lab/exam-raft/replication
+      hints:
+        - "advance_commit: let last = self.last_log_index(); for n in (self.commit_index+1)..=last { count the leader (1) plus peers with match_index[p] >= n; if is_majority(count) set commit_index = n; }"
+        - "on_append, first lines: if term < self.current_term { return a reply with success:false, match_index:0 }. Then self.role = Role::Follower; self.current_term = term; self.leader = Some(leader); self.election_elapsed = 0;"
+        - "on_append check and tail: if prev_log_index > self.last_log_index() || self.term_at(prev_log_index) != prev_log_term { reject }. Append at pos = prev_log_index+1+k, truncating only where term_at(pos) != e.term; let new_last = prev_log_index + entries.len() as u64; if leader_commit > self.commit_index { self.commit_index = leader_commit.min(new_last); } reply success with match_index = new_last."
+      setup: |
+        mkdir -p /home/learner/lab/exam-raft/replication/src
+        cd /home/learner/lab/exam-raft/replication
+        printf '[package]\nname = "raftcore"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        use std::collections::{HashMap, HashSet};
+
+        pub type NodeId = u64;
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Role { Follower, Candidate, Leader }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct LogEntry { pub term: u64, pub command: String }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Msg {
+            RequestVote { term: u64, candidate: NodeId },
+            RequestVoteReply { term: u64, granted: bool },
+            AppendEntries { term: u64, leader: NodeId, prev_log_index: u64, prev_log_term: u64,
+                entries: Vec<LogEntry>, leader_commit: u64 },
+            AppendEntriesReply { term: u64, success: bool, match_index: u64 },
+        }
+
+        impl Msg {
+            pub fn term(&self) -> u64 {
+                match self {
+                    Msg::RequestVote { term, .. } | Msg::RequestVoteReply { term, .. }
+                    | Msg::AppendEntries { term, .. } | Msg::AppendEntriesReply { term, .. } => *term,
+                }
+            }
+        }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Envelope { pub from: NodeId, pub to: NodeId, pub msg: Msg }
+
+        pub struct Node {
+            pub id: NodeId,
+            pub peers: Vec<NodeId>,
+            pub role: Role,
+            pub current_term: u64,
+            pub voted_for: Option<NodeId>,
+            pub leader: Option<NodeId>,
+            pub log: Vec<LogEntry>,
+            pub commit_index: u64,
+            pub election_elapsed: u64,
+            pub election_timeout: u64,
+            votes: HashSet<NodeId>,
+            next_index: HashMap<NodeId, u64>,
+            match_index: HashMap<NodeId, u64>,
+        }
+
+        impl Node {
+            pub fn new(id: NodeId, peers: Vec<NodeId>, election_timeout: u64) -> Node {
+                Node { id, peers, role: Role::Follower, current_term: 0, voted_for: None, leader: None,
+                    log: Vec::new(), commit_index: 0, election_elapsed: 0, election_timeout,
+                    votes: HashSet::new(), next_index: HashMap::new(), match_index: HashMap::new() }
+            }
+
+            fn cluster_size(&self) -> usize { self.peers.len() + 1 }
+            fn is_majority(&self, n: usize) -> bool { n * 2 > self.cluster_size() }
+
+            pub fn last_log_index(&self) -> u64 { self.log.len() as u64 }
+            pub fn term_at(&self, index: u64) -> u64 {
+                if index == 0 { return 0; }
+                self.log.get((index - 1) as usize).map(|e| e.term).unwrap_or(0)
+            }
+
+            pub fn tick(&mut self) -> Vec<Envelope> {
+                if self.role == Role::Leader { return self.broadcast_append(); }
+                self.election_elapsed += 1;
+                if self.election_elapsed >= self.election_timeout { self.become_candidate() }
+                else { Vec::new() }
+            }
+
+            fn become_follower(&mut self, term: u64) {
+                self.current_term = term;
+                self.role = Role::Follower;
+                self.voted_for = None;
+                self.leader = None;
+                self.votes.clear();
+                self.election_elapsed = 0;
+            }
+
+            fn become_candidate(&mut self) -> Vec<Envelope> {
+                self.role = Role::Candidate;
+                self.current_term += 1;
+                self.voted_for = Some(self.id);
+                self.leader = None;
+                self.votes.clear();
+                self.votes.insert(self.id);
+                self.election_elapsed = 0;
+                if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                self.peers.iter().map(|&p| Envelope { from: self.id, to: p,
+                    msg: Msg::RequestVote { term: self.current_term, candidate: self.id } }).collect()
+            }
+
+            fn become_leader(&mut self) -> Vec<Envelope> {
+                self.role = Role::Leader;
+                self.leader = Some(self.id);
+                let last = self.last_log_index();
+                self.next_index.clear();
+                self.match_index.clear();
+                for &p in &self.peers { self.next_index.insert(p, last + 1); self.match_index.insert(p, 0); }
+                self.broadcast_append()
+            }
+
+            pub fn propose(&mut self, command: &str) -> Vec<Envelope> {
+                if self.role != Role::Leader { return Vec::new(); }
+                self.log.push(LogEntry { term: self.current_term, command: command.to_string() });
+                self.broadcast_append()
+            }
+
+            fn append_to(&self, to: NodeId) -> Vec<Envelope> {
+                let ni = self.next_index.get(&to).copied().unwrap_or(self.last_log_index() + 1);
+                let prev = ni - 1;
+                let entries: Vec<LogEntry> = self.log.get((prev as usize)..).unwrap_or(&[]).to_vec();
+                vec![Envelope { from: self.id, to, msg: Msg::AppendEntries {
+                    term: self.current_term, leader: self.id, prev_log_index: prev,
+                    prev_log_term: self.term_at(prev), entries, leader_commit: self.commit_index } }]
+            }
+
+            fn broadcast_append(&self) -> Vec<Envelope> {
+                self.peers.iter().flat_map(|&p| self.append_to(p)).collect()
+            }
+
+            fn on_vote(&mut self, from: NodeId, term: u64, granted: bool) -> Vec<Envelope> {
+                if self.role == Role::Candidate && term == self.current_term && granted {
+                    self.votes.insert(from);
+                    if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                }
+                Vec::new()
+            }
+
+            fn on_append(&mut self, from: NodeId, term: u64, leader: NodeId, prev_log_index: u64,
+                prev_log_term: u64, entries: Vec<LogEntry>, leader_commit: u64) -> Vec<Envelope> {
+                todo!("reject if term < current; else follow leader + reset clock; reject if the \
+                       prevLogIndex/prevLogTerm check fails; else append new entries (delete only a \
+                       conflicting suffix), adopt leader_commit clamped to the new last index, reply success")
+            }
+
+            fn on_append_reply(&mut self, from: NodeId, term: u64, success: bool, match_index: u64) -> Vec<Envelope> {
+                if self.role != Role::Leader || term != self.current_term { return Vec::new(); }
+                if success {
+                    self.match_index.insert(from, match_index);
+                    self.next_index.insert(from, match_index + 1);
+                    self.advance_commit();
+                    Vec::new()
+                } else {
+                    let ni = self.next_index.get(&from).copied().unwrap_or(1);
+                    self.next_index.insert(from, ni.saturating_sub(1).max(1));
+                    self.append_to(from)
+                }
+            }
+
+            fn advance_commit(&mut self) {
+                todo!("raise commit_index to the highest N <= last_log_index that the leader plus a \
+                       majority of peers' match_index values hold")
+            }
+
+            pub fn step(&mut self, env: Envelope) -> Vec<Envelope> {
+                let from = env.from;
+                if env.msg.term() > self.current_term { self.become_follower(env.msg.term()); }
+                match env.msg {
+                    Msg::RequestVote { term, candidate } => {
+                        let can_vote = self.voted_for.is_none() || self.voted_for == Some(candidate);
+                        let granted = term == self.current_term && can_vote;
+                        if granted { self.voted_for = Some(candidate); self.election_elapsed = 0; }
+                        vec![Envelope { from: self.id, to: from,
+                            msg: Msg::RequestVoteReply { term: self.current_term, granted } }]
+                    }
+                    Msg::RequestVoteReply { term, granted } => self.on_vote(from, term, granted),
+                    Msg::AppendEntries { term, leader, prev_log_index, prev_log_term, entries, leader_commit }
+                        => self.on_append(from, term, leader, prev_log_index, prev_log_term, entries, leader_commit),
+                    Msg::AppendEntriesReply { term, success, match_index }
+                        => self.on_append_reply(from, term, success, match_index),
+                }
+            }
+        }
+        RS
+      checks:
+        - name: "entries replicate to all nodes and a majority commits them"
+          run: |
+            sy-test /home/learner/lab/exam-raft/replication <<'RS'
+            use raftcore::*;
+            use std::collections::VecDeque;
+
+            fn drain(nodes: &mut [Node], seed: Vec<Envelope>, blocked: Option<NodeId>) {
+                let mut q: VecDeque<Envelope> = seed.into_iter()
+                    .filter(|e| Some(e.to) != blocked && Some(e.from) != blocked).collect();
+                while let Some(env) = q.pop_front() {
+                    let to = env.to;
+                    let i = nodes.iter().position(|n| n.id == to).unwrap();
+                    for out in nodes[i].step(env) {
+                        if Some(out.to) != blocked && Some(out.from) != blocked { q.push_back(out); }
+                    }
+                }
+            }
+            fn run(nodes: &mut [Node], rounds: usize, blocked: Option<NodeId>) {
+                for _ in 0..rounds {
+                    let mut seed = Vec::new();
+                    for n in nodes.iter_mut() { seed.extend(n.tick()); }
+                    drain(nodes, seed, blocked);
+                }
+            }
+            fn cmds(n: &Node) -> Vec<String> { n.log.iter().map(|e| e.command.clone()).collect() }
+
+            #[test]
+            fn replicates_and_commits() {
+                let mut nodes = vec![
+                    Node::new(1, vec![2, 3], 3),
+                    Node::new(2, vec![1, 3], 8),
+                    Node::new(3, vec![1, 2], 9),
+                ];
+                run(&mut nodes, 6, None);
+                assert_eq!(nodes[0].role, Role::Leader);
+                let out = nodes[0].propose("x=1");
+                drain(&mut nodes, out, None);
+                let out = nodes[0].propose("y=2");
+                drain(&mut nodes, out, None);
+                run(&mut nodes, 2, None);
+                for n in &nodes {
+                    assert_eq!(cmds(n), vec!["x=1".to_string(), "y=2".to_string()]);
+                    assert_eq!(n.commit_index, 2);
+                }
+            }
+
+            #[test]
+            fn majority_commits_without_laggard() {
+                let mut nodes = vec![
+                    Node::new(1, vec![2, 3], 3),
+                    Node::new(2, vec![1, 3], 8),
+                    Node::new(3, vec![1, 2], 9),
+                ];
+                run(&mut nodes, 6, None);
+                let out = nodes[0].propose("a");
+                drain(&mut nodes, out, Some(3));
+                assert_eq!(nodes[0].commit_index, 1);
+                assert!(nodes[2].log.is_empty());
+                run(&mut nodes, 4, None);
+                assert_eq!(cmds(&nodes[2]), vec!["a".to_string()]);
+                assert_eq!(nodes[2].commit_index, 1);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the stubbed methods are implemented"
+          run: |
+            cd /home/learner/lab/exam-raft/replication
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED; else echo WIRED; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-raft/replication
+        cat > src/lib.rs <<'RS'
+        use std::collections::{HashMap, HashSet};
+
+        pub type NodeId = u64;
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Role { Follower, Candidate, Leader }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct LogEntry { pub term: u64, pub command: String }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Msg {
+            RequestVote { term: u64, candidate: NodeId },
+            RequestVoteReply { term: u64, granted: bool },
+            AppendEntries { term: u64, leader: NodeId, prev_log_index: u64, prev_log_term: u64,
+                entries: Vec<LogEntry>, leader_commit: u64 },
+            AppendEntriesReply { term: u64, success: bool, match_index: u64 },
+        }
+
+        impl Msg {
+            pub fn term(&self) -> u64 {
+                match self {
+                    Msg::RequestVote { term, .. } | Msg::RequestVoteReply { term, .. }
+                    | Msg::AppendEntries { term, .. } | Msg::AppendEntriesReply { term, .. } => *term,
+                }
+            }
+        }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Envelope { pub from: NodeId, pub to: NodeId, pub msg: Msg }
+
+        pub struct Node {
+            pub id: NodeId,
+            pub peers: Vec<NodeId>,
+            pub role: Role,
+            pub current_term: u64,
+            pub voted_for: Option<NodeId>,
+            pub leader: Option<NodeId>,
+            pub log: Vec<LogEntry>,
+            pub commit_index: u64,
+            pub election_elapsed: u64,
+            pub election_timeout: u64,
+            votes: HashSet<NodeId>,
+            next_index: HashMap<NodeId, u64>,
+            match_index: HashMap<NodeId, u64>,
+        }
+
+        impl Node {
+            pub fn new(id: NodeId, peers: Vec<NodeId>, election_timeout: u64) -> Node {
+                Node { id, peers, role: Role::Follower, current_term: 0, voted_for: None, leader: None,
+                    log: Vec::new(), commit_index: 0, election_elapsed: 0, election_timeout,
+                    votes: HashSet::new(), next_index: HashMap::new(), match_index: HashMap::new() }
+            }
+
+            fn cluster_size(&self) -> usize { self.peers.len() + 1 }
+            fn is_majority(&self, n: usize) -> bool { n * 2 > self.cluster_size() }
+
+            pub fn last_log_index(&self) -> u64 { self.log.len() as u64 }
+            pub fn term_at(&self, index: u64) -> u64 {
+                if index == 0 { return 0; }
+                self.log.get((index - 1) as usize).map(|e| e.term).unwrap_or(0)
+            }
+
+            pub fn tick(&mut self) -> Vec<Envelope> {
+                if self.role == Role::Leader { return self.broadcast_append(); }
+                self.election_elapsed += 1;
+                if self.election_elapsed >= self.election_timeout { self.become_candidate() }
+                else { Vec::new() }
+            }
+
+            fn become_follower(&mut self, term: u64) {
+                self.current_term = term;
+                self.role = Role::Follower;
+                self.voted_for = None;
+                self.leader = None;
+                self.votes.clear();
+                self.election_elapsed = 0;
+            }
+
+            fn become_candidate(&mut self) -> Vec<Envelope> {
+                self.role = Role::Candidate;
+                self.current_term += 1;
+                self.voted_for = Some(self.id);
+                self.leader = None;
+                self.votes.clear();
+                self.votes.insert(self.id);
+                self.election_elapsed = 0;
+                if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                self.peers.iter().map(|&p| Envelope { from: self.id, to: p,
+                    msg: Msg::RequestVote { term: self.current_term, candidate: self.id } }).collect()
+            }
+
+            fn become_leader(&mut self) -> Vec<Envelope> {
+                self.role = Role::Leader;
+                self.leader = Some(self.id);
+                let last = self.last_log_index();
+                self.next_index.clear();
+                self.match_index.clear();
+                for &p in &self.peers { self.next_index.insert(p, last + 1); self.match_index.insert(p, 0); }
+                self.broadcast_append()
+            }
+
+            pub fn propose(&mut self, command: &str) -> Vec<Envelope> {
+                if self.role != Role::Leader { return Vec::new(); }
+                self.log.push(LogEntry { term: self.current_term, command: command.to_string() });
+                self.broadcast_append()
+            }
+
+            fn append_to(&self, to: NodeId) -> Vec<Envelope> {
+                let ni = self.next_index.get(&to).copied().unwrap_or(self.last_log_index() + 1);
+                let prev = ni - 1;
+                let entries: Vec<LogEntry> = self.log.get((prev as usize)..).unwrap_or(&[]).to_vec();
+                vec![Envelope { from: self.id, to, msg: Msg::AppendEntries {
+                    term: self.current_term, leader: self.id, prev_log_index: prev,
+                    prev_log_term: self.term_at(prev), entries, leader_commit: self.commit_index } }]
+            }
+
+            fn broadcast_append(&self) -> Vec<Envelope> {
+                self.peers.iter().flat_map(|&p| self.append_to(p)).collect()
+            }
+
+            fn on_vote(&mut self, from: NodeId, term: u64, granted: bool) -> Vec<Envelope> {
+                if self.role == Role::Candidate && term == self.current_term && granted {
+                    self.votes.insert(from);
+                    if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                }
+                Vec::new()
+            }
+
+            fn on_append(&mut self, from: NodeId, term: u64, leader: NodeId, prev_log_index: u64,
+                prev_log_term: u64, entries: Vec<LogEntry>, leader_commit: u64) -> Vec<Envelope> {
+                if term < self.current_term {
+                    return vec![Envelope { from: self.id, to: from,
+                        msg: Msg::AppendEntriesReply { term: self.current_term, success: false, match_index: 0 } }];
+                }
+                self.role = Role::Follower;
+                self.current_term = term;
+                self.leader = Some(leader);
+                self.election_elapsed = 0;
+                if prev_log_index > self.last_log_index() || self.term_at(prev_log_index) != prev_log_term {
+                    return vec![Envelope { from: self.id, to: from,
+                        msg: Msg::AppendEntriesReply { term: self.current_term, success: false, match_index: 0 } }];
+                }
+                for (k, e) in entries.iter().enumerate() {
+                    let pos = prev_log_index + 1 + k as u64;
+                    if pos <= self.last_log_index() {
+                        if self.term_at(pos) != e.term { self.log.truncate((pos - 1) as usize); self.log.push(e.clone()); }
+                    } else {
+                        self.log.push(e.clone());
+                    }
+                }
+                let new_last = prev_log_index + entries.len() as u64;
+                if leader_commit > self.commit_index { self.commit_index = leader_commit.min(new_last); }
+                vec![Envelope { from: self.id, to: from,
+                    msg: Msg::AppendEntriesReply { term: self.current_term, success: true, match_index: new_last } }]
+            }
+
+            fn on_append_reply(&mut self, from: NodeId, term: u64, success: bool, match_index: u64) -> Vec<Envelope> {
+                if self.role != Role::Leader || term != self.current_term { return Vec::new(); }
+                if success {
+                    self.match_index.insert(from, match_index);
+                    self.next_index.insert(from, match_index + 1);
+                    self.advance_commit();
+                    Vec::new()
+                } else {
+                    let ni = self.next_index.get(&from).copied().unwrap_or(1);
+                    self.next_index.insert(from, ni.saturating_sub(1).max(1));
+                    self.append_to(from)
+                }
+            }
+
+            fn advance_commit(&mut self) {
+                let last = self.last_log_index();
+                let mut n = self.commit_index + 1;
+                while n <= last {
+                    let mut count = 1;
+                    for p in &self.peers {
+                        if self.match_index.get(p).copied().unwrap_or(0) >= n { count += 1; }
+                    }
+                    if self.is_majority(count) { self.commit_index = n; }
+                    n += 1;
+                }
+            }
+
+            pub fn step(&mut self, env: Envelope) -> Vec<Envelope> {
+                let from = env.from;
+                if env.msg.term() > self.current_term { self.become_follower(env.msg.term()); }
+                match env.msg {
+                    Msg::RequestVote { term, candidate } => {
+                        let can_vote = self.voted_for.is_none() || self.voted_for == Some(candidate);
+                        let granted = term == self.current_term && can_vote;
+                        if granted { self.voted_for = Some(candidate); self.election_elapsed = 0; }
+                        vec![Envelope { from: self.id, to: from,
+                            msg: Msg::RequestVoteReply { term: self.current_term, granted } }]
+                    }
+                    Msg::RequestVoteReply { term, granted } => self.on_vote(from, term, granted),
+                    Msg::AppendEntries { term, leader, prev_log_index, prev_log_term, entries, leader_commit }
+                        => self.on_append(from, term, leader, prev_log_index, prev_log_term, entries, leader_commit),
+                    Msg::AppendEntriesReply { term, success, match_index }
+                        => self.on_append_reply(from, term, success, match_index),
+                }
+            }
+        }
+        RS
+        cargo test -q
+
+    - id: p-persist-and-restart
+      title: "Persist the state so a restart keeps the vote"
+      goal: |
+        The crate at `/home/learner/lab/exam-raft/persist` is the full Raft with the persistence
+        layer''s two core methods stubbed with `todo!()`:
+
+        - `persist` -- if the node has a store path, write the three persistent fields: line 1 the
+          current term, line 2 the vote (the node id, or `-` for none), then one line per log entry as
+          `term<TAB>command`. A node with no store does nothing.
+        - `load` -- if the store path exists, read it back into currentTerm, votedFor (parsing `-` as
+          none) and the log, in the same format.
+
+        The public `step`, `tick` and `propose` already call `persist` after running, and `open` already
+        calls `load`. The volatile fields are left at their defaults. Implement the two methods so a
+        restarted node keeps its term, vote and log and refuses a second vote in the same term.
+      folder: /home/learner/lab/exam-raft/persist
+      hints:
+        - "persist: let path = match &self.store { Some(p) => p, None => return }; build a String with format!(\"{}\\n\", self.current_term), then the vote (Some(v) => v, None => \"-\"), then a `term<TAB>command` line per entry; fs::write(path, s)."
+        - "load: let path = match &self.store { Some(p) => p.clone(), None => return }; if !path.exists() { return; } read_to_string, then lines.next() for term, lines.next() for vote (\"-\" => None else parse), then each remaining line splitn(2, '\\t')."
+        - "The tab is a real tab character '\\t'; write it with \\t in the format string and split on it with splitn(2, '\\t')."
+      setup: |
+        mkdir -p /home/learner/lab/exam-raft/persist/src
+        cd /home/learner/lab/exam-raft/persist
+        printf '[package]\nname = "raftcore"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        use std::collections::{HashMap, HashSet};
+        use std::fs;
+        use std::path::{Path, PathBuf};
+
+        pub type NodeId = u64;
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Role { Follower, Candidate, Leader }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct LogEntry { pub term: u64, pub command: String }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Msg {
+            RequestVote { term: u64, candidate: NodeId, last_log_index: u64, last_log_term: u64 },
+            RequestVoteReply { term: u64, granted: bool },
+            AppendEntries { term: u64, leader: NodeId, prev_log_index: u64, prev_log_term: u64,
+                entries: Vec<LogEntry>, leader_commit: u64 },
+            AppendEntriesReply { term: u64, success: bool, match_index: u64 },
+        }
+
+        impl Msg {
+            pub fn term(&self) -> u64 {
+                match self {
+                    Msg::RequestVote { term, .. } | Msg::RequestVoteReply { term, .. }
+                    | Msg::AppendEntries { term, .. } | Msg::AppendEntriesReply { term, .. } => *term,
+                }
+            }
+        }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Envelope { pub from: NodeId, pub to: NodeId, pub msg: Msg }
+
+        pub struct Node {
+            pub id: NodeId,
+            pub peers: Vec<NodeId>,
+            pub role: Role,
+            pub current_term: u64,
+            pub voted_for: Option<NodeId>,
+            pub leader: Option<NodeId>,
+            pub log: Vec<LogEntry>,
+            pub commit_index: u64,
+            pub election_elapsed: u64,
+            pub election_timeout: u64,
+            votes: HashSet<NodeId>,
+            next_index: HashMap<NodeId, u64>,
+            match_index: HashMap<NodeId, u64>,
+            store: Option<PathBuf>,
+        }
+
+        impl Node {
+            pub fn new(id: NodeId, peers: Vec<NodeId>, election_timeout: u64) -> Node {
+                Node { id, peers, role: Role::Follower, current_term: 0, voted_for: None, leader: None,
+                    log: Vec::new(), commit_index: 0, election_elapsed: 0, election_timeout,
+                    votes: HashSet::new(), next_index: HashMap::new(), match_index: HashMap::new(), store: None }
+            }
+
+            pub fn open(path: &Path, id: NodeId, peers: Vec<NodeId>, election_timeout: u64) -> Node {
+                let mut node = Node::new(id, peers, election_timeout);
+                node.store = Some(path.to_path_buf());
+                node.load();
+                node
+            }
+
+            fn load(&mut self) {
+                todo!("if the store path exists, read line 1 as current_term, line 2 as voted_for (- is None), \
+                       and each remaining `term<TAB>command` line into self.log")
+            }
+
+            fn persist(&self) {
+                todo!("if self.store is Some, write line 1 current_term, line 2 voted_for (id or -), \
+                       then one `term<TAB>command` line per log entry")
+            }
+
+            fn cluster_size(&self) -> usize { self.peers.len() + 1 }
+            fn is_majority(&self, n: usize) -> bool { n * 2 > self.cluster_size() }
+
+            pub fn last_log_index(&self) -> u64 { self.log.len() as u64 }
+            pub fn term_at(&self, index: u64) -> u64 {
+                if index == 0 { return 0; }
+                self.log.get((index - 1) as usize).map(|e| e.term).unwrap_or(0)
+            }
+            pub fn last_log_term(&self) -> u64 { self.term_at(self.last_log_index()) }
+
+            fn log_is_current(&self, cand_last_index: u64, cand_last_term: u64) -> bool {
+                let my = self.last_log_term();
+                cand_last_term > my || (cand_last_term == my && cand_last_index >= self.last_log_index())
+            }
+
+            pub fn tick(&mut self) -> Vec<Envelope> { let out = self.tick_inner(); self.persist(); out }
+            pub fn step(&mut self, env: Envelope) -> Vec<Envelope> { let out = self.step_inner(env); self.persist(); out }
+            pub fn propose(&mut self, command: &str) -> Vec<Envelope> { let out = self.propose_inner(command); self.persist(); out }
+
+            fn tick_inner(&mut self) -> Vec<Envelope> {
+                if self.role == Role::Leader { return self.broadcast_append(); }
+                self.election_elapsed += 1;
+                if self.election_elapsed >= self.election_timeout { self.become_candidate() } else { Vec::new() }
+            }
+
+            fn become_follower(&mut self, term: u64) {
+                self.current_term = term; self.role = Role::Follower; self.voted_for = None;
+                self.leader = None; self.votes.clear(); self.election_elapsed = 0;
+            }
+
+            fn become_candidate(&mut self) -> Vec<Envelope> {
+                self.role = Role::Candidate;
+                self.current_term += 1;
+                self.voted_for = Some(self.id);
+                self.leader = None;
+                self.votes.clear();
+                self.votes.insert(self.id);
+                self.election_elapsed = 0;
+                if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                let (lli, llt) = (self.last_log_index(), self.last_log_term());
+                self.peers.iter().map(|&p| Envelope { from: self.id, to: p,
+                    msg: Msg::RequestVote { term: self.current_term, candidate: self.id,
+                        last_log_index: lli, last_log_term: llt } }).collect()
+            }
+
+            fn become_leader(&mut self) -> Vec<Envelope> {
+                self.role = Role::Leader;
+                self.leader = Some(self.id);
+                let last = self.last_log_index();
+                self.next_index.clear();
+                self.match_index.clear();
+                for &p in &self.peers { self.next_index.insert(p, last + 1); self.match_index.insert(p, 0); }
+                self.broadcast_append()
+            }
+
+            fn propose_inner(&mut self, command: &str) -> Vec<Envelope> {
+                if self.role != Role::Leader { return Vec::new(); }
+                self.log.push(LogEntry { term: self.current_term, command: command.to_string() });
+                self.broadcast_append()
+            }
+
+            fn append_to(&self, to: NodeId) -> Vec<Envelope> {
+                let ni = self.next_index.get(&to).copied().unwrap_or(self.last_log_index() + 1);
+                let prev = ni - 1;
+                let entries: Vec<LogEntry> = self.log.get((prev as usize)..).unwrap_or(&[]).to_vec();
+                vec![Envelope { from: self.id, to, msg: Msg::AppendEntries {
+                    term: self.current_term, leader: self.id, prev_log_index: prev,
+                    prev_log_term: self.term_at(prev), entries, leader_commit: self.commit_index } }]
+            }
+
+            fn broadcast_append(&self) -> Vec<Envelope> {
+                self.peers.iter().flat_map(|&p| self.append_to(p)).collect()
+            }
+
+            fn on_vote(&mut self, from: NodeId, term: u64, granted: bool) -> Vec<Envelope> {
+                if self.role == Role::Candidate && term == self.current_term && granted {
+                    self.votes.insert(from);
+                    if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                }
+                Vec::new()
+            }
+
+            fn on_append(&mut self, from: NodeId, term: u64, leader: NodeId, prev_log_index: u64,
+                prev_log_term: u64, entries: Vec<LogEntry>, leader_commit: u64) -> Vec<Envelope> {
+                if term < self.current_term {
+                    return vec![Envelope { from: self.id, to: from,
+                        msg: Msg::AppendEntriesReply { term: self.current_term, success: false, match_index: 0 } }];
+                }
+                self.role = Role::Follower;
+                self.current_term = term;
+                self.leader = Some(leader);
+                self.election_elapsed = 0;
+                if prev_log_index > self.last_log_index() || self.term_at(prev_log_index) != prev_log_term {
+                    return vec![Envelope { from: self.id, to: from,
+                        msg: Msg::AppendEntriesReply { term: self.current_term, success: false, match_index: 0 } }];
+                }
+                for (k, e) in entries.iter().enumerate() {
+                    let pos = prev_log_index + 1 + k as u64;
+                    if pos <= self.last_log_index() {
+                        if self.term_at(pos) != e.term { self.log.truncate((pos - 1) as usize); self.log.push(e.clone()); }
+                    } else {
+                        self.log.push(e.clone());
+                    }
+                }
+                let new_last = prev_log_index + entries.len() as u64;
+                if leader_commit > self.commit_index { self.commit_index = leader_commit.min(new_last); }
+                vec![Envelope { from: self.id, to: from,
+                    msg: Msg::AppendEntriesReply { term: self.current_term, success: true, match_index: new_last } }]
+            }
+
+            fn on_append_reply(&mut self, from: NodeId, term: u64, success: bool, match_index: u64) -> Vec<Envelope> {
+                if self.role != Role::Leader || term != self.current_term { return Vec::new(); }
+                if success {
+                    self.match_index.insert(from, match_index);
+                    self.next_index.insert(from, match_index + 1);
+                    self.advance_commit();
+                    Vec::new()
+                } else {
+                    let ni = self.next_index.get(&from).copied().unwrap_or(1);
+                    self.next_index.insert(from, ni.saturating_sub(1).max(1));
+                    self.append_to(from)
+                }
+            }
+
+            fn advance_commit(&mut self) {
+                let last = self.last_log_index();
+                let mut n = self.commit_index + 1;
+                while n <= last {
+                    if self.term_at(n) == self.current_term {
+                        let mut count = 1;
+                        for p in &self.peers {
+                            if self.match_index.get(p).copied().unwrap_or(0) >= n { count += 1; }
+                        }
+                        if self.is_majority(count) { self.commit_index = n; }
+                    }
+                    n += 1;
+                }
+            }
+
+            fn step_inner(&mut self, env: Envelope) -> Vec<Envelope> {
+                let from = env.from;
+                if env.msg.term() > self.current_term { self.become_follower(env.msg.term()); }
+                match env.msg {
+                    Msg::RequestVote { term, candidate, last_log_index, last_log_term } => {
+                        let can_vote = self.voted_for.is_none() || self.voted_for == Some(candidate);
+                        let up_to_date = self.log_is_current(last_log_index, last_log_term);
+                        let granted = term == self.current_term && can_vote && up_to_date;
+                        if granted { self.voted_for = Some(candidate); self.election_elapsed = 0; }
+                        vec![Envelope { from: self.id, to: from,
+                            msg: Msg::RequestVoteReply { term: self.current_term, granted } }]
+                    }
+                    Msg::RequestVoteReply { term, granted } => self.on_vote(from, term, granted),
+                    Msg::AppendEntries { term, leader, prev_log_index, prev_log_term, entries, leader_commit }
+                        => self.on_append(from, term, leader, prev_log_index, prev_log_term, entries, leader_commit),
+                    Msg::AppendEntriesReply { term, success, match_index }
+                        => self.on_append_reply(from, term, success, match_index),
+                }
+            }
+        }
+        RS
+      checks:
+        - name: "term, vote and log survive a restart and block a double vote"
+          run: |
+            sy-test /home/learner/lab/exam-raft/persist <<'RS'
+            use raftcore::*;
+            use std::path::PathBuf;
+
+            fn tmp(tag: &str) -> PathBuf {
+                let t = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+                std::env::temp_dir().join(format!("examraft_{tag}_{t}"))
+            }
+
+            #[test]
+            fn vote_survives_and_blocks_a_second_vote() {
+                let path = tmp("v");
+                {
+                    let mut n = Node::open(&path, 2, vec![1, 3], 8);
+                    let out = n.step(Envelope { from: 1, to: 2,
+                        msg: Msg::RequestVote { term: 5, candidate: 1, last_log_index: 0, last_log_term: 0 } });
+                    assert!(matches!(out[0].msg, Msg::RequestVoteReply { granted: true, .. }));
+                }
+                let mut n = Node::open(&path, 2, vec![1, 3], 8);
+                assert_eq!(n.current_term, 5);
+                assert_eq!(n.voted_for, Some(1));
+                let out = n.step(Envelope { from: 3, to: 2,
+                    msg: Msg::RequestVote { term: 5, candidate: 3, last_log_index: 0, last_log_term: 0 } });
+                assert!(matches!(out[0].msg, Msg::RequestVoteReply { granted: false, .. }));
+            }
+
+            #[test]
+            fn log_survives_and_commit_is_volatile() {
+                let path = tmp("l");
+                {
+                    let mut n = Node::open(&path, 2, vec![1, 3], 8);
+                    n.step(Envelope { from: 1, to: 2, msg: Msg::AppendEntries {
+                        term: 3, leader: 1, prev_log_index: 0, prev_log_term: 0,
+                        entries: vec![LogEntry { term: 3, command: "x=1".into() },
+                                      LogEntry { term: 3, command: "y=2".into() }],
+                        leader_commit: 2 } });
+                }
+                let n = Node::open(&path, 2, vec![1, 3], 8);
+                assert_eq!(n.log.len(), 2);
+                assert_eq!(n.log[1].command, "y=2");
+                assert_eq!(n.current_term, 3);
+                assert_eq!(n.commit_index, 0);
+                assert_eq!(n.role, Role::Follower);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the stubbed methods are implemented"
+          run: |
+            cd /home/learner/lab/exam-raft/persist
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED; else echo WIRED; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-raft/persist
+        cat > src/lib.rs <<'RS'
+        use std::collections::{HashMap, HashSet};
+        use std::fs;
+        use std::path::{Path, PathBuf};
+
+        pub type NodeId = u64;
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Role { Follower, Candidate, Leader }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct LogEntry { pub term: u64, pub command: String }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Msg {
+            RequestVote { term: u64, candidate: NodeId, last_log_index: u64, last_log_term: u64 },
+            RequestVoteReply { term: u64, granted: bool },
+            AppendEntries { term: u64, leader: NodeId, prev_log_index: u64, prev_log_term: u64,
+                entries: Vec<LogEntry>, leader_commit: u64 },
+            AppendEntriesReply { term: u64, success: bool, match_index: u64 },
+        }
+
+        impl Msg {
+            pub fn term(&self) -> u64 {
+                match self {
+                    Msg::RequestVote { term, .. } | Msg::RequestVoteReply { term, .. }
+                    | Msg::AppendEntries { term, .. } | Msg::AppendEntriesReply { term, .. } => *term,
+                }
+            }
+        }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Envelope { pub from: NodeId, pub to: NodeId, pub msg: Msg }
+
+        pub struct Node {
+            pub id: NodeId,
+            pub peers: Vec<NodeId>,
+            pub role: Role,
+            pub current_term: u64,
+            pub voted_for: Option<NodeId>,
+            pub leader: Option<NodeId>,
+            pub log: Vec<LogEntry>,
+            pub commit_index: u64,
+            pub election_elapsed: u64,
+            pub election_timeout: u64,
+            votes: HashSet<NodeId>,
+            next_index: HashMap<NodeId, u64>,
+            match_index: HashMap<NodeId, u64>,
+            store: Option<PathBuf>,
+        }
+
+        impl Node {
+            pub fn new(id: NodeId, peers: Vec<NodeId>, election_timeout: u64) -> Node {
+                Node { id, peers, role: Role::Follower, current_term: 0, voted_for: None, leader: None,
+                    log: Vec::new(), commit_index: 0, election_elapsed: 0, election_timeout,
+                    votes: HashSet::new(), next_index: HashMap::new(), match_index: HashMap::new(), store: None }
+            }
+
+            pub fn open(path: &Path, id: NodeId, peers: Vec<NodeId>, election_timeout: u64) -> Node {
+                let mut node = Node::new(id, peers, election_timeout);
+                node.store = Some(path.to_path_buf());
+                node.load();
+                node
+            }
+
+            fn load(&mut self) {
+                let path = match &self.store { Some(p) => p.clone(), None => return };
+                if !path.exists() { return; }
+                let content = fs::read_to_string(&path).unwrap_or_default();
+                let mut lines = content.lines();
+                if let Some(t) = lines.next() { self.current_term = t.trim().parse().unwrap_or(0); }
+                if let Some(v) = lines.next() {
+                    self.voted_for = if v.trim() == "-" { None } else { v.trim().parse().ok() };
+                }
+                for line in lines {
+                    if line.is_empty() { continue; }
+                    let mut parts = line.splitn(2, '\t');
+                    let term = parts.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                    let command = parts.next().unwrap_or("").to_string();
+                    self.log.push(LogEntry { term, command });
+                }
+            }
+
+            fn persist(&self) {
+                let path = match &self.store { Some(p) => p, None => return };
+                let mut s = String::new();
+                s.push_str(&format!("{}\n", self.current_term));
+                match self.voted_for {
+                    Some(v) => s.push_str(&format!("{}\n", v)),
+                    None => s.push_str("-\n"),
+                }
+                for e in &self.log { s.push_str(&format!("{}\t{}\n", e.term, e.command)); }
+                let _ = fs::write(path, s);
+            }
+
+            fn cluster_size(&self) -> usize { self.peers.len() + 1 }
+            fn is_majority(&self, n: usize) -> bool { n * 2 > self.cluster_size() }
+
+            pub fn last_log_index(&self) -> u64 { self.log.len() as u64 }
+            pub fn term_at(&self, index: u64) -> u64 {
+                if index == 0 { return 0; }
+                self.log.get((index - 1) as usize).map(|e| e.term).unwrap_or(0)
+            }
+            pub fn last_log_term(&self) -> u64 { self.term_at(self.last_log_index()) }
+
+            fn log_is_current(&self, cand_last_index: u64, cand_last_term: u64) -> bool {
+                let my = self.last_log_term();
+                cand_last_term > my || (cand_last_term == my && cand_last_index >= self.last_log_index())
+            }
+
+            pub fn tick(&mut self) -> Vec<Envelope> { let out = self.tick_inner(); self.persist(); out }
+            pub fn step(&mut self, env: Envelope) -> Vec<Envelope> { let out = self.step_inner(env); self.persist(); out }
+            pub fn propose(&mut self, command: &str) -> Vec<Envelope> { let out = self.propose_inner(command); self.persist(); out }
+
+            fn tick_inner(&mut self) -> Vec<Envelope> {
+                if self.role == Role::Leader { return self.broadcast_append(); }
+                self.election_elapsed += 1;
+                if self.election_elapsed >= self.election_timeout { self.become_candidate() } else { Vec::new() }
+            }
+
+            fn become_follower(&mut self, term: u64) {
+                self.current_term = term; self.role = Role::Follower; self.voted_for = None;
+                self.leader = None; self.votes.clear(); self.election_elapsed = 0;
+            }
+
+            fn become_candidate(&mut self) -> Vec<Envelope> {
+                self.role = Role::Candidate;
+                self.current_term += 1;
+                self.voted_for = Some(self.id);
+                self.leader = None;
+                self.votes.clear();
+                self.votes.insert(self.id);
+                self.election_elapsed = 0;
+                if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                let (lli, llt) = (self.last_log_index(), self.last_log_term());
+                self.peers.iter().map(|&p| Envelope { from: self.id, to: p,
+                    msg: Msg::RequestVote { term: self.current_term, candidate: self.id,
+                        last_log_index: lli, last_log_term: llt } }).collect()
+            }
+
+            fn become_leader(&mut self) -> Vec<Envelope> {
+                self.role = Role::Leader;
+                self.leader = Some(self.id);
+                let last = self.last_log_index();
+                self.next_index.clear();
+                self.match_index.clear();
+                for &p in &self.peers { self.next_index.insert(p, last + 1); self.match_index.insert(p, 0); }
+                self.broadcast_append()
+            }
+
+            fn propose_inner(&mut self, command: &str) -> Vec<Envelope> {
+                if self.role != Role::Leader { return Vec::new(); }
+                self.log.push(LogEntry { term: self.current_term, command: command.to_string() });
+                self.broadcast_append()
+            }
+
+            fn append_to(&self, to: NodeId) -> Vec<Envelope> {
+                let ni = self.next_index.get(&to).copied().unwrap_or(self.last_log_index() + 1);
+                let prev = ni - 1;
+                let entries: Vec<LogEntry> = self.log.get((prev as usize)..).unwrap_or(&[]).to_vec();
+                vec![Envelope { from: self.id, to, msg: Msg::AppendEntries {
+                    term: self.current_term, leader: self.id, prev_log_index: prev,
+                    prev_log_term: self.term_at(prev), entries, leader_commit: self.commit_index } }]
+            }
+
+            fn broadcast_append(&self) -> Vec<Envelope> {
+                self.peers.iter().flat_map(|&p| self.append_to(p)).collect()
+            }
+
+            fn on_vote(&mut self, from: NodeId, term: u64, granted: bool) -> Vec<Envelope> {
+                if self.role == Role::Candidate && term == self.current_term && granted {
+                    self.votes.insert(from);
+                    if self.is_majority(self.votes.len()) { return self.become_leader(); }
+                }
+                Vec::new()
+            }
+
+            fn on_append(&mut self, from: NodeId, term: u64, leader: NodeId, prev_log_index: u64,
+                prev_log_term: u64, entries: Vec<LogEntry>, leader_commit: u64) -> Vec<Envelope> {
+                if term < self.current_term {
+                    return vec![Envelope { from: self.id, to: from,
+                        msg: Msg::AppendEntriesReply { term: self.current_term, success: false, match_index: 0 } }];
+                }
+                self.role = Role::Follower;
+                self.current_term = term;
+                self.leader = Some(leader);
+                self.election_elapsed = 0;
+                if prev_log_index > self.last_log_index() || self.term_at(prev_log_index) != prev_log_term {
+                    return vec![Envelope { from: self.id, to: from,
+                        msg: Msg::AppendEntriesReply { term: self.current_term, success: false, match_index: 0 } }];
+                }
+                for (k, e) in entries.iter().enumerate() {
+                    let pos = prev_log_index + 1 + k as u64;
+                    if pos <= self.last_log_index() {
+                        if self.term_at(pos) != e.term { self.log.truncate((pos - 1) as usize); self.log.push(e.clone()); }
+                    } else {
+                        self.log.push(e.clone());
+                    }
+                }
+                let new_last = prev_log_index + entries.len() as u64;
+                if leader_commit > self.commit_index { self.commit_index = leader_commit.min(new_last); }
+                vec![Envelope { from: self.id, to: from,
+                    msg: Msg::AppendEntriesReply { term: self.current_term, success: true, match_index: new_last } }]
+            }
+
+            fn on_append_reply(&mut self, from: NodeId, term: u64, success: bool, match_index: u64) -> Vec<Envelope> {
+                if self.role != Role::Leader || term != self.current_term { return Vec::new(); }
+                if success {
+                    self.match_index.insert(from, match_index);
+                    self.next_index.insert(from, match_index + 1);
+                    self.advance_commit();
+                    Vec::new()
+                } else {
+                    let ni = self.next_index.get(&from).copied().unwrap_or(1);
+                    self.next_index.insert(from, ni.saturating_sub(1).max(1));
+                    self.append_to(from)
+                }
+            }
+
+            fn advance_commit(&mut self) {
+                let last = self.last_log_index();
+                let mut n = self.commit_index + 1;
+                while n <= last {
+                    if self.term_at(n) == self.current_term {
+                        let mut count = 1;
+                        for p in &self.peers {
+                            if self.match_index.get(p).copied().unwrap_or(0) >= n { count += 1; }
+                        }
+                        if self.is_majority(count) { self.commit_index = n; }
+                    }
+                    n += 1;
+                }
+            }
+
+            fn step_inner(&mut self, env: Envelope) -> Vec<Envelope> {
+                let from = env.from;
+                if env.msg.term() > self.current_term { self.become_follower(env.msg.term()); }
+                match env.msg {
+                    Msg::RequestVote { term, candidate, last_log_index, last_log_term } => {
+                        let can_vote = self.voted_for.is_none() || self.voted_for == Some(candidate);
+                        let up_to_date = self.log_is_current(last_log_index, last_log_term);
+                        let granted = term == self.current_term && can_vote && up_to_date;
+                        if granted { self.voted_for = Some(candidate); self.election_elapsed = 0; }
+                        vec![Envelope { from: self.id, to: from,
+                            msg: Msg::RequestVoteReply { term: self.current_term, granted } }]
+                    }
+                    Msg::RequestVoteReply { term, granted } => self.on_vote(from, term, granted),
+                    Msg::AppendEntries { term, leader, prev_log_index, prev_log_term, entries, leader_commit }
+                        => self.on_append(from, term, leader, prev_log_index, prev_log_term, entries, leader_commit),
+                    Msg::AppendEntriesReply { term, success, match_index }
+                        => self.on_append_reply(from, term, success, match_index),
+                }
+            }
+        }
+        RS
+        cargo test -q

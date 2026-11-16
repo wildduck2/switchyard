@@ -1,0 +1,485 @@
+id: the-fallacies-exam
+title: "[[the-fallacies]] exam: The fallacies of distributed computing"
+intro: |
+  This module's lessons stand up real containers and then cut, delay and rate-limit the wire between
+  them to watch each fallacy of distributed computing bite. The practical part rebuilds those labs: it
+  loses a request to a clean partition and proves the peer stayed alive, measures the latency a real
+  hop adds, and forces a service's address to move so a cached address betrays a client that did not
+  resolve by name.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-four-outcomes
+    question: 'A local call has two outcomes. A remote call has at least four. Which three of them are indistinguishable from the caller''s seat?'
+    options:
+      - text: 'The request was lost on the way out, the reply was lost on the way back, and the peer is merely slow and answers after the deadline -- all three collapse into the one bit "no reply arrived in time"'
+        correct: true
+      - 'Success, the lost request and the lost reply, since only a slow peer is distinguishable'
+      - 'The three are told apart by the exit code curl returns for each'
+      - 'There is really only one failure outcome; the four-outcome picture is about the server, not the caller'
+    explain: 'The wire gives the caller a single bit: a reply arrived, or it did not. A lost request, a lost reply and a slow peer all produce "no reply", so three different states of the world collapse into that one observation. Only success is directly observable.'
+
+  - id: e-timeout-decision
+    question: 'The lessons insist a timeout is a decision, not an observation. What does that mean?'
+    options:
+      - text: 'Setting a 3-second timeout does not measure anything about the server; it declares that after 3 seconds you will act as if the request failed, while knowing it may have succeeded'
+        correct: true
+      - 'A timeout measures the server''s current response time and reports it as a failure when it is too high'
+      - 'A timeout observes that the peer is down, which is why it fires'
+      - 'A timeout is a decision only for writes; for reads it is a true observation of failure'
+    explain: 'A timeout is you choosing to stop waiting, not the medium telling you what happened. The request may well have succeeded on the far side; you simply decided the wait was over. Every retry and idempotency key exists to act sensibly in the face of that unknowable bit.'
+
+  - id: e-curl-exit28
+    question: 'During a clean partition, curl with --max-time 3 exits non-zero with code 28. What does exit 28 honestly mean?'
+    options:
+      - text: '"Operation timed out" -- I decided to stop waiting after 3 seconds; it does not say the peer is dead, up-but-unreachable, or answering behind the wall'
+        correct: true
+      - 'The server returned a 503, so the backend is confirmed down'
+      - 'The DNS name failed to resolve, so the server does not exist'
+      - 'The TCP connection was refused, proving nothing is listening'
+    explain: 'Exit 28 is the honest name for "I stopped waiting". From inside the partition, "server is down", "server is up but unreachable", and "server answered and the answer is stuck" are the same observation, so curl cannot and does not claim the peer is dead.'
+
+  - id: e-idempotent-retry
+    question: 'A "withdraw 100" call times out with no reply. Why is a blind automatic retry dangerous?'
+    options:
+      - text: 'If the first call succeeded and only its reply was lost, the retry performs a second withdrawal; the caller cannot tell that case from one where the request never arrived'
+        correct: true
+      - 'Retries are always wrong in distributed systems and must never be used'
+      - 'The retry is slower, and payment APIs require sub-second latency'
+      - 'The network rejects the second request as a duplicate packet'
+    explain: 'The lost-reply case (work done, acknowledgement drowned) is indistinguishable from the lost-request case (nothing happened). A blind retry is safe in the second and a double charge in the first. "Withdraw 100" is not idempotent, so the fix is an idempotency key the server deduplicates on.'
+
+  - id: e-three-options
+    question: 'Faced with the one unknowable bit, what are the three honest options the caller actually has?'
+    options:
+      - text: 'Give up and report failure; retry if the operation is idempotent; or retry with backoff and jitter -- none removes the ambiguity, they are strategies for living with it'
+        correct: true
+      - 'Re-check the server''s health, read its logs, and then decide with certainty'
+      - 'Lower the timeout, raise the timeout, or disable the timeout'
+      - 'Open a second connection, ping the peer, and switch to a backup region'
+    explain: 'The three honest moves are: give up (fine for a side-effect-free read or an impatient human), retry (safe only when doing it twice equals doing it once), and retry with backoff and jitter to avoid a synchronised wave. The caller cannot read the server''s log in the moment it must decide.'
+
+  - id: e-thundering-herd
+    question: 'Many clients retry the same failed dependency at the same instant. What goes wrong, and what does jitter add over plain backoff?'
+    options:
+      - text: 'They converge into a synchronised wave -- a thundering herd -- that knocks the dependency over again; backoff spreads retries out in time, and jitter randomises each client''s delay so they spread out from each other'
+        correct: true
+      - 'Nothing goes wrong as long as every client uses the same fixed backoff delay'
+      - 'The retries deduplicate automatically, so a herd is harmless'
+      - 'Jitter makes every client wait the same longer time, which is what spreads them out'
+    explain: 'Synchronised retries re-topple the dependency the moment it recovers. Backoff spreads the retries along the time axis; jitter, randomising each client''s delay, spreads the clients apart from one another so they stop arriving in lockstep.'
+
+  - id: e-peer-was-alive
+    question: 'After healing the wire, the request succeeds and the server''s access log shows one line, not two. What does that prove about the partitioned request?'
+    options:
+      - text: 'The server was alive the whole time; the partitioned request never reached nginx at all, so it was the path that failed, not the peer'
+        correct: true
+      - 'The server crashed during the partition and was restarted by the heal'
+      - 'The partitioned request reached the server but its reply was dropped'
+      - 'The server logged both requests but deduplicated them into one line'
+    explain: 'One access line means the partitioned request never arrived; the server sat healthy hearing nothing. The wire failed and the peer did not -- but you only know that because you can read both sides, which a client in production cannot do in the moment it must decide whether to retry.'
+
+  - id: e-capture-outcome
+    question: 'The partition demo records each request''s outcome (ok or lost) rather than its latency. Why capture the outcome and not the timing?'
+    options:
+      - text: 'The outcome is an invariant of the partition -- a cut request is always lost, a healed request always succeeds -- while the latency varies with the box, so a timing threshold would make a flaky check'
+        correct: true
+      - 'Latency cannot be measured once a partition is in place'
+      - 'The outcome is faster to capture than the latency'
+      - 'cap can only record words, not numbers'
+    explain: 'A check must assert what the partition means, not how fast the box is. "Partitioned is lost, healed is ok" holds on any machine under any load; "took more than 3000 ms" or "under 5 ms" drifts with load and teaches nothing about the network.'
+
+  - id: e-lat-vs-bw
+    question: 'Latency and bandwidth are independent costs. Which statement captures the difference?'
+    options:
+      - text: 'Latency is how long one byte takes to get there and back (distance and the speed of light, which you cannot buy away); bandwidth is how many bytes per second the pipe carries once the first arrives (the link, which you often can buy more of)'
+        correct: true
+      - 'Latency and bandwidth are two names for the same quantity measured in different units'
+      - 'Bandwidth is set by distance; latency is set by the width of the link'
+      - 'A fatter pipe lowers latency, and a shorter wire raises bandwidth'
+    explain: 'A fat pipe does nothing for latency and a short wire does nothing for bandwidth. Confusing the two is how people "fix" a chatty API by buying a bigger link and watch it stay exactly as slow.'
+
+  - id: e-small-vs-large
+    question: 'Total time for one request is roughly latency + payload / bandwidth. For which payloads does each term dominate?'
+    options:
+      - text: 'For small payloads (a key lookup, a status check) the second term is nearly nothing and latency dominates; for large payloads (a backup, a video) the first term is a rounding error and bandwidth dominates'
+        correct: true
+      - 'Latency always dominates, regardless of payload size'
+      - 'Bandwidth always dominates, because every request must move bytes'
+      - 'The two terms are always equal, so neither dominates'
+    explain: 'Most API calls are small-payload, so latency is the number that matters and the one people forget to measure. Large transfers flip it: the pipe width becomes the constraint and distance is noise.'
+
+  - id: e-chatty-n-round-trips
+    question: 'A page needs 10 items from a service with a 70 ms round trip, fetched one at a time, each waiting for the previous reply. Roughly how long is spent waiting, and what is the fix?'
+    options:
+      - text: 'About 700 ms (10 x 70 ms); batch the ten lookups into one request so the round trip is paid once'
+        correct: true
+      - 'About 70 ms; the ten requests pipeline automatically over one round trip'
+      - 'About 7 ms; latency is divided across the ten parallel calls'
+      - 'It depends only on bandwidth, since ten small items are a trivial number of bytes'
+    explain: 'Sequential, dependent round trips add up: N calls cost about N times the hop, and the payload is too small for bandwidth to matter. You cannot shorten the hop, so you make fewer of them. This is why N+1 query patterns and "loop and call the API" are performance bugs across a network.'
+
+  - id: e-buy-bandwidth
+    question: 'A service makes many small requests and feels slow. Someone proposes a link with ten times the bandwidth. What happens?'
+    options:
+      - text: 'Little or nothing: small requests are dominated by latency, which a wider pipe does not change; the real fix is fewer round trips'
+        correct: true
+      - 'Latency drops tenfold, matching the bandwidth increase'
+      - 'It becomes ten times faster, because throughput and response time scale together'
+      - 'It becomes slower, because a wider pipe has higher latency'
+    explain: 'For a chatty small-request workload the time is round-trip propagation delay, which depends on distance and routing, not on bytes per second. Buying bandwidth helps large transfers and does nothing here.'
+
+  - id: e-bandwidth-floor
+    question: 'With the link capped at 10 Mbit/s, roughly how long is a 100 MB transfer, and what are the only levers?'
+    options:
+      - text: 'About 80 seconds (100 MB is 800 megabits) no matter how close the machines are; the levers are a wider pipe, fewer bytes (compress or send a delta), or not sending it at all (cache near the reader)'
+        correct: true
+      - 'About 80 milliseconds, because the two machines are on one box'
+      - 'It depends only on latency, which a nearby replica removes'
+      - 'Zero extra time; a 100 MB payload is trivial for any modern link'
+    explain: 'At 10 Mbit/s the pipe is the constraint and latency cannot help you. The wider-pipe / fewer-bytes / cache-near-the-reader trio is the entire content of a CDN.'
+
+  - id: e-assert-floor
+    question: 'You inject 35 ms of delay each way and want a check to confirm it took. What should the check assert?'
+    options:
+      - text: 'That the measured round-trip average grew by at least about 60 ms over baseline -- a floor the injected delay guarantees on any box'
+        correct: true
+      - 'That the round-trip average equals exactly 70.0 ms'
+      - 'That the round-trip average is under 75 ms'
+      - 'That netsim printed the string "35ms" in its rule output'
+    explain: '35 ms each way must add roughly 70 ms to the round trip, so a floor of 60 ms is an invariant of the injection. An exact equality or a tight upper bound varies with load and flakes; netsim''s own output is an implementation detail, not the behaviour under test.'
+
+  - id: e-rtt-summary
+    question: 'ping prints the summary line rtt min/avg/max/mdev. On one box across a Docker bridge the avg is tens of microseconds. What is that small number?'
+    options:
+      - text: 'The kernel''s own overhead -- there is no distance between two containers on one machine, so you are measuring the floor beneath everything else, the "latency is zero" world where it is nearly true'
+        correct: true
+      - 'The speed of light over the cable between the two hosts'
+      - 'The time nginx spends rendering its page'
+      - 'A meaningless warm-up value that ping discards'
+    explain: 'The two containers are the same machine, so there is no propagation delay to measure; the avg is the kernel''s overhead. That is the only place "latency is zero" is nearly true, and it is the baseline the injected delay is measured against.'
+
+  - id: e-what-is-slow
+    question: 'A call across the network is slow. How do you decide whether latency or bandwidth is the problem, and what follows?'
+    options:
+      - text: 'A small payload (key lookup, status, RPC) is latency-bound, so cut round trips, batch and co-locate; a large payload (backup, media, big result set) is bandwidth-bound, so compress, send deltas and cache near the reader'
+        correct: true
+      - 'Always add bandwidth first; if that does not help, the problem was latency all along'
+      - 'Measure neither; latency and bandwidth are the same cost, so one fix covers both'
+      - 'Slowness across a network is always the peer being overloaded, not the link'
+    explain: 'The fix depends on which term dominates, and that depends on payload size. Small-payload slowness is latency (arrange around it with fewer, closer round trips); large-payload slowness is bandwidth (fewer bytes or bytes nearer the reader). Knowing which -- by measuring, not guessing -- is the difference between fixing it and buying a bigger pipe that changes nothing.'
+
+  - id: e-resolve-not-cache
+    question: 'A client caches a service''s IP at startup and reuses it; the service is later rescheduled to a new address. What is the correct design and why?'
+    options:
+      - text: 'Resolve the service name per connection instead of caching the address, because the name is a stable handle the infrastructure keeps pointed at the right place while an address is only a fact that was true once'
+        correct: true
+      - 'Cache the address but refresh it every 24 hours, since topology rarely changes faster than daily'
+      - 'Pin the service to a static IP so the cache stays valid forever'
+      - 'Cache the address; a rescheduled service keeps its old one for backward compatibility'
+    explain: 'Containers get new addresses, autoscalers turn nodes over, load-balancer backing sets churn, and a freed address can be reassigned to a different service. Names are the stable handle, which is why service discovery exists and why you resolve per connection.'
+
+  - id: e-ip-reassigned
+    question: 'In the lab the old address is parked on a decoy "intruder" container before the server is recreated. Reaching the service by that cached address now does what?'
+    options:
+      - text: 'It finds the intruder, which does not speak HTTP, so the connection fails -- the address did not vanish, it got reassigned to a stranger'
+        correct: true
+      - 'It still finds the original server, which kept the address across the restart'
+      - 'It fails with a DNS error, because the name no longer resolves'
+      - 'It reaches the new server, because Docker forwards the old address to it'
+    explain: 'The real failure mode is reassignment, not disappearance: the cached address is now occupied by something else. Reaching it finds the intruder and the request fails, while reaching the service by name re-resolves to the new address and succeeds.'
+
+  - id: e-by-name-works
+    question: 'After the move, a request to http://web/ by name returns 200 while a request to the cached address fails. Why does the name work?'
+    options:
+      - text: 'Docker''s embedded DNS re-resolved the name "web" to its new address the moment the request was made, so resolving per call tracks the topology while a cached address does not'
+        correct: true
+      - 'The name is faster to connect to than a raw IP address'
+      - 'The server advertises its new address to every client that cached the old one'
+      - 'The old address forwards to the new one automatically'
+    explain: 'Resolving the name per connection picks up the current address; a cached address is frozen at the value it had once. That is the whole reason to resolve, not cache.'
+
+  - id: e-connection-restart
+    question: 'Why does a long-lived connection not survive the far end being rescheduled?'
+    options:
+      - text: 'The restart tears down the TCP state, so you get a reset and must reconnect through a fresh name lookup rather than reopening the old socket'
+        correct: true
+      - 'The connection migrates to the new host automatically with no interruption'
+      - 'The connection keeps working because TCP addresses survive a restart'
+      - 'The connection fails only if the new host has a different port'
+    explain: 'A rescheduled peer loses its TCP state, so the old socket resets. You cannot reopen it; you reconnect, which means resolving the name again -- another reason an address held across a restart is a trap.'
+
+  - id: e-network-secure
+    question: 'Two internal services talk over plain HTTP inside a VPC, passing a bearer token in a header, "safe because it never leaves the private network." What is wrong?'
+    options:
+      - text: 'A shared network has no safe interior: anything on the path -- a compromised host, a mirror port, the provider''s fabric -- can read plaintext, as a tcpdump of the request shows the token verbatim, so it must be encrypted in transit'
+        correct: true
+      - 'Nothing; traffic inside a VPC is physically isolated and cannot be captured'
+      - 'The only risk is latency; private networks are secure by definition'
+      - 'It is safe as long as the token is long enough to resist guessing'
+    explain: 'The network-is-secure fallacy assumes a trusted interior that does not exist. Any party that can see the packets reads cleartext. The defence is to assume the network is hostile and encrypt everything on it with TLS -- the zero-trust posture of BeyondCorp -- rather than trusting where the traffic originates.'
+
+  - id: e-one-admin
+    question: 'Your service breaks in production and nothing in your code or config changed. Which explanation fits the "there is one administrator" fallacy?'
+    options:
+      - text: 'A team you do not control tightened a firewall rule, changed an MTU, or updated a DNS record on the path your packets take'
+        correct: true
+      - 'Impossible: if your code did not change, the system cannot have changed'
+      - 'A cosmic-ray bit flip, the only way an unchanged system fails'
+      - 'A hidden bug that only appears on prime-numbered days'
+    explain: 'Your packets cross networks, firewalls, load balancers and a cloud fabric owned by different teams and vendors. Any of them can make a change that breaks you without telling you, because no single administrator governs the whole path.'
+
+  - id: e-one-admin-defense
+    question: 'Given that no one owns the whole path, what is the defensive posture the lesson draws?'
+    options:
+      - text: 'Design as if the path is mutable and unowned: short DNS TTLs, explicit timeouts on everything, health checks that notice a dependency has moved, and alerts that fire on someone else''s change as fast as on yours'
+        correct: true
+      - 'Negotiate a contract that freezes every team''s configuration'
+      - 'Cache every address and route so no external change can affect you'
+      - 'Route all traffic through a single administrator who approves every change'
+    explain: 'You cannot hold the whole system in one head, so you build to tolerate the parts no single person governs: short TTLs, explicit timeouts, health checks and alerts that catch a change you did not make.'
+
+  - id: e-which-fallacy
+    question: 'A team hard-codes a backend''s IP at deploy time and reuses it for the life of the process. Which fallacy are they committing?'
+    options:
+      - text: 'The topology does not change -- they are treating a map that turns over continuously as a constant they can read once and cache'
+        correct: true
+      - 'The network is reliable -- a hard-coded IP assumes packets never drop'
+      - 'Bandwidth is infinite -- an IP address consumes no bytes'
+      - 'There is one administrator -- caching an IP centralises control'
+    explain: 'Caching an address assumes the topology is fixed. Containers are rescheduled and addresses churn and get reassigned, so a hard-coded IP is the "topology doesn''t change" fallacy made concrete; resolving the name per connection is the fix.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker bridge network `fallnet` that the client and the nginx server share.'
+    accept:
+      - docker network create fallnet
+    pattern: '^docker network create fallnet$'
+    explain: 'A user-defined bridge lets the two containers find each other by name, so the client can reach the server as `srv`.'
+
+  - id: e-cmd-run-srv
+    kind: command
+    question: 'Start the HTTP server in the background, named `srv`, on `fallnet`, from the `nginx:alpine` image.'
+    accept:
+      - docker run -d --name srv --network fallnet nginx:alpine
+    pattern: '^docker run -d --name srv --network fallnet nginx:alpine$'
+    explain: 'nginx answers every GET with a small page, which is all the server has to do; -d detaches it so the command returns.'
+
+  - id: e-cmd-run-client
+    kind: command
+    question: 'Start the client container named `client` on `fallnet` from `nicolaka/netshoot:v0.13`, running `sleep infinity` so it stays up to exec into.'
+    accept:
+      - docker run -d --name client --network fallnet nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name client --network fallnet nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'netshoot carries curl, ping, tcpdump and iperf3 so you do not keep installing them; sleep infinity keeps it alive while you run commands inside it.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'From `client`, wait up to 30 seconds for `srv` to answer an HTTP GET, polling rather than sleeping a fixed time.'
+    accept:
+      - 'docker exec client wait-for --timeout 30 -- curl -fsS http://srv/'
+      - 'docker exec client wait-for curl -fsS http://srv/ --timeout 30'
+    pattern: '^docker exec client wait-for (--timeout 30 -- curl -fsS http://srv/|curl -fsS http://srv/ --timeout 30)$'
+    explain: 'wait-for runs the command until it exits zero and gives up after the timeout, printing what it last saw -- the discipline of waiting for readiness instead of betting on a fixed sleep.'
+
+  - id: e-cmd-cut
+    kind: command
+    question: 'Drop every packet in both directions between `client` and `srv`, a clean symmetric partition.'
+    accept:
+      - netsim cut client srv
+    pattern: '^netsim cut client srv$'
+    explain: 'netsim cut is a wall, not a slow or lossy link: it is the partition that makes a dead peer and a cut wire look identical from the client.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Remove the partition between `client` and `srv` so traffic flows again.'
+    accept:
+      - netsim heal client srv
+    pattern: '^netsim heal client srv$'
+    explain: 'Healing the wire lets the next request through, which proves the server was alive the whole time -- it was the path, not the peer, that failed.'
+
+  - id: e-cmd-delay
+    kind: command
+    question: 'Add 35 ms of propagation delay each way between `na` and `nb`, modelling a coast-to-coast hop.'
+    accept:
+      - netsim delay na nb 35ms
+    pattern: '^netsim delay na nb 35ms$'
+    explain: '35 ms each way adds about 70 ms to the round trip; only the distance changed, so the whole bill is latency, untouched by CPU or memory on either end.'
+
+  - id: e-cmd-rate
+    kind: command
+    question: 'Cap the link between `na` and `nb` to 10 megabits per second to meet bandwidth.'
+    accept:
+      - netsim rate na nb 10mbit
+    pattern: '^netsim rate na nb 10mbit$'
+    explain: 'netsim rate installs a throughput ceiling; against it a large payload has a hard time floor no distance can lower.'
+
+  - id: e-cmd-clear
+    kind: command
+    question: 'Remove all netsim shaping so the next measurement starts from an honest baseline.'
+    accept:
+      - netsim clear
+    pattern: '^netsim clear$'
+    explain: 'Clearing the shaping resets delay and rate rules, so a later ping or transfer measures the box, not the leftover dials.'
+
+  - id: e-cmd-iperf-server
+    kind: command
+    question: 'Start an iperf3 server in the background inside `nb` to measure throughput end to end.'
+    accept:
+      - docker exec -d nb iperf3 -s
+    pattern: '^docker exec -d nb iperf3 -s$'
+    explain: 'iperf3 -s listens for a client pushing bytes; -d detaches it so the command returns and the client on na can connect.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's labs on the shared bridge network, using the same nginx and
+    netshoot containers and the same netsim dial, and captures the transient moment with `cap` so the
+    checks assert an invariant rather than racing the partition or the move.
+  setup: docker pull -q nginx:alpine && docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-lose-a-request
+      title: "Lose a request to a partition"
+      goal: |
+        The setup has built a bridge network `fxnet`, an `nginx:alpine` server `fxsrv`, and a
+        `nicolaka/netshoot` client `fxclient` running `sleep infinity`, and waited for the server to be
+        ready. Reproduce the first fallacy and capture the evidence that distinguishes a cut wire from a
+        dead peer.
+
+        1. Make one baseline request from `fxclient` to `http://fxsrv/` (`curl --max-time 3`). Capture it
+           as event `base` with `ok=1` on success (`ok=0` otherwise).
+        2. Cut the wire with `netsim cut fxclient fxsrv`, make one more request the same way, and capture
+           it as event `cut` with `ok=1` if it somehow succeeded or `ok=0` if it was lost.
+        3. Heal the wire with `netsim heal fxclient fxsrv`, `wait-for` the server again, make one final
+           request, and capture it as event `healed` with `ok=1` on success.
+
+        The partition is transient, so capture each outcome with `cap` and let the checks assert the
+        invariant -- cut is lost, healed and baseline succeed -- rather than a live race.
+      hints:
+        - "curl exits non-zero when the partition drops the request, so `docker exec fxclient sh -c 'curl -fsS -o /dev/null --max-time 3 http://fxsrv/' && cap cut ok=1 || cap cut ok=0` records the right outcome."
+        - "A clean partition is `netsim cut fxclient fxsrv`; undo it with `netsim heal fxclient fxsrv`."
+        - "Wait for readiness, never sleep: `docker exec fxclient wait-for --timeout 30 -- curl -fsS http://fxsrv/`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f fxsrv fxclient >/dev/null 2>&1 || true
+        docker network rm fxnet >/dev/null 2>&1 || true
+        docker network create fxnet >/dev/null
+        docker run -d --name fxsrv --network fxnet nginx:alpine >/dev/null
+        docker run -d --name fxclient --network fxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for 'docker exec fxclient curl -fsS http://fxsrv/' --timeout 30
+      checks:
+        - name: "the baseline request reached the live server"
+          run: assert-evidence base --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the partitioned request was lost"
+          run: assert-evidence cut --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the healed request succeeded, proving the peer was alive"
+          run: assert-evidence healed --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec fxclient sh -c 'curl -fsS -o /dev/null --max-time 3 http://fxsrv/' && cap base ok=1 || cap base ok=0
+        netsim cut fxclient fxsrv
+        docker exec fxclient sh -c 'curl -fsS -o /dev/null --max-time 3 http://fxsrv/' && cap cut ok=1 || cap cut ok=0
+        netsim heal fxclient fxsrv
+        wait-for 'docker exec fxclient curl -fsS http://fxsrv/' --timeout 30
+        docker exec fxclient sh -c 'curl -fsS -o /dev/null --max-time 3 http://fxsrv/' && cap healed ok=1 || cap healed ok=0
+
+    - id: p-measure-the-hop
+      title: "Measure the latency a real hop adds"
+      goal: |
+        The setup has built a bridge network `fxlat` and two `nicolaka/netshoot` containers `fxa` and
+        `fxb`, both running `sleep infinity`, and waited for `fxb` to answer a ping. Measure what a real
+        hop costs and prove, as an invariant, that it grew by the floor the injected delay guarantees.
+
+        1. Measure a baseline round-trip average over 10 pings from `fxa` to `fxb` and read the `avg`
+           field of the `rtt min/avg/max/mdev` line. Capture it as event `rtt` with `phase=baseline`.
+        2. Inject 35 ms each way with `netsim delay fxa fxb 35ms` and measure the average again. Capture
+           it as event `rtt` with `phase=delayed`.
+        3. Decide the invariant -- the delayed average minus the baseline average is at least 60 ms -- and
+           capture event `hop` with `grew=yes` on a yes (`grew=no` otherwise). Then clear the shaping with
+           `netsim clear`.
+
+        The raw milliseconds vary with the box, so capture them and assert the floor, never an exact
+        number.
+      hints:
+        - "Read the average out of ping's summary: `docker exec fxa ping -c 10 -q fxb | awk -F'/' '/rtt/ {print $5}'` gives the avg field."
+        - "Compare two floats with awk: `awk \"BEGIN{exit !($slow - $base >= 60)}\"` exits zero when the delta is at least 60."
+        - "`netsim delay fxa fxb 35ms` adds 35 ms each way; `netsim clear` removes all shaping."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f fxa fxb >/dev/null 2>&1 || true
+        docker network rm fxlat >/dev/null 2>&1 || true
+        docker network create fxlat >/dev/null
+        docker run -d --name fxa --network fxlat nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name fxb --network fxlat nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for 'docker exec fxa ping -c1 -W1 fxb' --timeout 30
+      checks:
+        - name: "a baseline round trip was measured first"
+          run: assert-evidence rtt --where phase=baseline >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the delayed round trip was measured"
+          run: assert-evidence rtt --where phase=delayed >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the injected hop grew the round trip past the floor"
+          run: assert-evidence hop --where grew=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        base=$(docker exec fxa ping -c 10 -q fxb | awk -F'/' '/rtt/ {print $5}')
+        cap rtt phase=baseline avg_ms=$base
+        netsim delay fxa fxb 35ms
+        slow=$(docker exec fxa ping -c 10 -q fxb | awk -F'/' '/rtt/ {print $5}')
+        cap rtt phase=delayed avg_ms=$slow
+        awk "BEGIN{exit !($slow - $base >= 60)}" && cap hop grew=yes || cap hop grew=no
+        netsim clear
+
+    - id: p-topology-moves
+      title: "Force the address to move and survive it by name"
+      goal: |
+        The setup has built a bridge network `fxtop`, an `nginx:alpine` server `fxweb`, and a
+        `nicolaka/netshoot` client `fxclient` running `sleep infinity`, and waited for the server to be
+        ready. Force the topology to change and show that reaching the service by name survives it while
+        a cached address would not.
+
+        1. Read `fxweb`'s current address into a variable.
+        2. Remove `fxweb`, start a decoy `fxintruder` pinned to the old address with `--ip`, then start
+           `fxweb` again (it gets a new address). `wait-for` `fxweb` by name.
+        3. Read the new address, and capture event `topology` with `moved=yes` if the before and after
+           addresses differ (`moved=no` otherwise).
+        4. Make one request to the service by name (`http://fxweb/`) and capture event `namereq` with
+           `ok=1` on success.
+
+        The move is transient, so capture the outcome with `cap` and let the checks assert the invariant.
+      hints:
+        - "Read a container's address with `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' fxweb`."
+        - "Pin the decoy to the freed address before recreating the server: `docker run -d --name fxintruder --network fxtop --ip \"$ip_before\" nicolaka/netshoot:v0.13 sleep infinity`."
+        - "Compare the two addresses as strings: `[ \"$ip_before\" != \"$ip_after\" ] && cap topology moved=yes || cap topology moved=no`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f fxweb fxclient fxintruder >/dev/null 2>&1 || true
+        docker network rm fxtop >/dev/null 2>&1 || true
+        docker network create fxtop >/dev/null
+        docker run -d --name fxweb --network fxtop nginx:alpine >/dev/null
+        docker run -d --name fxclient --network fxtop nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for 'docker exec fxclient curl -fsS http://fxweb/' --timeout 30
+      checks:
+        - name: "the service is still reachable by name after the move"
+          run: assert-evidence namereq --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the address actually moved"
+          run: assert-evidence topology --where moved=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a decoy occupies the old address"
+          run: docker inspect -f '{{.State.Running}}' fxintruder
+          expect: "true"
+          within: 15
+      solution: |
+        ip_before=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' fxweb)
+        docker rm -f fxweb
+        docker run -d --name fxintruder --network fxtop --ip "$ip_before" nicolaka/netshoot:v0.13 sleep infinity
+        docker run -d --name fxweb --network fxtop nginx:alpine
+        wait-for 'docker exec fxclient curl -fsS http://fxweb/' --timeout 30
+        ip_after=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' fxweb)
+        [ "$ip_before" != "$ip_after" ] && cap topology moved=yes || cap topology moved=no
+        docker exec fxclient sh -c 'curl -fsS -o /dev/null http://fxweb/' && cap namereq ok=1 || cap namereq ok=0

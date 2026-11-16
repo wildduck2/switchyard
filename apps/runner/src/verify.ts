@@ -250,7 +250,7 @@ async function type(node: number, shell: string | undefined, script: string, tim
   // does call getcwd, so it detects what the builtin hides; the cd runs only when it is really
   // broken, leaving a task that builds on an earlier task's cd alone.
   send({ t: "term.input", term, data: "/bin/pwd >/dev/null 2>&1 || cd\r" })
-  await sleep(250)
+  await atPrompt(term, timeoutMs)
   // type every line, comments and blank lines included: inside a heredoc they are content (a #! line, say)
   const lines = script.replace(/\s+$/, "").split("\n")
   const runsSudo = settleAfter(lines)
@@ -258,11 +258,14 @@ async function type(node: number, shell: string | undefined, script: string, tim
     send({ t: "term.input", term, data: `${l}\r` })
     // an interactive container may pull an image first; wait for its prompt before typing on
     if (interactive.test(l)) await settle(term, 90_000)
-    // sudo would read the next lines into its command's terminal and lose them (typing.ts): wait
-    // until it is done, however long it stays quiet, for as long as the solution has: a vm reboot
-    // takes two minutes, and a line typed before its prompt is lost
+    // wait for each line's own prompt before typing the next, not a fixed pause: a line whose
+    // command runs longer than the pause (a `ping -c 50`, a build, a `wait-for`) still holds the
+    // terminal when the next line is typed, which silently drops the `cap`s and checks that follow.
+    // sudo is the sharpest case - it reads the next lines into its command's terminal and loses them
+    // (typing.ts) - and a vm reboot can keep the terminal busy two minutes, so the wait runs as long
+    // as the solution has. atPromptEnd matches a bare prompt too, so a line that never prints settles.
     else if (runsSudo[i]) await atPrompt(term, timeoutMs)
-    else await sleep(250)
+    else await atPrompt(term, timeoutMs)
   }
   // a command that reads the terminal while it runs, as the dev container CLI does, would swallow
   // a line typed ahead of it, so the marker waits for the prompt

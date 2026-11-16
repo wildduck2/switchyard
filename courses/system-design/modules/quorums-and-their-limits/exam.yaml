@@ -1,0 +1,554 @@
+id: quorums-and-their-limits-exam
+title: "[[quorums-and-their-limits]] exam: Quorums and their limits"
+intro: |
+  This module derives R + W > N from the pigeonhole principle, then shows exactly where the slogan
+  stops being enough: a strict quorum can return a write that was reported failed, can drop one of two
+  concurrent writes, and is not linearizable even with no failure in sight. The practical part rebuilds
+  the module's labs -- the bitmask enumerator that proves the overlap, the socat replicas that produce
+  a read of new then old, and the partitioned write that haunts the replicas it reached.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-pigeonhole
+    question: 'Why does R + W > N force the read set and the write set to share a replica, for every possible placement of those sets?'
+    options:
+      - text: 'Two disjoint sets would occupy W + R distinct replicas, but there are only N; when W + R exceeds N there is no room to keep them apart, so at least one replica is in both'
+        correct: true
+      - 'The coordinator sorts the replicas and always picks the overlapping one first'
+      - 'Replicas gossip among themselves so a read is redirected to a replica that has the write'
+      - 'It does not force an overlap for every placement, only on average across many reads'
+    explain: 'This is the pigeonhole principle with replicas as seats. Disjoint sets would need W + R distinct seats; with only N, that is possible only when W + R <= N. Once W + R > N some seat is claimed twice, with no coordination or gossip involved.'
+
+  - id: e-overlap-floor
+    question: 'A store runs N = 5 with W = 4 and R = 2. How many replicas are guaranteed to be in both the write set and the read set?'
+    options:
+      - text: 'At least one: max(0, W + R - N) = max(0, 4 + 2 - 5) = 1'
+        correct: true
+      - 'At least two, because R = 2 and both reads land on written replicas'
+      - 'Zero, because W + R - N could be negative'
+      - 'Exactly four, the size of the write set'
+    explain: 'The guaranteed overlap is max(0, W + R - N). Here W + R = 6 and N = 5, so the floor is 1. It is not two -- the read has only two slots and one can land on the single replica the write missed.'
+
+  - id: e-what-it-buys
+    question: 'A strict quorum with R + W > N is in force and a write has completed. What exactly does the overlap guarantee about a later quorum read?'
+    options:
+      - text: 'A replica holding the latest completed write is in the read set; the client must still pick it out of a set of answers by version, and nothing is promised about concurrent or failed writes or about linearizability'
+        correct: true
+      - 'The read returns the latest value directly, with no reconciliation, because overlapping replicas suppress the stale ones'
+      - 'Every replica in the read set holds the latest value, since the quorum synchronises them'
+      - 'The store is linearizable, because an overlap is exactly what linearizability requires'
+    explain: 'The overlap is narrow: a replica with the latest completed write sits in the read set, beside others that may be behind, so the client reconciles by version. It says nothing about concurrent, in-flight or failed writes, and does not make the store linearizable.'
+
+  - id: e-completed-word
+    question: 'The overlap guarantee is about the latest "completed" write. Why is that word load-bearing?'
+    options:
+      - text: 'A write that was reported failed or is still in flight got onto some replicas without ever becoming a completed W-quorum, so the overlap argument -- which is only about completed writes -- makes no claim about those replicas'
+        correct: true
+      - '"Completed" just means the write finished writing to disk on one replica'
+      - '"Completed" means the read finished, not the write; the distinction does not matter'
+      - 'Every write is completed by definition, so the word adds nothing'
+    explain: 'The theorem assumes a write already on W replicas. A failed or in-flight write never reached W, so it is not a completed write and the overlap argument is simply silent about it -- which is where the next two lessons walk in.'
+
+  - id: e-shapes
+    question: 'Under the fixed constraint R + W > N, how do the common quorum shapes trade off?'
+    options:
+      - text: 'W = N, R = 1 gives cheap fast reads but a write that stalls if any replica is down; W = 1, R = N is the mirror image; W = 2, R = 2 with N = 3 is the balanced majority that survives one node down on either path'
+        correct: true
+      - 'All shapes behave identically as long as R + W > N holds'
+      - 'W = N, R = 1 is always best because reads are the common path'
+      - 'Only W = R = N gives any overlap guarantee at all'
+    explain: 'Because the guarantee is pure counting, you pick where the cost lands. Write-to-all makes reads trivial but the write fragile; the balanced majority survives one node down on both paths, which is why odd N and simple majorities are the default.'
+
+  - id: e-disjoint-enum
+    question: 'The enumerator counts every (write set, read set) pair and how many are disjoint. What does it show?'
+    options:
+      - text: 'The disjoint count is zero in exactly the rows where W + R > N and positive everywhere else, verifying the inequality by exhaustion rather than asserting it'
+        correct: true
+      - 'The disjoint count is always zero regardless of W, R and N'
+      - 'The disjoint count grows with N even when W + R > N'
+      - 'The enumerator proves the overlap only for N = 3, not for larger N'
+    explain: 'Enumerating all subset pairs and counting disjoint ones shows disjoint = 0 precisely when W + R > N, for N = 3 and N = 5 alike. That is the inequality proven by looking at every placement, not just the lucky ones.'
+
+  - id: e-not-linearizable
+    question: 'A store runs a strict quorum, R + W > N, with no failed writes and no concurrent writers. Why can it still be non-linearizable?'
+    options:
+      - text: 'A write propagates replica by replica, and during that window two reads can form different valid quorums -- one catching the new value, a strictly later one catching only the old -- which no single copy could do'
+        correct: true
+      - 'It cannot: R + W > N with no concurrency and no failures is exactly linearizability'
+      - 'Because the version counter overflows after enough writes and wraps to an older value'
+      - 'Because reads are always served from a cache that lags the replicas'
+    explain: 'The overlap theorem assumes a completed write, already on W replicas. During propagation the write sits on fewer, so there is no W-sized write set yet to force an overlap, and two valid quorums can legitimately disagree.'
+
+  - id: e-new-then-old
+    question: 'Reader A reads quorum {r1, r2} and returns the new version; reader B, starting strictly after A finishes, reads quorum {r2, r3} and returns the old version. Why is this not linearizable?'
+    options:
+      - text: 'Linearizability says once a value is observed it cannot be unobserved, so a strictly later read cannot go backward to an older value; a single copy of the data could never return new and then old'
+        correct: true
+      - 'It is linearizable; the two readers simply chose different quorums'
+      - 'It is non-linearizable only because B read fewer replicas than A'
+      - 'It is non-linearizable because the version numbers were assigned out of order'
+    explain: 'A returned version 2 and B, strictly afterward, returned version 1. No single register could un-return a value, which is exactly what linearizability forbids -- yet every operation obeyed R + W > N.'
+
+  - id: e-highest-version-not-enough
+    question: 'Why does the reconciliation rule "highest version wins" fail to make the quorum linearizable?'
+    options:
+      - text: 'Reading does not change anything -- A discovered the new value and returned it but left the other replicas as it found them, so A''s knowledge evaporated and a later read of a different quorum had no way to learn it'
+        correct: true
+      - 'Highest-version-wins picks the lowest version by mistake'
+      - 'The rule works, but only if all readers use the same quorum'
+      - 'The rule fails because version numbers are assigned randomly'
+    explain: 'A plain read observes a value and leaves the stale replicas untouched, so the knowledge lives only in A''s response and then evaporates. B, reading a different pair, cannot learn what A learned.'
+
+  - id: e-read-repair
+    question: 'What does synchronous read repair (the ABD read phase) change, and why does it restore linearizability for a single key?'
+    options:
+      - text: 'A read writes the newest value it found back to a quorum before returning, so once any read observes the new value it is durable on a quorum and every later read is forced to see it'
+        correct: true
+      - 'It makes writes faster by skipping slow replicas, so propagation finishes before any read runs'
+      - 'It adds a lock on the key so only one reader at a time can run'
+      - 'It caches the read result on the coordinator so repeated reads return the same value'
+    explain: 'Read repair makes the read plant what it saw: it writes the newest version back to the stale replicas and waits for a write quorum before returning. Observing a value now establishes it for everyone later, which is what linearizability requires.'
+
+  - id: e-read-repair-cost
+    question: 'Why do Dynamo-style stores perform read repair asynchronously by default, and what is the consequence?'
+    options:
+      - text: 'Synchronous repair turns every read into a write to the stale replicas, so reads pay the write cost; doing it in the background keeps reads fast but leaves the store non-linearizable'
+        correct: true
+      - 'Asynchronous repair is strictly better -- both faster and linearizable, so there is no trade-off'
+      - 'Synchronous repair corrupts data under concurrency, so it must be deferred'
+      - 'Asynchronous repair is required because replicas cannot accept writes during a read'
+    explain: 'Linearizability from a quorum costs the write-back, so a read becomes as expensive as a write. Repairing in the background keeps reads fast but reproduces the non-linearizable behaviour -- fast reads that can go backward during propagation.'
+
+  - id: e-single-key-only
+    question: 'Even with synchronous read repair, what does a quorum register still not give you?'
+    options:
+      - text: 'It makes only a single-key register linearizable; a read that spans two keys, or a read-modify-write that must exclude other writers, still needs total-order broadcast and consensus'
+        correct: true
+      - 'Nothing more is missing; synchronous read repair gives full serializability across all keys'
+      - 'It still cannot make even a single key linearizable'
+      - 'It loses durability in exchange for the linearizable read'
+    explain: 'A linearizable register is the floor of strong consistency, not the whole building. Multi-key reads and read-modify-writes need the ordering of consensus, which a quorum does not provide.'
+
+  - id: e-failed-write-stays
+    question: 'A write with W = 2 reached only one replica before the coordinator gave up and reported failure. What is the state of that replica, and what can a later quorum read return?'
+    options:
+      - text: 'The replica keeps the value -- nothing rolls it back -- so a later quorum read whose read set includes it can return the value of the write that was reported failed'
+        correct: true
+      - 'The coordinator rolls the value back on the replica that took it, so later reads never see it'
+      - 'The value is quarantined and invisible to reads until a second write confirms it'
+      - 'A later read cannot return it, because R + W > N guarantees only completed writes are read'
+    explain: 'There is no transaction and no undo. A replica that stored the value before the coordinator gave up simply has it, so a later read touching that replica returns a value the application was told had failed.'
+
+  - id: e-failed-write-why
+    question: 'Why is the overlap theorem not even bruised by a read returning the value of a write that was reported failed?'
+    options:
+      - text: 'The theorem only ever guaranteed that a completed write (one on W replicas) is present in a read set; it never promised that a read sees at most completed writes, so a partial write it is silent about is not a violation'
+        correct: true
+      - 'The theorem is violated, which is why the read is a bug to fix'
+      - 'The theorem covers failed writes too, so the read must be an error'
+      - 'The theorem only applies when R equals W'
+    explain: 'A quorum gives you at least the latest completed write; it never promised at most that. Partial writes are debris on the replicas they reached, and the theorem was only ever about completed writes.'
+
+  - id: e-concurrent-lost
+    question: 'Two clients concurrently write the same key, both computing version 4, landing on overlapping but different replicas. A quorum read sees two values both at version 4. What happens with a scalar version?'
+    options:
+      - text: 'Highest-version-wins cannot order equal versions, so it keeps one value and silently drops the other -- an acknowledged write vanishes with no signal'
+        correct: true
+      - 'The store rejects both writes because they conflict, so neither is lost'
+      - 'The later write by wall-clock time is kept and the earlier one was never really acknowledged'
+      - 'A quorum read returns an error, forcing the client to retry'
+    explain: 'Concurrent means neither write happened before the other, and a scalar version cannot represent that. With equal versions, highest-wins falls back to picking one answer, so an acknowledged write silently vanishes.'
+
+  - id: e-version-vector
+    question: 'What is the real fix for two concurrent writes a scalar version cannot order?'
+    options:
+      - text: 'A version vector, which records what each writer had seen, so the store can tell the two writes are concurrent rather than ordered and hand both back to the application as siblings to merge'
+        correct: true
+      - 'A faster single counter that never lets two writers compute the same version'
+      - 'A wall-clock timestamp on each write to break the tie'
+      - 'Rejecting any write whose version already exists on a replica'
+    explain: 'A scalar version can only say one number is larger. A version vector distinguishes ordered from concurrent and surfaces both concurrent values as siblings, which is why production leaderless stores never use a single counter.'
+
+  - id: e-at-least-not-at-most
+    question: 'Summed up, what does a strict quorum promise about the writes a read can return?'
+    options:
+      - text: 'At least the latest completed write -- never at most that; failed and concurrent writes can also surface, because the inequality was only ever a theorem about completed, ordered writes'
+        correct: true
+      - 'Exactly the latest completed write and nothing else'
+      - 'At most the latest completed write, filtering out everything older'
+      - 'Only writes that reached every replica'
+    explain: 'The overlap gives a lower bound -- a current value is present -- not an upper bound. Partial writes haunt the replicas they touched and concurrent writes cannot be ordered by a scalar, so a read can see more than just the latest completed write.'
+
+  - id: e-staleness-bounded
+    question: 'What kind of read does a strict quorum actually buy you, short of linearizability?'
+    options:
+      - text: 'A read that is never too stale -- bounded by the slowest replica the read set can reach -- but one that can still go backward during a propagation window, which linearizability forbids'
+        correct: true
+      - 'A read that is always the absolute latest value with no staleness at all'
+      - 'A read that is linearizable as long as R + W > N'
+      - 'A read with no guarantee of any kind'
+    explain: 'A quorum bounds staleness but does not stop a read going backward. Closing that gap means making reads do the work of writes, which costs the cheap read and still only buys a single-key register.'
+
+  - id: e-no-coordination
+    question: 'The overlap guarantee is described as needing no coordination. What does that mean?'
+    options:
+      - text: 'The overlap is true by pure counting -- no replica talks to another, no leader, no clock, no ordering -- it holds because a fully disjoint placement is arithmetically impossible once W + R > N'
+        correct: true
+      - 'The replicas coordinate quietly in the background to arrange the overlap'
+      - 'A leader assigns the overlapping replica before each read'
+      - 'The coordination happens once at startup and is cached'
+    explain: 'The guarantee needs no agreement between replicas; it is true because there is no room for it to be false. That is exactly why a leaderless store can lean on it with no leader and no clock.'
+
+  - id: e-two-reads-disagree
+    question: 'After a failed write left a value on one replica, the lesson notes two legal quorum reads of the same key can disagree. How?'
+    options:
+      - text: 'A read set that includes the replica holding the failed write returns its value, while a read set that misses that replica returns the clean old value -- both satisfy R + W > N'
+        correct: true
+      - 'Only an illegal read set smaller than R can disagree'
+      - 'They disagree only if one read runs during a partition'
+      - 'They cannot disagree; any two quorum reads always return the same value'
+    explain: 'With the ghost value on one replica, {r1, r2} returns it and {r2, r3} returns the old value, and both are valid quorums. Two legal reads of one key disagree, and the one that saw the ghost saw a value that officially never existed.'
+
+  - id: e-linearizable-def
+    question: 'In this module, what is the precise statement of linearizability that a quorum fails to meet?'
+    options:
+      - text: 'The store behaves like a single copy with atomic operations: once any read observes a new value, every read later in real time must observe that value or something newer -- a value, once seen, cannot be unseen'
+        correct: true
+      - 'Every replica holds a byte-for-byte identical copy at all times'
+      - 'Every write reaches all N replicas before it is acknowledged'
+      - 'Reads and writes alternate strictly, never overlapping in time'
+    explain: 'Linearizability is the single-copy, atomic-operation guarantee where no read goes backward. A quorum fails it because a write propagates, so a read can return new and a strictly later read old.'
+
+  - id: e-majority-odd-n
+    question: 'Why do consensus systems and quorum stores gravitate to odd N and simple majorities?'
+    options:
+      - text: 'The general majority W = R = (N + 1) / 2 rounded up gives R + W = N + 1 > N -- the smallest fan-out that still overlaps -- and odd N makes that majority clean, surviving one node down on both paths'
+        correct: true
+      - 'Odd N is required for the pigeonhole principle to apply'
+      - 'Even N gives no overlap guarantee at all'
+      - 'Odd N makes writes faster regardless of the majority rule'
+    explain: 'The general majority is the smallest W and R that still clear N by one, so it overlaps with minimal fan-out. Odd N makes the majority unambiguous and tolerates exactly one failure on each path, the common case.'
+
+  - id: e-capture-why
+    question: 'Why do the tasks capture the surprising read with cap and assert with assert-evidence instead of reading the cluster live?'
+    options:
+      - text: 'Which replicas a read touches and which concurrent write lands last are timing-dependent, so a live check would race and grade at random; capturing makes a stable record to assert an invariant against'
+        correct: true
+      - 'assert-evidence can read values that socat cannot return over the network'
+      - 'cap rolls back the failed write so the check sees a clean state'
+      - 'Checks are forbidden from starting containers, so evidence is the only option'
+    explain: 'Both failures are about order and chance -- the read set that includes the ghost replica, the concurrent write that arrives last -- so a live check grades nondeterministically. The evidence contract captures the transient outcome, then asserts a stable invariant over the record.'
+
+  - id: e-bitmask-disjoint
+    question: 'The enumerator represents each read or write set as a bitmask over the N replicas. How does it test whether two sets are disjoint?'
+    options:
+      - text: 'A set bit means that replica is in the set, so two sets are disjoint exactly when their bitwise AND is zero -- they share no bit, hence no replica'
+        correct: true
+      - 'It sorts the two masks and compares them for equality'
+      - 'It adds the two masks and checks whether the sum exceeds N'
+      - 'It counts the set bits in each mask and checks that the counts differ'
+    explain: 'Disjoint means no replica in common, which for bitmasks is a bitwise AND of zero. The enumerator keeps only masks whose set-bit count matches W or R, then counts the pairs whose AND is zero as the disjoint ones.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `lnet` that the three key-value replicas and the coordinator share.'
+    accept:
+      - docker network create lnet
+    pattern: '^docker network create lnet$'
+    explain: 'The leaderless lab puts the socat replicas and the coordinator on one user-defined network so the coordinator can reach each replica by name.'
+
+  - id: e-cmd-run-replica
+    kind: command
+    question: 'Start a replica container named `r1` on the `lnet` network from `nicolaka/netshoot:v0.13`, running `sleep infinity` so it stays up.'
+    accept:
+      - docker run -d --name r1 --network lnet nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name r1 --network lnet nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'The replica is an idle netshoot container; the socat key-value server is started inside it afterward. -d detaches so the command returns, and sleep infinity keeps the container alive.'
+
+  - id: e-cmd-copy-kv
+    kind: command
+    question: 'Copy the key-value server script `/tmp/kv.sh` from the host into replica `r1` at `/kv.sh`.'
+    accept:
+      - docker cp /tmp/kv.sh r1:/kv.sh
+    pattern: '^docker cp /tmp/kv\.sh r1:/kv\.sh$'
+    explain: 'Each replica runs the same tiny kv.sh server that answers R by printing its stored version and value and W by taking a write whose version is at least as high.'
+
+  - id: e-cmd-start-socat
+    kind: command
+    question: 'Inside replica `r1`, start the key-value server in the background: a forking socat listener on TCP port 9000 that runs `/kv.sh` per connection.'
+    accept:
+      - docker exec -d r1 socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv.sh
+    pattern: '^docker exec -d r1 socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv\.sh$'
+    explain: 'socat forks a copy of kv.sh for each connection on port 9000; -d detaches so the exec returns rather than blocking on the long-running listener.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for the coordinator to get a reply from replica `r1`''s server on port 9000, polling the read command rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec coord sh -c ''echo R | timeout 3 socat -t1 - TCP:r1:9000''" --timeout 30'
+    pattern: '^wait-for "docker exec coord sh -c ''echo R \| timeout 3 socat -t1 - TCP:r1:9000''" --timeout 30$'
+    explain: 'A fixed sleep bets on how fast socat starts; wait-for polls the read until the server answers and fails loudly if it never does.'
+
+  - id: e-cmd-socat-read
+    kind: command
+    question: 'From the coordinator, read replica `r1`''s stored value by sending `R` to its server on port 9000 with a short timeout.'
+    accept:
+      - 'docker exec coord sh -c "echo R | timeout 3 socat -t1 - TCP:r1:9000"'
+    pattern: '^docker exec coord sh -c "echo R \| timeout 3 socat -t1 - TCP:r1:9000"$'
+    explain: 'The server answers R by printing its `version value` pair; the timeout keeps the probe from hanging if the replica is unreachable.'
+
+  - id: e-cmd-socat-write
+    kind: command
+    question: 'From the coordinator, put version 2 value `new` in flight by writing it to replica `r1` only, sending the `W 2 new` command to its server on port 9000.'
+    accept:
+      - 'docker exec coord sh -c "echo ''W 2 new'' | timeout 3 socat -t1 - TCP:r1:9000"'
+    pattern: '^docker exec coord sh -c "echo ''W 2 new'' \| timeout 3 socat -t1 - TCP:r1:9000"$'
+    explain: 'Writing to just r1 leaves r2 and r3 at the old value -- the in-flight state that lets one quorum read new and a later quorum read old.'
+
+  - id: e-cmd-enum-balanced
+    kind: command
+    question: 'Run the bitmask enumerator on the balanced Dynamo quorum N = 3, W = 2, R = 2.'
+    accept:
+      - sh enum.sh 3 2 2
+    pattern: '^sh enum\.sh 3 2 2$'
+    explain: 'The enumerator counts all read/write set pairs and the disjoint ones; for 3 2 2 it reports nine pairs and zero disjoint, so no read can miss the write.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'In the partitioned-write lab, cut the coordinator off from replica `r2` so the next write cannot reach it.'
+    accept:
+      - netsim partition coord r2
+    pattern: '^netsim partition coord r2$'
+    explain: 'Partitioning the coordinator from r2 and r3 leaves only r1 reachable, so a W = 2 write gets one ack, falls short, and is reported failed while r1 keeps the value.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Heal the partition between the coordinator and replica `r2`.'
+    accept:
+      - netsim heal coord r2
+    pattern: '^netsim heal coord r2$'
+    explain: 'After healing, a quorum read can touch r1 and return the ghost value of the write that was reported failed -- nothing rolled it back.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's labs. The first writes the bitmask enumerator that proves
+    R + W > N by exhaustion. The second and third use `nicolaka/netshoot` containers running a tiny
+    socat key-value server, capturing each transient read with `cap` so the checks assert an invariant
+    rather than racing the propagation.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-enumerate-overlap
+      title: "Prove the inequality by exhaustion"
+      folder: /home/learner/lab/exam-quorums
+      goal: |
+        Work in `/home/learner/lab/exam-quorums`. The setup has created the directory and nothing else.
+
+        Write a POSIX shell script `enum.sh` that takes three arguments `N W R` and prints a single
+        line of the exact form:
+
+            N=<n> W=<w> R=<r> pairs=<p> disjoint=<d>
+
+        where `pairs` is the number of (write set, read set) pairs with the write set of size `W` and
+        the read set of size `R` over `N` replicas, and `disjoint` is how many of those pairs share no
+        replica. Represent each subset as a bitmask from 0 to 2^N - 1, keep only the masks whose
+        set-bit count equals the required size, and treat two sets as disjoint when their bitwise AND
+        is zero.
+
+        Leave the script in place.
+      hints:
+        - "A set-bit counter: while the number is above zero, add its lowest bit (n & 1) to a running count and shift right (n >> 1)."
+        - "POSIX shell arithmetic supports & and >> inside $(( )), so `[ $((w & r)) -eq 0 ]` tests disjointness."
+        - "Loop a mask variable from 0 to $(( (1 << N) - 1 )) for both sets; keep only masks whose popcount matches W or R."
+      setup: |
+        mkdir -p /home/learner/lab/exam-quorums
+        rm -f /home/learner/lab/exam-quorums/enum.sh
+      checks:
+        - name: "the balanced quorum 3 2 2 has nine pairs and none disjoint"
+          run: cd /home/learner/lab/exam-quorums && test -s enum.sh && sh enum.sh 3 2 2
+          expect: "N=3 W=2 R=2 pairs=9 disjoint=0"
+        - name: "the broken quorum 3 1 1 leaves disjoint pairs behind"
+          run: cd /home/learner/lab/exam-quorums && test -s enum.sh && sh enum.sh 3 1 1
+          expect: "N=3 W=1 R=1 pairs=9 disjoint=6"
+        - name: "a five-replica majority overlaps everywhere"
+          run: cd /home/learner/lab/exam-quorums && test -s enum.sh && sh enum.sh 5 3 3
+          expect: "N=5 W=3 R=3 pairs=100 disjoint=0"
+      solution: |
+        cd /home/learner/lab/exam-quorums
+        cat > enum.sh <<'EOF'
+        #!/bin/sh
+        N=$1; W=$2; R=$3
+        popcount() { n=$1; c=0; while [ "$n" -gt 0 ]; do c=$((c + (n & 1))); n=$((n >> 1)); done; echo "$c"; }
+        max=$(( (1 << N) - 1 ))
+        pairs=0; disjoint=0
+        w=0
+        while [ "$w" -le "$max" ]; do
+          if [ "$(popcount "$w")" -eq "$W" ]; then
+            r=0
+            while [ "$r" -le "$max" ]; do
+              if [ "$(popcount "$r")" -eq "$R" ]; then
+                pairs=$((pairs + 1))
+                [ $((w & r)) -eq 0 ] && disjoint=$((disjoint + 1))
+              fi
+              r=$((r + 1))
+            done
+          fi
+          w=$((w + 1))
+        done
+        echo "N=$N W=$W R=$R pairs=$pairs disjoint=$disjoint"
+        EOF
+        chmod +x enum.sh
+
+    - id: p-new-then-old
+      title: "Make a read return new, then old"
+      goal: |
+        The setup has built a network `lxnet` with three socat replicas `lr1`, `lr2`, `lr3`, all at
+        version `1` value `old`, and a coordinator `lcoord`. The evidence file is fresh. No network
+        shaping is involved; you control the state by choosing which replicas a write touches.
+
+        Produce a non-linearizable history by hand.
+
+        1. Put a write in flight: apply `W 2 new` to `lr1` only, leaving `lr2` and `lr3` at `1 old`.
+        2. Reader A: quorum read with R = 2 over `lr1` then `lr2`, keep the highest version. Capture it
+           as `cap reader who=A ver=<v>`.
+        3. Reader B: quorum read with R = 2 over `lr2` then `lr3`, keep the highest version. Capture it
+           as `cap reader who=B ver=<v>`.
+
+        Reader A must return the new version and reader B the old one, the history no single copy could
+        produce. Capture each reader's result rather than asserting on a live read.
+      hints:
+        - "Apply the in-flight write to just one replica: `docker exec lcoord sh -c \"echo 'W 2 new' | timeout 3 socat -t1 - TCP:lr1:9000\"`."
+        - "A quorum read: read each replica in the set, split the response on the space, keep the larger version."
+        - "`cap reader who=A ver=2` and `cap reader who=B ver=1` record the two reads."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f lr1 lr2 lr3 lcoord >/dev/null 2>&1
+        docker network rm lxnet >/dev/null 2>&1
+        cat > /tmp/lkv.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        case "$1" in
+          R) cat /tmp/kv 2>/dev/null || echo "0 _" ;;
+          W) ver=$2; shift 2; val=$*
+             cur=$(cut -d' ' -f1 /tmp/kv 2>/dev/null); cur=${cur:-0}
+             [ "$ver" -ge "$cur" ] && echo "$ver $val" > /tmp/kv
+             echo "ACK $(cat /tmp/kv)" ;;
+        esac
+        EOF
+        chmod +x /tmp/lkv.sh
+        docker network create lxnet >/dev/null
+        for r in lr1 lr2 lr3; do
+          docker run -d --name $r --network lxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/lkv.sh $r:/kv.sh
+          docker exec $r sh -c 'echo "1 old" > /tmp/kv'
+          docker exec -d $r socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv.sh
+        done
+        docker run -d --name lcoord --network lxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for "docker exec lcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:lr1:9000'" --timeout 30
+      checks:
+        - name: "reader A caught the new value (version 2)"
+          run: assert-evidence reader --where who=A >/dev/null && assert-evidence reader --where ver=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "reader B, strictly later, saw only the old value (version 1)"
+          run: assert-evidence reader --where who=B >/dev/null && assert-evidence reader --where ver=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the in-flight write really reached lr1"
+          run: docker exec lcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:lr1:9000' | cut -d' ' -f1
+          expect: "2"
+          within: 15
+      solution: |
+        docker exec lcoord sh -c "echo 'W 2 new' | timeout 3 socat -t1 - TCP:lr1:9000" >/dev/null
+        a=-1
+        for r in lr1 lr2; do
+          resp=$(docker exec lcoord sh -c "echo R | timeout 3 socat -t1 - TCP:$r:9000" 2>/dev/null)
+          v=${resp%% *}; [ "$v" -gt "$a" ] && a=$v
+        done
+        cap reader who=A ver=$a
+        b=-1
+        for r in lr2 lr3; do
+          resp=$(docker exec lcoord sh -c "echo R | timeout 3 socat -t1 - TCP:$r:9000" 2>/dev/null)
+          v=${resp%% *}; [ "$v" -gt "$b" ] && b=$v
+        done
+        cap reader who=B ver=$b
+
+    - id: p-failed-write-resurfaces
+      title: "Read back a write that was reported failed"
+      goal: |
+        The setup has built a network `qfxnet` with three key-value replicas `fr1`, `fr2`, `fr3` (each
+        a socat server storing `version value`, all at `1 start`) and a coordinator `fcoord`. The
+        evidence file is fresh.
+
+        Reproduce a failed write that leaves a value behind, then read it back.
+
+        1. Partition `fcoord` from `fr2` and from `fr3`, so the next write can reach only `fr1`.
+        2. Write version `2` with value `ghost`, requiring W = 2. Count acknowledgements. The write
+           fails (only `fr1` is reachable). Capture the outcome as `cap faildwrite acks=<n> ok=0`.
+        3. Heal both partitions with `netsim heal`.
+        4. Do a quorum read with R = 2 that asks `fr1` first, then `fr2`, keeping the highest version.
+           Capture the winning version and value as `cap resurfaced ver=<v> val=<value>`.
+
+        Which replicas the read touches is timing-sensitive, so capture the read result as evidence
+        rather than asserting on a live read.
+      hints:
+        - "Two partitions: `netsim partition fcoord fr2` then `netsim partition fcoord fr3` leaves only `fr1` reachable."
+        - "A write to one replica exits zero on an ack: `docker exec fcoord sh -c \"echo 'W 2 ghost' | timeout 3 socat -t1 - TCP:fr1:9000\"`."
+        - "Read `fr1` first so the version-2 value is in the read set; `cap faildwrite acks=1 ok=0` then `cap resurfaced ver=2 val=ghost`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f fr1 fr2 fr3 fcoord >/dev/null 2>&1
+        docker network rm qfxnet >/dev/null 2>&1
+        cat > /tmp/qfkv.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        case "$1" in
+          R) cat /tmp/kv 2>/dev/null || echo "0 _" ;;
+          W) ver=$2; shift 2; val=$*
+             cur=$(cut -d' ' -f1 /tmp/kv 2>/dev/null); cur=${cur:-0}
+             [ "$ver" -ge "$cur" ] && echo "$ver $val" > /tmp/kv
+             echo "ACK $(cat /tmp/kv)" ;;
+        esac
+        EOF
+        chmod +x /tmp/qfkv.sh
+        docker network create qfxnet >/dev/null
+        for r in fr1 fr2 fr3; do
+          docker run -d --name $r --network qfxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/qfkv.sh $r:/kv.sh
+          docker exec $r sh -c 'echo "1 start" > /tmp/kv'
+          docker exec -d $r socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv.sh
+        done
+        docker run -d --name fcoord --network qfxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for "docker exec fcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:fr1:9000'" --timeout 30
+      checks:
+        - name: "the write was reported failed with fewer than W acks"
+          run: assert-evidence faildwrite --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a later quorum read returned the failed write's value"
+          run: assert-evidence resurfaced --where ver=2 >/dev/null && assert-evidence resurfaced --where val=ghost >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "fr1 really holds the ghost write, fr2 and fr3 do not"
+          run: docker exec fcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:fr1:9000' | cut -d' ' -f1
+          expect: "2"
+          within: 15
+      solution: |
+        netsim partition fcoord fr2
+        netsim partition fcoord fr3
+        acks=0
+        for r in fr1 fr2 fr3; do
+          if docker exec fcoord sh -c "echo 'W 2 ghost' | timeout 3 socat -t1 - TCP:$r:9000" >/dev/null 2>&1; then
+            acks=$((acks + 1))
+          fi
+        done
+        cap faildwrite acks=$acks ok=0
+        netsim heal fcoord fr2
+        netsim heal fcoord fr3
+        got=0; best=-1; bestval=""
+        for r in fr1 fr2 fr3; do
+          [ "$got" -ge 2 ] && break
+          resp=$(docker exec fcoord sh -c "echo R | timeout 3 socat -t1 - TCP:$r:9000" 2>/dev/null) || continue
+          got=$((got + 1)); v=${resp%% *}; d=${resp#* }
+          [ "$v" -gt "$best" ] && { best=$v; bestval=$d; }
+        done
+        cap resurfaced ver=$best val=$bestval

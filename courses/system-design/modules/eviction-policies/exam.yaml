@@ -1,0 +1,531 @@
+id: eviction-policies-exam
+title: "[[eviction-policies]] exam: Eviction policies"
+intro: |
+  This module's lessons pick what a full cache drops, decide when an entry stops being trusted, and
+  measure whether the whole arrangement earns its keep. The practical part rebuilds the module's own
+  labs: it runs the LRU and LFU simulators over one scan-heavy trace, drives a real Redis to read its
+  keyspace hit and miss counters, and measures the TTL trade between freshness and backend load.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-eviction-decision
+    question: 'A cache is bounded, so on every miss against a full cache it must choose a victim. What is the provably best choice, and why can you not run it?'
+    options:
+      - text: 'Belady''s optimal: evict the entry whose next use is farthest in the future; it needs the whole future request stream, so it exists only as an offline benchmark that real policies approximate'
+        correct: true
+      - 'Evict the largest entry, which frees the most room per eviction; it is optimal because it minimises the number of evictions'
+      - 'Evict the entry with the shortest TTL, because a short TTL means the entry was never important'
+      - 'Evict a random entry, which is optimal on average because it avoids any bias toward recency or frequency'
+    explain: 'The eviction policy is the one decision a bounded cache makes over and over, and the optimal answer is to drop the entry used farthest in the future. That needs the future, which you do not have, so every real policy is a guess about the future built from the past, measured against Belady as the unreachable ideal.'
+
+  - id: e-lru-vs-lfu
+    question: 'LRU and LFU both order entries and evict from the cold end. What does each order by, and what does each assume?'
+    options:
+      - text: 'LRU orders by last-use time and assumes temporal locality (recent means soon again); LFU orders by request count and assumes popularity (frequent means valuable)'
+        correct: true
+      - 'LRU orders by request count and LFU by last-use time; the names are historical and reversed'
+      - 'Both order by last-use time; LFU simply uses a longer window'
+      - 'LRU orders by entry size and LFU by insertion order; neither looks at access history'
+    explain: 'LRU drops the entry touched longest ago, betting recency predicts the near future. LFU drops the least-requested entry, betting a key asked for often is worth more regardless of when. The two bets are each right on a different workload, which is why both policies survive.'
+
+  - id: e-scan-split
+    question: 'A batch job scans many one-shot keys through a cache holding a hot set. What happens under plain LRU versus LFU, and why?'
+    options:
+      - text: 'LRU evicts the hot set because the scan keys are the most recent thing it sees (cache pollution); LFU keeps the hot set because each scan key has count 1 while the hot keys have high counts (scan resistance)'
+        correct: true
+      - 'Both evict the hot set, because a scan always beats any policy'
+      - 'LRU keeps the hot set because it was there first; LFU evicts it because the scan keys are newer'
+      - 'Neither is affected, because a scan touches each key once so nothing is evicted'
+    explain: 'To LRU a scan key looks like the hottest thing alive -- it is the most recently touched -- so LRU evicts the real hot set to cache garbage it serves once. LFU sees each scan key as count 1, far below the hot set, so it churns scan keys against each other and leaves the hot set standing. That protection is scan resistance.'
+
+  - id: e-lfu-stale
+    question: 'What is LFU''s characteristic failure, the one that keeps naive LFU out of production, and how is it fixed?'
+    options:
+      - text: 'A once-hot key keeps a towering count forever, so LFU refuses to evict it long after traffic moved on; decay (aging) periodically shrinks idle counts so the current hot set can overtake the squatter'
+        correct: true
+      - 'LFU evicts the hot set on every scan; the fix is a probationary list'
+      - 'LFU counts overflow and wrap to zero; the fix is a larger integer type'
+      - 'LFU cannot track more than a few thousand keys; the fix is sharding'
+    explain: 'A plain frequency count never forgets, so yesterday''s viral key dwarfs today''s genuinely hot keys and squats un-evictably. The fix is decay: shrink the counts of untouched keys so stale popularity fades. Redis does it with lfu-decay-time plus a logarithmic saturating counter, which is why modern policies blend frequency with recency.'
+
+  - id: e-approximate
+    question: 'Why does a production cache like Redis use approximate LRU/LFU (sampling a few keys) rather than an exact recency list or exact counts?'
+    options:
+      - text: 'An exact global ordering or exact per-key count costs memory and bookkeeping the cache would rather spend on data; sampling maxmemory-samples keys (default 5) and evicting the best victim among them is almost as good for a fraction of the cost'
+        correct: true
+      - 'Exact LRU gives wrong answers, so approximation is more correct'
+      - 'Sampling is required to make eviction thread-safe; an exact ordering cannot be locked'
+      - 'Approximation lets the cache hold more keys, because exact policies cap the key count'
+    explain: 'Perfect metadata for millions of keys burns memory and CPU the cache exists to spend on data. Redis samples a handful of keys and evicts the best candidate among them -- a good-enough LRU or LFU at a few bytes per key -- so do not reason as if the ordering were perfect.'
+
+  - id: e-lfu-log-counter
+    question: 'Redis''s LFU counter is not a raw request count. What is it, and why?'
+    options:
+      - text: 'A logarithmic, probabilistic counter that saturates, so a key with a billion hits does not become an un-evictable immortal; the log scale and decay together are the real-world fix for LFU''s blindness to time'
+        correct: true
+      - 'A 64-bit exact counter, chosen so the count never overflows even for the hottest key'
+      - 'The number of seconds since the key was created, which approximates how hot it has been'
+      - 'A copy of the TTL in milliseconds, so frequency and expiry share one field'
+    explain: 'A raw count would let a once-viral key tower over every current key forever. Redis uses a saturating logarithmic counter so huge hit counts compress, and pairs it with decay so idle keys fade -- the implementation-level answer to LFU forgetting nothing.'
+
+  - id: e-tail-window
+    question: 'On the scan-heavy trace, LRU and LFU post nearly the same overall hit rate but very different tail (replay) hit rates. Why look at the tail?'
+    options:
+      - text: 'Both policies miss every one-shot scan key, so the scan drowns the overall number; the replay of the hot set after the scan is the phase where LRU collapses and LFU holds, so the tail is where the difference lives'
+        correct: true
+      - 'The tail hit rate is the only number the simulator computes correctly'
+      - 'The overall hit rate counts warm-up misses, which the tail excludes to be fairer to LRU'
+      - 'The tail is larger, so its hit rate is more statistically significant'
+    explain: 'Every first touch of a scan key is a compulsory miss under any policy, so the scan floods the overall rate and hides the policies'' difference. The replay window after the scan shows LRU missing the evicted hot set and LFU hitting it -- measure the window that matters, not the mixed whole.'
+
+  - id: e-allkeys-volatile
+    question: 'Redis''s eviction policies come in allkeys-* and volatile-* families. What is the difference?'
+    options:
+      - text: 'allkeys-* considers every key as an eviction candidate; volatile-* considers only keys that carry a TTL, leaving keys with no expiry untouched under memory pressure'
+        correct: true
+      - 'allkeys-* uses LRU and volatile-* uses LFU; the family name picks the algorithm'
+      - 'allkeys-* runs on the whole cluster and volatile-* runs per node'
+      - 'allkeys-* evicts on a timer and volatile-* evicts on memory pressure'
+    explain: 'The family decides the candidate set, not the algorithm. allkeys-lru and volatile-lru both use LRU; the first can drop any key, the second only drops keys with a TTL, which is how you protect durable keys set without an expiry from being evicted.'
+
+  - id: e-miss-is-load
+    question: 'Why is the miss rate, not just the hit rate, the number that describes a cache''s effect on the rest of the system?'
+    options:
+      - text: 'The miss rate times the request rate is exactly the load that falls through to the backend, so the miss rate is the backend load the cache was built to cut'
+        correct: true
+      - 'The miss rate counts errors, so it measures the cache''s reliability'
+      - 'The miss rate measures memory usage, which is the cache''s real cost'
+      - 'The miss rate is easier to compute than the hit rate'
+    explain: 'A cache exists to keep requests off the backend, and every miss is one request that reached it anyway. So the miss rate times the request rate is the load the backend feels -- which is why a jump from 90 to 99 percent matters so much: it divides backend load by ten, not adds nine points of anything.'
+
+  - id: e-pattern-dominates
+    question: 'The same LRU cache holding 40 of 200 keys posts a 75% hit rate on one trace and a 20% hit rate on another. What explains the gap?'
+    options:
+      - text: 'The access pattern: a Zipfian trace concentrates requests on a hot head the cache can hold (high hit rate), while a uniform-random trace spreads requests evenly so the cache hits about its share of the key space, 40/200 (low hit rate)'
+        correct: true
+      - 'One trace triggered a bug in the eviction policy'
+      - 'The 20% run must have used a smaller, misconfigured cache'
+      - 'Hit rate is random, so two runs naturally differ this much'
+    explain: 'Hit rate is a property of the cache and the workload together, and the workload dominates. Zipfian traffic has a hot head a small cache serves; uniform random has no hot set, so the cache hits roughly its share of the key space no matter how it evicts. A hit rate quoted without its workload is meaningless.'
+
+  - id: e-uniform-pessimal
+    question: 'Why is a uniform-random access pattern called the pessimal case for a cache, and why is it a poor benchmark?'
+    options:
+      - text: 'Nothing is hotter than anything else, so a cache holding a fraction of the keys hits about that same fraction regardless of policy; real traffic is Zipfian with a hot head, so a cache sized on a uniform benchmark is sized for a workload you do not have'
+        correct: true
+      - 'Uniform random is the best case, because every key is equally likely to be cached'
+      - 'Uniform random makes the eviction policy irrelevant, so it measures raw memory speed, which is what matters'
+      - 'Uniform random overstates the hit rate, so it flatters the cache and hides real problems'
+    explain: 'With no hot set there is nothing worth keeping, so the hit rate collapses to roughly the cache''s share of the key space. Benchmarks love uniform random because it is easy to generate, but real traffic is power-law, so sizing from a uniform run sizes the cache wrong.'
+
+  - id: e-curve-knee
+    question: 'You plot hit rate against cache size for a Zipfian workload and the curve rises steeply, then bends and flattens. What is the bend, and what do you do with it?'
+    options:
+      - text: 'The knee marks the working set -- the keys hot enough to be worth holding; size the cache near the knee to capture almost all the hit rate without paying RAM for the cold keys past it'
+        correct: true
+      - 'The bend is a measurement artifact; the true curve is a straight line'
+      - 'The bend means the cache is full; you must always size above it'
+      - 'The bend is where the policy switches from LRU to LFU automatically'
+    explain: 'The first slots buy the hottest keys and pay off enormously; each later slot buys a colder key asked for less often, so the climb flattens. The knee is the working-set size -- past it, extra memory holds keys too cold to move the number, so size to the knee.'
+
+  - id: e-nines
+    question: 'Why do teams fight for the jump from a 90% to a 99% hit rate harder than for 50% to 60%, when both are a 10-point gain?'
+    options:
+      - text: 'Backend load is the miss rate: 50 to 60 percent cuts it from 0.50 to 0.40 (a fifth less), while 90 to 99 percent cuts it from 0.10 to 0.01 (a tenth of what it was) -- each nine near the top divides backend load by ten'
+        correct: true
+      - 'Because 99% is a round number that looks good on a dashboard'
+      - 'Because hit rate above 90% is free, while below it costs memory'
+      - 'They are equal gains; the preference is irrational'
+    explain: 'The ten points are equal only in the hit-rate column, which is not the one that matters. The miss rate is the backend load, and 90 to 99 percent takes it from 0.10 to 0.01 -- a tenfold cut -- while 50 to 60 percent barely trims a fifth. Near the top, each nine removes an order of magnitude of load.'
+
+  - id: e-cumulative-counters
+    question: 'You read Redis''s keyspace_hits and keyspace_misses right after the server started and compute a 30% hit rate. Why is that misleading, and how should you measure?'
+    options:
+      - text: 'The counters are cumulative from startup and the cache is still cold (every first touch is a compulsory miss), so the number reflects warm-up, not steady state; read the counters, wait a window with the cache warm, read again, and divide the deltas'
+        correct: true
+      - 'The number is fine; a hit rate is a hit rate whenever you read it'
+      - 'Redis resets the counters every second, so you caught them mid-reset'
+      - 'You must restart Redis to get an accurate hit rate'
+    explain: 'keyspace_hits and keyspace_misses accumulate from server start, so dividing them gives the all-time average, dominated by cold-start compulsory misses. To get the current rate, snapshot the counters, let a window elapse warm, snapshot again, and divide the differences -- and always name the workload.'
+
+  - id: e-compulsory-miss
+    question: 'What is a compulsory miss, and why can no policy or cache size prevent it?'
+    options:
+      - text: 'The first request for a key must miss because the key was never cached yet; no eviction policy and no amount of memory can serve a value that has not been fetched once'
+        correct: true
+      - 'A miss caused by the cache being full, which a bigger cache would prevent'
+      - 'A miss caused by an expired TTL, which a longer TTL would prevent'
+      - 'A miss caused by choosing LRU over LFU on a scan-heavy workload'
+    explain: 'Every key''s first touch is a miss because there is nothing to hit yet -- the compulsory miss, the one kind no policy and no size avoids. It is why a cold cache measured in its first seconds reports warm-up, not steady state.'
+
+  - id: e-hit-rate-blind
+    question: 'Why is a high hit rate a dangerous last number when the cost of a miss varies a lot?'
+    options:
+      - text: 'Hit rate weights every miss equally, but a miss on a cheap key and a miss on a ruinous query are not equal load; a great hit rate can hide a disaster if the expensive keys are the ones missing, so measure the backend load or latency the misses caused, not just how many'
+        correct: true
+      - 'A high hit rate always means the cache is too large and wasting memory'
+      - 'Hit rate above 90% stops being measurable, so the number becomes unreliable'
+      - 'A high hit rate means the TTL is too long, so the data is stale'
+    explain: 'Hit rate counts misses, not what they cost. If your one ruinously expensive query always misses while cheap keys always hit, a flattering hit rate hides real pain. When miss cost varies, measure the load or latency the misses actually caused and use hit rate as the first number, not the last.'
+
+  - id: e-ttl-vs-eviction
+    question: 'How does TTL-driven expiry differ from capacity-driven eviction?'
+    options:
+      - text: 'Expiry is time-driven and fires when an entry''s TTL runs out regardless of memory; eviction is capacity-driven and fires only when a write would exceed the memory ceiling'
+        correct: true
+      - 'They are the same mechanism; TTL is just Redis''s name for LRU'
+      - 'Expiry runs only when the cache is full; eviction runs on a timer'
+      - 'Expiry removes the least recently used key; eviction removes the oldest key'
+    explain: 'A TTL bounds how stale an entry may be, so expiry is about truth over time and happens full or empty, read or idle. Eviction is about space and fires only under memory pressure. An idle cache with room never evicts but still expires timed-out keys; they are independent dials.'
+
+  - id: e-ttl-promise
+    question: 'A key has a 60-second TTL. What does that actually guarantee about the value you serve?'
+    options:
+      - text: 'That you never serve a copy more than 60 seconds old; it does not guarantee the value is fresh, since the backend may have changed the instant after it was cached'
+        correct: true
+      - 'That the value is always fresh for 60 seconds, because the cache re-reads the backend to confirm'
+      - 'That the key is deleted exactly 60 seconds after it is written, to the millisecond'
+      - 'That the value will not change for 60 seconds, because the TTL locks the backend row'
+    explain: 'A TTL is a staleness bound, not a freshness guarantee. The cached copy can become wrong the moment after you store it; the TTL only caps how long you keep serving that possibly-wrong copy. Choosing a TTL is choosing the maximum staleness your application can tolerate.'
+
+  - id: e-two-machines
+    question: 'Redis uses both lazy expiry (on access) and an active background sweep. Why is neither enough on its own?'
+    options:
+      - text: 'Lazy expiry alone never reclaims a key that expires and is never read again, leaking memory; the active sweep alone samples rather than scans, so an expired key can linger readable between cycles -- lazy expiry guarantees no client is ever served an expired value'
+        correct: true
+      - 'Lazy expiry is too slow and active expiry too fast; combining them averages the speed'
+      - 'Lazy expiry handles strings and active expiry handles other types; both are needed for coverage'
+      - 'They are redundant; Redis runs both only for backward compatibility'
+    explain: 'With only lazy expiry, a key nobody reads again sits in memory forever. With only the sampling sweep, an expired key can be read in the gap between cycles. Together, the sweep reclaims memory within a bounded lag and lazy expiry ensures a read never returns an expired value. A per-key timer would be exact but far too costly.'
+
+  - id: e-ttl-trade
+    question: 'For a single hot object requested once per tick with a TTL of T ticks, the hit rate is T/(T+1). What happens to backend load when you halve the TTL?'
+    options:
+      - text: 'Backend load roughly doubles, because the miss rate 1/(T+1) is the fraction of requests that refetch, and a shorter TTL refetches more often -- the price of fresher data'
+        correct: true
+      - 'Backend load is unchanged, because the hit rate depends only on the access pattern, not the TTL'
+      - 'Backend load halves, because a shorter TTL means less data is cached'
+      - 'Backend load drops to zero, because expired reads are served from the cache anyway'
+    explain: 'The miss rate is 1/(T+1), and every miss is one refetch, so the miss rate is the backend load. Going from T=9 (miss rate 0.10) to T=4 (miss rate 0.20) roughly doubles the refetch rate. Every tick shaved off the TTL is fresher data and measurably more traffic to the source.'
+
+  - id: e-volatile-no-ttl
+    question: 'You configure Redis with maxmemory-policy volatile-lru but set all your keys without a TTL. What happens when memory fills?'
+    options:
+      - text: 'Redis has no eviction candidates (volatile-* only considers keys with a TTL), so it falls back to refusing writes with an error, as if noeviction were set'
+        correct: true
+      - 'Redis evicts the least recently used key anyway, ignoring the volatile restriction'
+      - 'Redis assigns a default TTL to every key so it has something to evict'
+      - 'Redis deletes the whole keyspace to make room'
+    explain: 'volatile-* restricts eviction to keys that carry a TTL, protecting durable keys set without one. The flip side: with no TTLs the candidate set is empty, so Redis behaves like noeviction and starts erroring on writes -- a cache that silently stops accepting writes, caused by a policy that does not match how keys are set.'
+
+  - id: e-volatile-ttl-victim
+    question: 'Within the volatile-* family, how does volatile-ttl pick its victim, and what is the reasoning?'
+    options:
+      - text: 'It drops the key with the nearest expiry -- the one about to die of old age anyway -- because evicting something you were about to lose in a moment costs you almost nothing'
+        correct: true
+      - 'It drops the key with the longest remaining TTL, to free the most future lifetime'
+      - 'It drops the least recently used key among those with a TTL, like volatile-lru'
+      - 'It drops the key with the lowest request count, like volatile-lfu'
+    explain: 'volatile-ttl chooses by nearest expiry rather than by use: if a key is about to expire anyway, evicting it now loses almost nothing because you were going to lose it regardless. It is where the space axis and the time axis meet.'
+
+  - id: e-ttl-codes
+    question: 'In Redis, TTL returns -2 for one key and -1 for another. What do those two values mean?'
+    options:
+      - text: '-2 means the key does not exist; -1 means the key exists but has no expiry set, so time will never remove it'
+        correct: true
+      - '-2 means the key expired one second ago; -1 means it expires in one second'
+      - '-2 means the key is being evicted; -1 means it is being persisted to disk'
+      - 'Both are error codes meaning the TTL could not be read'
+    explain: 'TTL of -2 is Redis''s code for no such key (lazy expiry already removed it on access); -1 is a key that exists with no expiry, which lives until something evicts it under memory pressure or deletes it. PERSIST turns a timed key into a -1 one.'
+
+  - id: e-jitter
+    question: 'Why jitter the TTLs of a fleet of hot keys instead of giving them all the same value?'
+    options:
+      - text: 'Identical TTLs set together make the keys expire in lockstep, so they all miss at the same instant and stampede the backend as one herd; a small random spread staggers the expiries so they scatter in time'
+        correct: true
+      - 'Jitter raises the hit rate of every key by randomising which is cached'
+      - 'Jitter is required because Redis cannot store two keys with the same TTL'
+      - 'Jitter shortens the average TTL, which reduces memory use'
+    explain: 'Synchronised expiry turns many small herds into one giant stampede at the moment they all fire. Adding a random spread of a few percent scatters the expiries so independent keys do not stampede as a group. It does not fix a single hot key''s herd -- the stampede module does that -- but it stops lockstep expiry.'
+
+  - id: e-cmd-run-cache
+    kind: command
+    question: 'Start a detached Redis named `cache` from `redis:7-alpine` with a 3mb memory ceiling and the allkeys-lru eviction policy.'
+    accept:
+      - docker run -d --name cache redis:7-alpine redis-server --maxmemory 3mb --maxmemory-policy allkeys-lru
+    pattern: '^docker run -d --name cache redis:7-alpine redis-server --maxmemory 3mb --maxmemory-policy allkeys-lru$'
+    explain: 'maxmemory sets the ceiling and maxmemory-policy picks the rule applied when a write would cross it; -d detaches the server so the command returns.'
+
+  - id: e-cmd-get-policy
+    kind: command
+    question: 'From the `cache` container, read the current eviction policy.'
+    accept:
+      - docker exec cache redis-cli config get maxmemory-policy
+    pattern: '^docker exec cache redis-cli config get maxmemory-policy$'
+    explain: 'config get maxmemory-policy reports the rule in force; it is one of the allkeys-* or volatile-* families.'
+
+  - id: e-cmd-set-lfu
+    kind: command
+    question: 'From the `cache` container, switch the eviction policy to allkeys-lfu.'
+    accept:
+      - docker exec cache redis-cli config set maxmemory-policy allkeys-lfu
+    pattern: '^docker exec cache redis-cli config set maxmemory-policy allkeys-lfu$'
+    explain: 'config set changes the policy live; allkeys-lfu evicts the least frequently used key among all keys.'
+
+  - id: e-cmd-set-volatile-ttl
+    kind: command
+    question: 'From the `cache` container, set the eviction policy to volatile-ttl so the nearest-expiry key is the victim.'
+    accept:
+      - docker exec cache redis-cli config set maxmemory-policy volatile-ttl
+    pattern: '^docker exec cache redis-cli config set maxmemory-policy volatile-ttl$'
+    explain: 'volatile-ttl considers only keys with a TTL and drops the one expiring soonest, which costs almost nothing because it was about to expire anyway.'
+
+  - id: e-cmd-ttl
+    kind: command
+    question: 'From the `cache` container, read the whole seconds of life remaining on the key `page`.'
+    accept:
+      - docker exec cache redis-cli ttl page
+    pattern: '^docker exec cache redis-cli ttl page$'
+    explain: 'TTL reports the remaining lifetime in whole seconds, or -2 if the key is gone and -1 if it has no expiry.'
+
+  - id: e-cmd-pttl
+    kind: command
+    question: 'From the `cache` container, read the milliseconds of life remaining on the key `page`.'
+    accept:
+      - docker exec cache redis-cli pttl page
+    pattern: '^docker exec cache redis-cli pttl page$'
+    explain: 'PTTL is the millisecond-resolution form of TTL, useful for watching an expiry count down between whole seconds.'
+
+  - id: e-cmd-persist
+    kind: command
+    question: 'From the `cache` container, remove the TTL from `page` so it becomes a permanent key.'
+    accept:
+      - docker exec cache redis-cli persist page
+    pattern: '^docker exec cache redis-cli persist page$'
+    explain: 'PERSIST strips the expiry, turning a time-bounded entry into one that time will never remove -- its TTL then reads -1.'
+
+  - id: e-cmd-exists
+    kind: command
+    question: 'From the `cache` container, check whether the key `page` still exists.'
+    accept:
+      - docker exec cache redis-cli exists page
+    pattern: '^docker exec cache redis-cli exists page$'
+    explain: 'EXISTS returns 1 if the key is present and 0 if it is gone, which is how you confirm an expiry actually removed it.'
+
+  - id: e-cmd-info-stats
+    kind: command
+    question: 'From the `cache` container, print the stats section of Redis INFO, which carries keyspace_hits and keyspace_misses.'
+    accept:
+      - docker exec cache redis-cli info stats
+    pattern: '^docker exec cache redis-cli info stats$'
+    explain: 'INFO stats holds the cumulative keyspace_hits and keyspace_misses counters; the hit rate is one divided by their sum, measured over a window.'
+
+  - id: e-cmd-run-lru
+    kind: command
+    question: 'Run the cache simulator over `trace.txt` with the LRU policy, a capacity of 50 and a tail window of 200.'
+    accept:
+      - awk -v cap=50 -v policy=lru -v tail=200 -f sim.awk trace.txt
+    pattern: '^awk -v cap=50 -v policy=lru -v tail=200 -f sim\.awk trace\.txt$'
+    explain: 'The simulator reads one key per line, evicts by the chosen policy when full, and prints the overall and tail hit rates so you can read the replay window on its own.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module on the one sandbox node. Two run the exact LRU/LFU and TTL
+    simulators from the lessons and assert an invariant over the captured numbers; one drives a real
+    Redis and reads its keyspace counters. The setups truncate the evidence file, so the assertions
+    fail until your solution captures the evidence.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-scan-resistance
+      title: "Run LRU and LFU against one trace and show scan resistance"
+      goal: |
+        Work in `/home/learner/lab/exam-eviction/scan`. The setup writes the exact cache simulator
+        `sim.awk` and the trace generator `gen.sh` from the walkthrough, generates `trace.txt`, and
+        truncates `/tmp/evidence.jsonl`.
+
+        The trace warms a hot set of 20 keys, runs a 500-key one-shot scan, then replays the same 20 hot
+        keys. The cache holds 50 entries. Run both policies over it and show that LFU survives the scan:
+
+        1. Run `sim.awk` with `policy=lru`, `cap=50`, `tail=200` over `trace.txt`. Read the `tail_hitrate`
+           off the output and record it with `cap lru tail_hitrate=<v>`.
+        2. Run it again with `policy=lfu`, same `cap` and `tail`. Record its tail hit rate with
+           `cap lfu tail_hitrate=<v>`.
+        3. Compute one boolean and record it with `cap verdict scan_resistant=<true|false>`: true when
+           LFU's tail hit rate is greater than LRU's.
+
+        `scan_resistant` is true on any machine: the scan evicts the hot set under LRU so the replay
+        misses, while LFU's counts protect the hot set so the replay hits.
+      folder: /home/learner/lab/exam-eviction/scan
+      hints:
+        - "Capture one field off each run: lru=$(awk -v cap=50 -v policy=lru -v tail=200 -f sim.awk trace.txt | sed 's/.*tail_hitrate=//')."
+        - "Do the same for lfu, then cap lru tail_hitrate=\"$lru\" and cap lfu tail_hitrate=\"$lfu\"."
+        - "Compute the verdict with awk: better=$(awk -v a=\"$lfu\" -v b=\"$lru\" 'BEGIN{print (a>b)?\"true\":\"false\"}') then cap verdict scan_resistant=\"$better\"."
+      setup: |
+        mkdir -p /home/learner/lab/exam-eviction/scan
+        cd /home/learner/lab/exam-eviction/scan
+        cat > sim.awk <<'EOF'
+        {
+          t++; key = $0
+          if (key in present) { hits++; hit = 1 }
+          else {
+            misses++; hit = 0
+            if (size >= cap) {
+              victim = ""
+              if (policy == "lru") {
+                for (k in present) if (victim == "" || lastuse[k] < bl) { victim = k; bl = lastuse[k] }
+              } else {
+                for (k in present)
+                  if (victim == "" || freq[k] < bf || (freq[k] == bf && lastuse[k] < bl)) {
+                    victim = k; bf = freq[k]; bl = lastuse[k]
+                  }
+              }
+              delete present[victim]; delete freq[victim]; delete lastuse[victim]; size--
+            }
+            present[key] = 1; size++
+          }
+          freq[key]++; lastuse[key] = t
+          hm[t] = hit
+        }
+        END {
+          total = hits + misses
+          start = total - tail + 1; if (start < 1) start = 1
+          th = 0; tc = 0
+          for (i = start; i <= total; i++) { tc++; th += hm[i] }
+          printf "policy=%s cap=%d hits=%d misses=%d total=%d hitrate=%.4f tail_hitrate=%.4f\n", \
+            policy, cap, hits, misses, total, (total ? hits/total : 0), (tc ? th/tc : 0)
+        }
+        EOF
+        cat > gen.sh <<'EOF'
+        #!/bin/sh
+        for r in $(seq 1 10); do for h in $(seq 1 20); do echo "h$h"; done; done
+        for c in $(seq 1 500); do echo "c$c"; done
+        for r in $(seq 1 10); do for h in $(seq 1 20); do echo "h$h"; done; done
+        EOF
+        sh gen.sh > trace.txt
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "The LRU replay hit rate was captured"
+          run: assert-evidence lru >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The LFU replay hit rate was captured"
+          run: assert-evidence lfu >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "LFU's replay hit rate beat LRU's -- scan resistance"
+          run: assert-evidence verdict --where scan_resistant=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-eviction/scan
+        lru=$(awk -v cap=50 -v policy=lru -v tail=200 -f sim.awk trace.txt | sed 's/.*tail_hitrate=//')
+        lfu=$(awk -v cap=50 -v policy=lfu -v tail=200 -f sim.awk trace.txt | sed 's/.*tail_hitrate=//')
+        cap lru tail_hitrate="$lru" >/dev/null 2>&1
+        cap lfu tail_hitrate="$lfu" >/dev/null 2>&1
+        better=$(awk -v a="$lfu" -v b="$lru" 'BEGIN{print (a>b)?"true":"false"}')
+        cap verdict scan_resistant="$better" >/dev/null 2>&1
+
+    - id: p-keyspace-counters
+      title: "Read a real cache's hit and miss counters"
+      goal: |
+        The setup has started a fresh Redis `cache` from `redis:7-alpine`, with its keyspace_hits and
+        keyspace_misses counters both at zero. Drive a known pattern of reads and read the counters back.
+
+        1. Write three keys at once: `mset a 1 b 2 c 3`.
+        2. Read seven keys in this order: `a b c a b missing1 missing2`. Five hit existing keys and two
+           miss keys that were never set.
+        3. Read `keyspace_hits` and `keyspace_misses` from `info stats` and capture them as event
+           `counters` with `hits=<value> misses=<value>`.
+
+        On a server whose counters started at zero this pattern gives exactly five hits and two misses,
+        so capture the two numbers with `cap` and let the checks assert that invariant.
+      hints:
+        - "Drive the reads inside the container: docker exec cache sh -c 'for k in a b c a b missing1 missing2; do redis-cli get $k >/dev/null; done'."
+        - "Pull one counter with grep and cut: h=$(docker exec cache redis-cli info stats | grep keyspace_hits | cut -d: -f2 | tr -d '\\r')."
+        - "Do the same for keyspace_misses, then cap counters hits=$h misses=$m."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f cache >/dev/null 2>&1 || true
+        docker run -d --name cache redis:7-alpine redis-server >/dev/null
+        wait-for "docker exec cache redis-cli ping" --timeout 30
+      checks:
+        - name: "the read pattern recorded exactly five hits"
+          run: assert-evidence counters --where hits=5 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the read pattern recorded exactly two misses"
+          run: assert-evidence counters --where misses=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the live counter confirms the five hits"
+          run: docker exec cache redis-cli info stats | grep keyspace_hits | tr -dc '0-9'
+          expect: "5"
+          within: 15
+      solution: |
+        docker exec cache redis-cli mset a 1 b 2 c 3 >/dev/null
+        docker exec cache sh -c 'for k in a b c a b missing1 missing2; do redis-cli get $k >/dev/null; done'
+        h=$(docker exec cache redis-cli info stats | grep keyspace_hits | cut -d: -f2 | tr -d '\r')
+        m=$(docker exec cache redis-cli info stats | grep keyspace_misses | cut -d: -f2 | tr -d '\r')
+        cap counters hits=$h misses=$m
+
+    - id: p-ttl-trade
+      title: "Measure the TTL trade: hit rate against backend load"
+      goal: |
+        Work in `/home/learner/lab/exam-eviction/ttl`. The setup writes the TTL simulator `ttlsim.awk`
+        from the walkthrough, generates `steady.txt` (100 requests for one hot object), and truncates
+        `/tmp/evidence.jsonl`.
+
+        Run the simulator at a short TTL and a long TTL and show the trade:
+
+        1. Run `ttlsim.awk` with `ttl=1` over `steady.txt`. Read `hitrate` and `refetch` off the output
+           and record them with `cap short hitrate=<v> refetch=<v>`.
+        2. Run it again with `ttl=9`. Record its numbers with `cap long hitrate=<v> refetch=<v>`.
+        3. Compute two booleans and record them with `cap verdict fresher_costs=<t|f> load_drops=<t|f>`:
+           - `fresher_costs` is true when the long TTL's hit rate is greater than the short TTL's.
+           - `load_drops` is true when the short TTL's refetch count is greater than the long TTL's.
+
+        Both are true on any machine: a longer TTL keeps each fetched copy valid for more requests, so it
+        hits more often and refetches less, at the cost of serving staler data.
+      folder: /home/learner/lab/exam-eviction/ttl
+      hints:
+        - "Pull two fields from one run: sh=$(awk -v ttl=1 -f ttlsim.awk steady.txt | sed 's/.*hitrate=//;s/ refetch=/ /') gives 'HITRATE REFETCH'; read them with set -- $sh."
+        - "Do the same at ttl=9, then cap short hitrate=... refetch=... and cap long hitrate=... refetch=...."
+        - "Compute each verdict with awk 'BEGIN{print (a>b)?\"true\":\"false\"}' and cap verdict fresher_costs=... load_drops=...."
+      setup: |
+        mkdir -p /home/learner/lab/exam-eviction/ttl
+        cd /home/learner/lab/exam-eviction/ttl
+        cat > ttlsim.awk <<'EOF'
+        {
+          t++; key = $0
+          if (key in expiry && t <= expiry[key]) { hits++ }
+          else { misses++; expiry[key] = t + ttl }
+        }
+        END {
+          total = hits + misses
+          printf "ttl=%d hits=%d misses=%d total=%d hitrate=%.4f refetch=%d\n", \
+            ttl, hits, misses, total, (total ? hits/total : 0), misses
+        }
+        EOF
+        for i in $(seq 1 100); do echo home; done > steady.txt
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "The short-TTL numbers were captured"
+          run: assert-evidence short >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The long-TTL numbers were captured"
+          run: assert-evidence long >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "A longer TTL raised the hit rate"
+          run: assert-evidence verdict --where fresher_costs=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "A shorter TTL sent more load to the backend"
+          run: assert-evidence verdict --where load_drops=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-eviction/ttl
+        sh=$(awk -v ttl=1 -f ttlsim.awk steady.txt | sed 's/.*hitrate=//;s/ refetch=/ /')
+        lo=$(awk -v ttl=9 -f ttlsim.awk steady.txt | sed 's/.*hitrate=//;s/ refetch=/ /')
+        set -- $sh; shr=$1; sref=$2
+        set -- $lo; lhr=$1; lref=$2
+        cap short hitrate="$shr" refetch="$sref" >/dev/null 2>&1
+        cap long  hitrate="$lhr" refetch="$lref" >/dev/null 2>&1
+        fc=$(awk -v a="$lhr" -v b="$shr" 'BEGIN{print (a>b)?"true":"false"}')
+        ld=$(awk -v a="$sref" -v b="$lref" 'BEGIN{print (a>b)?"true":"false"}')
+        cap verdict fresher_costs="$fc" load_drops="$ld" >/dev/null 2>&1

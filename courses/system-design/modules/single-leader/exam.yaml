@@ -1,0 +1,561 @@
+id: single-leader-exam
+title: "[[single-leader]] exam: Single-leader replication"
+intro: |
+  This module's lessons stand up a PostgreSQL leader and streaming followers, add a follower to a
+  running leader from a snapshot plus a log position, and weigh what the leader waits for on each
+  commit. The practical part rebuilds those labs: write to the leader and read it back from a
+  read-only follower, converge a new follower on a leader under load, and measure the latency a
+  synchronous follower adds.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-who-writes-reads
+    question: 'In single-leader replication, where may a client send a write, and where may it send a read?'
+    options:
+      - text: 'Writes only to the leader; reads to the leader or any follower'
+        correct: true
+      - 'Writes to the leader or any follower; reads only to the leader'
+      - 'Writes and reads to any node, since every node holds the same data'
+      - 'Writes only to the leader; reads only to the leader, with followers kept as cold backups'
+    explain: 'Every write goes to the one leader, which is what gives the system a single authoritative order of writes. The leader streams its ordered change log to the followers, which replay it and serve reads. A follower is read-only because a node replaying the leader''s log cannot also originate writes without the copies diverging.'
+
+  - id: e-what-streams
+    question: 'What does a PostgreSQL leader actually send to a streaming follower?'
+    options:
+      - text: 'Its write-ahead log: the same ordered WAL records that make the leader''s own writes durable, which the follower appends to its WAL and replays'
+        correct: true
+      - 'The SQL text of each statement, which the follower re-parses and re-executes'
+      - 'A full copy of every changed table, re-sent after each commit'
+      - 'A periodic snapshot of the whole database on a timer'
+    explain: 'Physical streaming replication reuses the WAL. A WAL sender reads the log as it is written and ships the bytes; a WAL receiver on the follower appends them and the startup process replays them. That is why the follower is a byte-exact copy, and why it is read-only: it replays the leader''s log rather than executing its own statements.'
+
+  - id: e-why-read-only
+    question: 'Why does a PostgreSQL follower refuse a direct write, structurally rather than as a toggle you could flip?'
+    options:
+      - text: 'A follower is a node in recovery, continuously replaying the leader''s WAL; to accept its own write it would have to invent WAL records and interleave them with the leader''s, and the two copies would diverge -- the one thing the scheme exists to prevent'
+        correct: true
+      - 'Followers are missing the write privilege, which an administrator could grant'
+      - 'The follower''s disk is mounted read-only by the container runtime'
+      - 'A follower has no network path back to clients, only from the leader'
+    explain: 'A standby runs the leader''s crash-recovery machinery against a log that never ends, so it is always in recovery and originates nothing. A write to it is refused with "cannot execute in a read-only transaction". Spreading writes needs sharding or multiple leaders, not a follower.'
+
+  - id: e-basebackup-why
+    question: 'Why does a new follower start from pg_basebackup rather than replaying the leader''s WAL from the beginning of the database''s life?'
+    options:
+      - text: 'A follower needs a physical snapshot of the leader as of now plus the stream from that point on; the leader recycles old WAL once no follower needs it, so there is no complete history to replay from zero'
+        correct: true
+      - 'pg_basebackup executes SQL faster than the follower would'
+      - 'The WAL can only be replayed by the process that originally wrote it'
+      - 'A follower must begin empty so it can detect conflicts with the leader'
+    explain: 'Replication is snapshot-plus-log: a consistent physical copy of the data directory now, the log position it corresponds to, and the stream after that position. pg_basebackup does the snapshot and -Xs streams the WAL produced during the copy so it is self-consistent; the leader keeps no full history to replay from the start.'
+
+  - id: e-lag-gap
+    question: 'On the leader, pg_stat_replication shows a follower whose sent_lsn is ahead of its replay_lsn. What does that gap mean?'
+    options:
+      - text: 'The leader has shipped WAL the follower received but has not yet replayed -- the gap is replication lag, measured in bytes of WAL'
+        correct: true
+      - 'The follower is corrupt, because a follower''s positions must always equal the leader''s'
+      - 'The follower has applied writes of its own the leader has not seen'
+      - 'The leader is about to promote that follower'
+    explain: 'sent_lsn is how far the leader has sent and replay_lsn is how far the follower reports replaying; when the follower is behind, replay_lsn trails sent_lsn by the WAL still queued. That distance is the replication-lag window, during which a read from this follower returns an older value than the leader''s.'
+
+  - id: e-stale-read-window
+    question: 'Right after the leader commits balance = 150, a read from a follower can still return 100 for a moment. What is that moment called, and what follows from it?'
+    options:
+      - text: 'Replication lag: a window between the leader''s commit and the follower''s replay during which the follower serves the old value, so a read that must see a just-made write should read the leader or use a read-your-writes technique'
+        correct: true
+      - 'A failed write: the commit did not take and must be retried on the leader'
+      - 'A split brain: two nodes disagree about who is leader'
+      - 'A conflict: the follower accepted a competing write of its own'
+    explain: 'A follower replays the leader''s log with a delay, so there is a lag window after each commit where it still returns the old value -- exactly why the lessons wait for the replay before comparing. If a read must observe a just-made write, read the leader or apply a read-your-writes rule.'
+
+  - id: e-add-procedure
+    question: 'What is the correct procedure for adding a follower to a running leader?'
+    options:
+      - text: 'Take a consistent snapshot of the leader at one log position, copy it to the follower, then stream every change after that position until it catches up -- without ever stopping the leader'
+        correct: true
+      - 'Stop the leader, copy its data files with cp, start both, and replay the WAL from the beginning'
+      - 'Start the follower empty and replay the leader''s entire WAL history from the first write ever made'
+      - 'Copy the leader''s data files while it runs, with no record of a log position'
+    explain: 'The snapshot fixes the state as of one LSN; the stream carries everything after it; together they are the complete current database with no gap. You cannot cp a running data directory -- different files from different instants -- and you cannot replay from the start, because old WAL is recycled.'
+
+  - id: e-live-rows
+    question: 'The leader keeps inserting rows while pg_basebackup runs, and the new follower ends up holding rows written after the backup started copying. How, if the snapshot did not include them?'
+    options:
+      - text: 'The snapshot fixed a starting LSN; rows written after it landed in the WAL past that LSN, and the follower streamed that WAL from the slot''s position onward after replaying the snapshot'
+        correct: true
+      - 'pg_basebackup re-runs at the end to pick up rows added during the copy'
+      - 'The follower re-reads the leader''s tables directly over SQL after it starts'
+      - 'Those rows were in the snapshot; the backup locks the leader so no writes happen during it'
+    explain: 'The base backup does not lock out writes. It fixes a starting LSN and copies as of that point; every write during and after is appended past that LSN. The follower replays the backlog and then streams live, so snapshot-plus-position has no gap -- the log fills in what the snapshot could not contain.'
+
+  - id: e-slot-purpose
+    question: 'What does a physical replication slot do for a follower?'
+    options:
+      - text: 'It records how far the follower has consumed the WAL and stops the leader recycling WAL past that point, so the follower can resume even after being briefly offline'
+        correct: true
+      - 'It encrypts the replication connection between leader and follower'
+      - 'It makes the follower synchronous, so the leader waits for it on commit'
+      - 'It caches the follower''s reads on the leader to reduce its load'
+    explain: 'A slot is a named bookmark marking the oldest WAL a given follower still needs (its restart_lsn); the leader will not recycle past it. That lets a follower disconnect and reconnect and still find the WAL it left off at. It has nothing to do with encryption, synchronous commit, or caching.'
+
+  - id: e-slot-danger
+    question: 'A follower is decommissioned and never reconnects, but its replication slot is left in place. What goes wrong over time?'
+    options:
+      - text: 'The slot keeps pinning WAL at the dead follower''s last position, so the leader cannot recycle it and its disk fills with WAL kept for a follower that will never return'
+        correct: true
+      - 'Nothing; the leader automatically drops slots for followers that stop connecting'
+      - 'The leader sends that follower''s WAL to the other followers, corrupting them'
+      - 'The leader refuses all new writes until the slot is used'
+    explain: 'A slot keeps a dead follower''s claim as faithfully as a live one''s -- it cannot know the follower is gone. restart_lsn stays pinned, pg_wal grows without bound, and the disk can fill. Operating replication includes dropping slots for followers that are truly gone; PostgreSQL refuses to drop a slot while its follower is attached.'
+
+  - id: e-cp-smear
+    question: 'Why can you not seed a follower by copying a running leader''s data directory with cp or rsync?'
+    options:
+      - text: 'The leader is writing to those files as you read them, so you capture different files from different instants -- an internally inconsistent directory that will not start as a consistent copy'
+        correct: true
+      - 'cp is too slow to finish before the leader recycles its WAL'
+      - 'The data directory is encrypted and cp cannot read it'
+      - 'cp cannot preserve the file ownership PostgreSQL requires'
+    explain: 'A running data directory is a moving target: a file from one instant and a file from another, a smear of moments. pg_basebackup instead fixes a starting LSN, copies as of that point, and streams the WAL generated during the copy so the result is self-consistent.'
+
+  - id: e-sync-definition
+    question: 'What distinguishes synchronous from asynchronous replication?'
+    options:
+      - text: 'Whether the leader waits for a follower to have received and flushed the write before it confirms the commit to the client'
+        correct: true
+      - 'Whether the followers are physically close to the leader or in another datacenter'
+      - 'Whether the followers can serve reads while they replicate'
+      - 'Whether replication uses the WAL or re-executes SQL statements'
+    explain: 'The single distinction is the commit path. Synchronous: the leader holds the commit open until a named follower acknowledges it flushed the write, so a confirmed write is on two machines. Asynchronous: the leader confirms as soon as its own WAL is flushed and tells the followers afterwards.'
+
+  - id: e-sync-latency
+    question: 'You put 200 ms of one-way delay on the link to the one synchronous follower, and commit latency rises to about 400 ms, while the same delay on an asynchronous follower leaves it unchanged. Why?'
+    options:
+      - text: 'A synchronous commit waits for the follower''s acknowledgement, so the write out and the ack back each cross the slow link -- the round trip is part of the commit; the leader never waits for an asynchronous follower, so its link is off the commit path'
+        correct: true
+      - 'netsim slows the leader''s CPU, which only matters for synchronous commits'
+      - 'The asynchronous follower drops the delayed writes, so there is nothing to wait for'
+      - 'The 400 ms is measurement noise; both kinds of commit cost the same'
+    explain: 'Synchronous commit blocks until the named follower confirms the flush, so the client pays one full leader-follower round trip -- 200 ms each way is roughly 400 ms. An asynchronous follower is told after the client is already confirmed, so its slowness only makes it fall further behind and never reaches the commit path.'
+
+  - id: e-sync-blocked
+    question: 'The leader has exactly one synchronous follower named in synchronous_standby_names, and it is partitioned away. What happens to writes on the leader?'
+    options:
+      - text: 'They block: the leader cannot get the acknowledgement it requires, so it refuses to confirm any commit until the follower returns or the configuration changes, with backends parked on the SyncRep wait event'
+        correct: true
+      - 'They proceed as normal; the leader quietly falls back to asynchronous'
+      - 'They fail immediately with an error so clients can retry elsewhere'
+      - 'They are written to the follower''s queue and replayed when it returns'
+    explain: 'A sole synchronous standby is not optional -- it is the only node that can satisfy the wait, so the leader blocks every commit waiting for an ack that cannot arrive. This is the durability guarantee''s other face: refusing to confirm a write it cannot make durable on two nodes. The usual fix is ANY 1 of several candidates.'
+
+  - id: e-sync-tradeoff
+    question: 'Why do production systems typically run one synchronous follower plus several asynchronous ones, rather than making every follower synchronous?'
+    options:
+      - text: 'One synchronous follower already guarantees a confirmed write survives leader loss; more of them only add round trips and more nodes whose outage blocks writes, while asynchronous followers add read capacity without touching the commit path'
+        correct: true
+      - 'PostgreSQL allows only one synchronous follower per cluster'
+      - 'Asynchronous followers cannot serve reads, so they are for backups only'
+      - 'Synchronous followers cannot be promoted to leader'
+    explain: 'Durability against losing the leader needs the confirmed write on one other node, which a single synchronous follower provides. Each extra synchronous follower adds its round trip and another node whose unreachability blocks writes, for no extra durability. Asynchronous followers take read load without ever touching the commit path.'
+
+  - id: e-async-loss-window
+    question: 'Under asynchronous replication the leader confirms a commit, then its disk dies before any follower received that write. What is the consequence?'
+    options:
+      - text: 'The write is lost after the client was told it succeeded: a promoted follower never heard of it, because in the async window the only durable copy was on the leader'
+        correct: true
+      - 'No loss: the follower reconstructs the write from the confirmation the client holds'
+      - 'No loss: asynchronous replication still flushes to a follower before confirming'
+      - 'The whole cluster refuses writes until the dead leader returns with the data'
+    explain: 'Asynchronous means the leader confirms before any follower has the write, so there is a window where the only copy is on the leader. Lose it there and the confirmed write is gone, and a promoted follower has never seen it. If a confirmed write must survive leader loss, you need a synchronous follower and must accept its latency and blocking cost.'
+
+  - id: e-hot-standby
+    question: 'A PostgreSQL standby built from pg_basebackup comes up as a "hot standby". What does that mean?'
+    options:
+      - text: 'It is in recovery, continuously replaying the leader''s stream, and at the same time open for read-only queries -- so it serves reads while it stays a faithful delayed copy'
+        correct: true
+      - 'It is a full read-write copy the client can fail over to with no changes'
+      - 'It is a cold backup that must be promoted before it can answer any query'
+      - 'It is a second leader kept warm to share the write load'
+    explain: 'A hot standby replays the WAL and answers read-only queries at once, which is what lets a follower take read load. It is still in recovery and refuses writes; pg_is_in_recovery() returns t for it.'
+
+  - id: e-sync-names-appname
+    question: 'How does the leader know which follower is the synchronous one named in synchronous_standby_names?'
+    options:
+      - text: 'By the application_name the follower connects under, set in its primary_conninfo -- the same name that shows in pg_stat_replication'
+        correct: true
+      - 'By the follower''s container name, which Docker reports to the leader'
+      - 'By the replication slot name, which must equal the standby name'
+      - 'By the order the followers connected, with the first always synchronous'
+    explain: 'synchronous_standby_names lists application_names. A follower connects with application_name=follower1 (from its connection string), the leader matches that name, and pg_stat_replication shows the same name with sync_state = sync for it and async for the rest.'
+
+  - id: e-many-followers
+    question: 'The lessons clone a second follower with its own fresh volume and slot. Why run more than one follower?'
+    options:
+      - text: 'Each follower is an independent copy that serves its own share of reads, so adding followers scales read capacity and keeps more warm copies ready to take over'
+        correct: true
+      - 'A second follower lets the leader split writes across both to scale write throughput'
+      - 'Two followers are required before synchronous replication can be enabled'
+      - 'The second follower validates the first by comparing their WAL'
+    explain: 'The whole point of followers is that there can be many, each a self-contained copy replaying the leader''s log and serving reads. More followers mean more read capacity and more standbys ready to promote. They do not scale writes -- every write still goes to the one leader.'
+
+  - id: e-any-one-mitigation
+    question: 'A single synchronous standby blocks writes when it is down. What configuration keeps the durability guarantee without that fragility?'
+    options:
+      - text: 'Name more than one candidate so any one suffices, e.g. ANY 1 (follower1, follower2): a commit confirms when either has the write, so one candidate can be down without blocking writes'
+        correct: true
+      - 'Set synchronous_commit to off so the leader never waits'
+      - 'Make every follower synchronous so losing one still leaves a synchronous follower'
+      - 'Point the application''s writes at a follower during the outage'
+    explain: 'ANY 1 over several candidates means a commit is confirmed as soon as any one of them acknowledges, so a single follower being unreachable no longer blocks writes while still guaranteeing the write is on two nodes. Making every follower synchronous instead adds more blocking nodes, and off drops the guarantee entirely.'
+
+  - id: e-trust-shortcut
+    question: 'The labs add a pg_hba line of "host replication all all trust" and replicate as the postgres superuser. Why is that a sandbox shortcut, not a production pattern?'
+    options:
+      - text: 'A replication connection can read the entire cluster''s WAL, so it is a high-value credential; in production you create a dedicated role with just the REPLICATION privilege, give it a real password or certificate, and scope the pg_hba line to the followers'' addresses'
+        correct: true
+      - 'trust is slower than password authentication and would add latency to every commit'
+      - 'The superuser cannot actually stream WAL, so it only works inside the sandbox'
+      - 'trust disables the WAL, which is why it must never be used with real data'
+    explain: 'trust means no password, fine inside a throwaway network and exactly what you must not do in production. A replication connection reads all the cluster''s WAL, a high-value credential, so production uses a dedicated REPLICATION role with a real secret and a pg_hba line scoped to the followers.'
+
+  - id: e-single-ordering
+    question: 'What is the one guarantee single-leader replication has that the multi-leader and leaderless modules give up?'
+    options:
+      - text: 'A single point that decides the order of all writes, so two writes to the same row can never disagree about which came first -- there are no write conflicts, by construction'
+        correct: true
+      - 'That every follower is always exactly as current as the leader'
+      - 'That writes scale with the number of nodes'
+      - 'That reads are always served from the leader for freshness'
+    explain: 'All writes funnel through one leader that stamps an order on them, so no two writes can be concurrent and there is never a question of whose version is correct. That single ordering point is what the next two modules relax -- and every difficulty they inherit traces back to giving it up.'
+
+  - id: e-scales-reads-not-writes
+    question: 'What does single-leader replication buy you, and what does it cost?'
+    options:
+      - text: 'It scales reads and keeps a standby ready to take over, and it costs write scaling (one node takes them all) and a replication-lag window on every read from a follower'
+        correct: true
+      - 'It scales both reads and writes, at the cost of occasional write conflicts'
+      - 'It scales writes but not reads, because only the leader can serve a read'
+      - 'It guarantees zero lag at the cost of higher write latency everywhere'
+    explain: 'Followers replay the leader''s log and serve reads, so read capacity grows with followers and a warm standby is always available. But every write goes to the one leader, so writes do not scale, and a follower is a little behind, so a read from it can be stale.'
+
+  - id: e-ordered-stream
+    question: 'A follower is a little behind the leader. Why is it never in a state the leader was never in?'
+    options:
+      - text: 'The change stream is ordered: the follower replays the WAL records in the exact sequence the leader applied them, so it is behind along the same timeline, never off on a branch of its own'
+        correct: true
+      - 'The follower discards any record that would put it in a new state'
+      - 'The leader resends its entire state after each change so the follower cannot drift'
+      - 'The follower only ever holds states older than an hour, which the leader has already left'
+    explain: 'A follower applies the leader''s ordered log in order, so for any point it has reached, the leader passed through that same state earlier. It may lag, but it lags along one shared timeline. That single ordering of writes is what makes single-leader simple and is exactly what multi-leader gives up.'
+
+  - id: e-sl-cmd-net
+    kind: command
+    question: 'Create the Docker network `repl` that the leader and its followers share.'
+    accept:
+      - docker network create repl
+    pattern: '^docker network create repl$'
+    explain: 'The cluster runs on one user-defined network so the followers can reach the leader by the name `leader`.'
+
+  - id: e-sl-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 60 seconds for the leader to accept connections, polling rather than sleeping, by running pg_isready as the postgres user inside the `leader` container.'
+    accept:
+      - 'wait-for "docker exec -u postgres leader pg_isready -q" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec -u postgres leader pg_isready -q"'
+    pattern: '^wait-for ("docker exec -u postgres leader pg_isready -q" --timeout 60|--timeout 60 "docker exec -u postgres leader pg_isready -q")$'
+    explain: 'A fixed sleep is a bet on how fast PostgreSQL starts; wait-for polls pg_isready and fails loudly if the server never comes up, instead of hanging.'
+
+  - id: e-sl-cmd-create-slot
+    kind: command
+    question: 'On the leader, create the physical replication slot named `f3_slot` before cloning the follower.'
+    accept:
+      - docker exec -u postgres leader psql -tAc "SELECT pg_create_physical_replication_slot('f3_slot')"
+    pattern: '^docker exec -u postgres leader psql -tAc "SELECT pg_create_physical_replication_slot\(''f3_slot''\)"$'
+    explain: 'The slot is a named bookmark that stops the leader recycling WAL the new follower still needs, so the follower can clone and then stream from the slot''s position.'
+
+  - id: e-sl-cmd-drop-slot
+    kind: command
+    question: 'On the leader, drop the replication slot `f3_slot` after its follower is gone for good.'
+    accept:
+      - docker exec -u postgres leader psql -c "SELECT pg_drop_replication_slot('f3_slot')"
+    pattern: '^docker exec -u postgres leader psql -c "SELECT pg_drop_replication_slot\(''f3_slot''\)"$'
+    explain: 'A slot for a departed follower pins WAL forever and fills the disk, so part of operating replication is dropping slots for followers that will never return. The leader refuses while the follower is still attached.'
+
+  - id: e-sl-cmd-sync-names
+    kind: command
+    question: 'On the leader, set `follower1` as the synchronous standby.'
+    accept:
+      - docker exec -u postgres leader psql -q -c "ALTER SYSTEM SET synchronous_standby_names = 'follower1'"
+    pattern: '^docker exec -u postgres leader psql -q -c "ALTER SYSTEM SET synchronous_standby_names = ''follower1''"$'
+    explain: 'The name is the application_name the follower connects under; after a pg_reload_conf the leader waits for follower1 on every commit and reports its sync_state as sync.'
+
+  - id: e-sl-cmd-stat-sync
+    kind: command
+    question: 'On the leader, read `follower1`''s sync_state from pg_stat_replication, printing just the bare value.'
+    accept:
+      - docker exec -u postgres leader psql -tAc "SELECT sync_state FROM pg_stat_replication WHERE application_name='follower1'"
+    pattern: '^docker exec -u postgres leader psql -tAc "SELECT sync_state FROM pg_stat_replication WHERE application_name=''follower1''"$'
+    explain: 'pg_stat_replication holds one row per connected follower; sync_state reads sync for a synchronous standby and async for the rest. -tA prints the bare value.'
+
+  - id: e-sl-cmd-in-recovery
+    kind: command
+    question: 'Confirm that `follower1` is a standby in recovery, not an independent database, by reading pg_is_in_recovery as the postgres user.'
+    accept:
+      - docker exec -u postgres follower1 psql -tAc "SELECT pg_is_in_recovery()"
+    pattern: '^docker exec -u postgres follower1 psql -tAc "SELECT pg_is_in_recovery\(\)"$'
+    explain: 'A hot standby replays the leader''s log forever, read-only, so pg_is_in_recovery() returns t for it -- the structural reason it refuses writes.'
+
+  - id: e-sl-cmd-update-leader
+    kind: command
+    question: 'On the leader, update the account row with id 1 to balance 150.'
+    accept:
+      - docker exec -u postgres leader psql -q -c "UPDATE account SET balance = 150 WHERE id = 1"
+    pattern: '^docker exec -u postgres leader psql -q -c "UPDATE account SET balance = 150 WHERE id = 1"$'
+    explain: 'Every write goes to the leader. It applies the update, appends a WAL record, and streams it; a read on a follower returns 150 only after the follower replays that record.'
+
+  - id: e-sl-cmd-read-follower
+    kind: command
+    question: 'Read the balance of the account row with id 1 from `follower1`, printing just the bare value.'
+    accept:
+      - docker exec -u postgres follower1 psql -tAc "SELECT balance FROM account WHERE id = 1"
+    pattern: '^docker exec -u postgres follower1 psql -tAc "SELECT balance FROM account WHERE id = 1"$'
+    explain: 'The value you read from follower1 was never written there by any client -- it arrived as a replayed WAL record from the leader, which is the whole user-visible contract of single-leader replication.'
+
+  - id: e-sl-cmd-netsim-delay
+    kind: command
+    question: 'Put 200 ms of one-way delay on the link between the leader and `follower1` so a synchronous commit''s round trip is slow.'
+    accept:
+      - netsim link leader follower1 --delay 200
+      - netsim link follower1 leader --delay 200
+    pattern: '^netsim link (leader follower1|follower1 leader) --delay 200$'
+    explain: 'netsim link adds a one-way delay in each direction, so a synchronous commit pays 200 ms out and 200 ms back; the asynchronous follower''s link, by contrast, never touches commit time.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab the lessons use -- a PostgreSQL leader and streaming followers on a
+    shared network -- and captures the transient moment with `cap` so the checks assert an invariant
+    rather than racing the replication stream.
+  setup: docker pull -q postgres:17-alpine
+  tasks:
+    - id: p-write-read-replica
+      title: "Write to the leader, read from a follower"
+      goal: |
+        The setup has built the network `repl`, a leader named `leader` seeded with a table
+        `account (id int primary key, balance int)` holding the row `(1, 100)`, and one streaming
+        follower `follower1` (a hot standby built with pg_basebackup). The evidence file is fresh.
+
+        Prove the two guarantees of single-leader replication, and capture the evidence rather than
+        racing the live stream.
+
+        1. On the `leader`, update the row to `balance = 150`.
+        2. Wait for `follower1` to replay the change, then read `balance` from `follower1` and from the
+           `leader`. Capture `cap agree same=true` when the two values match (`same=false` otherwise).
+        3. Try `INSERT INTO account VALUES (2, 50)` on `follower1`. It is refused. Capture
+           `cap follower writable=false` when the insert errors (`writable=true` otherwise).
+
+        The follower is behind the leader for a brief window after the commit, so wait for the replay
+        before comparing rather than sleeping a fixed amount.
+      hints:
+        - "Run SQL with `docker exec -u postgres leader psql -tAc \"...\"` and the same for follower1; -tA prints the bare value."
+        - "`wait-for \"docker exec -u postgres follower1 psql -tAc 'SELECT balance FROM account WHERE id = 1' | grep -qx 150\" --timeout 15` blocks until the follower has the new value."
+        - "Capture the follower's writability from the exit status: `docker exec -u postgres follower1 psql -c 'INSERT INTO account VALUES (2,50)' >/dev/null 2>&1 && cap follower writable=true || cap follower writable=false`."
+      setup: |
+        docker rm -f leader follower1 >/dev/null 2>&1 || true
+        docker volume rm f1 >/dev/null 2>&1 || true
+        docker network rm repl >/dev/null 2>&1 || true
+        docker network create repl >/dev/null
+        docker run -d --name leader --network repl -e POSTGRES_PASSWORD=pw postgres:17-alpine \
+          -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for "docker exec -u postgres leader pg_isready -q" --timeout 60
+        docker exec leader sh -c "echo 'host replication all all trust' >> /var/lib/postgresql/data/pg_hba.conf"
+        docker exec -u postgres leader psql -q -c "SELECT pg_reload_conf()" >/dev/null
+        docker exec -u postgres leader psql -q -c "CREATE TABLE account (id int PRIMARY KEY, balance int)"
+        docker exec -u postgres leader psql -q -c "INSERT INTO account VALUES (1, 100)"
+        docker volume create f1 >/dev/null
+        docker run --rm --network repl -u postgres -v f1:/var/lib/postgresql/data postgres:17-alpine \
+          pg_basebackup -D /var/lib/postgresql/data -Fp -Xs -R -C -S f1_slot \
+          -d "host=leader user=postgres application_name=follower1" >/dev/null 2>&1
+        docker run -d --name follower1 --network repl -v f1:/var/lib/postgresql/data \
+          postgres:17-alpine -c cluster_name=follower1 >/dev/null
+        wait-for "docker exec -u postgres follower1 pg_isready -q" --timeout 60
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the leader and the follower agree on the updated value"
+          run: assert-evidence agree --where same=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the follower refused the direct write"
+          run: assert-evidence follower --where writable=false >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the follower really holds 150, replayed from the leader"
+          run: docker exec -u postgres follower1 psql -tAc "SELECT balance FROM account WHERE id = 1"
+          expect: "150"
+          within: 20
+        - name: "the leader sees the follower streaming from it"
+          run: docker exec -u postgres leader psql -tAc "SELECT count(*) >= 1 FROM pg_stat_replication WHERE state = 'streaming'"
+          expect: "t"
+          within: 20
+      solution: |
+        docker exec -u postgres leader psql -q -c "UPDATE account SET balance = 150 WHERE id = 1"
+        wait-for "docker exec -u postgres follower1 psql -tAc 'SELECT balance FROM account WHERE id = 1' | grep -qx 150" --timeout 15
+        lead=$(docker exec -u postgres leader psql -tAc "SELECT balance FROM account WHERE id = 1")
+        foll=$(docker exec -u postgres follower1 psql -tAc "SELECT balance FROM account WHERE id = 1")
+        [ "$lead" = "$foll" ] && cap agree same=true || cap agree same=false
+        docker exec -u postgres follower1 psql -c "INSERT INTO account VALUES (2, 50)" >/dev/null 2>&1 \
+          && cap follower writable=true || cap follower writable=false
+
+    - id: p-converge-under-load
+      title: "Add a follower to a leader under load"
+      goal: |
+        The setup has built the network `repl` and a leader named `leader` with a table
+        `event (id serial primary key, note text)` holding 1000 seed rows, and started a background
+        writer that inserts 200 more `live-` rows at roughly one every 100 ms. It has created a physical
+        replication slot `f3_slot` and truncated the evidence file. The leader is taking writes the whole
+        time -- do not stop it.
+
+        Add a follower from a snapshot plus the log stream, and prove it converges.
+
+        1. Clone the leader into volume `f3` with `pg_basebackup` using the existing slot `f3_slot`
+           (`-S f3_slot`, no `-C`), writing standby config with `-R` and application_name `follower3`.
+        2. Start `follower3` from that volume and wait for it to accept connections.
+        3. Wait until the leader''s `event` count reaches 1200, then wait for `follower3` to also reach
+           1200. Capture `cap converged match=true` when the two counts are equal (`match=false` otherwise).
+        4. Capture `cap slot active=true` when `f3_slot` shows `active = t` on the leader (`active=false`
+           otherwise).
+
+        The counts climb while the writer runs, so wait for the final state rather than reading mid-flight.
+      hints:
+        - "Clone: `docker run --rm --network repl -u postgres -v f3:/var/lib/postgresql/data postgres:17-alpine pg_basebackup -D /var/lib/postgresql/data -Fp -Xs -R -S f3_slot -d \"host=leader user=postgres application_name=follower3\"` (create the volume first)."
+        - "Start: `docker run -d --name follower3 --network repl -v f3:/var/lib/postgresql/data postgres:17-alpine -c cluster_name=follower3`, then wait-for pg_isready."
+        - "`wait-for \"docker exec -u postgres leader psql -tAc 'SELECT count(*) FROM event' | grep -qx 1200\" --timeout 120` waits for the writer to finish; repeat against follower3."
+      setup: |
+        docker rm -f leader follower3 >/dev/null 2>&1 || true
+        docker volume rm f3 >/dev/null 2>&1 || true
+        docker network rm repl >/dev/null 2>&1 || true
+        docker network create repl >/dev/null
+        docker run -d --name leader --network repl -e POSTGRES_PASSWORD=pw postgres:17-alpine \
+          -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for "docker exec -u postgres leader pg_isready -q" --timeout 60
+        docker exec leader sh -c "echo 'host replication all all trust' >> /var/lib/postgresql/data/pg_hba.conf"
+        docker exec -u postgres leader psql -q -c "SELECT pg_reload_conf()" >/dev/null
+        docker exec -u postgres leader psql -q -c "CREATE TABLE event (id serial PRIMARY KEY, note text)"
+        docker exec -u postgres leader psql -q -c "INSERT INTO event (note) SELECT 'seed-' || g FROM generate_series(1, 1000) g"
+        docker exec -u postgres leader psql -tAc "SELECT pg_create_physical_replication_slot('f3_slot')" >/dev/null
+        docker exec -d leader sh -c 'for i in $(seq 1 200); do psql -q -U postgres -c "INSERT INTO event (note) VALUES ('"'"'live-'"'"'||$i)"; sleep 0.1; done'
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the follower converged to the same row count as the leader"
+          run: assert-evidence converged --where match=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the slot is active, holding WAL for the attached follower"
+          run: assert-evidence slot --where active=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the follower is a read-only standby in recovery"
+          run: docker exec -u postgres follower3 psql -tAc "SELECT pg_is_in_recovery()"
+          expect: "t"
+          within: 20
+        - name: "the follower really holds all 1200 rows, including the live ones"
+          run: docker exec -u postgres follower3 psql -tAc "SELECT count(*) FROM event"
+          expect: "1200"
+          within: 30
+      solution: |
+        docker volume create f3 >/dev/null
+        docker run --rm --network repl -u postgres -v f3:/var/lib/postgresql/data postgres:17-alpine \
+          pg_basebackup -D /var/lib/postgresql/data -Fp -Xs -R -S f3_slot \
+          -d "host=leader user=postgres application_name=follower3"
+        docker run -d --name follower3 --network repl -v f3:/var/lib/postgresql/data \
+          postgres:17-alpine -c cluster_name=follower3
+        wait-for "docker exec -u postgres follower3 pg_isready -q" --timeout 60
+        wait-for "docker exec -u postgres leader psql -tAc 'SELECT count(*) FROM event' | grep -qx 1200" --timeout 120
+        wait-for "docker exec -u postgres follower3 psql -tAc 'SELECT count(*) FROM event' | grep -qx 1200" --timeout 30
+        lead=$(docker exec -u postgres leader psql -tAc "SELECT count(*) FROM event")
+        foll=$(docker exec -u postgres follower3 psql -tAc "SELECT count(*) FROM event")
+        [ "$lead" = "$foll" ] && cap converged match=true || cap converged match=false
+        act=$(docker exec -u postgres leader psql -tAc "SELECT active FROM pg_replication_slots WHERE slot_name='f3_slot'")
+        [ "$act" = "t" ] && cap slot active=true || cap slot active=false
+
+    - id: p-sync-cost
+      title: "Read the roles, then measure what synchronous costs"
+      goal: |
+        The setup has built the network `repl`, a leader named `leader` with a table
+        `beat (id serial primary key, at timestamptz default now())`, a synchronous follower `follower1`
+        (named in synchronous_standby_names), and an asynchronous follower `follower2`. The leader and
+        `follower1` carry tc and iptables, so netsim can shape the link between them. The evidence file
+        is fresh.
+
+        Show which follower is which, and measure the latency a synchronous follower adds.
+
+        1. Read `sync_state` for each follower from `pg_stat_replication` on the leader. Capture
+           `cap role name=follower1 sync=<state>` and `cap role name=follower2 sync=<state>`.
+        2. Time a committed `INSERT INTO beat DEFAULT VALUES` on the leader with the link healthy; call
+           that `before` milliseconds.
+        3. Add 200 ms of delay on the leader-to-`follower1` link with `netsim link leader follower1
+           --delay 200`, time the same insert again; call that `after`.
+        4. Capture `cap latency rose=true` when `after` is clearly larger than `before` (more than 100 ms
+           larger), `rose=false` otherwise. Heal the link afterwards with `netsim heal leader follower1`.
+
+        The exact millisecond numbers vary with the box, so assert the relationship -- the synchronous
+        link''s delay showed up in commit time -- not a fixed value.
+      hints:
+        - "`docker exec -u postgres leader psql -tAc \"SELECT sync_state FROM pg_stat_replication WHERE application_name='follower1'\"` reads one follower's state."
+        - "Time a commit with `docker exec -u postgres leader sh -c \"psql -q -At -c '\\\\timing on' -c 'INSERT INTO beat DEFAULT VALUES' | sed -n 's/^Time: //p'\"`, which prints a number like `412.3 ms`; take the first field with awk."
+        - "`awk -v a=\"$after\" -v b=\"$before\" 'BEGIN{print (a>b+100)?\"true\":\"false\"}'` turns the two timings into a verdict, then always `netsim heal leader follower1` so the final checks run on a healthy cluster."
+      setup: |
+        docker rm -f leader follower1 follower2 >/dev/null 2>&1 || true
+        docker volume rm f1 f2 >/dev/null 2>&1 || true
+        docker network rm repl >/dev/null 2>&1 || true
+        netsim reset >/dev/null 2>&1 || true
+        docker network create repl >/dev/null
+        docker run -d --name leader --network repl --cap-add NET_ADMIN -e POSTGRES_PASSWORD=pw postgres:17-alpine \
+          -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for "docker exec -u postgres leader pg_isready -q" --timeout 60
+        docker exec leader apk add --no-cache iproute2 iptables >/dev/null 2>&1
+        docker exec leader sh -c "echo 'host replication all all trust' >> /var/lib/postgresql/data/pg_hba.conf"
+        docker exec -u postgres leader psql -q -c "SELECT pg_reload_conf()" >/dev/null
+        docker exec -u postgres leader psql -q -c "CREATE TABLE beat (id serial PRIMARY KEY, at timestamptz DEFAULT now())"
+        docker volume create f1 >/dev/null && docker volume create f2 >/dev/null
+        docker run --rm --network repl -u postgres -v f1:/var/lib/postgresql/data postgres:17-alpine \
+          pg_basebackup -D /var/lib/postgresql/data -Fp -Xs -R -C -S f1_slot \
+          -d "host=leader user=postgres application_name=follower1" >/dev/null 2>&1
+        docker run -d --name follower1 --network repl --cap-add NET_ADMIN -v f1:/var/lib/postgresql/data \
+          postgres:17-alpine -c cluster_name=follower1 >/dev/null
+        docker exec follower1 apk add --no-cache iproute2 iptables >/dev/null 2>&1
+        docker run --rm --network repl -u postgres -v f2:/var/lib/postgresql/data postgres:17-alpine \
+          pg_basebackup -D /var/lib/postgresql/data -Fp -Xs -R -C -S f2_slot \
+          -d "host=leader user=postgres application_name=follower2" >/dev/null 2>&1
+        docker run -d --name follower2 --network repl -v f2:/var/lib/postgresql/data \
+          postgres:17-alpine -c cluster_name=follower2 >/dev/null
+        wait-for "docker exec -u postgres follower1 pg_isready -q" --timeout 60
+        wait-for "docker exec -u postgres follower2 pg_isready -q" --timeout 60
+        docker exec -u postgres leader psql -q -c "ALTER SYSTEM SET synchronous_standby_names = 'follower1'" >/dev/null
+        docker exec -u postgres leader psql -q -c "SELECT pg_reload_conf()" >/dev/null
+        wait-for "docker exec -u postgres leader psql -tAc \"SELECT count(*) FROM pg_stat_replication WHERE sync_state='sync'\" | grep -qx 1" --timeout 30
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "follower1 is recorded as the synchronous standby"
+          run: assert-evidence role --where sync=sync >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "follower2 is recorded as asynchronous"
+          run: assert-evidence role --where sync=async >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "delay on the synchronous link raised commit latency"
+          run: assert-evidence latency --where rose=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the leader still has one synchronous follower after the healing"
+          run: docker exec -u postgres leader psql -tAc "SELECT count(*) FROM pg_stat_replication WHERE sync_state = 'sync'"
+          expect: "1"
+          within: 20
+      solution: |
+        s1=$(docker exec -u postgres leader psql -tAc "SELECT sync_state FROM pg_stat_replication WHERE application_name='follower1'")
+        s2=$(docker exec -u postgres leader psql -tAc "SELECT sync_state FROM pg_stat_replication WHERE application_name='follower2'")
+        cap role name=follower1 sync="$s1"
+        cap role name=follower2 sync="$s2"
+        timeit() { docker exec -u postgres leader sh -c "psql -q -At -c '\\timing on' -c 'INSERT INTO beat DEFAULT VALUES' | sed -n 's/^Time: //p'" | awk '{print $1}'; }
+        before=$(timeit)
+        netsim link leader follower1 --delay 200
+        after=$(timeit)
+        rose=$(awk -v a="$after" -v b="$before" 'BEGIN{print (a>b+100)?"true":"false"}')
+        cap latency rose="$rose"
+        netsim heal leader follower1

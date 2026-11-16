@@ -1,0 +1,486 @@
+id: slis-slos-and-error-budgets-exam
+title: "[[slis-slos-and-error-budgets]] exam: SLIs, SLOs and error budgets"
+intro: |
+  This module's lessons read an SLI off a request log as the proportion of good events over valid
+  events, turn an SLO into an error budget of allowed bad events and minutes, and alert on the burn
+  rate so a page means real harm. The practical part reruns that arithmetic: computing an availability
+  and a latency SLI from a deterministic access log, spending a budget across two incidents, and
+  classifying three scenarios on the burn-rate ladder.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ratio-shape
+    question: 'Why is an SLI almost always defined as the proportion of good events over valid events, rather than a raw number like average latency or queue depth?'
+    options:
+      - text: 'A proportion is bounded between 0 and 1, aggregates cleanly, reads as a percentage, and turns directly into an error budget and a burn-rate alert'
+        correct: true
+      - 'A proportion is cheaper to compute than an average, which matters at high request rates'
+      - 'Raw numbers cannot be measured at the load balancer, only inside the service'
+      - 'The ratio form is required by the SLA contract, so it is a legal rather than a technical choice'
+    explain: 'The ratio form is what makes the rest of SLO practice work. Bounded in [0,1], one minus the target is a well-defined error budget, and the rate at which you consume it is a burn rate you can alert on. A metric that runs to infinity has no complement to spend and no natural budget.'
+
+  - id: e-vantage
+    question: 'Your service reports 99.99% availability from its application handler, but users complain. What is the most likely measurement error?'
+    options:
+      - text: 'The SLI is measured inside the service, so it misses requests that never reached the handler -- queue overflows, TLS timeouts, restarts -- which are exactly the ones users felt'
+        correct: true
+      - 'The SLI counts 4xx client errors as failures, dragging the number down unfairly'
+      - 'The handler-side number is the user''s number by definition, so the complaints must be about latency'
+      - 'The window is too short for 99.99% to be meaningful, so the number is noise'
+    explain: 'An SLI measured inside the service inherits the gray-failure lie: it can only count requests that arrived at the place doing the counting, so anything that failed before the handler is invisible, and those are the requests the user actually experienced. Counting 4xx would push the number down, not up. Measure as close to the user as you can.'
+
+  - id: e-valid-set
+    question: 'A request arrives with a malformed body and gets a 400. How should it count in an availability SLI, and why?'
+    options:
+      - text: 'It is excluded from the valid set entirely -- neither good nor bad -- because a client''s typo is not the service failing to serve; 5xx stays in, and 429 is the exception that counts against you'
+        correct: true
+      - 'It counts as a bad event, since any non-2xx response is a failure'
+      - 'It counts as a good event, since the service responded quickly'
+      - 'It is excluded only if the client retries successfully afterward'
+    explain: 'Counting a 400 or 404 as a failure punishes you for your users'' mistakes and makes the SLI react to things no engineering can fix. The standard move excludes 4xx from valid entirely, keeping the ones that are really yours like 429. Writing that rule down once stops a team re-litigating it every incident.'
+
+  - id: e-avail-arith
+    question: 'A log has 975 successes (2xx), 20 client errors (4xx) and 5 server errors (5xx) out of 1000 requests. What is the availability SLI, excluding client errors?'
+    options:
+      - text: 'About 99.49% -- good over valid is 975 / (1000 - 20) = 975 / 980'
+        correct: true
+      - '97.5% -- good over all requests, 975 / 1000'
+      - '99.5% -- (1000 - 5) / 1000, counting only server errors as failures'
+      - '95.0% -- (975 - 20) / 1000, subtracting the client errors from the good count'
+    explain: 'Valid is everything except the 4xx: 1000 - 20 = 980. Good is the 975 successes. The SLI is 975/980 = 99.49%. Had you counted the 4xx as failures the denominator would be 1000 and the number would read 97.5% for mistakes that were never yours to fix. Excluding them is measuring the right thing, not cheating.'
+
+  - id: e-latency-sli
+    question: 'A latency SLI has the same good-over-valid shape as availability. What turns a continuous latency into a good/bad decision, and over which events is it measured?'
+    options:
+      - text: 'A threshold -- "good" is "served in under 300ms" -- measured over the requests you actually served (the 2xx), since the latency of a request you failed is the availability SLI''s story'
+        correct: true
+      - 'The mean latency, measured over every request including failures'
+      - 'The p99, measured over the 4xx client errors only'
+      - 'There is no threshold; latency is kept as a raw number, not an SLI'
+    explain: 'Latency gets the same ratio form by picking a threshold that splits served requests into fast and slow -- the fraction of 2xx served under the bar. You measure it over the requests you served, because a request you failed is already counted against availability; its latency is a separate story you do not double-count.'
+
+  - id: e-defensible-slo
+    question: 'A service''s measured availability SLI is 99.49%. A manager asks for a 99.9% SLO because a competitor advertises three nines. Why is that SLO indefensible as stated?'
+    options:
+      - text: 'Nothing in the current system delivers 99.9%, so the target is out of compliance from day one; a defensible SLO is grounded in measured performance and the point where users are actually happy'
+        correct: true
+      - '99.9% is mathematically impossible to measure over a 28-day window'
+      - 'An SLO must always equal the SLA, and no SLA has been signed yet'
+      - 'Three nines is always too strict for any service, so the target should be 99%'
+    explain: 'A target is defensible when the service can hold it and when meeting it means users are happy. Setting 99.9% against a service doing 99.49% declares you non-compliant immediately and tells you nothing actionable. Either invest until the service reliably clears 99.9% and adopt it, or set the objective near the measured happiness point. Matching a slide is not a reason.'
+
+  - id: e-slo-vs-sla
+    question: 'Your SLA with a customer promises 99.9% availability with service credits if you miss. What should your internal SLO be?'
+    options:
+      - text: 'Stricter than the SLA -- for example 99.95% -- so you are paging yourselves and reacting well before you are at risk of owing credits'
+        correct: true
+      - 'Exactly 99.9%, identical to the SLA, so the two numbers never disagree'
+      - 'Looser than the SLA -- for example 99.5% -- so you do not page yourselves for problems the contract tolerates'
+      - 'There should be no internal SLO; the SLA is the only target that matters because it has money attached'
+    explain: 'The SLO is the engineering line and the SLA is the legal line, and you want the engineers to move first. An objective tighter than the contract means that by the time you near a breach you have already been responding, with budget and time to recover before credits are owed. Matching them removes the margin; running looser defeats the purpose.'
+
+  - id: e-why-not-100
+    question: 'Why is a target of 100% availability not merely expensive but a category error?'
+    options:
+      - text: 'It leaves an error budget of exactly zero, which forbids any deploy, any tolerated dependency hiccup and any experiment -- so it makes the service unable to improve, which over time makes it less reliable'
+        correct: true
+      - 'It is impossible to measure 100% because every metric has rounding error'
+      - 'It would require more nines than any hardware can physically deliver'
+      - 'It equals the SLA, so there is no engineering margin left'
+    explain: 'The error budget is one minus the SLO, so 100% is a zero budget: no deploy, no migration, no dependency ever failing. A zero budget does not make you maximally reliable; it makes you unable to change, and a service that cannot change with a changing world becomes less reliable. The right SLO is the loosest one that keeps users happy.'
+
+  - id: e-budget-def
+    question: 'A service has an SLO of 99.95%. What is its error budget over a 30-day window, in minutes of allowed downtime?'
+    options:
+      - text: 'About 21.6 minutes: the budget fraction is 1 - 0.9995 = 0.0005, times 43200 minutes in the window'
+        correct: true
+      - 'About 43.2 minutes, the same as any three- or four-nines service'
+      - 'Zero, because 99.95% rounds to 100% for budgeting purposes'
+      - 'About 216 minutes: the budget is 0.5% of the window'
+    explain: 'The error budget is one minus the SLO, as a fraction, times the window. 1 - 0.9995 = 0.0005, and 0.0005 * 43200 minutes is 21.6 minutes. It sits halfway between the 99.9% budget (43.2 min) and the 99.99% budget (4.32 min), as you would expect for a target halfway between them in nines.'
+
+  - id: e-table-of-nines
+    question: 'Why does adding one nine to an availability target -- say from 99.9% to 99.99% -- cut the error budget by roughly a factor of ten?'
+    options:
+      - text: 'The budget is 1 minus the target, and each added nine makes that complement ten times smaller, so the allowed downtime drops from tens of minutes to minutes to seconds'
+        correct: true
+      - 'The budget scales with the square of the number of nines, so the drop is closer to a factor of a hundred'
+      - 'Adding a nine doubles the window length, which halves the budget per unit time'
+      - 'It does not; the budget stays roughly constant and only the measurement precision changes'
+    explain: '99.9% leaves 0.001; 99.99% leaves 0.0001; 99.999% leaves 0.00001. Each nine makes the complement ten times smaller, so over a fixed window the allowed downtime falls by ten: 43 minutes, 4 minutes, 26 seconds. That tenfold cut in freedom to change is why each nine costs roughly an order of magnitude more effort.'
+
+  - id: e-30d-budget
+    question: 'A 99.9% SLO over a 30-day window gives how much allowed downtime, and what does that number have to cover?'
+    options:
+      - text: 'About 43.2 minutes -- and it must cover every deploy blip, dependency outage and bad config push across the whole month, added together'
+        correct: true
+      - 'About 43.2 minutes, but only for unplanned outages; deploys are exempt'
+      - 'About 7.2 hours, since 0.1% of a month is several hours'
+      - 'About 4.3 minutes, the same as a four-nines service'
+    explain: '0.001 times 43200 minutes is 43.2 minutes. That is the entire permission a 99.9% service has to be fully down across a month, and it is a single pooled budget: every deploy blip, dependency hiccup and config mistake spends from the same 43 minutes, which is why you spend it deliberately.'
+
+  - id: e-exhausted-policy
+    question: 'A 99.9% service (43.2 min monthly budget) has already spent 50 minutes of downtime this window. Under a standard error budget policy, what happens next?'
+    options:
+      - text: 'The budget is negative and the SLO is missed, so risky changes are frozen and effort shifts to reliability until the window rolls over or enough is paid back'
+        correct: true
+      - 'Nothing changes until the window ends; the budget is only reported retrospectively'
+      - 'The window immediately resets and the budget refills, because you cannot spend more than you have'
+      - 'The service must be taken down until the next window to stop accruing more errors'
+    explain: 'Exhausting the budget triggers a pre-agreed policy, not a debate. 50 minutes against 43.2 puts you nearly 7 minutes over, the SLO is missed, and the agreement is that risky changes stop and the team invests in reliability until the rolling window refills or reliability work buys some back. Taking the service down would spend yet more budget.'
+
+  - id: e-currency
+    question: 'What problem does framing reliability as an error budget actually solve inside an organisation?'
+    options:
+      - text: 'It gives the feature team and the reliability team one shared number, so velocity wins by default while the budget is healthy and reliability wins by default when it is spent -- ending the tug of war with data instead of opinions'
+        correct: true
+      - 'It eliminates outages, because a team with a budget never ships anything risky'
+      - 'It replaces the SLA, so the organisation no longer needs a contract with customers'
+      - 'It lets the reliability team veto any deploy at any time'
+    explain: 'The budget''s real value is political. Without it, the people shipping features and the people keeping the service up argue endlessly because they measure different things. The budget gives both the same number from the users'' experience: healthy budget means ship, spent budget means stabilise, and the meter decides. It does not eliminate outages or replace the SLA, and it is the opposite of an arbitrary veto -- it is a rule agreed in advance.'
+
+  - id: e-never-spend
+    question: 'A team is proud that their service never spends any of its error budget. Why is that not the unqualified good it sounds like?'
+    options:
+      - text: 'A service that never spends its budget is too conservative -- it is buying reliability users cannot feel at the cost of deploys, experiments and improvements they would have valued'
+        correct: true
+      - 'It means the SLI is being measured wrong, since every real service has some errors'
+      - 'It means the SLO is too loose and should be tightened until the budget is spent'
+      - 'It is always the ideal; an unspent budget is the goal of reliability engineering'
+    explain: 'The budget is a resource to spend on the things that make a service good but risk making it briefly worse: deploys, migrations, experiments. Never touching it means you are not shipping the changes it was meant to fund, buying reliability past the point users notice. The right posture is to spend it at a sustainable rate, not to hoard it.'
+
+  - id: e-burn-def
+    question: 'A service has a 99.9% SLO. Its measured error ratio over the last hour is 0.4%. What is the burn rate, and what does it mean?'
+    options:
+      - text: 'Burn rate 4: the error ratio 0.004 divided by the budget fraction 0.001, meaning it is draining the 30-day budget four times faster than sustainable, exhausting it in about 7.5 days'
+        correct: true
+      - 'Burn rate 0.4, because the burn rate is just the error percentage'
+      - 'Burn rate 0.004, the raw error ratio, which is below 1 so there is nothing to worry about'
+      - 'Burn rate 400, because you multiply the error ratio by the window in hours'
+    explain: 'Burn rate is the observed error ratio divided by the budget fraction (1 minus the SLO). Here 0.004 / 0.001 = 4. A burn rate of 1 would consume the whole budget over the window exactly; a burn rate of 4 consumes it four times as fast, in roughly 720/4 = 180 hours. The burn rate is proportional to harm and to how long you have.'
+
+  - id: e-threshold-deriv
+    question: 'Over a 30-day (720-hour) window, you want an alert for "we are on track to burn 5% of the budget in 6 hours." What burn-rate threshold is that?'
+    options:
+      - text: '6.0: the fraction 0.05 times the ratio of the SLO window to the alert window, 720/6, which is 0.05 * 120'
+        correct: true
+      - '0.05, the budget fraction itself, because the window cancels out'
+      - '36.0: 5% times 720 divided by 1 hour'
+      - '0.5, because 5% of the budget is half of the 10% ticket threshold'
+    explain: 'The threshold is (budget fraction to spend) divided by (alert window / SLO window): 0.05 / (6/720) = 0.05 * 120 = 6.0. This is the workbook''s slower page: a sustained degradation that burns 5% of the month in six hours, pairing a 6-hour long window with a 30-minute short one.'
+
+  - id: e-multiwindow
+    question: 'Why do the burn-rate page alerts require both a long window (say 1 hour) and a short window (say 5 minutes) to be over the threshold, instead of just the long window?'
+    options:
+      - text: 'The long window gives precision -- it ignores brief blips -- while the short window gives speed to fire and, crucially, a fast reset so the page clears promptly once the incident ends instead of lingering on stale data'
+        correct: true
+      - 'The two windows are averaged together to reduce measurement noise in the error ratio'
+      - 'The short window is only a backup in case the long-window metric fails to scrape'
+      - 'Using two windows halves the number of alerts by requiring two acknowledgements'
+    explain: 'A single long window is slow to fire on a sudden outage and, worse, keeps paging after a brief spike is over because the average still remembers it. Requiring the short window too means the alert fires while the problem is still happening and clears quickly when it stops, while the long window refuses to page on a two-second blip. Long window: is it real; short window: is it still happening.'
+
+  - id: e-regression
+    question: 'A dependency upgrade raises a 99.9% service''s error ratio to a steady 0.12%. How does burn-rate alerting handle it, and why is that better than a static threshold?'
+    options:
+      - text: 'Burn rate is 1.2 -- below the 14.4 page threshold so no one is woken, but above 1 over the 3-day window so it files a ticket; a static 0.1% threshold would have paged at 3am, and a 1% threshold would have missed it entirely'
+        correct: true
+      - 'Burn rate is 1.2, which is above 1, so it pages immediately like any burn over 1'
+      - 'Burn rate is below 1, so burn-rate alerting ignores it, which is correct for a small regression'
+      - 'Burn-rate alerting cannot detect a steady low error rate; only a static threshold can'
+    explain: 'At 0.12% against a 0.1% budget the burn rate is 1.2 -- a real problem, eating the budget faster than it refills, but not an emergency. The ladder routes it to a ticket. A static 0.1% threshold would page for something non-urgent, and a static 1% threshold would let it bleed for days. Measuring budget impact rather than raw rate gets both the detection and the severity right.'
+
+  - id: e-static-bad
+    question: 'Why is a static threshold like "page if the error rate exceeds 1%" both too noisy and too blind?'
+    options:
+      - text: 'Too noisy because a one-second blip to 5% fires a page that clears before you open the laptop; too blind because a steady 0.5% stays under the line yet burns a 99.9% budget five times faster than it refills'
+        correct: true
+      - 'Too noisy because 1% is too high and too blind because 1% is too low -- no single number can be right'
+      - 'Because a static threshold can only be set on latency, not on error rate'
+      - 'Because it pages on every error, including client 4xx errors'
+    explain: 'Error rate at an instant is not what you care about. A transient spike trips the threshold and then clears itself -- pure noise that trains people to ignore the pager. A steady 0.5%, below 1%, never pages but is a burn rate of 5 against a 99.9% service and will miss the SLO. The burn rate is the quantity proportional to budget impact, which is why you alert on it.'
+
+  - id: e-ladder
+    question: 'The workbook''s canonical burn-rate ladder for a 99.9% SLO is page at 14.4, page at 6, ticket at 1. Where do those come from?'
+    options:
+      - text: 'Each is "spend X% of the budget in H hours" converted to a burn rate: 2% in 1h is 14.4, 5% in 6h is 6, 10% in 3 days is 1 -- trading severity against window length'
+        correct: true
+      - 'They are fixed constants that apply to every service regardless of SLO or window'
+      - 'They are the three-, four- and five-nines downtime figures in minutes'
+      - 'They are chosen so each is exactly double the last, with no other meaning'
+    explain: 'You decide how much budget a single alert''s worth of trouble may consume and convert it: 2% in 1h over a 720h window is 0.02*720 = 14.4 (page now), 5% in 6h is 6 (slower page for a sustained degradation), 10% in 3 days is 1 (a ticket for a bleed that is real but not urgent). Severity matches budget impact.'
+
+  - id: e-sustainable-burn
+    question: 'Why is it wrong to page on any burn rate above zero?'
+    options:
+      - text: 'A burn rate up to 1 is sustainable -- it spends the budget no faster than the window refills it, which is what the budget is for -- so paging on every non-zero burn recreates the noise problem'
+        correct: true
+      - 'A burn rate above zero always means an outage, so paging is correct'
+      - 'Burn rates below 1 are measurement error and should be treated as zero'
+      - 'Paging on any burn rate is fine; the ladder only decides the message text'
+    explain: 'A burn rate of 1 exactly exhausts the budget over the window, so anything at or below 1 is spending at or under the sustainable rate the budget grants. Paging on every non-zero burn would fire constantly for normal operation and retrain people to ignore the pager. You page only when the burn is fast enough to threaten the SLO soon.'
+
+  - id: e-burn-one
+    question: 'What does a burn rate of exactly 1 mean over the SLO window?'
+    options:
+      - text: 'You are draining the error budget at precisely the pace that uses all of it, and no more, over the whole window -- sustainable, if unexciting'
+        correct: true
+      - 'You have already exhausted the budget and the SLO is missed'
+      - 'You are using none of the budget, since 1 is the neutral value'
+      - 'You will exhaust the budget in one hour regardless of the window'
+    explain: 'Burn rate is error ratio over budget fraction, so a burn of 1 means the observed error ratio equals the budget fraction: you spend exactly the budget over the full window and no more. A burn of 2 exhausts a 30-day budget in 15 days; a burn of 100 in about seven hours. One is the line between sustainable and not.'
+
+  - id: e-grade-arith
+    question: 'The practical tasks compute these figures with awk and capture a verdict, then assert on the verdict. Since the log is deterministic, why capture a verdict at all instead of checking a live value?'
+    options:
+      - text: 'The checks read captured evidence rather than racing a live computation, which is the course''s evidence contract; the deterministic figures make the captured values exact, so the verdict is a stable record the check asserts on'
+        correct: true
+      - 'assert-evidence cannot run awk, so the value must be pre-computed'
+      - 'The figures are random, so only a verdict is stable'
+      - 'Capturing is required because the log changes while the check runs'
+    explain: 'The course grades by asserting an invariant on captured evidence, not by re-running a live computation inside the check. Here the log and the arithmetic are deterministic, so the captured SLI, budget and burn figures are exact, and the check asserts on that recorded verdict -- the same contract the chaos labs use, applied to numbers that happen to be fixed.'
+
+  - id: e-cmd-server-errors
+    kind: command
+    question: 'Count the server errors (5xx) in the access log `events.log`.'
+    accept:
+      - 'awk ''$1>=500'' events.log | wc -l'
+    pattern: '^awk ''\$1>=500'' events\.log \| wc -l$'
+    explain: 'The first field is the status code, so selecting the lines with status at least 500 and counting them gives the server errors, the failures that are genuinely the service''s.'
+
+  - id: e-cmd-valid
+    kind: command
+    question: 'Count the valid events in `events.log` -- everything except the 4xx client errors.'
+    accept:
+      - 'awk ''$1<400 || $1>=500'' events.log | wc -l'
+    pattern: '^awk ''\$1<400 \|\| \$1>=500'' events\.log \| wc -l$'
+    explain: 'Valid excludes the 4xx, so you keep statuses below 400 or at 500 and above. This is the denominator of the availability SLI -- the requests you were on the hook for.'
+
+  - id: e-cmd-good
+    kind: command
+    question: 'Count the good events (successful 2xx) in `events.log`.'
+    accept:
+      - 'awk ''$1>=200 && $1<300'' events.log | wc -l'
+    pattern: '^awk ''\$1>=200 && \$1<300'' events\.log \| wc -l$'
+    explain: 'The 2xx are the successes -- the numerator of the availability SLI. Good over valid is the proportion of the requests you owned that you actually served.'
+
+  - id: e-cmd-fast-served
+    kind: command
+    question: 'Count the fast served requests in `events.log`: 2xx responses whose latency (field two) is under 300ms.'
+    accept:
+      - 'awk ''$1>=200 && $1<300 && $2<300'' events.log | wc -l'
+    pattern: '^awk ''\$1>=200 && \$1<300 && \$2<300'' events\.log \| wc -l$'
+    explain: 'The latency SLI is the fraction of served requests that cleared a threshold, so you count the 2xx with a latency under the 300ms bar, measured over the requests you actually served.'
+
+  - id: e-cmd-gen-log
+    kind: command
+    question: 'Generate the deterministic 1000-line access log `events.log` the lesson uses.'
+    accept:
+      - 'awk ''BEGIN{for(i=1;i<=1000;i++){ if(i%200==0)s=503; else if(i%40==0)s=400; else s=200; lat=(i%33==0)?500:50; print s, lat }}'' > events.log'
+    pattern: '^awk ''BEGIN\{.+\}'' > events\.log$'
+    explain: 'The BEGIN block writes one status and latency per line with a fixed pattern of 5xx, 4xx and 2xx, so the SLI numbers are exact and the lesson is reproducible -- every column is one a real load-balancer log already has.'
+
+  - id: e-cmd-avail-pct
+    kind: command
+    question: 'Print the availability SLI as a percentage to four decimals, for 975 good events over 980 valid events.'
+    accept:
+      - 'awk ''BEGIN{printf "%.4f%%\n", 100*975/980}'''
+    pattern: '^awk ''BEGIN\{printf .+\}''$'
+    explain: 'good over valid is 975/980; times 100 gives 99.4898%, the proportion of the requests you owned that you served, printed to four decimals so the comparison with an SLO is exact.'
+
+  - id: e-cmd-meets
+    kind: command
+    question: 'Print whether a measured availability of 99.4898% meets a 99.9% objective.'
+    accept:
+      - 'awk ''BEGIN{sli=99.4898; slo=99.9; print (sli>=slo)?"MEETS 99.9%":"MISSES 99.9%"}'''
+    pattern: '^awk ''BEGIN\{sli=99\.4898.+\}''$'
+    explain: 'The service doing 99.49% is below a 99.9% target, so the comparison prints MISSES -- which is why a 99.9% SLO set against this service is indefensible from day one.'
+
+  - id: e-cmd-bad-requests
+    kind: command
+    question: 'Print the allowed bad requests for a 99.9% service over a million requests (budget fraction 0.001).'
+    accept:
+      - 'awk ''BEGIN{reqs=1000000; frac=0.001; printf "allowed bad requests = %d of %d\n", reqs*frac, reqs}'''
+    pattern: '^awk ''BEGIN\{reqs=1000000.+\}''$'
+    explain: 'The error budget as a count is the budget fraction times the request volume: 0.001 * 1000000 = 1000 failed requests you can absorb before the SLO is missed.'
+
+  - id: e-cmd-burn
+    kind: command
+    question: 'Print the burn rate and page decision for a sudden outage at a 0.10 error ratio on a 99.9% SLO (budget fraction 0.001, page at burn 14.4).'
+    accept:
+      - 'awk ''BEGIN{bf=0.001; er=0.10; burn=er/bf; printf "burn=%.1f -> page=%s\n", burn, (burn>=14.4)?"true":"false"}'''
+    pattern: '^awk ''BEGIN\{bf=0\.001.+\}''$'
+    explain: 'burn is the error ratio over the budget fraction, 0.10/0.001 = 100, far past the 14.4 page threshold, so the outage pages -- the behaviour a static threshold cannot get right at both ends of the ladder.'
+
+  - id: e-cmd-wc
+    kind: command
+    question: 'Confirm the access log `events.log` has 1000 lines.'
+    accept:
+      - wc -l events.log
+    pattern: '^wc -l events\.log$'
+    explain: 'wc -l counts the lines, confirming the deterministic generator wrote exactly 1000 request records before you compute the SLIs off them.'
+
+practical:
+  intro: |
+    There is no service to run in these tasks -- each is the SLO arithmetic that governs one, computed
+    with awk and captured with cap so the checks assert on a recorded verdict. The access log is
+    deterministic, so every figure is exact; the point is the definitions, not measurement noise.
+  tasks:
+    - id: p-compute-slis
+      title: "Compute an availability SLI and a latency SLI from a log"
+      goal: |
+        Work in `/home/learner/lab/exam-sli`. The setup writes `events.log`, a deterministic access log
+        of 1000 requests, one per line as `status latency_ms`. It contains server errors (5xx), client
+        errors (4xx) and successes (2xx), and some successes are slow.
+
+        Treat client errors as not your fault: exclude 4xx from the valid set entirely. Then compute and
+        capture:
+
+        1. `cap counts valid=<n> good=<n> server_err=<n>` -- the valid events (everything except 4xx), the
+           good events (2xx), and the server errors (5xx).
+        2. `cap avail pct=<p>` -- the availability SLI as `good / valid`, as a percentage to four decimal
+           places (use `printf "%.4f"`).
+        3. `cap latency pct=<p>` -- the latency SLI: of the 2xx requests, the fraction served in under
+           300ms, as a percentage to four decimals.
+        4. `cap verdict meets_999=<true|false>` -- whether the availability SLI meets a 99.9% objective.
+
+        Every number here is exact because the log is deterministic; the point is the definitions.
+      folder: /home/learner/lab/exam-sli
+      hints:
+        - "Valid events are everything that is not a 4xx: awk '$1<400 || $1>=500' events.log | wc -l gives 980."
+        - "Good events are the 2xx; fast served requests are 2xx with latency under 300: awk '$1>=200 && $1<300 && $2<300'."
+        - "Compute a percentage with awk 'BEGIN{printf \"%.4f\", 100*g/v}' and the boolean with awk 'BEGIN{print (sli>=99.9)?\"true\":\"false\"}'."
+      setup: |
+        mkdir -p /home/learner/lab/exam-sli
+        cd /home/learner/lab/exam-sli
+        : > /tmp/evidence.jsonl
+        awk 'BEGIN{for(i=1;i<=1000;i++){ if(i%200==0)s=503; else if(i%40==0)s=400; else s=200; lat=(i%33==0)?500:50; print s, lat }}' > events.log
+      checks:
+        - name: "The three populations were counted correctly"
+          run: assert-evidence counts --where valid=980 >/dev/null 2>&1 && assert-evidence counts --where good=975 >/dev/null 2>&1 && assert-evidence counts --where server_err=5 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The availability SLI is good over valid, four decimals"
+          run: assert-evidence avail --where pct=99.4898 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The latency SLI counts fast 2xx over served 2xx"
+          run: assert-evidence latency --where pct=96.9231 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The service misses a reflexive 99.9% objective"
+          run: assert-evidence verdict --where meets_999=false >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-sli
+        valid=$(awk '$1<400 || $1>=500' events.log | wc -l)
+        good=$(awk '$1>=200 && $1<300' events.log | wc -l)
+        server_err=$(awk '$1>=500' events.log | wc -l)
+        served=$good
+        fast=$(awk '$1>=200 && $1<300 && $2<300' events.log | wc -l)
+        avail=$(awk -v g="$good" -v v="$valid" 'BEGIN{printf "%.4f", 100*g/v}')
+        lat=$(awk -v f="$fast" -v s="$served" 'BEGIN{printf "%.4f", 100*f/s}')
+        meets=$(awk -v s="$avail" 'BEGIN{print (s>=99.9)?"true":"false"}')
+        cap counts valid="$valid" good="$good" server_err="$server_err" >/dev/null 2>&1
+        cap avail pct="$avail" >/dev/null 2>&1
+        cap latency pct="$lat" >/dev/null 2>&1
+        cap verdict meets_999="$meets" >/dev/null 2>&1
+
+    - id: p-spend-the-budget
+      title: "Turn an SLO into a budget and spend it"
+      goal: |
+        Work in `/home/learner/lab/exam-budget`. There is no service here -- this is the budget arithmetic
+        that governs one. Use a 30-day window, which is `43200` minutes.
+
+        Compute and capture, all with `awk` and `cap`:
+
+        1. `cap budget slo999_min=<m> slo99_min=<m> slo9999_min=<m>` -- the allowed downtime in minutes
+           for SLOs of 99.9%, 99% and 99.99%, each to one decimal place. (The budget fraction is
+           `(100-slo)/100`; multiply by the window.)
+        2. `cap spend1 remaining_min=<m> freeze=<true|false>` -- after a single 20-minute incident against
+           the 99.9% budget: the remaining minutes (one decimal) and whether the policy freezes risky
+           changes (freeze is true only when remaining is at or below zero).
+        3. `cap spend2 remaining_min=<m> freeze=<true|false>` -- after a second, 30-minute incident in the
+           same window (so 50 minutes spent in total against the 99.9% budget): remaining and freeze.
+
+        The 99.9% budget is 43.2 minutes, so the first incident leaves you in the black and the second
+        puts you under.
+      folder: /home/learner/lab/exam-budget
+      hints:
+        - "Allowed downtime for an SLO: awk -v slo=99.9 'BEGIN{printf \"%.1f\", 43200*(100-slo)/100}' gives 43.2."
+        - "Remaining is budget minus cumulative spend; the second incident is 20+30 = 50 minutes total, not 30."
+        - "Freeze when remaining is at or below zero: awk -v r=\"$rem\" 'BEGIN{print (r<=0)?\"true\":\"false\"}'."
+      setup: |
+        mkdir -p /home/learner/lab/exam-budget
+        cd /home/learner/lab/exam-budget
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "The three budgets match the table of nines"
+          run: assert-evidence budget --where slo999_min=43.2 >/dev/null 2>&1 && assert-evidence budget --where slo99_min=432.0 >/dev/null 2>&1 && assert-evidence budget --where slo9999_min=4.3 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "After one 20-minute incident the budget remains and nothing freezes"
+          run: assert-evidence spend1 --where remaining_min=23.2 >/dev/null 2>&1 && assert-evidence spend1 --where freeze=false >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "After 50 minutes spent the budget is negative and the policy freezes"
+          run: assert-evidence spend2 --where remaining_min=-6.8 >/dev/null 2>&1 && assert-evidence spend2 --where freeze=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-budget
+        win=43200
+        b999=$(awk -v w=$win 'BEGIN{printf "%.1f", w*(100-99.9)/100}')
+        b99=$(awk -v w=$win 'BEGIN{printf "%.1f", w*(100-99)/100}')
+        b9999=$(awk -v w=$win 'BEGIN{printf "%.1f", w*(100-99.99)/100}')
+        cap budget slo999_min="$b999" slo99_min="$b99" slo9999_min="$b9999" >/dev/null 2>&1
+        rem1=$(awk -v b="$b999" 'BEGIN{printf "%.1f", b-20}')
+        frz1=$(awk -v r="$rem1" 'BEGIN{print (r<=0)?"true":"false"}')
+        cap spend1 remaining_min="$rem1" freeze="$frz1" >/dev/null 2>&1
+        rem2=$(awk -v b="$b999" 'BEGIN{printf "%.1f", b-(20+30)}')
+        frz2=$(awk -v r="$rem2" 'BEGIN{print (r<=0)?"true":"false"}')
+        cap spend2 remaining_min="$rem2" freeze="$frz2" >/dev/null 2>&1
+
+    - id: p-burn-rate-ladder
+      title: "Classify three scenarios on the burn-rate ladder"
+      goal: |
+        Work in `/home/learner/lab/exam-burn`. There is no service here -- you are running measured error
+        ratios through the alerting policy for a 99.9% SLO, so the budget fraction is `0.001`.
+
+        The policy ladder is: page if burn >= 14.4 (fast) or burn >= 6 (slower); otherwise file a ticket if
+        burn >= 1; otherwise no alert. Compute `burn = error_ratio / 0.001` for each scenario, to one
+        decimal place, and capture the classification:
+
+        1. Sudden outage, error ratio `0.10`. Capture `cap outage rate=<b> page=<true|false>`.
+        2. Healthy service, error ratio `0.0005`. Capture
+           `cap healthy rate=<b> page=<true|false> ticket=<true|false>`.
+        3. Slow regression, error ratio `0.0012`. Capture
+           `cap regression rate=<b> page=<true|false> ticket=<true|false>`.
+
+        The outage pages, the healthy service is silent, and the regression files a ticket without paging.
+      folder: /home/learner/lab/exam-burn
+      hints:
+        - "Burn rate: awk -v er=0.10 'BEGIN{printf \"%.1f\", er/0.001}' gives 100.0."
+        - "Page when burn is at or above 14.4 or at or above 6: awk -v b=\"$burn\" 'BEGIN{print (b>=14.4 || b>=6)?\"true\":\"false\"}'."
+        - "Ticket when not paging and burn is at or above 1; for the healthy case burn 0.5 is below 1, so ticket is false."
+      setup: |
+        mkdir -p /home/learner/lab/exam-burn
+        cd /home/learner/lab/exam-burn
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "The sudden outage pages at burn 100"
+          run: assert-evidence outage --where rate=100.0 >/dev/null 2>&1 && assert-evidence outage --where page=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The healthy service at burn 0.5 is silent"
+          run: assert-evidence healthy --where rate=0.5 >/dev/null 2>&1 && assert-evidence healthy --where page=false >/dev/null 2>&1 && assert-evidence healthy --where ticket=false >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The slow regression at burn 1.2 files a ticket without paging"
+          run: assert-evidence regression --where rate=1.2 >/dev/null 2>&1 && assert-evidence regression --where page=false >/dev/null 2>&1 && assert-evidence regression --where ticket=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-burn
+        classify() {
+          er="$1"
+          burn=$(awk -v e="$er" 'BEGIN{printf "%.1f", e/0.001}')
+          page=$(awk -v b="$burn" 'BEGIN{print (b>=14.4 || b>=6)?"true":"false"}')
+          ticket=$(awk -v b="$burn" -v p="$page" 'BEGIN{print (p=="false" && b>=1)?"true":"false"}')
+          echo "$burn $page $ticket"
+        }
+        set -- $(classify 0.10);    cap outage rate="$1" page="$2" >/dev/null 2>&1
+        set -- $(classify 0.0005);  cap healthy rate="$1" page="$2" ticket="$3" >/dev/null 2>&1
+        set -- $(classify 0.0012);  cap regression rate="$1" page="$2" ticket="$3" >/dev/null 2>&1

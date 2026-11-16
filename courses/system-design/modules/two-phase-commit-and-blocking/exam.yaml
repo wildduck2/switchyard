@@ -1,0 +1,490 @@
+id: two-phase-commit-and-blocking-exam
+title: "[[two-phase-commit-and-blocking]] exam: Two-phase commit and its blocking"
+intro: |
+  This module's lessons run two-phase commit across two PostgreSQL resource managers with
+  PREPARE TRANSACTION and COMMIT PREPARED, then kill the coordinator inside the in-doubt window and
+  watch the prepared transaction sit there holding its locks. The practical part rebuilds that lab:
+  commit a transfer across two servers, leave a coordinator dead between the vote and the decision and
+  prove the lock is stuck across a restart, and recover an in-doubt transaction from a durable
+  decision log.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-local-does-not-generalise
+    question: 'Why does the single-machine definition of "committed" not survive the step to a transaction spread across two databases?'
+    options:
+      - text: 'On one machine "committed" is one commit record reaching one disk via one fsync; across two databases there are two independent logs and two independent fsyncs, so one side can commit and the other fail with nothing tying the two outcomes together'
+        correct: true
+      - 'Network latency makes the second commit arrive too late to be counted as part of the same transaction'
+      - 'Two databases cannot share a transaction id, so neither knows the other is involved'
+      - 'It does carry over: a cross-database transaction is atomic as long as both servers use write-ahead logging'
+    explain: 'Atomicity on one node is defined by a single durable write -- the commit record is on disk or it is not. Two databases have two logs and two fsyncs, and no single write decides the matter for both, so A can commit then crash before B, or B can refuse after A committed. 2PC exists to put back the one decision point the second disk took away.'
+
+  - id: e-naive-commit-order
+    question: 'The naive fix is "tell A to commit, wait for its ok, then tell B to commit". Why does it fail?'
+    options:
+      - text: 'If B then refuses, A has already committed and a committed transaction cannot be recalled, so you are left with exactly the split you were trying to prevent'
+        correct: true
+      - 'A and B commit at slightly different times, so a reader can briefly see one change without the other'
+      - 'B always refuses when A has already committed, because the transaction id is already in use'
+      - 'It works, as long as A and B are the same version of PostgreSQL'
+    explain: 'Committing one side before you know the other can follow is the bug. A commit is by definition irreversible, so if B refuses after A committed, you cannot undo A. The rule 2PC enforces is the opposite: nobody commits until everybody has promised they can.'
+
+  - id: e-prepare-promise
+    question: 'A participant answers yes to prepare. What has it actually committed to?'
+    options:
+      - text: 'It has made the transaction durable enough to commit even across a crash, holds every lock the transaction took, and has given up the right to abort on its own -- the outcome is now the coordinator''s to choose'
+        correct: true
+      - 'It has committed its half and made the change visible to other readers'
+      - 'It will commit only if it does not crash before phase two'
+      - 'Nothing binding: it can still switch its vote to no in phase two if a conflict appears'
+    explain: 'The yes vote is the expensive part of 2PC. The participant forces enough to its log to honour the commit across a restart, holds its locks, and surrenders the ability to decide abort. If it could change its mind in phase two, prepare would guarantee nothing. That promise is what makes the group''s commit atomic, and also what puts the participant in doubt.'
+
+  - id: e-prepared-invisible
+    question: 'On a PostgreSQL participant a transaction has been PREPAREd but not yet committed. What does a fresh session reading the affected row see?'
+    options:
+      - text: 'The old value: the prepared change is durable but not committed, so it is invisible to every other transaction until COMMIT PREPARED runs'
+        correct: true
+      - 'The new value, because PREPARE TRANSACTION writes the change into the table immediately'
+      - 'An error, because the row is locked by the prepared transaction'
+      - 'Whichever value its snapshot caught, depending on whether it started before or after the PREPARE'
+    explain: 'Prepared is the in-doubt state: the change is forced to durable storage so the yes vote survives a crash, but it has not committed, so no other snapshot sees it. A fresh read returns the pre-transaction value. No observer ever sees Alice debited while Bob is uncredited, because neither change is visible until the coordinator commits both.'
+
+  - id: e-two-phases
+    question: 'What are the two phases of 2PC, and who drives them?'
+    options:
+      - text: 'A coordinator runs phase one (prepare -- collect a vote from each participant) and phase two (the decision -- commit if all voted yes, abort otherwise, delivered to all)'
+        correct: true
+      - 'Each participant runs its own two phases independently and they compare results afterwards'
+      - 'Phase one replicates the data and phase two checks the checksums'
+      - 'A leader is elected in phase one and it commits alone in phase two'
+    explain: 'The coordinator is the component driving the transaction, often a library in the application. Phase one asks each participant to prepare and gathers the votes; phase two counts them and sends one verdict -- commit if unanimous yes, abort if anyone voted no or did not answer -- to everyone.'
+
+  - id: e-single-decision-point
+    question: 'Where in 2PC is the moment analogous to the single fsync that makes a local commit real?'
+    options:
+      - text: 'The coordinator writing down its phase-two decision: once that is recorded the transaction has happened (or not) for the whole group, and phase two is just delivering the news'
+        correct: true
+      - 'Each participant''s PREPARE, since that is when the change reaches disk'
+      - 'The first participant to answer yes, which fixes the outcome'
+      - 'There is no single point; the outcome is decided jointly by all participants'
+    explain: 'Phase one makes each half durable but decides nothing. The decision is the coordinator''s alone, and the instant it writes that decision is the single point where the outcome becomes real for everyone -- the cross-machine stand-in for one disk''s single commit record.'
+
+  - id: e-atomic-vs-autonomy
+    question: 'What does 2PC buy, and what does it spend to get it?'
+    options:
+      - text: 'It buys atomic commit -- all participants reach the same outcome -- and it spends participant autonomy: between its yes vote and the decision a participant is in doubt, holding locks and unable to choose for itself'
+        correct: true
+      - 'It buys lower latency and spends disk space on the prepared records'
+      - 'It buys availability and spends consistency, the usual CAP trade'
+      - 'It buys nothing a single database does not already give you'
+    explain: 'Atomic commit means everyone ends up committed or everyone aborted. The price is that a yes-voted participant has thrown away its independence: it is in doubt, holding locks, waiting for a decision it cannot make. That window is harmless when nobody fails and ruinous when the coordinator does.'
+
+  - id: e-in-doubt-trap
+    question: 'Why is the prepared state described as a trap with exactly one exit the participant does not hold the key to?'
+    options:
+      - text: 'A yes-voted participant may not abort (another may be about to commit) and may not commit (another may have voted no), so the only safe move is to wait for an external decision'
+        correct: true
+      - 'PostgreSQL physically locks the participant out of its own catalog until the coordinator returns'
+      - 'The participant can leave by timing out, but the timeout is set too long to be useful'
+      - 'It can exit by re-running PREPARE, which resets the vote'
+    explain: 'Having voted yes, the participant has surrendered the right to decide. Aborting could split the group if someone else commits; committing could split it the other way if someone else voted no. With no decision in hand, waiting is the only safe action, and the key -- the decision -- is held only by the coordinator.'
+
+  - id: e-survivors-cannot-decide
+    question: 'The coordinator dies after both participants voted yes but before sending the decision. Why can''t the survivors agree among themselves to finish?'
+    options:
+      - text: 'Two situations -- the coordinator decided commit then died, versus it died before deciding -- look identical to a survivor (yes votes plus unreachable peers) yet demand opposite outcomes, and the distinguishing fact lives only in nodes it cannot reach'
+        correct: true
+      - 'Participants have no network path to each other, only to the coordinator'
+      - 'PostgreSQL forbids COMMIT PREPARED from any session other than the one that prepared'
+      - 'The prepared transactions were rolled back automatically when the coordinator''s connection dropped'
+    explain: 'A survivor seeing all-yes among reachable peers cannot tell whether the coordinator had already decided commit (and must commit) or died undecided (and could abort), because that fact is recorded only where it cannot look. Either guess risks contradicting a decision it could not see, so it must wait -- and that wait is the block. COMMIT PREPARED can in fact run from any session; the obstacle is knowledge, not permission.'
+
+  - id: e-restart-makes-it-worse
+    question: 'You restart the participant whose prepared transaction is stuck. What happens to the in-doubt transaction and its locks?'
+    options:
+      - text: 'They come back exactly as they were -- the prepared state is durable by design, so the transaction is still pending and still holding its locks after the restart'
+        correct: true
+      - 'The restart rolls the prepared transaction back and releases the locks, clearing the jam'
+      - 'The restart commits the prepared transaction, since crash recovery always rolls forward'
+      - 'The locks are released but the prepared transaction remains, so other writers can proceed'
+    explain: 'The prepare vote means "I can still commit this after a crash", so the participant forced it to disk and reinstates it -- locks and all -- on restart. Bouncing the service cannot help; keeping the transaction alive across the crash is the protocol working correctly. The only exit is an explicit COMMIT PREPARED or ROLLBACK PREPARED.'
+
+  - id: e-blast-radius
+    question: 'While the coordinator is dead, an app tries to update a different account on the same participant and it also hangs. Most likely reason?'
+    options:
+      - text: 'That update touches a row the in-doubt transaction locked, so it waits behind a transaction that will not finish until the in-doubt state is resolved'
+        correct: true
+      - 'The whole server is down because one prepared transaction crashes PostgreSQL'
+      - 'A prepared transaction takes a global write lock on the entire database'
+      - 'The app is misconfigured and cannot reach the server'
+    explain: 'The in-doubt transaction holds exactly the locks its statements took -- the rows it wrote and the index or table locks those implied. Anything that conflicts waits, possibly forever, while unrelated rows are served normally. The blast radius is the pinned data, not the whole server.'
+
+  - id: e-lock-timeout-proof
+    question: 'The blocked-writer lab sets lock_timeout to 3s before the UPDATE that cannot get the lock. Why, and what does the resulting error prove?'
+    options:
+      - text: 'Without it the writer would wait forever; with it the writer gives up loudly, and "canceling statement due to lock timeout" proves it failed because the lock was held, not because the row was missing or the value wrong'
+        correct: true
+      - 'It makes the UPDATE succeed by stealing the lock from the prepared transaction after 3 seconds'
+      - 'It rolls the prepared transaction back after 3 seconds, which is why the UPDATE then works'
+      - 'It is only cosmetic; the UPDATE would return instantly either way'
+    explain: 'lock_timeout turns an unbounded wait into a prompt, provable failure. The error names the cause: the statement was cancelled waiting for a lock, which is exactly the in-doubt transaction holding the row. A healthy database is refusing to wait on a dead transaction.'
+
+  - id: e-capture-not-watch
+    question: 'Why does the blocked-lock task capture the outcome with cap and assert it with assert-evidence instead of watching the lock wait live?'
+    options:
+      - text: 'Whether the writer has given up yet depends on the exact instant you look relative to the 3-second timeout, so a live peek grades on timing; capturing the outcome the moment it resolves makes a stable record the check can assert'
+        correct: true
+      - 'cap is required to release the lock so the next check can run'
+      - 'assert-evidence runs faster than psql, so it finishes before the timeout'
+      - 'Checks are not allowed to run psql, only to read evidence files'
+    explain: 'The lock-wait result is transient -- it hangs until the timeout fires. Observing it live races the clock. The evidence contract records the outcome as it happens and then asserts the stable invariant that the write was blocked. The non-transient facts (a row still in pg_prepared_xacts after the coordinator is gone and after a restart) are standing invariants and are asserted directly.'
+
+  - id: e-blocking-intrinsic
+    question: 'Is the coordinator-failure block in 2PC an implementation shortcoming or a property of the protocol?'
+    options:
+      - text: 'A property of the protocol: a yes-voted participant has no safe move without the decision, and the decision lives only in the coordinator, so losing it leaves survivors unable to choose'
+        correct: true
+      - 'An implementation shortcoming: a production-grade 2PC library detects the dead coordinator and finishes the transaction'
+      - 'A PostgreSQL-specific limitation other databases do not have'
+      - 'A consequence of slow disks; faster storage removes the block'
+    explain: 'No cleverness local to the participants removes the block, because the information needed to decide is not present at any surviving node. A smarter library can shorten the window or automate recovery once the coordinator or its log returns, but it cannot let survivors safely decide in the coordinator''s absence. The block is built into keeping the decision in one place.'
+
+  - id: e-flp-shape
+    question: 'How does 2PC''s blocking connect to the impossibility result behind consensus?'
+    options:
+      - text: 'It is the FLP shape: in an asynchronous network where a process can fail, a survivor cannot distinguish a crashed coordinator from a slow one, so it cannot force a safe decision without risking disagreement'
+        correct: true
+      - 'It is unrelated; FLP is about leader election, not commit'
+      - 'FLP says commit is impossible, so 2PC never actually works'
+      - 'A faster network defeats FLP, so 2PC does not really block in modern datacentres'
+    explain: '2PC runs straight into the same wall as consensus: you cannot tell a dead node from a slow one, so you cannot force progress without risking disagreement. The coordinator is a single unreplicated holder of the decision, so losing it loses the only copy and strands the survivors in exactly the undecidable situation the impossibility result describes.'
+
+  - id: e-consensus-adds
+    question: 'Gray and Lamport call 2PC a special case of consensus-based commit. What is the special case, and what does moving to full consensus change?'
+    options:
+      - text: '2PC is consensus commit with a single acceptor (the coordinator); replicating the decision across a quorum of acceptors lets it survive a minority failure, so no single crash loses the decision or blocks the participants'
+        correct: true
+      - '2PC is consensus with a single participant; adding participants makes it non-blocking'
+      - '2PC skips the voting phase consensus requires; adding votes removes the block'
+      - 'There is no real relationship; the comparison is only an analogy'
+    explain: 'In 2PC the decision is held by exactly one acceptor, so a single failure destroys the only copy. A consensus commit such as Paxos Commit stores the decision across a quorum, so a minority can fail without losing it or stalling, and any participant can recover the outcome from the group. The cost is more messages and machines; the gain is a commit that does not block on one crash.'
+
+  - id: e-3pc
+    question: 'What is three-phase commit, and why do production systems that need non-blocking commit reach for consensus instead?'
+    options:
+      - text: 'An older attempt to make atomic commit non-blocking by adding a round so survivors can infer the decision; it is only safe under a synchronous, no-partition model with reliable failure detection, assumptions a real network violates'
+        correct: true
+      - 'A faster version of 2PC that removes one message round; it is non-blocking on any network'
+      - 'A commit protocol that replicates the decision across three acceptors, which is already real consensus'
+      - 'A PostgreSQL feature enabled by max_prepared_transactions=3'
+    explain: '3PC inserts an extra "prepared to commit" round so survivors can reason about the decision, but its safety depends on a synchronous network that cannot partition and on reliable failure detection -- exactly what real networks do not provide. Under partitions and delays 3PC is unsafe, so systems that truly need non-blocking commit use real consensus.'
+
+  - id: e-recoverable-decision
+    question: 'What is the essential property that lets a recovery process unblock a stuck participant, and how does the lesson show it?'
+    options:
+      - text: 'The decision must be durable and recoverable -- written somewhere a recovery process can read after the coordinator is gone; the lesson reads "xfer commit" from a decision log and delivers the matching COMMIT PREPARED'
+        correct: true
+      - 'The participant must time out its own prepared transaction and abort it'
+      - 'The surviving participants must vote again to reconstruct the decision'
+      - 'The decision must be encrypted so only the recovery process can read it'
+    explain: 'In full generality the decision is replicated across a quorum, but the essential property is just that it is durable and recoverable. Once a surviving record of the decision reaches the in-doubt participant -- here, a one-line log the recovery process reads -- it can make progress. That is the whole difference between a blocking and a non-blocking commit.'
+
+  - id: e-any-session-decides
+    question: 'In PostgreSQL, which session is allowed to run COMMIT PREPARED for a prepared transaction?'
+    options:
+      - text: 'Any session: COMMIT PREPARED names the global id and does not have to be the session that prepared it, which is what lets a recovery process deliver the decision'
+        correct: true
+      - 'Only the session that ran PREPARE TRANSACTION, which is why a dead coordinator strands it'
+      - 'Only a session holding a superuser role'
+      - 'Only a session on a different server than the one that prepared'
+    explain: 'COMMIT PREPARED and ROLLBACK PREPARED name the global transaction id and can be issued from any session, including a later recovery process. That is why the block is about knowledge, not permission: the obstacle is not that nobody may decide, it is that nobody who is reachable knows what the decision should be.'
+
+  - id: e-prepared-durable-not-committed
+    question: 'What does "the prepared change is durable but invisible" mean precisely?'
+    options:
+      - text: 'Durable: it has been forced to disk and will survive a crash and restart. Invisible: it has not committed, so no other transaction''s snapshot shows it until the second phase decides'
+        correct: true
+      - 'Durable: it is held in memory until commit. Invisible: it is written to a hidden table'
+      - 'Durable and invisible are the same thing here -- both mean the row is locked'
+      - 'Durable: it is replicated to the other participant. Invisible: the other participant has not applied it'
+    explain: 'The two properties are exactly what the prepare vote promises and what atomic commit requires. The change is on stable storage so the yes vote survives a crash, yet it is not committed, so it stays out of every other snapshot. That is how no one ever observes half a cross-database transaction.'
+
+  - id: e-uniform-decision
+    question: 'Why is the phase-two outcome described as "uniform by construction"?'
+    options:
+      - text: 'The coordinator sends one verdict -- the same commit or the same abort -- to every participant, so all participants reach the same outcome rather than each deciding separately'
+        correct: true
+      - 'Because all participants are guaranteed to be identical copies of each other'
+      - 'Because PostgreSQL synchronises the decision across servers automatically'
+      - 'Because the participants vote again in phase two to reach a majority'
+    explain: 'Atomic commit means everyone agrees on the result, and 2PC gets it the simplest way: one component, the coordinator, counts the votes and sends a single verdict to all. There is no per-participant decision to disagree -- the uniformity is built into there being one decider.'
+
+  - id: e-max-prepared
+    question: 'Why do the labs start each PostgreSQL server with -c max_prepared_transactions=10?'
+    options:
+      - text: 'Prepared transactions are off by default (the setting is 0), so PREPARE TRANSACTION would be rejected; raising it turns the feature on'
+        correct: true
+      - 'It caps how long a prepared transaction may stay in doubt before it is rolled back'
+      - 'It makes COMMIT PREPARED run from any session instead of only the preparing one'
+      - 'It is required only on the coordinator, not on the participants'
+    explain: 'PostgreSQL disables prepared transactions by default because an abandoned one holds locks indefinitely. The labs need the feature, so each server is started with max_prepared_transactions raised above zero; without it PREPARE TRANSACTION errors out.'
+
+  - id: e-crash-vs-coordinator
+    question: 'A clean crash of a participant is survivable, but a coordinator crash inside the in-doubt window is the case 2PC cannot ride out. Why the difference?'
+    options:
+      - text: 'A restarted participant finds its prepared transactions and asks the coordinator what to do; a dead coordinator is the one component allowed to decide, and its knowledge is not replicated anywhere'
+        correct: true
+      - 'A participant crash loses data but a coordinator crash does not, so only the latter matters'
+      - 'There is no difference; both leave the system permanently broken'
+      - 'A coordinator crash is survivable and a participant crash is not'
+    explain: 'The participant keeps its state across a crash and can simply ask for the decision when it returns. The coordinator holds the only copy of that decision, so losing it loses the outcome and leaves every yes-voted participant stranded. Replicating the decision is exactly what consensus commit adds.'
+
+  - id: e-cmd-run-rm1
+    kind: command
+    question: 'Start the first resource manager as a background container named `rm1` from `postgres:17-alpine`, with trust auth and prepared transactions enabled (max_prepared_transactions=10).'
+    accept:
+      - docker run -d --name rm1 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10
+    pattern: '^docker run -d --name rm1 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10$'
+    explain: 'The server is detached with -d so the command returns; trust auth skips a password for the lab; the -c flag turns on prepared transactions, which PostgreSQL disables by default.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 60 seconds for `rm1` to accept connections, polling with pg_isready rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec rm1 pg_isready -U postgres" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec rm1 pg_isready -U postgres"'
+    pattern: '^wait-for ("docker exec rm1 pg_isready -U postgres" --timeout 60|--timeout 60 "docker exec rm1 pg_isready -U postgres")$'
+    explain: 'A fixed sleep is a bet on how fast Postgres starts; wait-for polls pg_isready and fails loudly if the server never comes up, instead of racing it.'
+
+  - id: e-cmd-commit-prepared
+    kind: command
+    question: 'Deliver the phase-two commit to `rm1` for the prepared transaction with global id `xfer`.'
+    accept:
+      - docker exec rm1 psql -U postgres -c "COMMIT PREPARED 'xfer'"
+    pattern: '^docker exec rm1 psql -U postgres -c "COMMIT PREPARED ''xfer''"$'
+    explain: 'COMMIT PREPARED names the global id and can run from any session, which is how the coordinator (or a recovery process) delivers the decision the participant has been waiting for.'
+
+  - id: e-cmd-rollback-prepared
+    kind: command
+    question: 'Deliver a phase-two abort to `rm1` for the prepared transaction `xfer`.'
+    accept:
+      - docker exec rm1 psql -U postgres -c "ROLLBACK PREPARED 'xfer'"
+    pattern: '^docker exec rm1 psql -U postgres -c "ROLLBACK PREPARED ''xfer''"$'
+    explain: 'ROLLBACK PREPARED is the other half of the phase-two decision: it discards the prepared transaction and releases its locks when the coordinator decides abort.'
+
+  - id: e-cmd-list-prepared
+    kind: command
+    question: 'From `rm1`, print the global ids of all prepared transactions by selecting `gid` from the catalog view `pg_prepared_xacts` (use psql with -tAc).'
+    accept:
+      - docker exec rm1 psql -U postgres -tAc "select gid from pg_prepared_xacts"
+    pattern: '^docker exec rm1 psql -U postgres -tAc "select gid from pg_prepared_xacts"$'
+    explain: 'pg_prepared_xacts is where an in-doubt transaction shows up; a row there after the coordinator is gone is the proof the participant is still stuck.'
+
+  - id: e-cmd-count-prepared
+    kind: command
+    question: 'From `rm1`, print how many prepared transactions remain by selecting count(*) from `pg_prepared_xacts` (psql -tAc).'
+    accept:
+      - docker exec rm1 psql -U postgres -tAc "select count(*) from pg_prepared_xacts"
+    pattern: '^docker exec rm1 psql -U postgres -tAc "select count\(\*\) from pg_prepared_xacts"$'
+    explain: 'A count of 0 after a decision means the in-doubt transaction was resolved; a count of 1 after a coordinator failure means it is still pending.'
+
+  - id: e-cmd-read-alice
+    kind: command
+    question: 'From `rm1`, print Alice''s balance: select `balance` from `accounts` where name is `alice` (psql -tAc).'
+    accept:
+      - docker exec rm1 psql -U postgres -tAc "select balance from accounts where name='alice'"
+    pattern: '^docker exec rm1 psql -U postgres -tAc "select balance from accounts where name=''alice''"$'
+    explain: 'Reading the balance is how the decision is made visible: 100 before, 50 after a committed debit of 50. A prepared-but-uncommitted debit still reads 100.'
+
+  - id: e-cmd-restart-rm1
+    kind: command
+    question: 'Restart the `rm1` container to prove the prepared transaction is durable across a bounce.'
+    accept:
+      - docker restart rm1
+    pattern: '^docker restart rm1$'
+    explain: 'A restart does not clear the jam: the prepared transaction is written to durable storage and comes back with its locks, because the participant promised it could commit across a crash.'
+
+  - id: e-cmd-read-decision
+    kind: command
+    question: 'Read the decision verb (the second field of the `xfer` line) out of the coordinator''s durable log at `/tmp/decision.log` with awk.'
+    accept:
+      - awk '/^xfer /{print $2}' /tmp/decision.log
+    pattern: '^awk ''/\^xfer /\{print \$2\}'' /tmp/decision\.log$'
+    explain: 'The recovery process reads the verb the dead coordinator wrote down -- commit or abort -- and delivers the matching phase-two command, which is what unblocks the in-doubt participant.'
+
+  - id: e-cmd-remove-rms
+    kind: command
+    question: 'Tear down both resource managers by force-removing the `rm1` and `rm2` containers in one command.'
+    accept:
+      - docker rm -f rm1 rm2
+    pattern: '^docker rm -f rm1 rm2$'
+    explain: 'The lessons clean up the two participants between runs with a single force-remove so the next run starts from a known-empty state.'
+
+practical:
+  intro: |
+    Each task rebuilds the two-PostgreSQL lab the lessons use -- `rm1` holding `alice` and `rm2`
+    holding `bob`, both started with prepared transactions enabled -- and drives 2PC by hand. The
+    blocked-lock task captures the transient outcome with `cap` so the check asserts an invariant
+    rather than racing the lock timeout.
+  setup: docker pull -q postgres:17-alpine
+  tasks:
+    - id: p-commit-the-transfer
+      title: "Commit a transfer across two resource managers"
+      goal: |
+        Two PostgreSQL servers are running as resource managers: container `rm1` holds account `alice`
+        with balance 100, container `rm2` holds account `bob` with balance 0. Both were started with
+        prepared transactions enabled, and there is no prepared transaction yet.
+
+        Act as the coordinator and move 50 from `alice` on `rm1` to `bob` on `rm2` as a single atomic
+        cross-database transaction with two-phase commit:
+
+        1. Phase one: on each server, run the account update inside a transaction and end it with
+           `PREPARE TRANSACTION 'xfer'` -- debit alice by 50 on `rm1`, credit bob by 50 on `rm2`.
+        2. Phase two: both prepared, so send `COMMIT PREPARED 'xfer'` to both servers.
+
+        When you are done, alice reads 50, bob reads 50, and neither server has a prepared transaction
+        left.
+      hints:
+        - "Feed the three statements into one psql session with a heredoc: `docker exec -i rm1 psql -U postgres <<'SQL'` then BEGIN; the UPDATE; PREPARE TRANSACTION 'xfer'; then SQL on its own line."
+        - "The global id must be the same string on both servers -- use 'xfer' on each."
+        - "COMMIT PREPARED 'xfer' runs from a plain `docker exec rm1 psql -U postgres -c`; it does not need the session that prepared it."
+      setup: |
+        docker rm -f rm1 rm2 >/dev/null 2>&1 || true
+        docker run -d --name rm1 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10 >/dev/null
+        docker run -d --name rm2 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10 >/dev/null
+        wait-for "docker exec rm1 pg_isready -U postgres" --timeout 60
+        wait-for "docker exec rm2 pg_isready -U postgres" --timeout 60
+        docker exec rm1 psql -U postgres -c "CREATE TABLE accounts (name text primary key, balance int); INSERT INTO accounts VALUES ('alice', 100);" >/dev/null
+        docker exec rm2 psql -U postgres -c "CREATE TABLE accounts (name text primary key, balance int); INSERT INTO accounts VALUES ('bob', 0);" >/dev/null
+      checks:
+        - name: "alice was debited to 50 on rm1"
+          run: wait-for "docker exec rm1 pg_isready -U postgres" --timeout 30 >/dev/null && docker exec rm1 psql -U postgres -tAc "select balance from accounts where name='alice'"
+          expect: "50"
+        - name: "bob was credited to 50 on rm2"
+          run: wait-for "docker exec rm2 pg_isready -U postgres" --timeout 30 >/dev/null && docker exec rm2 psql -U postgres -tAc "select balance from accounts where name='bob'"
+          expect: "50"
+        - name: "no prepared transaction is left dangling on rm1"
+          run: docker exec rm1 psql -U postgres -tAc "select count(*) from pg_prepared_xacts"
+          expect: "0"
+        - name: "no prepared transaction is left dangling on rm2"
+          run: docker exec rm2 psql -U postgres -tAc "select count(*) from pg_prepared_xacts"
+          expect: "0"
+      solution: |
+        docker exec -i rm1 psql -U postgres <<'SQL'
+        BEGIN;
+        UPDATE accounts SET balance = balance - 50 WHERE name = 'alice';
+        PREPARE TRANSACTION 'xfer';
+        SQL
+        docker exec -i rm2 psql -U postgres <<'SQL'
+        BEGIN;
+        UPDATE accounts SET balance = balance + 50 WHERE name = 'bob';
+        PREPARE TRANSACTION 'xfer';
+        SQL
+        docker exec rm1 psql -U postgres -c "COMMIT PREPARED 'xfer'"
+        docker exec rm2 psql -U postgres -c "COMMIT PREPARED 'xfer'"
+
+    - id: p-coordinator-dies
+      title: "Kill the coordinator and show the lock is stuck"
+      goal: |
+        Two PostgreSQL resource managers are running, `rm1` (account `alice`, balance 100) and `rm2`
+        (account `bob`, balance 0), both with prepared transactions enabled and nothing prepared yet.
+
+        Drive phase one, let the coordinator die before deciding, and prove the participant is stuck:
+
+        1. On `rm1`, inside a transaction, debit alice by 50 and `PREPARE TRANSACTION 'xfer'`. Do the
+           matching credit and prepare on `rm2`. Both have now voted yes.
+        2. The coordinator dies here -- send no decision. Leave both prepared.
+        3. Show the lock is held: on `rm1`, set `lock_timeout` to 3s and try to UPDATE alice. It fails
+           with a lock timeout. Capture the outcome as event `blocked` with `ok=1` when the write was
+           blocked (the statement failed), or `ok=0` if it unexpectedly succeeded.
+        4. Restart `rm1`, wait for it to come back, and leave the prepared transaction in place -- do
+           not resolve it.
+
+        The checks assert the blocked write was recorded, and that the in-doubt transaction is still
+        pending on both servers, including across the restart of `rm1`.
+      hints:
+        - "Prepare each half with a heredoc: `docker exec -i rm1 psql -U postgres <<'SQL'` ... `SQL`, using the global id 'xfer' on both servers."
+        - "`docker exec rm1 psql -U postgres -c \"SET lock_timeout='3s'; UPDATE accounts SET balance=balance+1 WHERE name='alice';\"` fails when the lock is held; wrap it: `... && cap blocked ok=0 || cap blocked ok=1` so a failure records ok=1."
+        - "`docker restart rm1` then `wait-for \"docker exec rm1 pg_isready -U postgres\" --timeout 60` before you check anything. Do NOT run COMMIT PREPARED or ROLLBACK PREPARED -- the point is that it stays stuck."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f rm1 rm2 >/dev/null 2>&1 || true
+        docker run -d --name rm1 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10 >/dev/null
+        docker run -d --name rm2 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10 >/dev/null
+        wait-for "docker exec rm1 pg_isready -U postgres" --timeout 60
+        wait-for "docker exec rm2 pg_isready -U postgres" --timeout 60
+        docker exec rm1 psql -U postgres -c "CREATE TABLE accounts (name text primary key, balance int); INSERT INTO accounts VALUES ('alice', 100);" >/dev/null
+        docker exec rm2 psql -U postgres -c "CREATE TABLE accounts (name text primary key, balance int); INSERT INTO accounts VALUES ('bob', 0);" >/dev/null
+      checks:
+        - name: "the unrelated writer was blocked by the in-doubt lock"
+          run: assert-evidence blocked --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "rm1 still has the prepared transaction after its restart"
+          run: wait-for "docker exec rm1 pg_isready -U postgres" --timeout 60 >/dev/null && docker exec rm1 psql -U postgres -tAc "select count(*) from pg_prepared_xacts"
+          expect: "1"
+        - name: "rm2 still has the prepared transaction"
+          run: docker exec rm2 psql -U postgres -tAc "select count(*) from pg_prepared_xacts"
+          expect: "1"
+      solution: |
+        docker exec -i rm1 psql -U postgres <<'SQL'
+        BEGIN;
+        UPDATE accounts SET balance = balance - 50 WHERE name = 'alice';
+        PREPARE TRANSACTION 'xfer';
+        SQL
+        docker exec -i rm2 psql -U postgres <<'SQL'
+        BEGIN;
+        UPDATE accounts SET balance = balance + 50 WHERE name = 'bob';
+        PREPARE TRANSACTION 'xfer';
+        SQL
+        docker exec rm1 psql -U postgres -c "SET lock_timeout='3s'; UPDATE accounts SET balance=balance+1 WHERE name='alice';" && cap blocked ok=0 || cap blocked ok=1
+        docker restart rm1
+        wait-for "docker exec rm1 pg_isready -U postgres" --timeout 60
+
+    - id: p-recover-from-log
+      title: "Recover an in-doubt transaction from the decision log"
+      goal: |
+        Participant `rm1` is stuck: it has an in-doubt prepared transaction with global id `xfer` that
+        debited `alice` by 50, and the coordinator died before sending the decision. Before it died,
+        the coordinator wrote its decision to a durable log at `/tmp/decision.log`. You are the recovery
+        process.
+
+        1. Read `/tmp/decision.log`. It contains one line, `xfer <verb>`, where `<verb>` is `commit` or
+           `abort`.
+        2. Deliver the matching phase-two command to `rm1`: `COMMIT PREPARED 'xfer'` if the log says
+           commit, `ROLLBACK PREPARED 'xfer'` if it says abort. (The log here says commit.)
+        3. Afterwards the in-doubt transaction is resolved -- `pg_prepared_xacts` is empty and alice''s
+           balance reflects the decision.
+
+        Resolve it according to the log, not according to a guess.
+      hints:
+        - "Read the verb with `verb=$(awk '/^xfer /{print $2}' /tmp/decision.log)` and branch on it."
+        - "`docker exec rm1 psql -U postgres -c \"COMMIT PREPARED 'xfer'\"` delivers the decision from a fresh session; it does not need the original coordinator."
+        - "A commit of this transaction leaves alice at 50; check with `docker exec rm1 psql -U postgres -tAc \"select balance from accounts where name='alice'\"`."
+      setup: |
+        docker rm -f rm1 >/dev/null 2>&1 || true
+        docker run -d --name rm1 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10 >/dev/null
+        wait-for "docker exec rm1 pg_isready -U postgres" --timeout 60
+        docker exec rm1 psql -U postgres -c "CREATE TABLE accounts (name text primary key, balance int); INSERT INTO accounts VALUES ('alice', 100);" >/dev/null
+        docker exec -i rm1 psql -U postgres >/dev/null <<'SQL'
+        BEGIN;
+        UPDATE accounts SET balance = balance - 50 WHERE name = 'alice';
+        PREPARE TRANSACTION 'xfer';
+        SQL
+        printf 'xfer commit\n' > /tmp/decision.log
+      checks:
+        - name: "the in-doubt transaction was resolved"
+          run: wait-for "docker exec rm1 pg_isready -U postgres" --timeout 60 >/dev/null && docker exec rm1 psql -U postgres -tAc "select count(*) from pg_prepared_xacts"
+          expect: "0"
+        - name: "the decision from the log was applied (commit): alice is 50"
+          run: docker exec rm1 psql -U postgres -tAc "select balance from accounts where name='alice'"
+          expect: "50"
+      solution: |
+        verb=$(awk '/^xfer /{print $2}' /tmp/decision.log)
+        if [ "$verb" = commit ]; then
+          docker exec rm1 psql -U postgres -c "COMMIT PREPARED 'xfer'"
+        else
+          docker exec rm1 psql -U postgres -c "ROLLBACK PREPARED 'xfer'"
+        fi

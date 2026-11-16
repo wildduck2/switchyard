@@ -1,0 +1,514 @@
+id: snapshot-isolation-and-mvcc-exam
+title: "[[snapshot-isolation-and-mvcc]] exam: Snapshot isolation and MVCC"
+intro: |
+  This module's lessons build snapshot isolation from the bug it kills -- read skew -- then open the
+  multi-version storage that keeps the promise, reading xmin, xmax, ctid and pg_current_snapshot()
+  straight off a live Postgres, and finish on the one anomaly a snapshot cannot stop: write skew. The
+  practical part rebuilds those labs -- the straddling transfer, the version stamps and the visibility
+  rule, and the on-call doctors that serializable refuses -- and asserts invariants on captured evidence,
+  never on a transaction id or a live race.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-si-definition
+    question: 'What does snapshot isolation guarantee a transaction about what it reads?'
+    options:
+      - text: 'Every read in the transaction comes from one consistent snapshot fixed when the transaction started; commits made by others after that point are invisible to it'
+        correct: true
+      - 'Every read returns the most recently committed value as of that individual statement, so two reads can differ if someone commits between them'
+      - 'Reads block any concurrent writer to the same row until the transaction commits'
+      - 'The transaction sees everyone''s uncommitted writes, so all transactions share one live view'
+    explain: 'Snapshot isolation fixes a single instant at the transaction''s start and serves every read from it. The second option describes READ COMMITTED, which snapshots per statement and permits read skew.'
+
+  - id: e-read-skew-worse-stale
+    question: 'A reader reads checking (500), a transfer of 100 to savings commits, then reads savings (600) and reports 1100. Why is this worse than a stale read?'
+    options:
+      - text: 'A stale read returns an old but real committed state; read skew returns a pair of values that describe a state the database never actually held, so it corrupts reports rather than just lagging them'
+        correct: true
+      - 'It is a dirty read -- the reader saw the transfer''s uncommitted changes'
+      - 'It is a lost update -- the transfer overwrote the reader''s value'
+      - 'Nothing is wrong; 1100 is a valid temporary total during a transfer'
+    explain: 'The transfer kept the total at 1000 at every instant. The reader stitched two instants into 1100, a total that never existed, which no amount of reading fresher data can fix.'
+
+  - id: e-rc-vs-rr
+    question: 'Why does the identical interleaving produce read skew under READ COMMITTED but not under REPEATABLE READ in Postgres?'
+    options:
+      - text: 'READ COMMITTED takes a fresh snapshot for each statement, so the second read sees the committed transfer; REPEATABLE READ fixes one snapshot at the first query and every later read uses it, so the transfer is invisible'
+        correct: true
+      - 'REPEATABLE READ locks the rows the reader touched so the transfer cannot commit'
+      - 'READ COMMITTED allows dirty reads and REPEATABLE READ does not, which is the only difference'
+      - 'REPEATABLE READ runs the two reads as one atomic statement'
+    explain: 'The levels differ in snapshot scope. No locking is involved -- the reader never blocked the transfer; it just read older row versions.'
+
+  - id: e-nonblocking
+    question: 'The reader held its snapshot across a six-second pause while a transfer committed straight through it, with no waiting on either side. What property is that, and what does it cost?'
+    options:
+      - text: 'Readers never block writers and writers never block readers, because each reads its own row version; the cost is storage for old versions and that a read may be a snapshot behind'
+        correct: true
+      - 'Readers and writers share one lock queue, so no waiting means the demo had no concurrency'
+      - 'The writer was blocked but the pause hid it'
+      - 'There is no cost; snapshot isolation is strictly better than locking in every dimension'
+    explain: 'Keeping multiple versions lets a reader see an old version while a writer makes a new one, so neither waits. The price is version storage (reclaimed later by VACUUM) and reads reflecting the transaction''s start, not the live present.'
+
+  - id: e-rr-is-si
+    question: 'In PostgreSQL, which isolation level gives you snapshot isolation, and what is odd about its name?'
+    options:
+      - text: 'REPEATABLE READ is snapshot isolation in Postgres -- the SQL standard''s name and the real behaviour do not line up, so Postgres provides the stronger thing under the standard''s name'
+        correct: true
+      - 'SERIALIZABLE is snapshot isolation, and the name matches exactly'
+      - 'READ COMMITTED is snapshot isolation, since it never shows uncommitted data'
+      - 'There is no snapshot isolation in Postgres; you must emulate it with locks'
+    explain: 'Postgres REPEATABLE READ takes one snapshot at the transaction''s first query and reads everything from it, which is snapshot isolation; the standard defined the levels before snapshot isolation was named.'
+
+  - id: e-commit-not-lost
+    question: 'Under REPEATABLE READ the reader never saw the transfer that committed during its transaction. Was the transfer lost?'
+    options:
+      - text: 'No -- the commit is durable and in the database; the reader''s snapshot simply predates it, and the next transaction to start sees the new values'
+        correct: true
+      - 'Yes -- a snapshot reader that misses a commit causes it to be rolled back'
+      - 'Yes -- the transfer is discarded to keep the reader''s view consistent'
+      - 'No -- but only because the reader re-read the row after committing'
+    explain: 'Snapshot isolation hides later commits from the current reader; it does not discard them. The transfer is fully applied and visible to any fresh transaction.'
+
+  - id: e-mvcc-never-overwrite
+    question: 'What does a Postgres UPDATE do to the physical storage of the row, and how do you see it?'
+    options:
+      - text: 'It writes a new version of the row -- a new tuple with a new xmin and a new ctid -- and leaves the old version in place with its xmax stamped, so older snapshots can still read it'
+        correct: true
+      - 'It overwrites the row''s bytes in place, keeping the old snapshots'' value in a rollback segment'
+      - 'It deletes the row and inserts a fresh one reusing the same ctid'
+      - 'It changes only the indexed columns in place and leaves the heap tuple untouched'
+    explain: 'MVCC never overwrites. You can watch the ctid move to a new slot and xmin become a larger id, while the previous version stays on the page until VACUUM reclaims it.'
+
+  - id: e-xmin-xmax
+    question: 'A row version has xmin = 100 and xmax = 140. What does that tell you about its lifetime?'
+    options:
+      - text: 'Transaction 100 created this version and transaction 140 superseded it, so it was the current version over the transaction-id interval [100, 140) and is visible only to snapshots in that range'
+        correct: true
+      - 'The row was read 100 times and written 140 times'
+      - '100 and 140 are timestamps in seconds marking creation and last access'
+      - 'xmin is the primary key and xmax is a version counter incremented on every read'
+    explain: 'xmin is the creating transaction id and xmax the one that ended it, both increasing integers. xmax = 0 would mean nothing has superseded it yet.'
+
+  - id: e-ctid-moves
+    question: 'After UPDATE doc SET body = ''v2'', the row''s ctid reads (0,2) where it was (0,1). What does the moved ctid prove?'
+    options:
+      - text: 'The UPDATE wrote a brand-new physical tuple in a different slot rather than editing the old one in place; the old version with the previous body is still on the page for older snapshots'
+        correct: true
+      - 'The row was physically deleted and the page compacted'
+      - 'The ctid is random and tells you nothing about versions'
+      - 'The row moved to a different table'
+    explain: 'A changed ctid is the visible signature of MVCC''s copy-on-write: a new tuple, a new xmin, the same logical row. The old version lives until no snapshot needs it.'
+
+  - id: e-snapshot-structure
+    question: 'pg_current_snapshot() prints as xmin:xmax:xip_list. What do the three parts mean?'
+    options:
+      - text: 'xmin is the oldest transaction still active when the snapshot was taken, xmax is one past the newest id assigned, and xip_list is the ids between them still in progress at snapshot time'
+        correct: true
+      - 'xmin and xmax are wall-clock timestamps and xip_list is the number of rows read'
+      - 'xmin is the primary key range and xmax the row count'
+      - 'All three are the same number repeated for redundancy'
+    explain: 'Those three answer "had this transaction committed as of my instant?". Anything below xmin is settled, anything at or above xmax is the future, and xip_list carves out the in-flight ids in between.'
+
+  - id: e-xip-invisible
+    question: 'A transaction id of 250 appears in the xip_list of a snapshot. Is a row version created by transaction 250 visible to that snapshot?'
+    options:
+      - text: 'No -- xip_list is the set of transactions that had started but not committed when the snapshot was taken, so 250 is treated as in-progress and invisible, even though 250 is below xmax'
+        correct: true
+      - 'Yes -- appearing in xip_list means the transaction is confirmed committed'
+      - 'Yes -- any id below xmax is visible regardless of xip_list'
+      - 'It is undefined; xip_list only affects deletes'
+    explain: 'Being below xmax is necessary but not sufficient. The in-progress list carves holes out of that range: a transaction in it had not committed as of the snapshot, so its versions are invisible.'
+
+  - id: e-visibility-rule
+    question: 'What is the rule that decides whether a given row version is visible to a snapshot?'
+    options:
+      - text: 'The version is visible if its creating transaction had committed as of the snapshot -- below xmin, or below xmax and not in xip_list -- and no visible transaction has superseded it'
+        correct: true
+      - 'The version is visible if its xmin is an even number'
+      - 'The version is visible if it is the physically newest tuple on the page'
+      - 'The version is visible only if the reader holds a lock on the row'
+    explain: 'Everything in snapshot isolation reduces to applying that committed-as-of-the-snapshot test to each version of each row, plus the check that it has not been superseded by another visible transaction.'
+
+  - id: e-visible-in-snapshot-f
+    question: 'A REPEATABLE READ transaction fixes its snapshot, then another transaction updates a row and commits. pg_visible_in_snapshot(that id, the earlier snapshot) returns f. Why, and what does the reader see?'
+    options:
+      - text: 'The updating transaction committed after the snapshot was fixed, so its id is at or above the snapshot''s xmax -- the future -- and is invisible; the reader keeps seeing the old version for its whole life'
+        correct: true
+      - 'It returns f because the updating transaction rolled back, so there is no new version'
+      - 'It returns f because the reader locked the row, blocking the update'
+      - 'It returns f by mistake; a committed transaction is always visible to every snapshot'
+    explain: 'A snapshot draws a line in transaction-id order. Any transaction committing afterward is on the far side, so pg_visible_in_snapshot reports f. The new version is real and durable -- a fresh transaction reads it immediately.'
+
+  - id: e-vacuum
+    question: 'Old row versions accumulate under MVCC. When are they reclaimed?'
+    options:
+      - text: 'VACUUM reclaims a version once no snapshot can still reach it -- when the oldest living transaction is newer than the version''s xmax, it is dead to everyone and its space is freed'
+        correct: true
+      - 'They are freed immediately when the updating transaction commits'
+      - 'They are never freed; the heap grows forever'
+      - 'They are freed the moment any transaction reads the newer version'
+    explain: 'The old version is genuinely there until VACUUM proves no living snapshot needs it, which is exactly what makes a concurrent snapshot read possible. A long-lived snapshot holds the line and delays reclamation.'
+
+  - id: e-no-assert-xid
+    question: 'When a lab reads version stamps, why must it not assert on literal xmin or xmax values?'
+    options:
+      - text: 'Transaction ids are handed out in increasing order and differ on every run, server and restart; you assert the invariants instead -- that a ctid moved, which body a snapshot saw, that a later transaction was invisible'
+        correct: true
+      - 'xmin and xmax are secret and cannot be read'
+      - 'Literal ids are always zero, so asserting on them is pointless'
+      - 'The ids are the same on every run, so asserting on them is redundant'
+    explain: 'A value that varies with sandbox state is exactly what the course forbids pinning. Assert the stable facts, never a specific id.'
+
+  - id: e-write-skew-def-si
+    question: 'Which sequence is write skew?'
+    options:
+      - text: 'Two transactions each read an overlapping set, each check a rule that holds in their snapshot, each write a different row, both commit, and the rule is now false'
+        correct: true
+      - 'Two transactions read the same row, both compute a new value, both write it back, and one write is discarded'
+      - 'A transaction reads a value, another commits a change, and the first''s second read returns the new value'
+      - 'A transaction reads data another transaction has written but not committed'
+    explain: 'Write skew''s shape is read-an-overlapping-set, write-different-rows, break-a-joint-invariant. The second option is a lost update, the third read skew, the fourth a dirty read.'
+
+  - id: e-why-si-misses-ws
+    question: 'Why does Postgres REPEATABLE READ fail to prevent the on-call write skew?'
+    options:
+      - text: 'The two writes touch different rows, so there is no write-write conflict and no stale-row overwrite to detect; the conflict is in the reads (a read-write dependency), which snapshot isolation does not track'
+        correct: true
+      - 'REPEATABLE READ permits dirty reads, so each saw the other''s uncommitted change'
+      - 'The snapshots were taken too late, so each read a count of 1 and wrongly proceeded'
+      - 'REPEATABLE READ reads live data per statement like READ COMMITTED'
+    explain: 'Snapshot isolation''s write defences watch writes. Write skew defeats both by writing different rows, so nothing collides; the information needed -- who read what someone else then wrote -- is thrown away.'
+
+  - id: e-ws-vs-lost-update
+    question: 'How is write skew different from a lost update, and why does that matter for detection?'
+    options:
+      - text: 'A lost update overwrites the same row so one change disappears, and snapshot isolation catches it; write skew writes different rows so nothing is overwritten and nothing collides, which is why snapshot isolation cannot catch it'
+        correct: true
+      - 'They are the same anomaly, both caught by REPEATABLE READ'
+      - 'A lost update breaks an invariant across two rows while write skew corrupts a single row'
+      - 'Write skew only happens at READ COMMITTED, lost updates only at SERIALIZABLE'
+    explain: 'The lost-update defence keys on a write hitting a row changed after the snapshot, which never happens in write skew. Catching write skew needs the read-write dependency, which only serializable isolation tracks.'
+
+  - id: e-serializable-aborts
+    question: 'Running the on-call interleaving at SERIALIZABLE, what does Postgres do?'
+    options:
+      - text: 'It tracks the read-write dependencies, detects the dangerous cycle the two transactions form, and aborts one with a serialization failure (SQLSTATE 40001); the survivor keeps the invariant intact'
+        correct: true
+      - 'It makes both transactions block until the other commits, then lets both through'
+      - 'It silently merges the two writes so exactly one doctor stays on call'
+      - 'It rejects the SERIALIZABLE level because write skew cannot be detected without locking every row'
+    explain: 'Postgres SERIALIZABLE is serializable snapshot isolation: optimistic execution on snapshots plus dependency tracking, aborting a participant when the cycle forms. It is not blocking and does not merge writes.'
+
+  - id: e-retry-40001
+    question: 'Your code runs at SERIALIZABLE and a transaction fails with SQLSTATE 40001. What is that, and what must you do?'
+    options:
+      - text: 'It is the serialization failure SSI raises when it detects the dangerous read-write cycle; the transaction did real work and must be re-run from the start, so the code needs a bounded retry loop'
+        correct: true
+      - 'It is data corruption; stop writing until an administrator intervenes'
+      - 'It means the connection was lost; reconnect and continue'
+      - 'It is advisory; the transaction actually committed, so ignore it'
+    explain: 'The abort is the mechanism working, not a database failure. Without a retry loop the serialization failure surfaces to the user as a random error under load.'
+
+  - id: e-for-update-ws
+    question: 'Does adding SELECT ... FOR UPDATE on the rows you write stop write skew?'
+    options:
+      - text: 'No -- when the two transactions write different rows there is nothing in common to lock; you must lock the rows you read, materialise the conflict onto a shared row, or use SERIALIZABLE'
+        correct: true
+      - 'Yes -- FOR UPDATE on the written rows serialises the two transactions'
+      - 'Yes, as long as both transactions run at READ COMMITTED'
+      - 'No, but only because FOR UPDATE takes a shared lock'
+    explain: 'The decision each transaction makes depends on a row the other then writes. Locking the written rows protects nothing, because the written rows are disjoint.'
+
+  - id: e-si-not-serializable
+    question: 'What is the one-sentence gap between snapshot isolation and serializability?'
+    options:
+      - text: 'Snapshot isolation gives each transaction a consistent snapshot to read, but not a serial order, so two transactions reading an overlapping set and writing different rows can commit an invariant into ruin that neither broke alone'
+        correct: true
+      - 'Snapshot isolation permits dirty reads, which serializability forbids'
+      - 'Snapshot isolation locks readers against writers, which serializability avoids'
+      - 'There is no gap; snapshot isolation is serializability under another name'
+    explain: 'A consistent snapshot is not a serial order. Write skew is the whole of the gap: valid snapshots, disjoint writes, a joint invariant broken.'
+
+  - id: e-anti-dependency-cycle
+    question: 'In the on-call write skew, what is the "dangerous structure" that SERIALIZABLE detects?'
+    options:
+      - text: 'A two-way read-write dependency: Alice read the row Bob then wrote and Bob read the row Alice then wrote, forming a cycle no serial order could produce'
+        correct: true
+      - 'Two writes to the same row, forming a write-write conflict'
+      - 'A deadlock in which each transaction waits on the other''s lock'
+      - 'A dirty read followed by a dirty write'
+    explain: 'Each transaction read a row the other then changed -- an anti-dependency -- and the two together form a cycle. SSI watches for exactly that and breaks it by aborting a participant.'
+
+  - id: e-storage-cost
+    question: 'What does MVCC trade for its non-blocking reads?'
+    options:
+      - text: 'Storage: old row versions accumulate until the database can prove no snapshot needs them and VACUUM reclaims the space, and a read reflects the instant the transaction began, not the live present'
+        correct: true
+      - 'Throughput: every read takes a table lock that writers queue behind'
+      - 'Durability: committed versions can be lost when a snapshot ends'
+      - 'Nothing; MVCC is free in storage and freshness'
+    explain: 'The price of keeping multiple versions so readers and writers never block is the space those versions occupy and the fact that a snapshot read is a snapshot behind. For reads that trade is almost always worth it.'
+
+  - id: e-cmd-run-pg-snap
+    kind: command
+    question: 'Start the Postgres `pg_snap` from the `postgres:17` image with trust auth and user postgres, detached.'
+    accept:
+      - docker run -d --name pg_snap -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17
+    pattern: '^docker run -d --name pg_snap -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17$'
+    explain: 'Trust auth is a lab shortcut that lets the clients connect without a password; it is never a production setting.'
+
+  - id: e-cmd-wait-snap
+    kind: command
+    question: 'Wait up to 60 seconds for `pg_snap` to accept connections, polling rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 60 -- docker exec pg_snap pg_isready -U postgres -q'
+      - 'wait-for "docker exec pg_snap pg_isready -U postgres -q" --timeout 60'
+    pattern: '^wait-for (--timeout 60 -- docker exec pg_snap pg_isready -U postgres -q|"docker exec pg_snap pg_isready -U postgres -q" --timeout 60)$'
+    explain: 'pg_isready reports readiness; wait-for polls it and proceeds the instant the server answers.'
+
+  - id: e-cmd-read-sum
+    kind: command
+    question: 'Read the sum of all balances from `pg_snap`, which stays 1000 across a transfer, printing just the number.'
+    accept:
+      - docker exec pg_snap psql -U postgres -tAc "SELECT sum(balance) FROM accounts"
+    pattern: '^docker exec pg_snap psql -U postgres -tAc "SELECT sum\(balance\) FROM accounts"$'
+    explain: 'The database''s own sum is 1000 the whole time; only the straddling reader computes an impossible 1100.'
+
+  - id: e-cmd-read-stamps
+    kind: command
+    question: 'Read the version stamps of row 1 of `doc` on `pg_mvcc` -- its ctid, xmin, xmax and body.'
+    accept:
+      - docker exec pg_mvcc psql -U postgres -c "SELECT ctid, xmin, xmax, body FROM doc WHERE id = 1"
+    pattern: '^docker exec pg_mvcc psql -U postgres -c "SELECT ctid, xmin, xmax, body FROM doc WHERE id = 1"$'
+    explain: 'xmin is the creating transaction, xmax the one that superseded it (0 while live), and ctid the physical slot -- the stamps MVCC keeps on every tuple.'
+
+  - id: e-cmd-snapshot
+    kind: command
+    question: 'Print the current MVCC snapshot structure on `pg_mvcc`.'
+    accept:
+      - docker exec pg_mvcc psql -U postgres -c "SELECT pg_current_snapshot()"
+    pattern: '^docker exec pg_mvcc psql -U postgres -c "SELECT pg_current_snapshot\(\)"$'
+    explain: 'It prints as xmin:xmax:xip_list, which is the whole visibility rule written down.'
+
+  - id: e-cmd-count-oncall
+    kind: command
+    question: 'Count the doctors currently on call on `pg_ws`, printing just the number.'
+    accept:
+      - docker exec pg_ws psql -U postgres -tAc "SELECT count(*) FROM oncall WHERE on_call"
+    pattern: '^docker exec pg_ws psql -U postgres -tAc "SELECT count\(\*\) FROM oncall WHERE on_call"$'
+    explain: 'This is the invariant the write-skew lab watches: at REPEATABLE READ it ends at 0, at SERIALIZABLE it stays at 1.'
+
+  - id: e-cmd-reset-oncall
+    kind: command
+    question: 'Put both doctors back on call on `pg_ws` before re-running the race.'
+    accept:
+      - docker exec pg_ws psql -U postgres -c "UPDATE oncall SET on_call = true"
+    pattern: '^docker exec pg_ws psql -U postgres -c "UPDATE oncall SET on_call = true"$'
+    explain: 'The lab resets the state between the REPEATABLE READ run and the SERIALIZABLE run so the two start identically.'
+
+  - id: e-cmd-cap-rc
+    kind: command
+    question: 'Record to evidence that the READ COMMITTED reader computed a total of 1100, as event `rc_total` with field `total`.'
+    accept:
+      - cap rc_total total=1100
+    pattern: '^cap rc_total total=1100$'
+    explain: 'cap turns the reader''s transient computed total into a stable record the check can assert on.'
+
+  - id: e-cmd-assert-rr
+    kind: command
+    question: 'Assert from the evidence that the REPEATABLE READ reader recorded the real total of 1000, as event `rr_total`.'
+    accept:
+      - assert-evidence rr_total --where total=1000
+    pattern: '^assert-evidence rr_total --where total=1000$'
+    explain: 'The snapshot reader sees one coherent instant, so its two reads sum to a total Alice really had.'
+
+  - id: e-cmd-teardown
+    kind: command
+    question: 'Tear down the write-skew server `pg_ws`.'
+    accept:
+      - docker rm -f pg_ws
+    pattern: '^docker rm -f pg_ws$'
+    explain: 'Each lesson removes its container at the end so the next starts clean.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's own labs -- the straddling transfer that read skew turns into
+    an impossible total, the version stamps and the visibility rule, and the on-call doctors that
+    serializable refuses -- synchronising on `idle in transaction` and capturing each observer's view with
+    `cap` so the checks assert an invariant rather than a transaction id or a live race.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-read-skew
+      title: "Read skew, and the snapshot that kills it"
+      goal: |
+        The setup has started a Postgres container `pg_snap` with `accounts (id int primary key, balance
+        int)` holding `(1, 500)` and `(2, 500)` -- Alice's checking and savings, total 1000 -- and has
+        truncated `/tmp/evidence.jsonl`.
+
+        Reproduce read skew, then show snapshot isolation removing it, and capture what each observer saw.
+
+        1. Run a READ COMMITTED reader that reads the balance of id 1, pauses, then reads id 2. While it is
+           paused, commit a transfer of 100 from id 1 to id 2 in one transaction. Add the reader's two
+           balances and capture `rc_total total=<that sum>`.
+        2. Reset both balances to 500. Do the identical interleaving with the reader at REPEATABLE READ.
+           Add its two balances and capture `rr_total total=<that sum>`.
+
+        Synchronise on the reader being `idle in transaction` before each transfer, so the transfer lands
+        between the reader's two reads -- do not rely on the length of a sleep. The result each reader
+        computed is transient, so capture it with `cap` rather than racing a check against the live state.
+      hints:
+        - "Background the reader as `( (printf \"BEGIN ISOLATION LEVEL READ COMMITTED;\\nSELECT balance FROM accounts WHERE id = 1;\\n\"; sleep 6; printf \"SELECT balance FROM accounts WHERE id = 2;\\nCOMMIT;\\n\") | docker exec -i pg_snap psql -U postgres -tA > /tmp/rc.log 2>&1 ) &` then `wait` after the transfer."
+        - "Gate on the reader before the transfer: `wait-for 'docker exec pg_snap psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE state = '\\''idle in transaction'\\''\" | grep -qx 1' --timeout 30`."
+        - "The log holds BEGIN, the two balances on their own lines, and COMMIT; `awk '/^[0-9]+$/{s+=$1} END{print s}' /tmp/rc.log` sums just the numbers, then `cap rc_total total=$RC`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg_snap >/dev/null 2>&1
+        docker run -d --name pg_snap -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        wait-for --timeout 60 -- docker exec pg_snap pg_isready -U postgres -q
+        docker exec pg_snap psql -U postgres -c "CREATE TABLE accounts (id int PRIMARY KEY, balance int); INSERT INTO accounts VALUES (1, 500), (2, 500)" >/dev/null
+      checks:
+        - name: "the READ COMMITTED reader recorded an impossible total (1100)"
+          run: assert-evidence rc_total --where total=1100 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the REPEATABLE READ reader recorded the real total (1000)"
+          run: assert-evidence rr_total --where total=1000 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the transfer really committed, so account 2 now holds 600"
+          run: docker exec pg_snap psql -U postgres -tAc "SELECT balance FROM accounts WHERE id = 2"
+          expect: "600"
+          within: 20
+      solution: |
+        ( (printf "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT balance FROM accounts WHERE id = 1;\n"; sleep 6; printf "SELECT balance FROM accounts WHERE id = 2;\nCOMMIT;\n") | docker exec -i pg_snap psql -U postgres -tA > /tmp/rc.log 2>&1 ) &
+        wait-for 'docker exec pg_snap psql -U postgres -tAc "SELECT count(*) FROM pg_stat_activity WHERE state = '\''idle in transaction'\''" | grep -qx 1' --timeout 30
+        docker exec pg_snap psql -U postgres -c "UPDATE accounts SET balance = balance - 100 WHERE id = 1; UPDATE accounts SET balance = balance + 100 WHERE id = 2" >/dev/null
+        wait
+        RC=$(awk '/^[0-9]+$/{s+=$1} END{print s}' /tmp/rc.log)
+        cap rc_total total=$RC
+        docker exec pg_snap psql -U postgres -c "UPDATE accounts SET balance = 500" >/dev/null
+        ( (printf "BEGIN ISOLATION LEVEL REPEATABLE READ;\nSELECT balance FROM accounts WHERE id = 1;\n"; sleep 6; printf "SELECT balance FROM accounts WHERE id = 2;\nCOMMIT;\n") | docker exec -i pg_snap psql -U postgres -tA > /tmp/rr.log 2>&1 ) &
+        wait-for 'docker exec pg_snap psql -U postgres -tAc "SELECT count(*) FROM pg_stat_activity WHERE state = '\''idle in transaction'\''" | grep -qx 1' --timeout 30
+        docker exec pg_snap psql -U postgres -c "UPDATE accounts SET balance = balance - 100 WHERE id = 1; UPDATE accounts SET balance = balance + 100 WHERE id = 2" >/dev/null
+        wait
+        RR=$(awk '/^[0-9]+$/{s+=$1} END{print s}' /tmp/rr.log)
+        cap rr_total total=$RR
+
+    - id: p-mvcc-visibility
+      title: "Read the versions, prove the rule"
+      goal: |
+        The setup has started a Postgres container `pg_mvcc` with `doc (id int primary key, body text)`
+        holding one row `(1, 'v1')`, and has truncated `/tmp/evidence.jsonl`.
+
+        Read the version stamps, make a new version, and prove the visibility rule.
+
+        1. Read the ctid of id 1, UPDATE its body to 'v2', read the ctid again. Capture `version moved=1`
+           if the ctid changed (a new physical tuple was written) or `moved=0` if it did not.
+        2. Open a REPEATABLE READ transaction that prints pg_current_snapshot() first, reads the body,
+           pauses, then reads the body again and commits. While it is paused, UPDATE the body to 'v3' and
+           commit from another session. Capture `frozen body=<the reader's second read>`.
+        3. Using the snapshot the reader printed and the current xmin of the row (as a number), ask
+           pg_visible_in_snapshot whether that transaction is visible in the reader's snapshot. Capture
+           `rule visible=<the t or f Postgres returns>`.
+
+        Synchronise on the reader being `idle in transaction` before the 'v3' update. Transaction ids vary
+        every run, so assert the invariants, never a literal id.
+      hints:
+        - "ctid moves on UPDATE: read `SELECT ctid FROM doc WHERE id = 1` before and after, compare the two strings with `[ \"$C1\" != \"$C2\" ] && cap version moved=1 || cap version moved=0`."
+        - "Background the reader with `( (printf \"BEGIN ISOLATION LEVEL REPEATABLE READ;\\nSELECT pg_current_snapshot();\\nSELECT body FROM doc WHERE id = 1;\\n\"; sleep 8; printf \"SELECT body FROM doc WHERE id = 1;\\nCOMMIT;\\n\") | docker exec -i pg_mvcc psql -U postgres -tA > /tmp/r.log 2>&1 ) &` and gate on `idle in transaction` before the v3 update."
+        - "The snapshot is line 2 of the log (`sed -n 2p`); the frozen body is the last body line. The id that wrote v3 is `SELECT xmin::text::bigint FROM doc WHERE id = 1`; feed it and the snapshot to `pg_visible_in_snapshot('$XID'::xid8, '$SNAP'::pg_snapshot)`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg_mvcc >/dev/null 2>&1
+        docker run -d --name pg_mvcc -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        wait-for --timeout 60 -- docker exec pg_mvcc pg_isready -U postgres -q
+        docker exec pg_mvcc psql -U postgres -c "CREATE TABLE doc (id int PRIMARY KEY, body text); INSERT INTO doc VALUES (1, 'v1')" >/dev/null
+      checks:
+        - name: "the UPDATE wrote a new physical version (ctid moved)"
+          run: assert-evidence version --where moved=1 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the frozen snapshot still saw its own version (v2), not the later v3"
+          run: assert-evidence frozen --where body=v2 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the later-committed transaction is not visible in the earlier snapshot"
+          run: assert-evidence rule --where visible=f >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the database itself now holds v3, the version the snapshot could not see"
+          run: docker exec pg_mvcc psql -U postgres -tAc "SELECT body FROM doc WHERE id = 1"
+          expect: "v3"
+          within: 20
+      solution: |
+        C1=$(docker exec pg_mvcc psql -U postgres -tAc "SELECT ctid FROM doc WHERE id = 1")
+        docker exec pg_mvcc psql -U postgres -c "UPDATE doc SET body = 'v2' WHERE id = 1" >/dev/null
+        C2=$(docker exec pg_mvcc psql -U postgres -tAc "SELECT ctid FROM doc WHERE id = 1")
+        [ "$C1" != "$C2" ] && cap version moved=1 || cap version moved=0
+        ( (printf "BEGIN ISOLATION LEVEL REPEATABLE READ;\nSELECT pg_current_snapshot();\nSELECT body FROM doc WHERE id = 1;\n"; sleep 8; printf "SELECT body FROM doc WHERE id = 1;\nCOMMIT;\n") | docker exec -i pg_mvcc psql -U postgres -tA > /tmp/r.log 2>&1 ) &
+        wait-for 'docker exec pg_mvcc psql -U postgres -tAc "SELECT count(*) FROM pg_stat_activity WHERE state = '\''idle in transaction'\''" | grep -qx 1' --timeout 30
+        docker exec pg_mvcc psql -U postgres -c "UPDATE doc SET body = 'v3' WHERE id = 1" >/dev/null
+        wait
+        SNAP=$(sed -n 2p /tmp/r.log)
+        BODY=$(grep -E '^v[0-9]+$' /tmp/r.log | tail -1)
+        cap frozen body=$BODY
+        XID=$(docker exec pg_mvcc psql -U postgres -tAc "SELECT xmin::text::bigint FROM doc WHERE id = 1")
+        VIS=$(docker exec pg_mvcc psql -U postgres -tAc "SELECT pg_visible_in_snapshot('$XID'::xid8, '$SNAP'::pg_snapshot)")
+        cap rule visible=$VIS
+
+    - id: p-write-skew-serializable
+      title: "Write skew, and the level that refuses it"
+      goal: |
+        The setup has started a Postgres container `pg_ws` with `oncall (name text primary key, on_call
+        boolean)` holding `('alice', true)` and `('bob', true)`, and has truncated `/tmp/evidence.jsonl`.
+        The rule is that at least one doctor is on call.
+
+        Show write skew breaking the rule under snapshot isolation, then serializable refusing it.
+
+        1. Run two REPEATABLE READ transactions concurrently. Each counts the doctors on call, pauses,
+           then sets its own doctor (one 'alice', one 'bob') to on_call = false and commits. Stagger the
+           pauses and wait until BOTH are `idle in transaction` before any commit. Capture the number still
+           on call afterward as `rr_oncall count=<that number>`.
+        2. Reset both doctors to on_call = true. Run the identical interleaving at SERIALIZABLE. Capture
+           the number still on call as `ser_oncall count=<number>`, and `ser_abort aborted=1` if either
+           session's log contains "could not serialize" (else `aborted=0`).
+
+        The live interleaving is transient, so capture the counts with `cap` and assert the counts (the
+        invariant), not which doctor happened to survive.
+      hints:
+        - "Background each doctor as `( (printf \"BEGIN ISOLATION LEVEL REPEATABLE READ;\\nSELECT count(*) FROM oncall WHERE on_call;\\n\"; sleep 4; printf \"UPDATE oncall SET on_call = false WHERE name = 'alice';\\nCOMMIT;\\n\") | docker exec -i pg_ws psql -U postgres -tA > /tmp/a.log 2>&1 ) &` with sleep 8 and name 'bob' for the other."
+        - "Gate on both snapshots: `wait-for 'docker exec pg_ws psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE state = '\\''idle in transaction'\\''\" | grep -qx 2' --timeout 30` then `wait`."
+        - "For the serializable run, change REPEATABLE READ to SERIALIZABLE and reset first with `docker exec pg_ws psql -U postgres -c \"UPDATE oncall SET on_call = true\"`; detect the abort with `grep -q 'could not serialize' /tmp/sa.log /tmp/sb.log`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg_ws >/dev/null 2>&1
+        docker run -d --name pg_ws -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        wait-for --timeout 60 -- docker exec pg_ws pg_isready -U postgres -q
+        docker exec pg_ws psql -U postgres -c "CREATE TABLE oncall (name text PRIMARY KEY, on_call boolean); INSERT INTO oncall VALUES ('alice', true), ('bob', true)" >/dev/null
+      checks:
+        - name: "under REPEATABLE READ write skew broke the invariant (0 on call)"
+          run: assert-evidence rr_oncall --where count=0 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "under SERIALIZABLE the invariant held (1 still on call)"
+          run: assert-evidence ser_oncall --where count=1 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "SERIALIZABLE aborted one transaction with a serialization failure"
+          run: assert-evidence ser_abort --where aborted=1 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the database ends with exactly one doctor on call"
+          run: docker exec pg_ws psql -U postgres -tAc "SELECT count(*) FROM oncall WHERE on_call"
+          expect: "1"
+          within: 20
+      solution: |
+        ( (printf "BEGIN ISOLATION LEVEL REPEATABLE READ;\nSELECT count(*) FROM oncall WHERE on_call;\n"; sleep 4; printf "UPDATE oncall SET on_call = false WHERE name = 'alice';\nCOMMIT;\n") | docker exec -i pg_ws psql -U postgres -tA > /tmp/a.log 2>&1 ) &
+        ( (printf "BEGIN ISOLATION LEVEL REPEATABLE READ;\nSELECT count(*) FROM oncall WHERE on_call;\n"; sleep 8; printf "UPDATE oncall SET on_call = false WHERE name = 'bob';\nCOMMIT;\n") | docker exec -i pg_ws psql -U postgres -tA > /tmp/b.log 2>&1 ) &
+        wait-for 'docker exec pg_ws psql -U postgres -tAc "SELECT count(*) FROM pg_stat_activity WHERE state = '\''idle in transaction'\''" | grep -qx 2' --timeout 30
+        wait
+        RR=$(docker exec pg_ws psql -U postgres -tAc "SELECT count(*) FROM oncall WHERE on_call")
+        cap rr_oncall count=$RR
+        docker exec pg_ws psql -U postgres -c "UPDATE oncall SET on_call = true" >/dev/null
+        ( (printf "BEGIN ISOLATION LEVEL SERIALIZABLE;\nSELECT count(*) FROM oncall WHERE on_call;\n"; sleep 4; printf "UPDATE oncall SET on_call = false WHERE name = 'alice';\nCOMMIT;\n") | docker exec -i pg_ws psql -U postgres -tA > /tmp/sa.log 2>&1 ) &
+        ( (printf "BEGIN ISOLATION LEVEL SERIALIZABLE;\nSELECT count(*) FROM oncall WHERE on_call;\n"; sleep 8; printf "UPDATE oncall SET on_call = false WHERE name = 'bob';\nCOMMIT;\n") | docker exec -i pg_ws psql -U postgres -tA > /tmp/sb.log 2>&1 ) &
+        wait-for 'docker exec pg_ws psql -U postgres -tAc "SELECT count(*) FROM pg_stat_activity WHERE state = '\''idle in transaction'\''" | grep -qx 2' --timeout 30
+        wait
+        SER=$(docker exec pg_ws psql -U postgres -tAc "SELECT count(*) FROM oncall WHERE on_call")
+        cap ser_oncall count=$SER
+        grep -q 'could not serialize' /tmp/sa.log /tmp/sb.log && cap ser_abort aborted=1 || cap ser_abort aborted=0

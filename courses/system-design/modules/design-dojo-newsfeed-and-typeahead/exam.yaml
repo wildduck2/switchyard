@@ -1,0 +1,571 @@
+id: design-dojo-newsfeed-and-typeahead-exam
+title: "[[design-dojo-newsfeed-and-typeahead]] exam: Design dojo: news feed and typeahead"
+intro: |
+  This design dojo builds runnable, scaled-down versions of a news feed and a typeahead and grades them
+  by measuring, not drawing. The practical part fans a post out over Redis and proves the hybrid removes
+  a celebrity's writes, measures a feed read against a one-operation budget for a heavy and a light
+  follower, and weighs the two typeahead index structures by the numbers that decide between them.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-two-operations
+    question: 'A news feed has exactly two operations, and they pull in opposite directions. What are they, and what is the single design decision?'
+    options:
+      - text: 'A user posts, and a user reads the posts of everyone they follow; the decision is whether to do the work of spreading a post at post time or leave it for the reader who asks later'
+        correct: true
+      - 'A user likes and a user comments; the decision is which to store first'
+      - 'A user logs in and a user logs out; the decision is how long to cache the session'
+      - 'A user follows and a user unfollows; the decision is how to keep the counts consistent'
+    explain: 'The product is post and read, and you cannot make both cheap. The whole design is where the cost lands: spread the post out when it happens (push), or gather it when the reader asks (pull). Both produce the same feed; they differ only in which operation is expensive.'
+
+  - id: e-push-def
+    question: 'What does fan-out on write (push) do when a user posts?'
+    options:
+      - text: 'It writes a copy of the post into the precomputed feed of every one of the poster''s followers, so a read is just handing back one ready list'
+        correct: true
+      - 'It writes the post once to the author''s outbox and notifies nobody'
+      - 'It stores the post and waits for each follower to request it before copying'
+      - 'It pushes the post to a message broker that all readers subscribe to'
+    explain: 'Push does the spreading at post time: one LPUSH into each follower''s feed list. Reading is then trivial because the reader''s feed already exists as a single list. The cost is a write per follower, paid when the post happens.'
+
+  - id: e-pull-def
+    question: 'What does fan-out on read (pull) do at post time and at read time?'
+    options:
+      - text: 'At post time it writes the post once to the author''s own outbox and touches nothing else; at read time it gathers the recent posts of every followed account and merges them'
+        correct: true
+      - 'At post time it copies the post to every follower; at read time it returns one list'
+      - 'At post time and read time it does nothing, serving posts from a shared cache'
+      - 'At post time it indexes the post; at read time it runs a full-text search'
+    explain: 'Pull refuses to fan out at post time -- a post is one write to the author''s outbox, independent of follower count. The cost moves to the reader, whose read walks their following set and reads each account''s outbox, so the read work is the following count.'
+
+  - id: e-push-cost
+    question: 'Under push, an account with 10 million followers makes one post. What work does that single post do, and what does it buy?'
+    options:
+      - text: '10 million feed writes, one per follower, which buys every follower an O(1) read because each feed is already a precomputed list'
+        correct: true
+      - 'One write to the author''s outbox, which every follower reads lazily on their next visit'
+      - '10 million reads of the follower set but only one write, because the post is shared by reference'
+      - 'No writes until a follower opens the app, when the post is copied to them'
+    explain: 'Push delivers by copying into each follower''s feed at post time, so the write count equals the follower count -- 10 million writes for one post. That write amplification is the danger of push for popular accounts. What it buys is the cheapest read: one LRANGE regardless of how many accounts the reader follows.'
+
+  - id: e-pull-cost
+    question: 'Under pull, what is the cost of a post and the cost of a read?'
+    options:
+      - text: 'A post is one write to the author''s outbox; a read costs one outbox lookup per account the reader follows, merged at request time'
+        correct: true
+      - 'A post costs one write per follower; a read is a single list lookup'
+      - 'Both are O(1), because the outbox is shared across all readers'
+      - 'Both are free; pull caches the merged feed so neither costs anything'
+    explain: 'Pull does no fan-out at post time -- the post is a single write to the author''s outbox, independent of follower count, which is why it suits a celebrity. The read gathers the outbox of every followed account, so its work is the following count. Pull is the mirror of push: cheap writes, expensive reads.'
+
+  - id: e-write-amplification
+    question: 'In the lab, alice''s post does 5 feed writes and celeb''s post does 300 -- the same post, sixty times the work. What decides the write count?'
+    options:
+      - text: 'The poster''s follower count: push does one feed write per follower, so the work of a post is exactly how many followers the poster has'
+        correct: true
+      - 'The number of accounts the reader follows, measured at read time'
+      - 'The size of the post in bytes, since larger posts take more writes'
+      - 'The time of day, since peak traffic multiplies every write'
+    explain: 'Write amplification under push is the follower count: each follower gets one LPUSH, so a post''s cost is the poster''s follower count and nothing else. That is why a single account with an enormous following turns one post into a write storm, the whole danger push carries.'
+
+  - id: e-followers-vs-following
+    question: 'The lab stores both followers:<u> and following:<u> as Redis sets. Why keep both directions of the edge?'
+    options:
+      - text: 'Push needs the poster''s followers (who to copy to) and pull needs the reader''s following (who to gather from), so the two strategies walk the graph in opposite directions'
+        correct: true
+      - 'One set is a backup of the other in case Redis loses a key'
+      - 'Followers is for reads and following is for writes of the post body'
+      - 'Storing both halves is required for the sets to stay sorted'
+    explain: 'The two strategies need opposite directions of the same edge. At post time, push reads the poster''s follower set to know who to copy the post to; at read time, pull reads the reader''s following set to know whose outboxes to gather. Keeping both consistent is why the lab adds each edge in both directions.'
+
+  - id: e-hybrid
+    question: 'Why does a large feed push ordinary accounts but pull the few with enormous followings, rather than one strategy for everyone?'
+    options:
+      - text: 'The graph has both shapes at once: push gives ordinary accounts'' many readers free reads at low write cost, while pulling the few celebrities keeps one post from becoming millions of writes'
+        correct: true
+      - 'The hybrid only saves memory; either pure strategy would perform as well'
+      - 'Pulling celebrities is faster to read, so the hybrid optimizes read latency for popular posts'
+      - 'Pushing is deprecated, and the hybrid is a migration step toward all-pull'
+    explain: 'An ordinary account is cheap to push and read-heavy, so push makes its readers'' feeds free for a trivial write cost. A celebrity would turn one post into millions of writes under push, so it is left in its outbox and pulled by the relatively few readers viewing it. Applying each strategy where its cost is cheap removes the write storm a pure-push system suffers whenever a celebrity posts.'
+
+  - id: e-threshold-knob
+    question: 'The hybrid pushes accounts below a follower threshold and pulls those above it; the lab uses 100. What kind of thing is that threshold?'
+    options:
+      - text: 'A tuning knob, not a law -- it is chosen to divert the accounts whose follower counts would wreck the write path, and it moves with the graph'
+        correct: true
+      - 'A hard limit Redis enforces on set size'
+      - 'The exact follower count above which pull is always correct for everyone'
+      - 'A constant fixed by the news-feed specification and never changed'
+    explain: 'The threshold is where you decide a poster has too many followers to push. It is a tuning knob set by the follower distribution, not a law: pick it to catch the handful of accounts that would otherwise generate most of the fan-out writes. In the lab it is 100, so celeb (300) is pulled and alice (5) is pushed.'
+
+  - id: e-both-correct
+    question: 'The lab insists push and pull are not a correctness choice. What are they a choice about?'
+    options:
+      - text: 'Where the cost lands: both produce the same feed, so you pick by load shape -- read-heavy with modest followings favors push, write-light with huge followings favors pull'
+        correct: true
+      - 'Which one returns the newer posts, since pull is always fresher'
+      - 'Whether the feed is ordered, since only push preserves order'
+      - 'Whether posts are durable, since only pull writes to disk'
+    explain: 'Both strategies return the identical feed; they differ only in where the cost lands -- push makes the post expensive and the read free, pull the reverse. It is a cost-placement decision driven by the load shape, not a right-or-wrong one, which is why a real feed mixes them.'
+
+  - id: e-typeahead-job
+    question: 'What is a search typeahead''s job statement, stated tightly?'
+    options:
+      - text: 'Given a prefix, return the top-k most popular completions, on every keystroke, in a few milliseconds including the network'
+        correct: true
+      - 'Given a full query, return the single best matching document by relevance'
+      - 'Given a prefix, return every term that contains it anywhere, unranked'
+      - 'Given a keystroke, store it for later analytics and return nothing'
+    explain: 'A typeahead returns the top-k completions of a prefix, ranked by popularity, fast enough to redraw the dropdown on every keystroke. Because it runs on every keystroke of every user, it is run more often than almost anything else, which is why its defining numbers are query latency and index memory.'
+
+  - id: e-trie-vs-ngram
+    question: 'A trie and an n-gram prefix index both return top-k completions of a prefix. What is the core trade between them?'
+    options:
+      - text: 'The trie shares prefixes so it is compact but its lookup walks the tree; the n-gram index stores each term under every prefix so its lookup is one hash probe but its memory grows with the sum of term lengths'
+        correct: true
+      - 'The trie is always smaller and faster, so the n-gram index is never worth using'
+      - 'They return different completions, so the choice depends on which answer you want'
+      - 'The n-gram index is exact and the trie is approximate, trading accuracy for speed'
+    explain: 'Both return the identical completions, so the choice is purely cost. The trie shares the path to a common prefix across every term that has it, keeping memory small, and pays at query time with a walk. The n-gram index precomputes every prefix of every term, so a lookup is one hash probe, bought with memory equal to the sum of all term lengths. It is space for traversal, decided by measurement.'
+
+  - id: e-ngram-memory
+    question: 'The n-gram index stores a term under every one of its prefixes. What is its memory cost, as a formula, and why does it matter at scale?'
+    options:
+      - text: 'The sum of all term lengths (each term copied once per character of its length), which can outgrow a node''s RAM once the dictionary reaches tens of millions of terms'
+        correct: true
+      - 'The number of distinct terms, since each term is stored exactly once'
+      - 'The length of the longest term, since only the deepest prefix is kept'
+      - 'A constant independent of the dictionary, since prefixes are shared'
+    explain: 'Inserting a term under each of its prefixes stores it once per character of its length, so the index''s size is the sum of all term lengths. On a small dictionary that is fine; scaled to tens of millions of terms it becomes the number that decides against the n-gram index, because it can exceed a node''s RAM while the prefix-sharing trie stays compact.'
+
+  - id: e-trie-shares
+    question: 'Why is the trie smaller than the n-gram index on the same dictionary?'
+    options:
+      - text: 'Terms that share a prefix share the nodes along the path to it, so each distinct prefix is stored once no matter how many terms have it'
+        correct: true
+      - 'The trie drops the least popular terms to save space'
+      - 'The trie stores weights but not the terms themselves'
+      - 'The trie compresses each node with the Gorilla scheme'
+    explain: 'In a trie, news and newsletter walk the same nodes until they diverge, so a common prefix is stored once and shared by every term that has it. The n-gram index instead copies each term under every prefix, duplicating the shared parts, which is exactly why its entry count exceeds the trie''s node count.'
+
+  - id: e-cached-topk
+    question: 'Why does a production typeahead usually use a trie with the top-k cached at each node, rather than a plain trie or an n-gram index?'
+    options:
+      - text: 'It keeps the trie''s small, prefix-sharing memory while buying back the n-gram index''s flat lookup -- a query becomes a walk to the prefix node and a read of a precomputed list, with no subtree traversal'
+        correct: true
+      - 'Caching makes the completions more accurate than either structure alone'
+      - 'It is the only structure that can be sharded across nodes'
+      - 'The cache removes the need to store the dictionary at all'
+    explain: 'A plain trie traverses the subtree on every query; the n-gram index avoids traversal but costs memory that grows with the sum of term lengths. Caching the top-k at each trie node takes the good half of each: memory stays the trie''s because prefixes are shared, and the lookup becomes flat because the answer is precomputed. The cost moves to build time, which is fine for a dictionary queried far more than it changes.'
+
+  - id: e-results-match
+    question: 'The typeahead benchmark prints results_match=true before reporting memory and latency. Why does that flag matter for the comparison?'
+    options:
+      - text: 'It confirms both indexes return the identical completions, so any difference in their memory or latency is a difference in the cost of the same behaviour, not a different answer'
+        correct: true
+      - 'It proves the latency measurement is accurate to the nanosecond'
+      - 'It shows the dictionary loaded without errors, which is required before timing'
+      - 'It means the two structures used the same amount of memory'
+    explain: 'Comparing the cost of two things means something only if they do the same thing. results_match=true asserts that the trie and the n-gram index return the same top-k for every prefix, so a reported memory or latency difference is the cost of one identical behaviour. Without it, a faster structure might just be returning a worse answer.'
+
+  - id: e-measure-not-assert
+    question: 'The lesson refuses to say which typeahead index is faster and instead measures both. What is the move the whole module is about?'
+    options:
+      - text: 'The structures are a means and the measurement is the answer: build both, prove they agree, and let the measured numbers -- latency and memory -- decide, rather than preferring one in the abstract'
+        correct: true
+      - 'Always choose the trie, because tries are the textbook answer'
+      - 'Always choose the n-gram index, because a hash probe is O(1)'
+      - 'Avoid measuring, because benchmarks are unreliable in a sandbox'
+    explain: 'Neither structure is the answer; the measured numbers are. You reach the production design -- a trie with cached top-k -- not by preferring tries in the abstract but by measuring both and watching which number breaks first as the dictionary grows. State the claim, measure it, let the number decide.'
+
+  - id: e-release-build
+    question: 'Why does the lab time the typeahead in release mode rather than a debug build?'
+    options:
+      - text: 'A debug build leaves bounds checks in and does no inlining, so its timings can be many times slower than what you would ship; the numbers you quote should be the ones the service actually runs'
+        correct: true
+      - 'A debug build returns different completions than release'
+      - 'Release mode is the only mode that can measure memory'
+      - 'Debug builds cannot run the n-gram index at all'
+    explain: 'Timings from a debug build are an artifact of how you compiled the benchmark, not the design''s real cost -- bounds checks and missing inlining can make it many times slower. Measure in release so the latency you quote is the one the service would actually run.'
+
+  - id: e-budget
+    question: 'What does it mean to state a design claim as a budget, and why is that better than a diagram?'
+    options:
+      - text: 'A budget is a concrete, falsifiable bound on work or latency per request -- like "a feed read touches at most one backend operation" -- that a running system can be measured against, where a diagram only names components'
+        correct: true
+      - 'A budget is a cost estimate in dollars, which a diagram cannot express'
+      - 'A budget is a diagram with numbers next to the boxes, the same thing with more detail'
+      - 'A budget is the maximum number of services allowed in the design'
+    explain: 'A diagram asserts a component exists, not that it meets a requirement -- a box labelled cache is a drawing of a thing that might help. A budget turns the claim into a testable number: bound the work or latency per request, drive load, and measure whether the system stays under it. That is what makes the design defensible rather than drawn.'
+
+  - id: e-invariant-vs-latency
+    question: 'The lab asserts the operation count per feed read but only prints the latency without asserting it. Why the difference?'
+    options:
+      - text: 'The operation count is a structural invariant -- one op for a push read, following-count for a pull read -- identical on every machine, so it is safe to grade; latency varies with the host and scheduler, so asserting a latency threshold grades the sandbox and flakes'
+        correct: true
+      - 'Latency is too hard to measure accurately, so it is left out entirely'
+      - 'Operation counts are only an approximation while latency is exact'
+      - 'The grader cannot read timing values, only counts'
+    explain: 'A push read does one backend operation and a pull read does one per followed account by construction, so those counts are the same everywhere and are exactly what a check should assert. Latency moves with CPU, the scheduler, and a noisy neighbour, so asserting a latency bound grades those accidents. Grade the invariant, report the latency.'
+
+  - id: e-push-independent
+    question: 'Reader heavy follows 25 accounts and reader light follows 3, yet under push both reads do exactly one backend operation. What does that establish?'
+    options:
+      - text: 'A push read''s cost is independent of how many accounts the reader follows, because the feed is precomputed into a single list -- which is the payoff of paying the fan-out cost at write time'
+        correct: true
+      - 'The push feed is broken, since more follows should cost more to read'
+      - 'heavy and light must follow the same accounts, since their read cost is equal'
+      - 'The one operation is a measurement error; a real push read scales like pull'
+    explain: 'Fan-out on write precomputes each reader''s feed into one list, so a read is a single LRANGE whether the reader follows three accounts or three thousand. That independence from following count is exactly what paying the fan-out cost at write time purchases, and it is the opposite of pull, whose read work equals the following count.'
+
+  - id: e-pull-blows-budget
+    question: 'The budget is one backend operation per feed read. Why does no pull read meet it for heavy (follows 25) or light (follows 3)?'
+    options:
+      - text: 'A pull read does one outbox lookup per followed account, so its work is the following count -- 25 for heavy and 3 for light, both above the one-operation budget'
+        correct: true
+      - 'Pull reads fail because the outboxes are empty'
+      - 'Pull reads retry on every miss, inflating the count past the budget'
+      - 'The budget is one operation only for push; pull has a budget of its following count'
+    explain: 'Pull gathers the outbox of every followed account at read time, so its operation count equals the following count. Even light, following three, does three operations, which already exceeds the one-operation budget. The budget is the same for both strategies; pull simply cannot meet it once a reader follows more than one account.'
+
+  - id: e-diagram-vs-measured
+    question: 'The lab calls a whiteboard box labelled "cache" a drawing of a thing that might help. What is the fix?'
+    options:
+      - text: 'State the claim as a measured budget and drive the system under load -- a box asserts a component exists, a measurement proves it meets a bound'
+        correct: true
+      - 'Draw a more detailed diagram with more boxes and arrows'
+      - 'Add the cache to the diagram twice to show it is important'
+      - 'Replace the cache with a faster database so no cache is needed'
+    explain: 'A labelled box is a hope with good handwriting -- it names a component without proving it meets any requirement. The fix is not a better diagram but a measurement: bound the work or latency per request, drive load, and confirm the running system stays under the bound. The number is the defense.'
+
+  - id: e-capture-live
+    question: 'Why does the feed lab capture each read''s operation count with cap and assert over the record, instead of re-measuring live in the check?'
+    options:
+      - text: 'Whether a given read lands depends on the store being up at that instant, so a live re-measure races the system; capturing each read as it happens makes a stable record to assert the invariant against'
+        correct: true
+      - 'cap resets the store between reads, which the check needs'
+      - 'assert-evidence runs faster than redis-cli, so it finishes first'
+      - 'Live reads are blocked in the sandbox for security reasons'
+    explain: 'A live re-count races the store, which may be up or busy at the instant you look. The evidence contract separates capturing the transient read -- its operation count and budget outcome -- from asserting the stable invariant over the record, which is the same methodology every measured lab in the course uses.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `feed` that the feed''s Redis store and the client share.'
+    accept:
+      - docker network create feed
+    pattern: '^docker network create feed$'
+    explain: 'The store and the client run on one user-defined network so the client can reach Redis by the name store.'
+
+  - id: e-cmd-run-store
+    kind: command
+    question: 'Start the feed''s Redis in the background, named `store`, attached to `feed`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name store --network feed redis:7-alpine
+    pattern: '^docker run -d --name store --network feed redis:7-alpine$'
+    explain: 'The store is detached with -d so the command returns; the client runs the same image so it carries redis-cli.'
+
+  - id: e-cmd-wait-ping
+    kind: command
+    question: 'Wait up to 30 seconds for the store to answer PING from the client container `app`, polling rather than sleeping.'
+    accept:
+      - wait-for --timeout 30 -- docker exec app redis-cli -h store PING
+    pattern: '^wait-for --timeout 30 -- docker exec app redis-cli -h store PING$'
+    explain: 'wait-for polls the PING until it succeeds or times out, so you never touch Redis before it is ready, the way a fixed sleep would risk.'
+
+  - id: e-cmd-sadd-follower
+    kind: command
+    question: 'From `app`, add `f0` to the follower set of `celeb` in the store.'
+    accept:
+      - docker exec app redis-cli -h store SADD followers:celeb f0
+    pattern: '^docker exec app redis-cli -h store SADD followers:celeb f0$'
+    explain: 'followers:<u> is the set push reads to know who to copy a post to; SADD adds one member to it.'
+
+  - id: e-cmd-scard
+    kind: command
+    question: 'From `app`, read the number of followers `celeb` has, to decide push or pull in the hybrid.'
+    accept:
+      - docker exec app redis-cli -h store SCARD followers:celeb
+    pattern: '^docker exec app redis-cli -h store SCARD followers:celeb$'
+    explain: 'SCARD returns the set size; the hybrid compares it to the threshold to choose push for small accounts and pull for large ones.'
+
+  - id: e-cmd-lpush-feed
+    kind: command
+    question: 'From `app`, push the post `celeb:p1` into follower `f0`''s precomputed feed list.'
+    accept:
+      - docker exec app redis-cli -h store LPUSH feed:f0 celeb:p1
+    pattern: '^docker exec app redis-cli -h store LPUSH feed:f0 celeb:p1$'
+    explain: 'Fan-out on write delivers a post by LPUSHing it into each follower''s feed list; that write, one per follower, is the push cost.'
+
+  - id: e-cmd-lrange-feed
+    kind: command
+    question: 'From `app`, read follower `f0`''s whole precomputed feed back.'
+    accept:
+      - docker exec app redis-cli -h store LRANGE feed:f0 0 -1
+    pattern: '^docker exec app redis-cli -h store LRANGE feed:f0 0 -1$'
+    explain: 'A push read is one LRANGE of the precomputed list, independent of how many accounts the reader follows -- the O(1) read push buys.'
+
+  - id: e-cmd-cap-fanout
+    kind: command
+    question: 'Record one line of evidence for the event `fanout` with field `poster=celeb`, once per feed write.'
+    accept:
+      - cap fanout poster=celeb
+    pattern: '^cap fanout poster=celeb$'
+    explain: 'cap appends one JSON object per call to the evidence file, so one cap per feed write records the write amplification as a stable count.'
+
+  - id: e-cmd-assert-fanout
+    kind: command
+    question: 'Assert that `celeb`''s post did exactly 300 feed writes in the evidence file.'
+    accept:
+      - assert-evidence fanout --where poster=celeb --count 300
+    pattern: '^assert-evidence fanout --where poster=celeb --count 300$'
+    explain: 'The write count a post does equals the poster''s follower count; asserting it over the record proves the amplification instead of racing a live re-count.'
+
+  - id: e-cmd-cargo-run
+    kind: command
+    question: 'Build and run the typeahead benchmark binary quietly in release mode, so the latency numbers are the ones you would ship.'
+    accept:
+      - cargo run -q --release
+      - cargo run --release -q
+    pattern: '^cargo run (-q --release|--release -q)$'
+    explain: 'Release mode drops bounds checks and inlines, so the measured latency is representative; -q keeps the output to the benchmark''s own lines.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the typeahead crate''s tests quietly to make the two structures'' agreement a checked fact.'
+    accept:
+      - cargo test -q
+    pattern: '^cargo test -q$'
+    explain: 'The tests assert the trie and the n-gram index return identical completions and that the n-gram index costs more memory, turning the printed agreement into a checked one.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the dojo's labs -- a fan-out over Redis, a budget measurement of the feed
+    read, and the typeahead's two index structures weighed on the node -- capturing the work with cap so
+    the checks assert an invariant rather than a racing re-count or a machine-specific latency.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-fanout-and-hybrid
+      title: "Fan a post out by write, then prove the hybrid removes the celebrity's writes"
+      goal: |
+        The setup has built a docker network `feed` with a Redis `store` and a client `app`, and a
+        follower graph with two accounts: `celeb` has 120 followers (`f0`..`f119`) and `alice` has 5
+        (`a0`..`a4`), with the `followers:<u>` and `following:<u>` sets populated. The evidence file is
+        truncated.
+
+        Do two things and capture evidence for each.
+
+        1. Fan-out on write. For a post by `alice` and a post by `celeb`, read the poster's follower set
+           and do one `LPUSH feed:<follower> <post>` per follower. Capture the event `fanout` with field
+           `poster=<u>` once per feed write. The invariant is that the feed writes a post does equals the
+           poster's follower count: 5 for alice, 120 for celeb.
+
+        2. The hybrid, with a threshold of 100 followers. For each of `alice` and `celeb`, read the
+           follower count. If it is 100 or more, do not push -- capture `decision outcome=<u>_pull`.
+           Otherwise push every follower and capture `decision outcome=<u>_push` plus one `hwrite
+           poster=<u>` per feed write. The invariant is that celeb is pulled, alice is pushed, and the
+           total hybrid feed writes are 5 -- the 120 the celebrity would have cost are gone. (Encode the
+           poster and the mode in one `outcome` field, because `assert-evidence --where` matches a single
+           field.)
+
+        Capture each write with `cap` so the checks assert stable counts, not a live re-count.
+      hints:
+        - "SMEMBERS followers:$u lists the followers to push to; loop over it and LPUSH feed:$f for each, with one cap fanout poster=\"$u\" inside the loop."
+        - "assert-evidence fanout --where poster=celeb --count 120 is the write-amplification invariant."
+        - "For the hybrid, n=$(docker exec app redis-cli -h store SCARD followers:$u); if [ \"$n\" -ge 100 ]; cap decision outcome=\"${u}_pull\" and push nothing, else push and cap one hwrite per write."
+        - "Do not truncate the evidence between the two phases, or the fanout counts vanish before the checks read them."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f store app >/dev/null 2>&1 || true
+        docker network rm feed >/dev/null 2>&1 || true
+        docker network create feed >/dev/null
+        docker run -d --name store --network feed redis:7-alpine >/dev/null
+        docker run -d --name app --network feed redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 30 -- docker exec app redis-cli -h store PING
+        docker exec app redis-cli -h store FLUSHALL >/dev/null
+        docker exec app sh -c 'for i in $(seq 0 119); do echo "SADD followers:celeb f$i"; echo "SADD following:f$i celeb"; done | redis-cli -h store' >/dev/null
+        docker exec app sh -c 'for i in $(seq 0 4); do echo "SADD followers:alice a$i"; echo "SADD following:a$i alice"; done | redis-cli -h store' >/dev/null
+      checks:
+        - name: "alice's post did 5 feed writes"
+          run: assert-evidence fanout --where poster=alice --count 5 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "celeb's post did 120 feed writes -- write amplification by follower count"
+          run: assert-evidence fanout --where poster=celeb --count 120 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the hybrid pulled celeb and pushed alice"
+          run: assert-evidence decision --where outcome=celeb_pull --count 1 >/dev/null 2>&1 && assert-evidence decision --where outcome=alice_push --count 1 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the hybrid did only 5 feed writes -- the celebrity's 120 are gone"
+          run: assert-evidence hwrite --count 5 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        for u in alice celeb; do
+          for f in $(docker exec app redis-cli -h store SMEMBERS followers:$u); do
+            docker exec app redis-cli -h store LPUSH "feed:$f" "$u:p1" >/dev/null
+            cap fanout poster="$u"
+          done
+        done
+        T=100
+        for u in alice celeb; do
+          n=$(docker exec app redis-cli -h store SCARD followers:$u)
+          if [ "$n" -ge "$T" ]; then
+            cap decision outcome="${u}_pull"
+          else
+            cap decision outcome="${u}_push"
+            for f in $(docker exec app redis-cli -h store SMEMBERS followers:$u); do
+              docker exec app redis-cli -h store LPUSH "feed:$f" "$u:hybrid" >/dev/null
+              cap hwrite poster="$u"
+            done
+          fi
+        done
+
+    - id: p-measure-budget
+      title: "Measure the feed read against its one-operation budget"
+      goal: |
+        The setup has built a docker network `feed` with a Redis `store` and a client `app`. Reader
+        `heavy` follows 12 accounts (`g0`..`g11`) and reader `light` follows 3 (`g0`..`g2`); every
+        followed account has an outbox with a post, and each reader has a precomputed push feed
+        `feed:<reader>`. The evidence file is truncated.
+
+        The design's budget is one backend operation per feed read. Measure both strategies against it.
+
+        1. Push read. For a reader, read `feed:<reader>` once with `LRANGE`. The work is 1 operation.
+           Capture `pushread reader=<r> ops=1 met=1`. Do 5 push reads each for `heavy` and `light`, 10 in
+           all.
+        2. Pull read. For a reader, loop their `following:<r>` set and read each account's outbox with
+           `LRANGE`, counting operations. The work equals the following count. Capture `pullread
+           reader=<r> ops=<n> met=<0 or 1>` where `met=1` only if `ops <= 1`. Do 5 pull reads each for
+           `heavy` and `light`.
+
+        The invariants: all 10 push reads did exactly 1 operation and met the budget regardless of
+        following count; the pull reads that did 12 operations are `heavy`'s and the ones that did 3 are
+        `light`'s; and no pull read met the one-op budget. Capture each read with `cap` and assert on a
+        single field each. Do not assert any latency.
+      hints:
+        - "A push read is one LRANGE of feed:$r, so ops is always 1: cap pushread reader=\"$r\" ops=1 met=1."
+        - "A pull read loops SMEMBERS following:$r and does one LRANGE per followed account; count with ops=$((ops + 1))."
+        - "Decide met in the shell: if [ \"$ops\" -le 1 ]; then met=1; else met=0; fi -- heavy (12) and light (3) both give met=0, push (1) gives met=1."
+        - "assert-evidence pushread --where ops=1 --count 10 is the headline: the push read cost does not grow with following count."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f store app >/dev/null 2>&1 || true
+        docker network rm feed >/dev/null 2>&1 || true
+        docker network create feed >/dev/null
+        docker run -d --name store --network feed redis:7-alpine >/dev/null
+        docker run -d --name app --network feed redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 30 -- docker exec app redis-cli -h store PING
+        docker exec app redis-cli -h store FLUSHALL >/dev/null
+        docker exec app sh -c 'for i in $(seq 0 11); do echo "SADD following:heavy g$i"; echo "LPUSH outbox:g$i g$i:post"; done | redis-cli -h store' >/dev/null
+        docker exec app sh -c 'for i in $(seq 0 2); do echo "SADD following:light g$i"; done | redis-cli -h store' >/dev/null
+        docker exec app redis-cli -h store LPUSH feed:heavy precomputed >/dev/null
+        docker exec app redis-cli -h store LPUSH feed:light precomputed >/dev/null
+      checks:
+        - name: "every push read did one backend operation, both readers, 10 total"
+          run: assert-evidence pushread --where ops=1 --count 10 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "every push read met the one-op budget"
+          run: assert-evidence pushread --where met=1 --count 10 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the pull reads that did 12 operations are heavy's -- work grows with following count"
+          run: assert-evidence pullread --where ops=12 --count 5 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the pull reads that did 3 operations are light's"
+          run: assert-evidence pullread --where ops=3 --count 5 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "no pull read met the one-op budget -- all 10 missed it"
+          run: assert-evidence pullread --where met=0 --count 10 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        B=1
+        for n in 1 2 3 4 5; do
+          for r in heavy light; do
+            docker exec app redis-cli -h store LRANGE "feed:$r" 0 9 >/dev/null
+            cap pushread reader="$r" ops=1 met=1
+          done
+        done
+        for n in 1 2 3 4 5; do
+          for r in heavy light; do
+            ops=0
+            for g in $(docker exec app redis-cli -h store SMEMBERS following:$r); do
+              docker exec app redis-cli -h store LRANGE "outbox:$g" 0 9 >/dev/null
+              ops=$((ops + 1))
+            done
+            if [ "$ops" -le "$B" ]; then met=1; else met=0; fi
+            cap pullread reader="$r" ops="$ops" met="$met"
+          done
+        done
+
+    - id: p-typeahead-index
+      title: "Weigh the trie against the n-gram index on the dictionary"
+      goal: |
+        Work in `/home/learner/lab/exam-typeahead`, which the setup has created with the evidence file
+        truncated. The typeahead's two index structures are compared by two numbers over the same
+        dictionary of 30 terms with weights (`news` 950, `network` 900, `netflix` 990, `new york` 930,
+        and so on -- the lesson's `sample_terms`).
+
+        Compute both memory proxies and the agreement over the node, without building the Rust crate:
+
+        1. The n-gram index stores each term under every one of its prefixes, so its entry count is the
+           sum of all term lengths. For this dictionary that is 271.
+        2. The trie shares prefixes, so its node count is one (the root) plus the number of distinct
+           non-empty prefixes across all terms. For this dictionary that is 163.
+        3. The two structures must return the identical top-k. The top-5 completions of `new`, ranked by
+           weight descending then term ascending, are `news`, `new york`, `news feed`, `news today`,
+           `new york times`.
+
+        Capture one event `index` carrying `ngram_entries`, `trie_nodes`, `ngram_gt_trie=1` if the
+        n-gram entry count exceeds the trie node count, and `new_top5_ok=1` if your computed top-5 of
+        `new` matches the list above (each 0 otherwise). Let the checks assert the memory invariant, the
+        two counts, and the agreement.
+      folder: /home/learner/lab/exam-typeahead
+      hints:
+        - "A short python3 heredoc holds the term list, computes ngram_entries = sum(len(t) for t,_ in terms) and trie_nodes = 1 + len(set of every non-empty prefix of every term)."
+        - "Rank completions by sorting (term, weight) with key=lambda x: (-x[1], x[0]) and taking the first 5; compare the result to the expected list."
+        - "Print the four values from python, read them with read, and cap index ngram_entries=$NE trie_nodes=$TN ngram_gt_trie=$GT new_top5_ok=$OK."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-typeahead
+      checks:
+        - name: "the n-gram index costs more memory than the trie"
+          run: assert-evidence index --where ngram_gt_trie=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the n-gram index stores each term under every prefix: 271 entries"
+          run: assert-evidence index --where ngram_entries=271 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the trie shares prefixes: 163 nodes"
+          run: assert-evidence index --where trie_nodes=163 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the two structures agree on the top-5 of 'new'"
+          run: assert-evidence index --where new_top5_ok=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-typeahead
+        python3 - <<'PY' > idx.out
+        terms = [
+            ("news", 950), ("news feed", 870), ("news today", 640), ("newsletter", 600),
+            ("newspaper", 540), ("newport", 120), ("network", 900), ("networking", 500),
+            ("netflix", 990), ("netflix login", 720), ("net worth", 410), ("new york", 930),
+            ("new york times", 610), ("new movies", 480), ("new music", 300), ("neural network", 450),
+            ("nest", 260), ("nike", 880), ("nintendo", 700), ("node js", 560),
+            ("system design", 820), ("system design interview", 770), ("systemd", 340), ("symbol", 220),
+            ("syntax", 310), ("synthesizer", 180), ("sydney", 520), ("search", 860),
+            ("search engine", 540), ("seattle", 470),
+        ]
+        ngram_entries = sum(len(t) for t, _ in terms)
+        prefixes = set()
+        for t, _ in terms:
+            for i in range(1, len(t) + 1):
+                prefixes.add(t[:i])
+        trie_nodes = 1 + len(prefixes)
+        def complete(prefix, k):
+            hits = [(t, w) for t, w in terms if t.startswith(prefix)]
+            hits.sort(key=lambda x: (-x[1], x[0]))
+            return [t for t, _ in hits[:k]]
+        expected = ["news", "new york", "news feed", "news today", "new york times"]
+        top5_ok = 1 if complete("new", 5) == expected else 0
+        gt = 1 if ngram_entries > trie_nodes else 0
+        print(ngram_entries, trie_nodes, gt, top5_ok)
+        PY
+        read NE TN GT OK < idx.out
+        cap index ngram_entries=$NE trie_nodes=$TN ngram_gt_trie=$GT new_top5_ok=$OK

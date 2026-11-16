@@ -1,0 +1,526 @@
+id: provenance-and-auditability-exam
+title: "[[provenance-and-auditability]] exam: Provenance and auditability"
+intro: |
+  This module's lessons record where a derived value came from, keep a tamper-evident audit log, and
+  replay a past decision to reproduce it exactly. The practical part rebuilds those labs in Postgres: a
+  balance snapshot that carries its own lineage, a hash-chained audit log that catches an edit, and a
+  decision pipeline whose snapshot lets every stored decision reproduce itself.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-prov-what-stores
+    question: 'What does a provenance record store for a derived value, beyond the value itself?'
+    options:
+      - text: 'The exact inputs it was computed from, by identifier, and the version of the rule that computed them, so the value can be re-derived and explained'
+        correct: true
+      - 'A human-written comment describing roughly how the number was arrived at'
+      - 'A backup copy of the value in case the original is lost'
+      - 'The wall-clock time the value was last read, so you know how fresh it is'
+    explain: 'Provenance is the lineage of a derived value: the identifiers of the specific inputs and the version of the rule applied to them. That pair lets you trace forward from the answer to the facts and re-run the rule. A prose comment is not machine-checkable; a backup preserves the number but not its grounds.'
+
+  - id: e-prov-invariant
+    question: 'What invariant makes a provenance record trustworthy rather than merely present?'
+    options:
+      - text: 'Recomputing the recorded rule over exactly the named inputs reproduces the stored value'
+        correct: true
+      - 'The source_events array is non-empty'
+      - 'The derived value was written more recently than all of its inputs'
+      - 'The derived table has a foreign key to the events table'
+    explain: 'A lineage you cannot verify is just a claim. The check that matters is re-deriving from exactly the inputs the record names, with the rule it names, and getting the value it stores. If that fails, the value was altered, the input list is wrong, or a different rule produced it.'
+
+  - id: e-prov-overwrite
+    question: 'Why does updating a single balance row in place, instead of appending facts and deriving, make the value impossible to explain later?'
+    options:
+      - text: 'Overwriting discards the prior value and the inputs that justified it, so when the value is questioned you can only recompute from the current facts, which answers a different question than what the rule produced then'
+        correct: true
+      - 'In-place updates are slower, so there is no time to record provenance'
+      - 'A single row cannot store an integer, so the value is lost on write'
+      - 'Databases forbid reading a row after it has been updated'
+    explain: 'The in-place design answers "what is the balance" instantly and "why is it that" never. Each UPDATE throws away the previous number and any record of which events justified it. Provenance has to be captured at derivation; it cannot be reconstructed after the history is gone.'
+
+  - id: e-prov-source-of-truth
+    question: 'The source of truth is an append-only table of facts. How do you correct a mistake in it, and why that way?'
+    options:
+      - text: 'Append a compensating event; a fact that happened cannot un-happen, and editing it in place silently rewrites the grounds of every value already derived from it'
+        correct: true
+      - 'Edit the wrong row directly, since the derived values will recompute themselves'
+      - 'Delete the wrong row and renumber the rest so the sequence stays dense'
+      - 'Overwrite the row and bump a version column so the change is tracked'
+    explain: 'Facts are immutable: the arrow runs one way, from facts to conclusions, and never back. Appending a correction keeps old derivations explaining themselves from the facts they actually used, which editing in place would destroy.'
+
+  - id: e-prov-trace-by-id
+    question: 'When explaining an old derived value, why follow the identifiers the provenance stored rather than re-selecting the inputs by a filter like account or date range?'
+    options:
+      - text: 'A filter re-evaluated now can pick up facts appended after the value was derived; following the stored identifiers uses the exact inputs the derivation used, even if new rows have since been added'
+        correct: true
+      - 'A filter is slower than an array lookup, so it costs more to run'
+      - 'Filters cannot be expressed in SQL once the data is sharded'
+      - 'The identifiers are encrypted, so only they can unlock the original facts'
+    explain: 'If someone later appends a fourth acct-1 event, a re-select by account would sweep it in and the old snapshot would no longer explain itself. Tracing by the recorded event_ids pins the explanation to the facts actually used.'
+
+  - id: e-prov-distractor
+    question: 'The events table holds three acct-1 facts and one acct-2 fact. What is the acct-2 row doing in the lab?'
+    options:
+      - text: 'It is a distractor that proves the derivation selects its inputs rather than summing the whole table; the snapshot''s lineage must name the three acct-1 events and none of acct-2''s'
+        correct: true
+      - 'It is a second account whose balance the same snapshot also stores'
+      - 'It is a compensating entry that cancels one of the acct-1 facts'
+      - 'It is noise that the invariant check ignores because it is below the threshold'
+    explain: 'A correct provenance record names exactly the inputs it used. The acct-2 fact tests that the derivation filtered to acct-1, so the lineage has cardinality three and no acct-2 event leaked in.'
+
+  - id: e-prov-design-not-debug
+    question: 'Why is provenance described as a design decision rather than a debugging tool?'
+    options:
+      - text: 'It is cheap to record at derivation time and impossible to add afterwards, once the facts and the rule have moved; you cannot reconstruct a lineage that was never captured'
+        correct: true
+      - 'It only matters during an outage, which is a debugging situation'
+      - 'It is a performance optimization that happens to help debugging'
+      - 'Debuggers cannot read arrays, so provenance must be designed around them'
+    explain: 'The dotted arrows from a value back to its grounds exist only because the facts are immutable and the value named its inputs at derivation time. Add neither at the start and the arrows never exist, so there is nothing to trace later.'
+
+  - id: e-audit-trust-model
+    question: 'What is wrong with recording sensitive actions in an ordinary, editable audit_log table?'
+    options:
+      - text: 'The people the log is meant to hold accountable are often the same people who can edit or delete its rows, so the record can be quietly rewritten by exactly those it is supposed to catch'
+        correct: true
+      - 'Tables are too slow to keep up with the rate of sensitive actions'
+      - 'SQL cannot represent who performed an action, only what changed'
+      - 'Audit data is too large to fit alongside application data'
+    explain: 'An audit log must be believable after the fact, including against the people present when it was written. An ordinary table is writable by whoever can perform the sensitive actions, plus DBAs and stolen credentials, so the incriminating row can be edited by the party under suspicion.'
+
+  - id: e-audit-evident-vs-proof
+    question: 'What is the difference between tamper-evident and tamper-proof, and which can you get inside an ordinary database?'
+    options:
+      - text: 'Tamper-evident means a change is detected; tamper-proof means a change is prevented. A normal database can only give you tamper-evident, because the storage engine will always let a superuser write bytes'
+        correct: true
+      - 'They are the same thing; both prevent any change to the log'
+      - 'Tamper-evident prevents changes and tamper-proof merely detects them'
+      - 'Both require append-only WORM hardware, so neither is possible in a database'
+    explain: 'You cannot make a row physically unchangeable in an ordinary database, so you aim for the weaker, achievable property: the data can be altered, but not without leaving a mark anyone re-checking will see.'
+
+  - id: e-audit-chain-mechanism
+    question: 'In a hash chain where each entry''s hash covers its contents and the previous entry''s hash, what happens when someone edits one past entry''s payload in place?'
+    options:
+      - text: 'That entry''s stored hash no longer matches its contents, and because every later entry''s hash was built on the old one, the break is detectable when the chain is re-verified'
+        correct: true
+      - 'The edit is silently accepted and leaves no trace anywhere'
+      - 'The database refuses the UPDATE because the row is immutable'
+      - 'Only the edited entry is affected; later entries are independent and still verify'
+    explain: 'Recomputing the hash over the edited contents no longer yields the stored value, so verification flags it, and the linkage propagates the discrepancy forward unless the attacker rewrites the whole tail. The database does permit the UPDATE; it just cannot hide it.'
+
+  - id: e-audit-verifier
+    question: 'The verifier walks the entries in order, recomputing each hash from a running previous value. What does it return?'
+    options:
+      - text: 'The seq of the first entry whose recomputed hash does not match what is stored, or 0 if the whole chain is intact'
+        correct: true
+      - 'The total number of tampered entries in the log'
+      - 'The entry_hash of the last entry, as a fingerprint of the history'
+      - 'The actor who made the most recent change to any entry'
+    explain: 'The first mismatch is the earliest tampered entry. An intact chain returns 0; a chain broken at entry 2 returns 2, pointing straight at the edit.'
+
+  - id: e-audit-caught-at-2
+    question: 'An attacker runs UPDATE audit_log SET payload = ''...'' WHERE seq = 2, changing a past entry. Why does the verifier return 2?'
+    options:
+      - text: 'Entry 2''s stored hash was computed over the old payload, so recomputing it over the new contents no longer matches -- the edit was permitted but not concealed'
+        correct: true
+      - 'The database logs every UPDATE with its seq, and the verifier reads that log'
+      - 'The UPDATE also changed entry 2''s entry_hash, which the verifier noticed'
+      - 'Entry 2 is always the first checked, so any tamper reports as 2'
+    explain: 'The hash on an entry is a witness to its contents at write time. Change the contents and the stored hash no longer follows from them, which the verifier catches on re-computation.'
+
+  - id: e-audit-full-tail
+    question: 'A careful attacker edits entry 2 and also recomputes entry 2''s own hash to match the new payload. Why is the change still detectable?'
+    options:
+      - text: 'Entry 3''s hash was built on the old hash of entry 2, so the chain now breaks at 3; to conceal the edit the attacker must recompute entry 2 and every entry after it -- the whole tail'
+        correct: true
+      - 'The database keeps a second copy of entry 2''s original hash that the attacker missed'
+      - 'Recomputing a hash changes the seq, which no longer matches the row''s position'
+      - 'The verifier compares against an external anchor on every entry'
+    explain: 'The linkage is the leverage: one edit in the middle lights up every entry after it unless the attacker rewrites the entire tail, which is far more than a single-row edit.'
+
+  - id: e-audit-anchor-head
+    question: 'A self-contained hash chain is tamper-evident. What moves it toward tamper-proof against a privileged insider who knows the scheme?'
+    options:
+      - text: 'Anchor the head -- periodically publish the latest entry hash somewhere the attacker cannot also edit -- so a rewrite of the earlier history can no longer match the externally held fingerprint'
+        correct: true
+      - 'Use a longer hash function, which makes editing any row computationally impossible'
+      - 'Store the log in a second table in the same database with the same credentials'
+      - 'Encrypt the payloads so their contents cannot be read'
+    explain: 'A privileged insider can rewrite the whole tail and present a consistent-but-false chain. Publishing the head hash to a system with separate control means no rewrite of history before the anchor can reproduce that fingerprint, because SHA-256 makes finding matching inputs infeasible.'
+
+  - id: e-audit-prev-hash-needed
+    question: 'Why must each entry''s hash include the previous entry''s hash, not just its own contents?'
+    options:
+      - text: 'Without the link to the prior hash, each entry verifies in isolation, so an attacker can edit one row and recompute just that row''s hash undetected; the link is what forces a full-tail rewrite to conceal anything'
+        correct: true
+      - 'The previous hash is needed only to order the entries by time'
+      - 'Including the previous hash makes each hash shorter and faster to compute'
+      - 'It is a convention from Certificate Transparency with no security effect'
+    explain: 'Chaining each entry to the one before is exactly what makes a single edit break every entry after it. Omit it and the log is a set of independent rows, any one of which can be edited and re-hashed on its own.'
+
+  - id: e-repro-three-things
+    question: 'What three things must hold still for a past decision to be reproduced exactly?'
+    options:
+      - text: 'The inputs as they were then, the rule version as it was then, and the determinism of the rule -- no clock, randomness or live lookups'
+        correct: true
+      - 'The database version, the operating system, and the network latency at decision time'
+      - 'The outcome, the timestamp, and the user who triggered the decision'
+      - 'A backup of the output, a comment explaining it, and the current code'
+    explain: 'Reproduction fails if any one drifts: facts get edited, deploys change the code, and a rule that reads now(), a random source or a mutable config table lands on different ambient state when re-run.'
+
+  - id: e-repro-snapshot
+    question: 'Why does the decision row store the resolved threshold value (threshold_used), not just the rule version that points into risk_rules?'
+    options:
+      - text: 'A version is a pointer into a mutable table; once someone edits that table, replaying through the live rule no longer reproduces the decision, whereas the snapshotted value cannot drift'
+        correct: true
+      - 'Storing the integer is faster to read than joining to the rules table'
+      - 'The rule version string is not unique, so it cannot identify the rule'
+      - 'Postgres cannot join a decision row to a rules row after the fact'
+    explain: 'A reference only reproduces the decision as long as what it points at never changes. Snapshotting the resolved value into the decision row freezes it, so a later policy change cannot silently alter what you reproduce.'
+
+  - id: e-repro-live-config
+    question: 'A replay joins the decision to the live risk_rules table for the threshold, and for one decision it now returns approve where the stored outcome was deny. What has actually happened?'
+    options:
+      - text: 'The threshold was changed after the decision, so the live-config replay is computing a fresh decision against today''s rule while claiming to reproduce the old one; the faithful replay from the snapshot still matches'
+        correct: true
+      - 'The original decision was wrong and has now been corrected by the replay'
+      - 'The decide function is non-deterministic and returns different answers each call'
+      - 'The decision row was corrupted, since a stored outcome can never disagree with a replay'
+    explain: 'Nothing is broken and nothing was corrupted: the rule change was legitimate and decide is pure. The divergence comes entirely from the replay reading ambient state that drifted -- it fed the live threshold, not the snapshotted one.'
+
+  - id: e-repro-determinism
+    question: 'Why does the lab make the decide function pure -- no now(), no randomness, no reach into mutable state?'
+    options:
+      - text: 'Any ambient state the rule reads will differ on replay and move the answer, so determinism is what lets re-running the rule land where the original did'
+        correct: true
+      - 'Pure functions are required by Postgres to be stored in a table'
+      - 'Impurity would make the function too slow to run at decision time'
+      - 'A pure function needs no inputs, which simplifies the snapshot'
+    explain: 'Even with the right inputs and the right rule, a rule that consults the clock, a random number or a live config table reads different state when re-run and lands somewhere else. All of its inputs are passed in explicitly so the replay can supply the same values.'
+
+  - id: e-repro-faithful-compare
+    question: 'What exactly does the faithful replay compute to prove a stored decision reproduces?'
+    options:
+      - text: 'decide(amount, threshold_used) compared to the stored outcome, feeding the decision''s own recorded inputs -- its amount and snapshotted threshold -- back through the same pure rule'
+        correct: true
+      - 'decide(amount, live_threshold) compared to the stored outcome, re-reading the rule table'
+      - 'The decided_at timestamp compared to the current time'
+      - 'The rule_version string compared to the currently deployed code'
+    explain: 'Because the rule is deterministic and the inputs are the snapshot, the replay cannot land anywhere but where the original did. A t means same inputs, same rule, same answer.'
+
+  - id: e-repro-not-reproduction
+    question: 'Why is running today''s code over today''s data not a reproduction of a past decision?'
+    options:
+      - text: 'It answers what the system would decide now, not what it decided then; the code may have drifted and the facts may have moved, so it is a fresh decision wearing the old one''s name'
+        correct: true
+      - 'It is a reproduction, as long as the output happens to match the stored one'
+      - 'Today''s code is always slower, so it cannot finish in the replay window'
+      - 'Today''s data is encrypted, so the old rule cannot read it'
+    explain: 'A reproduction that reads drifted inputs or runs changed logic is worse than none, because it looks authoritative and is wrong. Pin the rule version and feed the snapshotted inputs, then assert the replayed outcome equals the stored one.'
+
+  - id: e-repro-genesis
+    question: 'What prev_hash does the first entry of the hash chain (the genesis) use, since there is no entry before it?'
+    options:
+      - text: 'A fixed placeholder of 64 zeros, repeat(''0'', 64), so the running previous value has a defined starting point'
+        correct: true
+      - 'A random nonce generated at table creation time'
+      - 'The hash of the CREATE TABLE statement'
+      - 'An empty string, which hashes to the first entry''s hash'
+    explain: 'The verifier starts its running prev at the same genesis value, 64 zeros, and the append function uses it as the first entry''s prev_hash, so both sides compute the chain from an agreed origin.'
+
+  - id: e-audit-pgcrypto
+    question: 'What provides the SHA-256 the audit chain is built from, and how is a hash stored as text?'
+    options:
+      - text: 'The pgcrypto extension''s digest() computes the SHA-256, and encode(..., ''hex'') turns the binary digest into a hex string stored in entry_hash'
+        correct: true
+      - 'Postgres hashes rows automatically, so no extension is needed'
+      - 'The md5() built-in, which is renamed sha256 by pgcrypto'
+      - 'A plpgsql loop that XORs the bytes of each field'
+    explain: 'CREATE EXTENSION pgcrypto gives digest() for SHA-256; encode(digest(prev || seq || actor || action || payload, ''sha256''), ''hex'') is how each entry''s hash is computed and stored.'
+
+  - id: e-audit-schedule-verify
+    question: 'Why verify the hash chain on a schedule and compare the head against the external anchor, rather than only when something is already suspected?'
+    options:
+      - text: 'A break that is never checked is a break nobody sees; verifying regularly catches an edit close to when it happened instead of only during an investigation'
+        correct: true
+      - 'Scheduled verification is required to keep the hashes from expiring'
+      - 'The chain can only be verified once, so it must be timed carefully'
+      - 'Comparing to the anchor speeds up the verifier''s walk of the entries'
+    explain: 'The log exists for the moment its own integrity is in doubt. Checking it on a schedule, and against the out-of-reach anchor, turns a silent edit into one caught near the time it occurred.'
+
+  - id: e-cmd-net-prov
+    kind: command
+    question: 'Create the Docker network `prov` that the provenance lab''s Postgres runs on.'
+    accept:
+      - docker network create prov
+    pattern: '^docker network create prov$'
+    explain: 'The lab puts Postgres on a user-defined network named for the lesson; the container `pg` attaches to it.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start the lab''s Postgres: detached, named `pg`, on network `prov`, trusting local auth as user `postgres`, from `postgres:17`.'
+    accept:
+      - docker run -d --name pg --network prov -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17
+    pattern: '^docker run -d --name pg --network prov -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17$'
+    explain: 'POSTGRES_HOST_AUTH_METHOD=trust lets the lab connect without a password; -d returns so the lab can wait for readiness next.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Before using Postgres, wait up to 60 seconds for it to accept connections, polling rather than sleeping a fixed time.'
+    accept:
+      - wait-for --timeout 60 -- docker exec pg pg_isready -U postgres -q
+      - 'wait-for "docker exec pg pg_isready -U postgres -q" --timeout 60'
+    pattern: '^wait-for (--timeout 60 -- docker exec pg pg_isready -U postgres -q|"docker exec pg pg_isready -U postgres -q" --timeout 60)$'
+    explain: 'pg_isready reports when the server accepts connections; wait-for polls it and fails loudly instead of racing a Postgres that has not finished starting.'
+
+  - id: e-cmd-pg-isready
+    kind: command
+    question: 'Probe whether Postgres in container `pg` is accepting connections, quietly, as user `postgres`.'
+    accept:
+      - docker exec pg pg_isready -U postgres -q
+    pattern: '^docker exec pg pg_isready -U postgres -q$'
+    explain: 'pg_isready exits zero once the server accepts connections; -q suppresses the status line, which is what the wait-for condition tests.'
+
+  - id: e-cmd-audit-verify
+    kind: command
+    question: 'Run the audit log verifier and print its answer, tuples-only and unaligned, from container `pg`.'
+    accept:
+      - 'docker exec pg psql -U postgres -tAc "SELECT audit_verify()"'
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT audit_verify\(\)"$'
+    explain: 'audit_verify() returns 0 for an intact chain or the seq of the first tampered entry; -tAc prints just that number.'
+
+  - id: e-cmd-balance
+    kind: command
+    question: 'Print the stored balance for `acct-1` from the `balance_snapshots` table, tuples-only and unaligned.'
+    accept:
+      - 'docker exec pg psql -U postgres -tAc "SELECT balance FROM balance_snapshots WHERE account=''acct-1''"'
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT balance FROM balance_snapshots WHERE account=''acct-1''"$'
+    explain: 'The snapshot holds the derived value; reading it is how you compare the stored balance to what its named inputs recompute.'
+
+  - id: e-cmd-cardinality
+    kind: command
+    question: 'Print how many inputs the `acct-1` snapshot claims to have used -- the cardinality of its `source_events` array.'
+    accept:
+      - 'docker exec pg psql -U postgres -tAc "SELECT cardinality(source_events) FROM balance_snapshots WHERE account=''acct-1''"'
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT cardinality\(source_events\) FROM balance_snapshots WHERE account=''acct-1''"$'
+    explain: 'cardinality(source_events) is the number of inputs the lineage names; the lab asserts it is exactly three, with no acct-2 event among them.'
+
+  - id: e-cmd-decide-replay
+    kind: command
+    question: 'Faithfully replay decision 1 from its snapshot: print whether decide(amount, threshold_used) equals the stored outcome, for the row with id 1.'
+    accept:
+      - 'docker exec pg psql -U postgres -tAc "SELECT decide(amount, threshold_used) = outcome FROM decisions WHERE id = 1"'
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT decide\(amount, threshold_used\) = outcome FROM decisions WHERE id = 1"$'
+    explain: 'Feeding the decision''s own recorded inputs back through the pure rule and comparing to the stored outcome is the faithful replay; a t means the decision reproduced.'
+
+  - id: e-cmd-rm-pg
+    kind: command
+    question: 'Tear down the lab by force-removing the `pg` container.'
+    accept:
+      - docker rm -f pg
+    pattern: '^docker rm -f pg$'
+    explain: 'One heavy Postgres per lab, torn down before the next; -f removes it even while running.'
+
+  - id: e-cmd-net-rm-audit
+    kind: command
+    question: 'Remove the `audit` network after the hash-chain lab is torn down.'
+    accept:
+      - docker network rm audit
+    pattern: '^docker network rm audit$'
+    explain: 'The network is removed once its container is gone, leaving the node clean for the next lab.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module in a single Postgres container -- a snapshot that carries its
+    lineage, a hash-chained audit log, and a snapshotting decision pipeline -- and asserts the module's
+    invariant: a derived value must follow from exactly the inputs and rule its record names.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-explain-the-balance
+      title: "Make a derived value explain itself"
+      goal: |
+        The setup has started Postgres `pg`, created an append-only `events` table with four facts (three
+        for `acct-1`, one for `acct-2`), and an empty `balance_snapshots` table with columns
+        `account, balance, source_events bigint[], rule_version, computed_at`. No snapshot exists yet.
+
+        Derive the balance for `acct-1` with provenance, then prove the record is honest.
+
+        1. Insert one `balance_snapshots` row for `acct-1` whose `balance` is the sum of that account's
+           deltas, whose `source_events` is the array of the `event_id`s you summed, and whose
+           `rule_version` is `sum-v1`. Select only `acct-1` events.
+        2. The `acct-2` event must not appear in the snapshot's `source_events`.
+
+        The graded invariant is the provenance invariant: recomputing the rule over exactly the named
+        inputs reproduces the stored balance, and the lineage names three events, none of them `acct-2`'s.
+      hints:
+        - "array_agg(event_id ORDER BY event_id) collects the input identifiers while sum(delta) computes the value, in one SELECT over WHERE account = 'acct-1'."
+        - "The invariant compares s.balance to (SELECT sum(delta) FROM events WHERE event_id = ANY(s.source_events)); make them equal by summing the same rows you listed."
+        - "cardinality(source_events) is the number of inputs the snapshot claims to have used."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker network rm prov >/dev/null 2>&1 || true
+        docker network create prov >/dev/null
+        docker run -d --name pg --network prov -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        wait-for --timeout 60 -- docker exec pg pg_isready -U postgres -q
+        docker exec -i pg psql -U postgres -q -v ON_ERROR_STOP=1 <<'SQL'
+        CREATE TABLE events (event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, account text NOT NULL, delta int NOT NULL, occurred_at timestamptz NOT NULL DEFAULT now());
+        CREATE TABLE balance_snapshots (account text NOT NULL, balance int NOT NULL, source_events bigint[] NOT NULL, rule_version text NOT NULL, computed_at timestamptz NOT NULL DEFAULT now());
+        INSERT INTO events(account, delta) VALUES ('acct-1',100),('acct-1',-30),('acct-2',200),('acct-1',50);
+        SQL
+      checks:
+        - name: "the provenance invariant holds: recomputing from the named inputs reproduces the balance"
+          run: docker exec pg psql -U postgres -tAc "SELECT s.balance = (SELECT sum(e.delta) FROM events e WHERE e.event_id = ANY(s.source_events)) FROM balance_snapshots s WHERE s.account='acct-1'"
+          expect: "t"
+          within: 15
+        - name: "the stored balance is 120"
+          run: docker exec pg psql -U postgres -tAc "SELECT balance FROM balance_snapshots WHERE account='acct-1'"
+          expect: "120"
+          within: 15
+        - name: "the lineage names exactly three inputs"
+          run: docker exec pg psql -U postgres -tAc "SELECT cardinality(source_events) FROM balance_snapshots WHERE account='acct-1'"
+          expect: "3"
+          within: 15
+        - name: "no acct-2 event leaked into the lineage"
+          run: docker exec pg psql -U postgres -tAc "SELECT count(*) FROM balance_snapshots s JOIN events e ON e.event_id = ANY(s.source_events) WHERE s.account='acct-1' AND e.account <> 'acct-1'"
+          expect: "0"
+          within: 15
+      solution: |
+        docker exec -i pg psql -U postgres -q -v ON_ERROR_STOP=1 <<'SQL'
+        INSERT INTO balance_snapshots(account, balance, source_events, rule_version)
+        SELECT 'acct-1', sum(delta)::int, array_agg(event_id ORDER BY event_id), 'sum-v1'
+        FROM events WHERE account = 'acct-1';
+        SQL
+
+    - id: p-catch-the-edit
+      title: "Catch an unauthorized change in the log"
+      goal: |
+        The setup has started Postgres `pg`, enabled pgcrypto, created the `audit_log` table and the
+        `audit_append(actor, action, payload)` and `audit_verify()` functions, and appended four honest
+        entries. `audit_verify()` returns the seq of the first tampered entry, or 0 if the chain is intact.
+
+        1. First confirm the chain is intact: `audit_verify()` returns 0.
+        2. Then play the attacker. Directly `UPDATE` the `payload` of the entry at `seq = 2` to any
+           different value (do not touch its hash), simulating someone editing a past record in place.
+        3. Capture the verifier's answer after the tamper as the event `verify` with field `broken` set to
+           the seq it returns.
+
+        The verifier's result is a fact about the chain's state, so capture it with `cap` and assert the
+        invariant: the unauthorized change was detected, and it was located at seq 2.
+      hints:
+        - "Confirm first with: docker exec pg psql -U postgres -tAc \"SELECT audit_verify()\" and expect 0."
+        - "Tamper with: docker exec pg psql -U postgres -c \"UPDATE audit_log SET payload='refund #4411 \\$9999' WHERE seq=2\" -- any changed payload works, as long as you do not also fix entry_hash."
+        - "Capture the detection: b=$(docker exec pg psql -U postgres -tAc \"SELECT audit_verify()\"); cap verify broken=$b -- then assert-evidence verify --where broken=2."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker network rm audit >/dev/null 2>&1 || true
+        docker network create audit >/dev/null
+        docker run -d --name pg --network audit -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        wait-for --timeout 60 -- docker exec pg pg_isready -U postgres -q
+        docker exec -i pg psql -U postgres -q -v ON_ERROR_STOP=1 <<'SQL'
+        CREATE EXTENSION IF NOT EXISTS pgcrypto;
+        CREATE TABLE audit_log (seq bigint PRIMARY KEY, actor text NOT NULL, action text NOT NULL, payload text NOT NULL, prev_hash text NOT NULL, entry_hash text NOT NULL);
+        CREATE FUNCTION audit_append(p_actor text, p_action text, p_payload text) RETURNS void LANGUAGE plpgsql AS $$
+        DECLARE s bigint; prev text;
+        BEGIN
+          SELECT coalesce(max(seq),0)+1 INTO s FROM audit_log;
+          SELECT coalesce((SELECT entry_hash FROM audit_log WHERE seq=s-1), repeat('0',64)) INTO prev;
+          INSERT INTO audit_log(seq, actor, action, payload, prev_hash, entry_hash)
+          VALUES (s, p_actor, p_action, p_payload, prev, encode(digest(prev || s::text || p_actor || p_action || p_payload, 'sha256'), 'hex'));
+        END; $$;
+        CREATE FUNCTION audit_verify() RETURNS bigint LANGUAGE plpgsql AS $$
+        DECLARE r record; prev text := repeat('0',64); expected text;
+        BEGIN
+          FOR r IN SELECT * FROM audit_log ORDER BY seq LOOP
+            expected := encode(digest(prev || r.seq::text || r.actor || r.action || r.payload, 'sha256'), 'hex');
+            IF expected <> r.entry_hash THEN RETURN r.seq; END IF;
+            prev := r.entry_hash;
+          END LOOP;
+          RETURN 0;
+        END; $$;
+        SELECT audit_append('alice','grant_role','bob -> editor');
+        SELECT audit_append('alice','approve','refund #4411 $20');
+        SELECT audit_append('carol','read_record','patient 9087');
+        SELECT audit_append('alice','revoke_role','dan -> none');
+        SQL
+      checks:
+        - name: "the tamper was detected and captured"
+          run: assert-evidence verify >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the verifier located the break at seq 2"
+          run: assert-evidence verify --where broken=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the live chain is broken exactly at seq 2 (independent of the evidence)"
+          run: docker exec pg psql -U postgres -tAc "SELECT audit_verify() = 2"
+          expect: "t"
+          within: 15
+      solution: |
+        docker exec pg psql -U postgres -tAc "SELECT audit_verify()"
+        docker exec pg psql -U postgres -c "UPDATE audit_log SET payload='refund #4411 \$9999' WHERE seq=2"
+        b=$(docker exec pg psql -U postgres -tAc "SELECT audit_verify()")
+        cap verify broken=$b
+
+    - id: p-replay-the-decisions
+      title: "Reproduce past decisions exactly"
+      goal: |
+        The setup has started Postgres `pg`, created `risk_rules` (version `risk-v1`, threshold 1000) and a
+        `decisions` table, installed the pure `decide(amount, threshold)` function and a `make_decision`
+        pipeline that snapshots `threshold_used` into each decision row, and recorded three decisions under
+        `risk-v1`: amounts 500, 1500 and 1000. It then raised the live threshold to 2000 after the
+        decisions were made, so the live rule no longer matches the snapshots.
+
+        Reproduce every stored decision from its own snapshot and prove each one is exact.
+
+        1. For each row in `decisions`, replay it faithfully: compute `decide(amount, threshold_used)` and
+           compare to the stored `outcome`.
+        2. Capture the result of each replay as the event `replay` with field `match` set to `t` if the
+           reproduced outcome equals the stored one and `f` otherwise.
+
+        Capture each replay with `cap` rather than observing it live, then the checks assert the invariant:
+        three replays were recorded and every one reproduced its decision (`match=t`), none diverged.
+      hints:
+        - "Replay faithfully from the snapshot, not the live table: decide(amount, threshold_used), never a join to risk_rules."
+        - "Loop over ids: for id in 1 2 3; do m=$(docker exec pg psql -U postgres -tAc \"SELECT decide(amount, threshold_used)=outcome FROM decisions WHERE id=$id\"); cap replay match=$m; done."
+        - "assert-evidence replay --count 3 confirms all three ran; --where match=t --count 3 confirms all three reproduced."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker network rm decide >/dev/null 2>&1 || true
+        docker network create decide >/dev/null
+        docker run -d --name pg --network decide -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        wait-for --timeout 60 -- docker exec pg pg_isready -U postgres -q
+        docker exec -i pg psql -U postgres -q -v ON_ERROR_STOP=1 <<'SQL'
+        CREATE TABLE risk_rules (version text PRIMARY KEY, threshold int NOT NULL);
+        INSERT INTO risk_rules VALUES ('risk-v1', 1000);
+        CREATE TABLE decisions (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, amount int NOT NULL, rule_version text NOT NULL, threshold_used int NOT NULL, outcome text NOT NULL, decided_at timestamptz NOT NULL DEFAULT now());
+        CREATE FUNCTION decide(p_amount int, p_threshold int) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+          SELECT CASE WHEN p_amount >= p_threshold THEN 'deny' ELSE 'approve' END;
+        $$;
+        CREATE FUNCTION make_decision(p_amount int, p_version text) RETURNS void LANGUAGE plpgsql AS $$
+        DECLARE t int;
+        BEGIN
+          SELECT threshold INTO t FROM risk_rules WHERE version = p_version;
+          INSERT INTO decisions(amount, rule_version, threshold_used, outcome) VALUES (p_amount, p_version, t, decide(p_amount, t));
+        END; $$;
+        SELECT make_decision(500,  'risk-v1');
+        SELECT make_decision(1500, 'risk-v1');
+        SELECT make_decision(1000, 'risk-v1');
+        UPDATE risk_rules SET threshold = 2000 WHERE version = 'risk-v1';
+        SQL
+      checks:
+        - name: "all three decisions were replayed and captured"
+          run: assert-evidence replay --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "every replay reproduced its decision from the snapshot"
+          run: assert-evidence replay --where match=t --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "no replay diverged"
+          run: assert-evidence replay --where match=f --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        for id in 1 2 3; do
+          m=$(docker exec pg psql -U postgres -tAc "SELECT decide(amount, threshold_used)=outcome FROM decisions WHERE id=$id")
+          cap replay match=$m
+        done

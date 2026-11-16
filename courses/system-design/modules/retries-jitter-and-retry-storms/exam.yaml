@@ -1,0 +1,518 @@
+id: retries-jitter-and-retry-storms-exam
+title: "[[retries-jitter-and-retry-storms]] exam: Retries, jitter and retry storms"
+intro: |
+  This module's lessons show when a retry is safe (only on an idempotent effect, or one made safe with
+  an idempotency key the server dedupes on), why synchronised retries need backoff plus jitter and not
+  backoff alone, and how per-layer retries multiply into a load multiplier that turns a blip into a
+  self-sustaining storm. The practical part rebuilds those labs: a charge doubled then deduped, a herd
+  collapsed then scattered, and one user request landing as nine backend hits.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-idempotence-def
+    question: 'What property makes an operation safe to retry blindly after a timeout?'
+    options:
+      - text: 'Idempotence: running it more than once has the same effect on state as running it once, so the duplicate a retry might cause is harmless'
+        correct: true
+      - 'A short timeout, so the retry fires before the first attempt can have completed'
+      - 'Using the POST method, which the HTTP spec defines as retry-safe'
+      - 'A fast network, so replies are never lost and retries are never needed'
+    explain: 'Safety comes from what a second execution does to state. If the effect is idempotent, the ambiguous branch of partial failure -- where the work already ran and only the reply was lost -- costs nothing, because doing it again lands you in the same place. No timeout value helps, because you can never distinguish a lost request from a lost reply. POST is the one common method the spec defines as not idempotent.'
+
+  - id: e-silence-ambiguity
+    question: 'Your client sends "charge the card", the timeout fires, and you heard nothing. Why can''t you just resend safely?'
+    options:
+      - text: 'Silence is consistent with the charge having already happened and only the reply being lost, in which case resending charges a second time'
+        correct: true
+      - 'Resending is always safe; the only risk is that the second attempt is slower'
+      - 'The server will reject the second request automatically because it is a duplicate'
+      - 'A timeout guarantees the request was lost on the way out, so a resend simply completes it'
+    explain: 'A timeout cannot tell a lost request from a lost reply -- both produce the same silence. If the request was lost, resending is correct. If the charge succeeded and only its acknowledgement dropped, resending runs the non-idempotent effect again. Without a server-side dedupe there is nothing that automatically rejects the duplicate; the server sees a normal, well-formed second charge and processes it.'
+
+  - id: e-idempotency-key
+    question: 'How does an idempotency key make a non-idempotent operation like "create a charge" safe to retry?'
+    options:
+      - text: 'The client generates one key per logical operation and resends it unchanged on every retry; the server records completed keys and turns any repeat of a key into a no-op that returns the original result'
+        correct: true
+      - 'The key encrypts the request so the network cannot duplicate it in flight'
+      - 'The key tells the client not to retry, so only one request is ever sent'
+      - 'The server generates a fresh key on each request so it can tell the attempts apart and charge each one'
+    explain: 'The client picks the key once, before the first attempt, and every retry of that same logical operation carries the identical key. The server keeps a record of completed keys; when a key reappears it skips the work and replays the stored result, so the effect happens once however many times the request is delivered. A server-generated key would be new on every attempt and make each retry look like a brand-new operation.'
+
+  - id: e-exactly-once
+    question: 'A colleague says their queue gives "exactly-once delivery" so retries are unnecessary. What is the accurate framing?'
+    options:
+      - text: 'Exactly-once delivery is not achievable over an unreliable network; what you build instead is at-least-once delivery plus an idempotent effect, which yields exactly-once effect'
+        correct: true
+      - 'Exactly-once delivery is standard in modern queues, so idempotence is obsolete'
+      - 'At-most-once is the safe default, so dropping messages is preferable to duplicating them'
+      - 'Exactly-once requires only disabling retries everywhere in the system'
+    explain: 'No message passing over a network can guarantee a message arrives exactly once, because the sender can never be certain a delivery succeeded and must choose between resending (risking a duplicate) and not (risking a loss). The practical construction is at-least-once delivery -- keep retrying until acknowledged -- plus an idempotent effect, so duplicates are absorbed. The delivery happens one-or-more times; the effect happens once.'
+
+  - id: e-not-idempotent
+    question: 'Which of these operations is NOT idempotent, and is therefore the dangerous one to retry blindly?'
+    options:
+      - text: '`POST /charges {amount: 20}` -- each call creates a new charge, so two deliveries are two charges and forty dollars'
+        correct: true
+      - '`GET /account/42` -- reading a value any number of times leaves the value unchanged'
+      - '`PUT /account/42/email` to a specific new address -- setting a field to a value and then the same value again lands in the same place'
+      - '`DELETE /account/42` -- the account is gone after one call and still gone after two'
+    explain: 'POST /charges is a fresh side effect every time it runs -- append a row, send an email, enqueue a job, ship an order -- so a retry on the ambiguous branch doubles it. GET changes no state, PUT to a fixed value is a no-op the second time, and DELETE leaves the same end state. Those three are safe to repeat; the create-a-charge shape is the one that needs a key.'
+
+  - id: e-delete-effect
+    question: 'A second `DELETE /account/42` returns 404 where the first returned 204. Does that make DELETE non-idempotent?'
+    options:
+      - text: 'No: idempotence is about the effect on state, not the response. The account is gone after one call and still gone after two, so the state is identical even though the status code differs'
+        correct: true
+      - 'Yes: a different status code is a different outcome, so the second call is not idempotent'
+      - 'Yes: the 404 proves the second call did extra work, which breaks idempotence'
+      - 'No, but only because 404 and 204 both mean success'
+    explain: 'Idempotence is defined on the effect on state: applying the operation again leaves the system in the same place. DELETE does -- gone stays gone -- so it is idempotent in effect even though the second call reports 404 (not found) instead of 204 (deleted). The response can differ; what matters for retry safety is that the state does not.'
+
+  - id: e-method-mnemonic
+    question: 'The HTTP spec says PUT is idempotent. Your handler does `balance = balance + amount` on a PUT. Is that retry-safe?'
+    options:
+      - text: 'No: the effect on state is what counts, and `balance = balance + amount` adds again on every delivery, so the method name is a mnemonic the implementation can violate'
+        correct: true
+      - 'Yes: PUT is idempotent by definition, so any PUT handler is safe to retry'
+      - 'Yes: addition is commutative, which makes repeated application harmless'
+      - 'No, but only because PUT should never modify a balance at all'
+    explain: 'The method names are a useful mnemonic -- GET, PUT and DELETE are defined idempotent and POST is not -- but the mnemonic is only as good as your implementation. A PUT that increments a balance is not idempotent no matter what the spec says, and a POST your server dedupes is effectively idempotent. The effect on state is what counts, not the verb.'
+
+  - id: e-ledger-invariant
+    question: 'The lab grades the retry hazard by counting lines in the ledger -- two for the blind retry, one for the keyed one -- rather than by timing the requests. Why is the count the right thing to assert?'
+    options:
+      - text: 'The ledger count is a stable invariant of the two deliveries: a non-idempotent effect delivered twice is two lines, and the keyed endpoint collapses the duplicate to one line, on any machine'
+        correct: true
+      - 'The count is faster to read than a timestamp, which keeps the check under its deadline'
+      - 'The two requests always arrive at the same instant, so only a count can tell them apart'
+      - 'assert-evidence can only read integers, so a count is the only option'
+    explain: 'The two deliveries are the same logical charge and its retry; what differs is whether the server has a stable name for the operation. Counting the ledger lines records the effect -- two when the effect is non-idempotent, one when a key dedupes it -- which is the invariant the lesson is about. Timing the requests would grade on accidents of scheduling that have nothing to do with the point.'
+
+  - id: e-thundering-herd
+    question: 'Why do many clients retrying a shared dependency failure create load spikes even when each client behaves reasonably?'
+    options:
+      - text: 'They all fail at roughly the same instant, so they all retry at roughly the same instant, concentrating the whole population''s requests into a narrow window that re-breaks the recovering dependency'
+        correct: true
+      - 'Each client retries too many times, so the total request count grows without bound'
+      - 'The clients corrupt each other''s connections when they retry simultaneously'
+      - 'Retries use more CPU than first attempts, so the dependency runs out of capacity'
+    explain: 'The spike comes from synchronisation, not from any single client being greedy. A shared failure delivers errors to the whole population at the same moment, so their retries line up into a wave. The recovering dependency is hit by that whole wave at once and falls over again, and the cycle repeats. The problem is the timing correlation between clients, which is exactly what jitter removes.'
+
+  - id: e-plain-exponential-sync
+    question: 'A team adds exponential backoff but no jitter. Clients still cause synchronised spikes. Why?'
+    options:
+      - text: 'Every client computes the identical delay from the same formula, so backoff moves the spikes to 1s, 2s, 4s but keeps the whole population landing together at each one'
+        correct: true
+      - 'Exponential backoff increases the delay too slowly to matter at scale'
+      - 'The clients'' clocks drift, which re-synchronises them over time'
+      - 'Backoff only applies to the first retry, so later retries are immediate'
+    explain: 'The backoff formula depends only on the attempt number, not on which client runs it, so all clients that failed together wait the same 100 ms, then 200 ms, then 400 ms. The spikes are spaced further apart in time but each one still carries the entire herd. Backoff controls how often a spike happens; only jitter controls whether the requests within a round are spread out or piled up.'
+
+  - id: e-full-jitter
+    question: 'What does full jitter -- delay = random(0, base * 2^attempt) -- change about the retry schedule?'
+    options:
+      - text: 'The backoff value becomes a ceiling rather than the wait itself, so clients that failed together pick different random waits and scatter their retries across the whole window'
+        correct: true
+      - 'It makes every client wait exactly half the backoff, halving the peak load'
+      - 'It removes backoff entirely and retries at a constant random interval'
+      - 'It increases the delay so retries are so rare that spikes cannot form'
+    explain: 'Full jitter reinterprets the exponential value as the maximum of a uniform random draw, so instead of all clients waiting exactly the ceiling, each waits somewhere between zero and it. Two clients that failed at the same instant now retry at different instants, spreading the load across the window and flattening the spike. The window still grows with each attempt; what is added is decorrelation between clients.'
+
+  - id: e-which-jitter
+    question: 'Between full, equal, and decorrelated jitter, how should you choose for a typical client?'
+    options:
+      - text: 'Default to full jitter; the presence of any jitter matters far more than which variant, and full jitter gives the widest spread and lowest peak for most cases'
+        correct: true
+      - 'Always use decorrelated jitter, because it is the only one that prevents synchronisation'
+      - 'Use equal jitter everywhere, because a guaranteed minimum wait is always required'
+      - 'Avoid jitter on fast dependencies, where deterministic backoff is more predictable'
+    explain: 'All three strategies decorrelate clients and all three beat no jitter; the AWS study found full jitter gives the lowest peak load and competitive total work for most workloads, which is why it is the sensible default. Equal jitter keeps a guaranteed minimum wait if you want that, and decorrelated jitter derives each delay from the previous one. The important decision is to jitter at all.'
+
+  - id: e-jitter-variants
+    question: 'Equal jitter is `cap/2 + random(0, cap/2)` and decorrelated jitter is `min(maxcap, random(base, prev_delay * 3))`. What distinguishes decorrelated jitter from the other two?'
+    options:
+      - text: 'Its next delay is derived from the previous delay rather than from the attempt number, which breaks correlation between clients even more over a long sequence of retries'
+        correct: true
+      - 'It is the only one of the three that uses randomness at all'
+      - 'It guarantees a minimum wait of cap/2, which the others do not'
+      - 'It removes the exponential growth and uses a constant random interval'
+    explain: 'Full and equal jitter both key off the attempt number, so every client at the same attempt draws from the same range. Decorrelated jitter instead feeds each client''s previous delay into the next draw, random(base, prev*3) capped at maxcap, so two clients diverge further the longer they retry. Equal jitter is the one that keeps a cap/2 minimum; decorrelated is the one that chains off the previous delay.'
+
+  - id: e-backoff-formula
+    question: 'With a base of 100 ms, plain exponential backoff at attempt 5 computes delay = 100 * 2^5. What is that value, and why is it a problem that twenty clients all compute it?'
+    options:
+      - text: '3200 ms, and all twenty compute the identical value, so there is exactly one distinct delay among them -- a single spike carrying all twenty requests, not a spread'
+        correct: true
+      - '320 ms, which is small enough that the spike is harmless'
+      - '3200 ms, but each client adds its own random offset automatically, so they already spread'
+      - '1600 ms, because attempt 5 means five doublings from the base'
+    explain: '100 * 2^5 = 100 * 32 = 3200 ms. Because the formula depends only on the attempt number, twenty clients at attempt 5 all land on 3200 -- `sort | uniq -c` shows one line, "20 3200". That single number is a spike with all twenty requests in it, which is the synchronisation jitter exists to break.'
+
+  - id: e-base-caps-rate
+    question: 'Exponential backoff alone (no jitter) is still genuinely useful. For which problem does it suffice on its own?'
+    options:
+      - text: 'One over-eager client: backoff caps the rate at which a single client hammers a struggling dependency, giving it geometrically more room after each failed round'
+        correct: true
+      - 'Ten thousand clients that all failed at the same instant, which backoff alone disperses'
+      - 'A non-idempotent effect, which backoff makes safe to retry'
+      - 'A retry storm multiplying through layers, which backoff caps at the base delay'
+    explain: 'If the problem is one client retrying too fast, exponential backoff solves it: each failure doubles the wait, so a single client''s pressure on the dependency drops off geometrically. What backoff alone cannot do is disperse a synchronised population -- every client computes the same schedule -- which is the herd problem jitter is for. And it does nothing for idempotence or for amplification across layers.'
+
+  - id: e-assert-schedule
+    question: 'The lab asserts on the delays each client computes rather than on whether two real retries actually collided. Why?'
+    options:
+      - text: 'Whether two retries collide depends on scheduler timing, but the schedule each client computes is deterministic for the no-jitter case and bounded for the jitter case, so it is the sound thing to assert'
+        correct: true
+      - 'The scheduler is too fast to observe a collision, so the schedule is the only measurable thing'
+      - 'Collisions never happen in the sandbox, so there is nothing to observe'
+      - 'The computed schedule varies with the box, which makes it easier to grade'
+    explain: 'A real collision is a race against the scheduler and grades on luck. The computed schedule is not: with no jitter every client computes the identical delay (one distinct value), and with full jitter every delay is bounded by its ceiling and spreads across several buckets. Asserting the twenty identical delays and the bucket spread captures the point -- synchronised versus scattered -- without racing live timing.'
+
+  - id: e-amplification
+    question: 'An edge service retries up to 3 times, each attempt calling a product service that itself retries a database up to 3 times. A single user request ultimately fails. How many times is the database hit, and why?'
+    options:
+      - text: 'Nine times: retries compose by multiplication across layers, so the load multiplier is 3 x 3, and the deepest dependency absorbs the full product'
+        correct: true
+      - 'Six times: the retries add, 3 + 3, across the two layers'
+      - 'Three times: only the edge''s retries reach the database'
+      - 'Once: a failed request is only attempted a single time end to end'
+    explain: 'Each of the edge''s three attempts is a full request through the product service, and each of those drives the product service''s own three attempts against the database, so the counts multiply: 3 x 3 = 9. This is retry amplification, and the multiplier is the product of every per-layer retry count on the path. A third retrying layer would make it 27.'
+
+  - id: e-metastable
+    question: 'A brief backend hiccup triggers a retry storm. The hiccup ends seconds later, but the system stays down. Why doesn''t it recover on its own?'
+    options:
+      - text: 'The retries have become the load: the backend is failing because of the amplified retry traffic and generating retries because it is failing, a self-sustaining metastable state the original trigger no longer controls'
+        correct: true
+      - 'The hiccup permanently corrupted the backend, so it cannot serve requests anymore'
+      - 'The clients stopped retrying, so no requests reach the backend at all'
+      - 'Backoff and jitter slowed the retries so much that recovery simply takes a long time'
+    explain: 'A metastable failure is a state the system stays trapped in under its own feedback after the trigger is gone. The amplified retry load keeps the backend overloaded, the overload keeps it failing, and the failures keep generating retries. Nothing is broken anymore, yet it will not climb out until the retry load is shed, which is why the fixes are about limiting retries (budgets, breakers) rather than tuning them.'
+
+  - id: e-backoff-insufficient
+    question: 'A team already uses exponential backoff with jitter. Does that prevent the retry storm from amplifying a backend failure?'
+    options:
+      - text: 'No: backoff and jitter control when retries land, not how many there are; spreading nine requests over a few seconds still delivers nine requests to the backend'
+        correct: true
+      - 'Yes: jitter reduces the total number of retries to one per client'
+      - 'Yes: exponential backoff caps the multiplier at the base delay'
+      - 'No, but only because the jitter window is too short; a longer window would prevent it'
+    explain: 'Backoff and jitter solve the synchronisation problem -- they stop retries landing in the same instant -- but they do nothing about the count. Amplification is the product of per-layer retry counts, and spreading those retries out in time leaves the total unchanged. You need a separate class of tool for the count: retry budgets, retrying at a single layer, deadlines, and circuit breakers. The two problems are orthogonal.'
+
+  - id: e-single-layer
+    question: 'What is the simplest and most effective way to keep retry amplification small in a multi-layer call path?'
+    options:
+      - text: 'Decide on one layer to own the retry and disable retries at every other layer, so the counts do not multiply'
+        correct: true
+      - 'Increase the retry count at the deepest layer so failures are caught closest to the source'
+      - 'Add retries at every layer so each has its own chance to recover independently'
+      - 'Remove all timeouts so that slow calls are given time to succeed before a retry'
+    explain: 'Retrying at every layer is usually an accident -- each team adds a reasonable-looking retry to its own client -- and the result is a multiplied count. Choosing a single layer to own retries collapses the product to that one layer''s count: if only the edge retries three times, the multiplier is three, not nine. Budgets and deadlines bound it further, but the first and cheapest move is not retrying the same logical work at multiple levels.'
+
+  - id: e-retry-budget
+    question: 'What is a retry budget, and what does it bound that retrying-at-a-single-layer does not?'
+    options:
+      - text: 'It caps retries as a fraction of total requests -- for example letting retries add at most 10% -- and failed calls fail fast once the budget is spent, bounding the multiplier no matter how many layers exist'
+        correct: true
+      - 'It caps the total number of layers a request may pass through before it is dropped'
+      - 'It gives each client a fixed number of lifetime retries, after which the client is banned'
+      - 'It budgets wall-clock time per retry, which is just another name for a timeout'
+    explain: 'A retry budget limits retries as a proportion of the request rate -- say no more than a 10% add -- and when that budget is exhausted, failed calls fail fast instead of retrying. This bounds the amplification regardless of how many layers there are, which single-layer retries alone do not guarantee, and it is what mature RPC libraries such as gRPC and Finagle implement.'
+
+  - id: e-deadline-helps
+    question: 'How does propagating a deadline across the whole call chain help contain a retry storm?'
+    options:
+      - text: 'Once the overall budget is spent, no layer starts a fresh retry it has no time to complete, so the deadline cuts off retries the chain can no longer afford'
+        correct: true
+      - 'A deadline makes each retry faster, so more of them fit in the same window'
+      - 'A deadline replaces retries entirely, so no call is ever attempted twice'
+      - 'A deadline increases the retry count at the slowest layer to catch the failure sooner'
+    explain: 'A propagated deadline is a single absolute budget shared by every hop, as the timeouts module showed. When it is spent, a downstream hop computes a negative remaining budget and refuses to start a fresh retry, because there is no time to finish it. So the deadline stops retries being launched into an already-dead request -- one of the tools that bounds the count, alongside budgets, single-layer retries and breakers.'
+
+  - id: e-multiplier-one-when-healthy
+    question: 'With everything healthy the load multiplier is one, and the instant the backend develops a failure it jumps to the product of the per-layer retry counts. Why the sudden jump?'
+    options:
+      - text: 'When calls succeed on the first attempt no retry fires, so one user request is one backend request; a failure switches on every retry in every layer at once, and the multiplier becomes their product'
+        correct: true
+      - 'The backend counts healthy and failing requests differently, so the number only appears to jump'
+      - 'The retries were always firing; the failure just makes them visible in the log'
+      - 'The multiplier grows gradually from one to nine as load increases, not suddenly'
+    explain: 'Retries are invisible while things work -- the first attempt succeeds everywhere, so no retry loop iterates and one request is one hit. The moment the backend starts failing, every retry loop in every layer runs to its limit, and the counts multiply: 3 x 3 = 9. The amplification is a step change triggered by the failure, and the extra traffic is the least useful imaginable -- duplicate attempts at work already failing.'
+
+  - id: e-deepest-amplified
+    question: 'In a stack of retrying layers, which component takes the largest amplification, and why does that matter most?'
+    options:
+      - text: 'The deepest dependency -- the database -- because it sits under the full product of every layer''s retries, and it is usually the hardest to scale, so its worst day gets worse by the biggest factor'
+        correct: true
+      - 'The edge service, because it is the first to receive the user''s retries'
+      - 'Every layer equally, since the multiplier is the same at each hop'
+      - 'The middle tier, because it both receives and issues retries'
+    explain: 'Amplification compounds downward: the edge''s retries multiply the middle tier''s, which multiply the backend''s, so the deepest component sits under the whole product -- nine here, twenty-seven with a third layer. That component is typically the least scalable, precious piece in the system, which is exactly why the factor by which its load spikes is the number to keep in your head.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `retrynet` that the service and client share.'
+    accept:
+      - docker network create retrynet
+    pattern: '^docker network create retrynet$'
+    explain: 'The lab puts the service and client on one user-defined network so the client can reach the service by name.'
+
+  - id: e-cmd-run-svc
+    kind: command
+    question: 'Start the service container named `svc` on `retrynet`, detached and idle, from the `nicolaka/netshoot:v0.13` image.'
+    accept:
+      - docker run -d --name svc --network retrynet nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name svc --network retrynet nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'netshoot carries socat, wget and a shell, which is all the charge endpoint needs; `sleep infinity` keeps the container up so the endpoints can be exec''d into it.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for the charge endpoint to answer, fetching `http://svc/charge` from `client`, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec client wget -q -T 2 -O- http://svc/charge" --timeout 30'
+      - 'wait-for --timeout 30 -- docker exec client wget -q -T 2 -O- http://svc/charge'
+    pattern: '^wait-for ("docker exec client wget -q -T 2 -O- http://svc/charge" --timeout 30|--timeout 30 -- docker exec client wget -q -T 2 -O- http://svc/charge)$'
+    explain: 'A socket that has not finished binding looks exactly like a dead one; wait-for polls the endpoint and gives up loudly instead of betting a fixed sleep on how fast the container started.'
+
+  - id: e-cmd-charge
+    kind: command
+    question: 'From `client`, send one request to the non-idempotent charge endpoint on port 80, with a three-second wget timeout and the body printed to stdout.'
+    accept:
+      - docker exec client wget -q -T 3 -O- http://svc/charge
+    pattern: '^docker exec client wget -q -T 3 -O- http://svc/charge$'
+    explain: 'Each request to `/charge` appends one line to the ledger, so sending it twice -- the operation and its retry -- is the doubled effect the lesson reproduces.'
+
+  - id: e-cmd-charge-keyed
+    kind: command
+    question: 'From `client`, send a request to the idempotent endpoint on port 8080 carrying the idempotency key `op-77` in the path.'
+    accept:
+      - docker exec client wget -q -T 3 -O- http://svc:8080/charge/op-77
+    pattern: '^docker exec client wget -q -T 3 -O- http://svc:8080/charge/op-77$'
+    explain: 'The key goes in the path and must be identical on every retry; the server charges only the first time it sees `op-77` and reports "duplicate ignored" after that.'
+
+  - id: e-cmd-cap-nojitter
+    kind: command
+    question: 'Record one no-jitter client''s computed delay as the event `nojitter` with field `delay=3200`.'
+    accept:
+      - cap nojitter delay=3200
+    pattern: '^cap nojitter delay=3200$'
+    explain: 'Every client at attempt 5 with a 100 ms base computes 100 * 2^5 = 3200 ms, so twenty of these captures record the single spike the whole herd lands on.'
+
+  - id: e-cmd-assert-nojitter
+    kind: command
+    question: 'Assert that all twenty no-jitter clients computed the identical delay: the event `nojitter` has exactly twenty records where `delay=3200`.'
+    accept:
+      - assert-evidence nojitter --where delay=3200 --count 20
+    pattern: '^assert-evidence nojitter --where delay=3200 --count 20$'
+    explain: 'One distinct value across all twenty clients is the synchronised spike; asserting exactly twenty at 3200 proves the no-jitter herd collapsed to a single instant.'
+
+  - id: e-cmd-cap-storm
+    kind: command
+    question: 'Record the storm''s load multiplier as the event `storm` with field `mult=9`.'
+    accept:
+      - cap storm mult=9
+    pattern: '^cap storm mult=9$'
+    explain: 'Nine backend hits for one user request is the product of the two retrying layers, 3 x 3; capturing it makes the amplification a stable fact for the check to assert.'
+
+  - id: e-cmd-assert-storm
+    kind: command
+    question: 'Assert that the failing backend saw the amplified load: the event `storm` has a record where `mult=9`.'
+    accept:
+      - assert-evidence storm --where mult=9
+    pattern: '^assert-evidence storm --where mult=9$'
+    explain: 'The multiplier of nine is the invariant the experiment proves -- one user request became nine backend hits the moment the backend failed -- and it does not depend on timing.'
+
+  - id: e-cmd-touch-fail
+    kind: command
+    question: 'Flip the backend `be` to failing by creating the flag file `/tmp/fail` it checks for.'
+    accept:
+      - docker exec be sh -c 'touch /tmp/fail'
+      - docker exec be touch /tmp/fail
+    pattern: "^docker exec be (sh -c 'touch /tmp/fail'|touch /tmp/fail)$"
+    explain: 'The backend answers 200 normally and 503 once `/tmp/fail` exists, so touching the flag develops the small failure that switches the retry machinery on.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- a non-idempotent charge versus a keyed one, the retry
+    schedule twenty clients compute, or a two-layer call path -- and captures the transient outcome with
+    `cap` so the checks assert an invariant rather than racing live timing.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-double-then-dedupe
+      title: "Double a charge, then dedupe it"
+      goal: |
+        The setup has built a network `rxnet` with two `nicolaka/netshoot` containers: a service `rxsvc`
+        and a `rxclient`. `rxsvc` serves two endpoints. On port 80, `GET /charge` is non-idempotent:
+        every request appends one line to `/tmp/ledger`. On port 8080, `GET /charge/<key>` is idempotent:
+        it appends to `/tmp/ledger_idem` only the first time it sees a given key. Both are confirmed
+        reachable.
+
+        Show the retry hazard, then show the fix, and capture both counts as evidence.
+
+        1. Simulate one logical charge whose reply was lost: from `rxclient`, request `http://rxsvc/charge`
+           twice (the original and the retry).
+        2. Read the non-idempotent ledger line count and capture it as the event `naive` with field
+           `n=<count>`.
+        3. Now the safe version: from `rxclient`, request `http://rxsvc:8080/charge/op-77` twice -- the
+           same key both times, as a real retry would carry.
+        4. Read the idempotent ledger line count and capture it as the event `keyed` with field `n=<count>`.
+
+        The ledger counts are the invariant: a blind retry doubles the non-idempotent effect to 2, while
+        the keyed endpoint collapses the duplicate to 1.
+      hints:
+        - "Count with `docker exec rxsvc sh -c 'grep -c charge /tmp/ledger'` for the naive side and `grep -c op-77 /tmp/ledger_idem` for the keyed side; both print a bare integer."
+        - "Capture a computed count like this: `n=$(docker exec rxsvc sh -c 'grep -c charge /tmp/ledger'); cap naive n=$n`."
+        - "The key goes in the path: `http://rxsvc:8080/charge/op-77`, and it must be identical on both requests or the server treats them as two different operations."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f rxsvc rxclient >/dev/null 2>&1 || true
+        docker network rm rxnet >/dev/null 2>&1 || true
+        docker network create rxnet >/dev/null
+        docker run -d --name rxsvc    --network rxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name rxclient --network rxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec rxsvc sh -c 'printf "#!/bin/sh\necho charge >> /tmp/ledger\nprintf \"HTTP/1.0 200 OK\\r\\nConnection: close\\r\\n\\r\\ncharged\\n\"\n" > /charge.sh && chmod +x /charge.sh'
+        docker exec rxsvc sh -c 'cat > /idem.sh <<"EOF"
+        #!/bin/sh
+        read req
+        req=$(printf "%s" "$req" | tr -d "\r")
+        set -- $req
+        key=$(printf "%s" "$2" | tr -d "/")
+        if [ -f "/tmp/seen_$key" ]; then body="duplicate ignored"; else : > "/tmp/seen_$key"; echo "charge $key" >> /tmp/ledger_idem; body="charged"; fi
+        printf "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\n%s\n" "$body"
+        EOF
+        chmod +x /idem.sh'
+        docker exec -d rxsvc sh -c 'socat TCP-LISTEN:80,fork,reuseaddr EXEC:/charge.sh'
+        docker exec -d rxsvc sh -c 'socat TCP-LISTEN:8080,fork,reuseaddr EXEC:/idem.sh'
+        wait-for "docker exec rxclient wget -q -T 2 -O- http://rxsvc/charge" --timeout 30
+        wait-for "docker exec rxclient wget -q -T 2 -O- http://rxsvc:8080/charge/warmup" --timeout 30
+        docker exec rxsvc sh -c ': > /tmp/ledger'
+      checks:
+        - name: "the blind retry doubled the non-idempotent effect"
+          run: assert-evidence naive --where n=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the idempotency key collapsed the retry to a single effect"
+          run: assert-evidence keyed --where n=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec rxclient wget -q -T 3 -O- http://rxsvc/charge
+        docker exec rxclient wget -q -T 3 -O- http://rxsvc/charge
+        n=$(docker exec rxsvc sh -c 'grep -c charge /tmp/ledger'); cap naive n=$n
+        docker exec rxclient wget -q -T 3 -O- http://rxsvc:8080/charge/op-77
+        docker exec rxclient wget -q -T 3 -O- http://rxsvc:8080/charge/op-77
+        m=$(docker exec rxsvc sh -c 'grep -c op-77 /tmp/ledger_idem'); cap keyed n=$m
+
+    - id: p-spread-the-herd
+      title: "Collapse the herd, then scatter it"
+      goal: |
+        No containers here -- this is pure retry-schedule arithmetic, run on the node. Twenty clients all
+        failed at the same instant and are computing the delay before their retry at attempt 5, with a
+        base of 100 ms, so the exponential ceiling is 100 * 2^5 = 3200 ms.
+
+        Show the no-jitter herd, then the full-jitter spread, and capture both as evidence.
+
+        1. No jitter: every client computes the identical delay, 3200 ms. Capture the event `nojitter`
+           with field `delay=3200` once per client, for all twenty clients.
+        2. Full jitter: draw twenty delays uniformly in the range 0 to 3200 ms, all from a single random
+           seed (seeding once per draw in a tight loop gives the same number every time). For each draw
+           that lands within 0..3200, capture the event `jitter` with field `inrange=1`.
+        3. Bucket each jittered delay into 400 ms bins (bin = delay / 400). The first time a bin is hit,
+           capture the event `spread` with fields `bucket=<bin>` and `present=1`, so there is exactly one
+           `spread` record per distinct occupied bin.
+
+        The invariant: the no-jitter delays are all one value (a single spike), every jittered delay
+        respects its ceiling, and the jittered retries occupy several distinct buckets.
+      hints:
+        - "Generate all twenty jittered delays in one awk run so srand() is called once: `awk 'BEGIN{srand(); for(i=0;i<20;i++) print int(rand()*3201)}' > /tmp/jit.txt`."
+        - "A bare number captures cleanly: `cap nojitter delay=3200` inside a loop that runs twenty times."
+        - "Track distinct buckets with marker files: `b=$((d/400)); if [ ! -e /tmp/bk_$b ]; then : > /tmp/bk_$b; cap spread bucket=$b present=1; fi`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        rm -f /tmp/bk_* /tmp/jit.txt
+      checks:
+        - name: "all twenty no-jitter clients computed the identical delay (one spike)"
+          run: assert-evidence nojitter --where delay=3200 --count 20 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "every jittered delay stayed within its backoff ceiling"
+          run: assert-evidence jitter --where inrange=1 --count 20 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the jittered retries spread across several distinct buckets"
+          run: assert-evidence spread --where present=1 --min 4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        i=0
+        while [ $i -lt 20 ]; do i=$((i+1)); cap nojitter delay=3200; done
+        awk 'BEGIN{srand(); for(i=0;i<20;i++) print int(rand()*3201)}' > /tmp/jit.txt
+        rm -f /tmp/bk_*
+        while read d; do
+          [ "$d" -ge 0 ] && [ "$d" -le 3200 ] && cap jitter inrange=1
+          b=$((d/400))
+          if [ ! -e /tmp/bk_$b ]; then : > /tmp/bk_$b; cap spread bucket=$b present=1; fi
+        done < /tmp/jit.txt
+
+    - id: p-measure-multiplier
+      title: "One request, nine hits"
+      goal: |
+        The setup has built a network `smnet` with three `nicolaka/netshoot` containers: a backend `smbe`
+        that counts every request in `/tmp/be_hits` and returns 503 when `/tmp/fail` exists (200
+        otherwise); a middle tier `smmid` on port 8080 that retries `smbe` up to three times per request;
+        and a `smclient`. The path is confirmed live and healthy, and `/tmp/fail` does not exist yet.
+
+        Measure the load multiplier when healthy and when the backend fails, capturing each.
+
+        1. Healthy baseline: clear `smbe`'s hit log with `: > /tmp/be_hits`. From `smclient`, make one
+           user request with an up-to-three retry loop against `http://smmid:8080/`. Read the backend hit
+           count and capture it as the event `calm` with field `mult=<count>`.
+        2. Develop the failure: `touch /tmp/fail` in `smbe`. Clear the hit log again.
+        3. Storm: make the identical single user request again from `smclient`. Read the backend hit count
+           and capture it as the event `storm` with field `mult=<count>`.
+
+        The invariant is the amplification: one user request is one backend hit when healthy, and the
+        product of the two layers' retries -- three times three, nine -- once the backend fails.
+      hints:
+        - "The client's retry loop: `docker exec smclient sh -c 'i=0; while [ $i -lt 3 ]; do i=$((i+1)); wget -q -T 5 -O /dev/null http://smmid:8080/ && break; done'`."
+        - "Count hits into a bare number: `n=$(docker exec smbe sh -c 'grep -c hit /tmp/be_hits'); cap calm mult=$n`."
+        - "Flip the backend to failing with `docker exec smbe sh -c 'touch /tmp/fail'` before the storm phase, and clear the hit log between phases so each count reflects one user request."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f smbe smmid smclient >/dev/null 2>&1 || true
+        docker network rm smnet >/dev/null 2>&1 || true
+        docker network create smnet >/dev/null
+        docker run -d --name smbe     --network smnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name smmid    --network smnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name smclient --network smnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec smbe sh -c 'cat > /be.sh <<"EOF"
+        #!/bin/sh
+        echo hit >> /tmp/be_hits
+        if [ -f /tmp/fail ]; then printf "HTTP/1.0 503 Unavailable\r\nConnection: close\r\n\r\nbe down\n"; else printf "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\nbe ok\n"; fi
+        EOF
+        chmod +x /be.sh'
+        docker exec smmid sh -c 'cat > /mid.sh <<"EOF"
+        #!/bin/sh
+        i=0
+        while [ $i -lt 3 ]; do
+          i=$((i+1))
+          if wget -q -T 3 -O /dev/null http://smbe/; then printf "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\nmid ok\n"; exit 0; fi
+        done
+        printf "HTTP/1.0 503 Unavailable\r\nConnection: close\r\n\r\nmid failed\n"
+        EOF
+        chmod +x /mid.sh'
+        docker exec -d smbe  sh -c 'socat TCP-LISTEN:80,fork,reuseaddr EXEC:/be.sh'
+        docker exec -d smmid sh -c 'socat TCP-LISTEN:8080,fork,reuseaddr EXEC:/mid.sh'
+        wait-for "docker exec smclient wget -q -T 5 -O- http://smmid:8080/" --timeout 30
+      checks:
+        - name: "healthy, one user request is one backend hit"
+          run: assert-evidence calm --where mult=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "failing, the two retry layers multiply one request into nine backend hits"
+          run: assert-evidence storm --where mult=9 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec smbe sh -c ': > /tmp/be_hits'
+        docker exec smclient sh -c 'i=0; while [ $i -lt 3 ]; do i=$((i+1)); wget -q -T 5 -O /dev/null http://smmid:8080/ && break; done'
+        n=$(docker exec smbe sh -c 'grep -c hit /tmp/be_hits'); cap calm mult=$n
+        docker exec smbe sh -c 'touch /tmp/fail'
+        docker exec smbe sh -c ': > /tmp/be_hits'
+        docker exec smclient sh -c 'i=0; while [ $i -lt 3 ]; do i=$((i+1)); wget -q -T 5 -O /dev/null http://smmid:8080/ && break; done'
+        m=$(docker exec smbe sh -c 'grep -c hit /tmp/be_hits'); cap storm mult=$m

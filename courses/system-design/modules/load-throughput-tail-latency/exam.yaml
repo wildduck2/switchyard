@@ -1,0 +1,483 @@
+id: load-throughput-tail-latency-exam
+title: "[[load-throughput-tail-latency]] exam: Load, throughput and tail latency"
+intro: |
+  This module's lessons turn load into the few parameters that drive the work, then separate response
+  time from throughput on a serial server and measure tail-latency amplification across a fan-out. The
+  practical part works the module's own numbers: the write fan-out a skewed follower list costs, the
+  queueing relation that makes response time climb toward saturation, and the tail-amplification law
+  that turns a leaf's rare slow response into a parent's common one.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-load-parameter-def
+    question: 'What is a load parameter, and what is the art in choosing them?'
+    options:
+      - text: 'Any number that, if it changed, would change how much work the system does; the art is picking the few that dominate, deliberately, rather than reaching for a default dashboard'
+        correct: true
+      - 'The total number of requests the system has ever served'
+      - 'A fixed list -- requests per second and CPU -- that applies to every system'
+      - 'The amount of memory the system uses at peak'
+    explain: 'For one system the dominating parameter is reads per second, for another the object size, for a third the skew across keys. The parameters differ for every system, which is exactly why you choose them on purpose instead of defaulting to one dashboard.'
+
+  - id: e-read-write-ratio
+    question: 'A service receives 100 reads for every write. Which single fact most changes how you build it?'
+    options:
+      - text: 'The read/write ratio: a heavily read-skewed system can be served from caches and read replicas, while a write-heavy one cannot cache its way out and has to make the write path cheap'
+        correct: true
+      - 'The mean request rate averaged over a day'
+      - 'The programming language the service is written in'
+      - 'The number of engineers on the team'
+    explain: 'At 100-to-1 reads, caching and read replicas are on the table and the read path is where the work goes. The ratio is why "add a cache" is sound advice for one system and useless for another; the mean daily rate hides the peak and tells you little.'
+
+  - id: e-average-trap
+    question: 'Why is "the median user follows 200 accounts" a poor parameter to design a timeline system around?'
+    options:
+      - text: 'It hides the tail: a few accounts with tens of millions of followers dominate the write-side cost and decide the architecture'
+        correct: true
+      - 'The median is always smaller than the mean, so it understates the load'
+      - 'Follower counts do not affect load at all'
+      - 'Medians cannot be measured accurately at scale'
+    explain: 'Fan-out on write costs one cache insert per follower, so the cost of a post is set by the poster''s follower count. The body of the distribution is cheap; the celebrities in the tail break the write pipeline. Designing for the median ignores exactly the users that force the hybrid design.'
+
+  - id: e-fanout-is-load
+    question: 'A single timeline read fetches the tweets of 500 followed accounts, and a celebrity post writes 10 million mailboxes. Why is the fan-out the real load even though the client sent one request?'
+    options:
+      - text: 'The load is the downstream work one request turns into, not the inbound count; a fan-out of 500 or 10 million is what the system actually has to carry'
+        correct: true
+      - 'The fan-out is irrelevant; one request is one unit of load'
+      - 'The fan-out only matters for reads, never for writes'
+      - 'The fan-out is the number of bytes in the request payload'
+    explain: 'Treating fan-out as one request because the client sent one request undercounts the work badly. A request that asks fifty microservices or writes ten thousand timelines has a fan-out of fifty or ten thousand, and that number, not the one inbound request, is the load.'
+
+  - id: e-peak-not-mean
+    question: 'Why is request rate almost always quoted at the peak rather than the mean?'
+    options:
+      - text: 'The system has to stand up at the peak; "a million requests a day" is 11.6 per second on average and says nothing about the lunchtime spike that is ten times that'
+        correct: true
+      - 'The peak is easier to measure than the mean'
+      - 'The mean is always higher than the peak, so it overstates the load'
+      - 'Peak and mean are the same for any real workload'
+    explain: 'The mean is the one load level at which the system is never actually tested, because the peak is the only time capacity is in question. Carry the peak, and the window it is measured over -- a one-second peak and a one-minute peak size different things.'
+
+  - id: e-fanout-on-write
+    question: 'In a read-heavy social feed, why does fan-out on write usually beat fan-out on read for ordinary users?'
+    options:
+      - text: 'It moves the cost onto the rare operation (posting) and off the frequent one (reading), so the read becomes a single mailbox lookup while the write pays one insert per follower'
+        correct: true
+      - 'It uses less total storage'
+      - 'It avoids ever having to look up a user''s followers'
+      - 'Reads become slower but writes become faster, which users prefer'
+    explain: 'Reads outnumber writes by orders of magnitude, so you want the read trivial. Fan-out on write precomputes each timeline at post time; it costs more storage and write work, but that work lands on the rare operation and off the user''s critical read path.'
+
+  - id: e-hybrid-split
+    question: 'Fan-out on write for every user breaks on celebrities. What is the design the whole example arrives at?'
+    options:
+      - text: 'A hybrid that splits on the tail of the follower distribution: fan-out on write for ordinary accounts, fan-out on read for the handful of mega-accounts whose write fan-out would poison the pipeline'
+        correct: true
+      - 'Fan-out on write for everyone, with a bigger write cluster for celebrities'
+      - 'Fan-out on read for everyone, since it is simpler'
+      - 'Caching the celebrity tweets so the fan-out never happens'
+    explain: 'A celebrity post is tens of millions of inserts that can lag the pipeline minutes. The answer is different for the body of the distribution and for its tail: your precomputed mailbox merged on the fly with the latest from the few mega-accounts you follow.'
+
+  - id: e-skew
+    question: 'What does the skew parameter decide, and why is it the one most often lost?'
+    options:
+      - text: 'Whether sharding helps or just moves the hot spot -- a few hot keys take most of the requests -- and it is lost whenever someone reports an average, which erases the unevenness'
+        correct: true
+      - 'How many bytes each request carries, which sets bandwidth'
+      - 'The ratio of reads to writes, which sets the cache strategy'
+      - 'Nothing measurable; skew is a vague notion with no design impact'
+    explain: 'Real traffic is never uniform: a few hot keys, one celebrity with a thousand times the median followers, Monday dwarfing Sunday. Sharding on the assumption of uniform keys puts the hot key on one node and melts it while the others idle. The average is the number that hides the skew.'
+
+  - id: e-rt-tput-independent
+    question: 'A pipeline completes 10 million records an hour, but any single record takes 40 minutes to emerge. What do the two numbers describe?'
+    options:
+      - text: 'High throughput and high response time -- they are independent, and a deeply pipelined system can have both'
+        correct: true
+      - 'A contradiction; high throughput means low response time'
+      - 'Low throughput and low response time'
+      - 'The same quantity measured two ways'
+    explain: 'Throughput is completions per unit time (10M/hour); response time is the duration of one unit of work (40 minutes). Neither implies the other, and the dangerous confusion is assuming that because throughput is fine, latency must be fine too.'
+
+  - id: e-serial-server
+    question: 'A serial server spends 50 ms per request (about 20 req/s). Driven at concurrency 1 and then 50, what happens to throughput and p99?'
+    options:
+      - text: 'Throughput stays near 20/s at both levels; p99 climbs sharply at concurrency 50 because requests queue behind one another'
+        correct: true
+      - 'Throughput rises to about 1000/s at concurrency 50; p99 stays near 50 ms'
+      - 'Both throughput and p99 scale up by 50x'
+      - 'Throughput falls to near zero; p99 stays flat'
+    explain: 'The server is serial, so its throughput is capped by its service time no matter how many clients wait. The added concurrency buys no throughput; it builds a queue, so each request waits before its 50 ms of service and p99 climbs into the hundreds of milliseconds. Throughput flat, latency climbing, is the knee.'
+
+  - id: e-queueing-formula
+    question: 'Using response_time ~= service_time / (1 - rho), why does a system healthy at 70% utilisation become unusable at 97%?'
+    options:
+      - text: 'The relationship is non-linear: 1/(1-rho) is about 3.3x at 70% but about 33x at 97%, so response time turns almost vertical near capacity'
+        correct: true
+      - 'The service time itself increases at high utilisation'
+      - 'Throughput collapses, dragging response time up with it'
+      - 'The formula only applies below 50% utilisation'
+    explain: 'Service time is fixed; what changes is the queueing multiplier 1/(1-rho). At rho=0.7 it is about 3.3, at rho=0.97 about 33, heading to infinity as rho approaches 1. The curve is flat across most of its range and nearly vertical at the top, so the transition from fine to down is sudden.'
+
+  - id: e-knee
+    question: 'What is the knee, and how do you find it?'
+    options:
+      - text: 'The point where throughput saturates at the system''s capacity and response time begins to climb; you find it by measuring both numbers as you raise the load'
+        correct: true
+      - 'The point where CPU reaches exactly 50%, found by reading a gauge'
+      - 'The maximum throughput number, found once at full load'
+      - 'The minimum response time, found at idle'
+    explain: 'Below the knee throughput tracks offered load and response time stays near the service time; above it throughput is flat while response time climbs. The knee is the most important point on the curve, and the only way to locate it is to measure throughput and response time together as load rises.'
+
+  - id: e-coordinated-omission
+    question: 'A closed-loop load tester waits for each response before sending the next request. Why does it report a p99 that is too optimistic under saturation?'
+    options:
+      - text: 'When the server is slow the tester automatically sends fewer requests, so the slow responses are undercounted -- coordinated omission'
+        correct: true
+      - 'It rounds percentiles down by default'
+      - 'It measures only successful requests and drops errors'
+      - 'Closed-loop testers cannot measure the 99th percentile at all'
+    explain: 'In a closed loop a stall at the server stalls the client too, so during a slow period it issues far fewer requests than a real open-model workload would. The few slow samples get averaged against a backlog of fast ones, and the reported tail is far better than reality. An open-model generator or a tool that corrects for it is the fix.'
+
+  - id: e-headroom
+    question: 'Why do operators target well below full utilisation and autoscale long before 100% CPU?'
+    options:
+      - text: 'At 90% utilisation the queueing multiplier is already 10x and the curve is nearly vertical, so a small traffic bump tips the system into timeouts; leaving headroom keeps response time off the cliff'
+        correct: true
+      - 'Hardware is damaged by sustained operation above 90% utilisation'
+      - 'Cloud billing penalises utilisation above 90%'
+      - 'Throughput falls once utilisation passes 90%, so the extra capacity is wasted'
+    explain: 'Running at 90%+ "to use the hardware efficiently" ignores that response_time ~= service_time/(1-rho) is already 10x there and heading vertical. A small bump past that point lands in timeouts, which is why leaving headroom is a response-time decision, not a waste.'
+
+  - id: e-queue-not-slower
+    question: 'At concurrency 50 the p99 jumped from the 50 ms service time to several hundred milliseconds. Did the server get slower?'
+    options:
+      - text: 'No -- it did exactly the same 50 ms of work per request; the extra time is entirely queueing, the wait before service that concurrency 1 never incurs'
+        correct: true
+      - 'Yes -- the server slows down as more clients connect to it'
+      - 'Yes -- the service time rises with the number of in-flight requests'
+      - 'No -- the measurement is wrong, because a serial server cannot have a high p99'
+    explain: 'The service time is fixed at 50 ms. A serial server cannot convert concurrency into throughput, so the load turns into a queue, and almost every request at concurrency 50 waits behind others before its 50 ms. The climb is queueing, not the server getting slower.'
+
+  - id: e-assert-relationship
+    question: 'You want a check for the knee that will not flake on a busy node. What do you assert?'
+    options:
+      - text: 'The relationship -- throughput did not scale with concurrency and response time did -- computed from the captured sweeps and asserted on a recorded verdict, not an exact throughput or latency number'
+        correct: true
+      - 'That throughput was exactly 66.0 req/s'
+      - 'That the p99 at concurrency 50 was exactly 412 ms'
+      - 'That the p99 at concurrency 1 was under 16 ms'
+    explain: 'The exact throughput and p99 depend on the box and the moment and would flake. The invariant that holds on any machine is that a serial server cannot turn concurrency into throughput, so the load becomes queueing and the tail climbs; you compute that comparison, cap a verdict, and assert on the verdict.'
+
+  - id: e-the-law
+    question: 'Each leaf is slow 1% of the time. A parent fans out to 100 leaves and waits for all of them. Roughly how often is the parent slow?'
+    options:
+      - text: 'About 63%, from 1 - 0.99^100'
+        correct: true
+      - 'About 1%, the same as a single leaf'
+      - 'About 100%, every request is slow'
+      - 'About 10%, it grows linearly with the number of leaves'
+    explain: 'The parent is fast only if every leaf is fast, which happens with probability 0.99^100, about 0.37, so the parent is slow about 63% of the time. The growth is 1 - (1 - p)^N, not linear, which is why a leaf''s rare slow event becomes the parent''s common case and its p99 becomes the parent''s median.'
+
+  - id: e-why-tail
+    question: 'Why does reducing a leaf''s mean latency do little for a wide fan-out, while reducing its p99 helps a lot?'
+    options:
+      - text: 'The parent waits for the slowest leaf, so its latency is set by the leaves'' tail, not their mean'
+        correct: true
+      - 'The mean is harder to measure than the p99'
+      - 'Means are always larger than p99s, so they matter less'
+      - 'Fan-out requests ignore fast leaves entirely'
+    explain: 'A fan-out request''s response time is the maximum over its leaves, and the maximum of many samples is drawn from the tail. Lowering the mean while leaving the tail barely moves the maximum; lowering the p99 directly lowers the expected maximum. That is why tail latency, not mean latency, is the design target at scale.'
+
+  - id: e-hedge
+    question: 'A hedged request sends the same query to two replicas and takes the first answer. Why does it cut the tail so effectively, and what does it cost?'
+    options:
+      - text: 'A slow response is usually bad luck at one replica, so both being slow has probability about p^2; the cost is extra load, limited by hedging only requests already past a high percentile'
+        correct: true
+      - 'It makes each replica faster; it costs nothing'
+      - 'It caches the first answer so the second is free; the cost is memory'
+      - 'It picks the replica with the lowest load; the cost is a load balancer'
+    explain: 'Hedging exploits independence: if slowness is transient and uncorrelated, the chance both replicas are slow is roughly p squared, which is tiny. The cost is doubled request volume, so you hedge only after a request has waited past, say, the 95th percentile -- catching the laggards while adding a few percent of load.'
+
+  - id: e-tied
+    question: 'How does a tied request refine a plain hedged request?'
+    options:
+      - text: 'It sends to two replicas but tells each about the other, so whichever starts serving first tells the other to drop it, cutting the duplicated work plain hedging pays'
+        correct: true
+      - 'It ties the two replicas together so they always answer at the same time'
+      - 'It sends to a single replica and waits twice as long'
+      - 'It caches the result so the second replica never runs'
+    explain: 'Plain hedging does the work twice and discards the loser. Tied requests have the replicas cancel each other -- the one that starts serving first tells the other to drop it -- so the duplicated work is cut while keeping the tail-cutting benefit.'
+
+  - id: e-two-families
+    question: 'Which of these is a within-request (immediate) tail-tolerance technique rather than a cross-request (long-term) one?'
+    options:
+      - text: 'Hedged requests'
+        correct: true
+      - 'Micro-partitioning the data across many more partitions than machines'
+      - 'Selectively adding replicas to hot partitions'
+      - 'Latency-induced probation of a slow replica'
+    explain: 'Hedged and tied requests act inside the lifetime of a single request, reacting to this request being slow right now. Micro-partitioning, selective replication and latency-induced probation reshape the system over many requests. Dean and Barroso group the techniques into exactly these two families, and a real system needs both.'
+
+  - id: e-good-enough
+    question: 'A fan-out query has a deadline and one shard is lagging. What is the "good-enough" response-level technique?'
+    options:
+      - text: 'Return a result that skips the laggards when the deadline arrives -- a search that returns 95% of the shards is usually fine -- rather than waiting for the slowest'
+        correct: true
+      - 'Retry the whole query from scratch until every shard answers'
+      - 'Block until the slow shard responds, to guarantee completeness'
+      - 'Drop the entire request and return an error'
+    explain: 'Completeness is not always worth the tail it costs. Returning a good-enough answer that skips the laggards at the deadline trades a little completeness for a bounded response time, which for most fan-out queries is the right trade.'
+
+  - id: e-cannot-uniform
+    question: 'Why can you not fix tail amplification by simply making every leaf uniformly fast?'
+    options:
+      - text: 'At scale something is always slow -- a GC pause, a hot shard, a kernel hiccup, a noisy neighbour -- so you make the system tail-tolerant instead of trying to remove every slow response'
+        correct: true
+      - 'Uniformly fast leaves are cheap and easy, so the amplification never arises'
+      - 'The law 1 - (1 - p)^N does not apply once leaves are fast'
+      - 'Making leaves faster raises the mean, which is worse'
+    explain: 'You cannot drive the per-leaf slow probability to zero across a large fleet; there is always a GC pause or a noisy neighbour. So you hedge the laggards, partition finely, replicate the hot and slow items, retire slow replicas and return good-enough answers -- tolerate the tail rather than pretend it away.'
+
+  - id: e-amplify-measured
+    question: 'Measuring the coin-flip leaf, the slow fraction climbs from about 0.05 at N=1 to about 0.40 at N=10 to nearly 1.0 at N=100. What does the check assert?'
+    options:
+      - text: 'The relationship -- the slow fraction amplifies with fan-out -- recorded as a verdict and asserted with assert-evidence, not the exact fractions, which wobble with the box and the coin flips'
+        correct: true
+      - 'That the N=100 slow fraction is exactly 1.000'
+      - 'That the N=1 slow fraction is exactly 0.050'
+      - 'That every trial at N=10 was slow'
+    explain: 'The measured fractions move with the box and the random flips, so pinning them flakes. The invariant that holds on any machine is that the slow fraction amplifies with fan-out -- the law 1 - (1 - p)^N happening -- which you compute, cap as a verdict, and assert on.'
+
+  - id: e-cmd-awk-sum
+    kind: command
+    question: 'Write the awk one-liner that sums the second comma-separated field of `followers.csv` and prints only the total -- the fan-out-on-write cost of one post from every user.'
+    accept:
+      - "awk -F, '{sum += $2} END {print sum}' followers.csv"
+    pattern: '^awk -F, ''\{sum \+= \$2\} END \{print sum\}'' followers\.csv$'
+    explain: 'The field separator is a comma, the body accumulates the second field, and the END block prints it once. That total is the whole write-side cost of fan-out on write for a single post from every user.'
+
+  - id: e-cmd-awk-max
+    kind: command
+    question: 'Write the awk one-liner that finds the largest follower count in `followers.csv` and prints the id and that count -- the celebrity who dominates the fan-out.'
+    accept:
+      - "awk -F, '{if ($2 > max) {max = $2; who = $1}} END {print who, max}' followers.csv"
+    pattern: '^awk -F, ''\{if \(\$2 > max\) \{max = \$2; who = \$1\}\} END \{print who, max\}'' followers\.csv$'
+    explain: 'Tracking the largest second field and the id that went with it surfaces the heaviest poster. The gap between this max and the mean is the entire argument for the hybrid design.'
+
+  - id: e-cmd-rustc-server
+    kind: command
+    question: 'Compile the single-worker throughput server with optimisation, from `tput-server.rs` to a binary named `tput-server`.'
+    accept:
+      - rustc -O tput-server.rs -o tput-server
+    pattern: '^rustc -O tput-server\.rs -o tput-server$'
+    explain: 'The rust add-on gives a compiler, so the standalone server builds directly with rustc and starts in a fraction of a second -- no dependencies, no build system.'
+
+  - id: e-cmd-wait-server
+    kind: command
+    question: 'Wait up to 20 seconds for the server to answer on `127.0.0.1:8080` before sending any load, polling rather than sleeping.'
+    accept:
+      - wait-for curl -sf -o /dev/null http://127.0.0.1:8080/ --timeout 20
+    pattern: '^wait-for curl -sf -o /dev/null http://127\.0\.0\.1:8080/ --timeout 20$'
+    explain: 'A fixed sleep is a bet on how fast the server boots; wait-for polls the endpoint until it responds or the timeout passes, which is the readiness rule the whole course runs on.'
+
+  - id: e-cmd-sweep-c1
+    kind: command
+    question: 'Run the load sweep at concurrency 1 with 200 requests, using the `sweep.sh` script.'
+    accept:
+      - sh sweep.sh 1 200
+    pattern: '^sh sweep\.sh 1 200$'
+    explain: 'One request at a time means no queue -- the system at rest -- so this sweep records the baseline throughput and p99 to compare the loaded sweep against.'
+
+  - id: e-cmd-sweep-c50
+    kind: command
+    question: 'Run the load sweep at concurrency 50 with 400 requests.'
+    accept:
+      - sh sweep.sh 50 400
+    pattern: '^sh sweep\.sh 50 400$'
+    explain: 'Fifty requests in flight at a serial server builds a queue, so throughput stays near the ceiling while p99 climbs -- the knee, measured against the concurrency-1 sweep.'
+
+  - id: e-cmd-rustc-leaf
+    kind: command
+    question: 'Compile the coin-flip leaf server with optimisation, from `leaf.rs` to a binary named `leaf`.'
+    accept:
+      - rustc -O leaf.rs -o leaf
+    pattern: '^rustc -O leaf\.rs -o leaf$'
+    explain: 'The leaf is slow with probability p and fast otherwise, and it handles each connection on its own thread, so one multi-threaded leaf stands in for N identical independent leaves.'
+
+  - id: e-cmd-fanout-100
+    kind: command
+    question: 'Run 40 fan-out trials at a fan-out width of 100 with the `fanout.sh` script.'
+    accept:
+      - sh fanout.sh 100 40
+    pattern: '^sh fanout\.sh 100 40$'
+    explain: 'A fan-out of 100 is 100 concurrent requests whose parent waits for the slowest; at a 5% leaf tail nearly every trial comes back slow, which is 1 - (1 - p)^N in front of you.'
+
+  - id: e-cmd-hedge
+    kind: command
+    question: 'Run the `hedge.sh` script to compare the plain and hedged 99th-percentile latency on the leaf.'
+    accept:
+      - sh hedge.sh
+    pattern: '^sh hedge\.sh$'
+    explain: 'The hedged sample fires two requests at the leaf and keeps the faster; it is slow only when both are slow (about p^2), so its p99 drops from the slow tier back to the fast tier.'
+
+  - id: e-cmd-pkill
+    kind: command
+    question: 'Stop the throughput server by its exact process name before recompiling or restarting it.'
+    accept:
+      - pkill -x tput-server
+    pattern: '^pkill -x tput-server$'
+    explain: 'pkill -x matches the exact name, so it stops the running server without touching other processes, letting the next run bind the port cleanly.'
+
+practical:
+  intro: |
+    This module measures servers the lessons build with the rust add-on, which the exam's node does not
+    carry, so these tasks instead work the module's own numbers on the bare node: the fan-out cost of a
+    skewed follower list, the queueing relation, and the tail-amplification law. Each captures its
+    results with `cap` or writes them to a file, and the checks assert the invariant the lesson teaches.
+  tasks:
+    - id: p-fanout-cost
+      title: "Measure the write fan-out a skewed follower list costs"
+      goal: |
+        The setup has written `followers.csv` in `/home/learner/lab/exam-load/fanout`, one line per user
+        as `id,followers`, with a deliberately skewed distribution (one celebrity). Treat "one post from
+        every user" as the unit of work and compare the two timeline designs. Write four files, each a
+        single line:
+
+        1. `write_cost.txt`: the total timeline inserts fan-out on write pays -- the sum of all follower
+           counts.
+        2. `read_cost.txt`: the inserts fan-out on read pays at post time, which is `0`.
+        3. `mean.txt`: the mean follower count, rounded to a whole number.
+        4. `max.txt`: the heaviest poster as `id count` (the id with the largest follower count and that
+           count, separated by a space).
+
+        The point of the last two files is the gap between them: the mean says every post is cheap, the
+        max shows the one post that is not.
+      hints:
+        - "The total write cost is one awk pass: accumulate $2 and print the sum at END."
+        - "Fan-out on read does nothing at post time, so the post-time cost is literally zero."
+        - "For the max, track the largest $2 and remember the $1 that went with it, then print both at END."
+      folder: /home/learner/lab/exam-load/fanout
+      setup: |
+        mkdir -p /home/learner/lab/exam-load/fanout
+        rm -f /home/learner/lab/exam-load/fanout/*.txt
+        cat > /home/learner/lab/exam-load/fanout/followers.csv <<'EOF'
+        alice,120
+        bob,340
+        carol,90
+        dave,210
+        erin,78
+        frank,150
+        celeb,800000
+        EOF
+      checks:
+        - name: "the write cost is the sum of all follower counts"
+          run: cd /home/learner/lab/exam-load/fanout && test -s write_cost.txt && cat write_cost.txt
+          expect: "800988"
+        - name: "the read cost at post time is zero"
+          run: cd /home/learner/lab/exam-load/fanout && test -s read_cost.txt && cat read_cost.txt
+          expect: "0"
+        - name: "the mean is small enough to be misleading"
+          run: cd /home/learner/lab/exam-load/fanout && test -s mean.txt && cat mean.txt
+          expect: "114427"
+        - name: "the max is the celebrity, and it dwarfs the body of the list"
+          run: cd /home/learner/lab/exam-load/fanout && test -s max.txt && cat max.txt
+          expect: "celeb 800000"
+      solution: |
+        cd /home/learner/lab/exam-load/fanout
+        awk -F, '{sum += $2} END {print sum}' followers.csv > write_cost.txt
+        echo 0 > read_cost.txt
+        awk -F, '{sum += $2; n++} END {printf "%.0f\n", sum/n}' followers.csv > mean.txt
+        awk -F, '{if ($2 > max) {max = $2; who = $1}} END {print who, max}' followers.csv > max.txt
+
+    - id: p-queueing-cliff
+      title: "Show response time climb toward saturation"
+      goal: |
+        Using the queueing relation `response_time ~= service_time / (1 - rho)` with a fixed 50 ms service
+        time, compute the response time at three utilisation levels and record whether it climbs toward
+        saturation. Nothing to build -- this is the arithmetic the lesson's serial-server measurement
+        embodies, and it holds on any box.
+
+        1. For rho = 0.5, 0.9 and 0.99 (as whole-number percentages 50, 90, 99), compute the response
+           time in milliseconds and capture each as event `rt` with `rho=<percent> ms=<value>`.
+        2. Capture event `verdict` with `latency_climbs=yes` when the response time at rho=0.99 is more
+           than ten times the response time at rho=0.5 (`no` otherwise).
+        3. Capture event `verdict` with `monotonic=yes` when the response time rises with each step from
+           rho=0.5 to 0.9 to 0.99 (`no` otherwise).
+
+        Both verdicts are true for any service time: the queueing multiplier 1/(1-rho) runs away as rho
+        approaches 1.
+      hints:
+        - "Compute with whole-number percentages to avoid floating-point error: `awk -v u=99 'BEGIN{printf \"%d\", 50*100/(100-u)}'` gives 5000."
+        - "The multiplier is 1/(1-rho); at rho=0.5 the response time is 50*2=100 ms and at rho=0.99 it is 50*100=5000 ms."
+        - "Compare the computed values with awk's exit status: `awk -v lo=$lo -v hi=$hi 'BEGIN{exit !(hi > 10*lo)}' && cap verdict latency_climbs=yes`."
+      setup: |
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the low-utilisation response time was computed"
+          run: assert-evidence rt --where rho=50 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the near-saturation response time was computed"
+          run: assert-evidence rt --where rho=99 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "response time climbs steeply toward saturation"
+          run: assert-evidence verdict --where latency_climbs=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "response time rises monotonically with utilisation"
+          run: assert-evidence verdict --where monotonic=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        for u in 50 90 99; do rt=$(awk -v u=$u 'BEGIN{printf "%d", 50*100/(100-u)}'); cap rt rho=$u ms=$rt; done
+        lo=$(awk 'BEGIN{printf "%d", 50*100/(100-50)}')
+        mid=$(awk 'BEGIN{printf "%d", 50*100/(100-90)}')
+        hi=$(awk 'BEGIN{printf "%d", 50*100/(100-99)}')
+        awk -v lo=$lo -v hi=$hi 'BEGIN{exit !(hi > 10*lo)}' && cap verdict latency_climbs=yes || cap verdict latency_climbs=no
+        awk -v lo=$lo -v mid=$mid -v hi=$hi 'BEGIN{exit !(lo < mid && mid < hi)}' && cap verdict monotonic=yes || cap verdict monotonic=no
+
+    - id: p-tail-amplification
+      title: "Compute tail amplification and the hedge"
+      goal: |
+        Using the tail-amplification law `P(parent slow) = 1 - (1 - p)^N` with a 5% leaf tail (p=0.05),
+        compute the probability the parent is slow at three fan-out widths and record the two findings the
+        lesson measures. Nothing to build -- this is the law the coin-flip leaf lab embodies.
+
+        1. For N = 1, 10 and 100, compute `P(parent slow)` and capture each as event `amp` with
+           `n=<N> p_slow=<probability>`.
+        2. Capture event `verdict` with `amplified=yes` when the probability at N=100 exceeds the
+           probability at N=1 by more than 0.5 (`no` otherwise).
+        3. Capture event `verdict` with `hedge_helps=yes` when a hedged request's both-slow probability
+           `p^2` is less than a fifth of the single-request `p` (`no` otherwise).
+
+        Both verdicts hold for any small p: the parent's slow probability amplifies with fan-out, and the
+        hedge's `p^2` is far smaller than `p`.
+      hints:
+        - "awk raises to a power with ^: `awk 'BEGIN{printf \"%.3f\", 1-(0.95)^100}'` gives about 0.994."
+        - "Capture each width: `p100=$(awk 'BEGIN{printf \"%.3f\", 1-(0.95)^100}'); cap amp n=100 p_slow=$p100`."
+        - "Compare with awk's exit status: `awk -v a=$p1 -v b=$p100 'BEGIN{exit !(b-a>0.5)}' && cap verdict amplified=yes`."
+      setup: |
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the single-leaf probability was computed"
+          run: assert-evidence amp --where n=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the hundred-leaf probability was computed"
+          run: assert-evidence amp --where n=100 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "fan-out amplified the tail"
+          run: assert-evidence verdict --where amplified=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "hedging's both-slow probability is far smaller"
+          run: assert-evidence verdict --where hedge_helps=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        p1=$(awk 'BEGIN{printf "%.3f", 1-(0.95)^1}')
+        p10=$(awk 'BEGIN{printf "%.3f", 1-(0.95)^10}')
+        p100=$(awk 'BEGIN{printf "%.3f", 1-(0.95)^100}')
+        cap amp n=1 p_slow=$p1
+        cap amp n=10 p_slow=$p10
+        cap amp n=100 p_slow=$p100
+        awk -v a=$p1 -v b=$p100 'BEGIN{exit !(b-a>0.5)}' && cap verdict amplified=yes || cap verdict amplified=no
+        p2=$(awk 'BEGIN{printf "%.4f", 0.05*0.05}')
+        awk -v s=0.05 -v h=$p2 'BEGIN{exit !(h < s/5)}' && cap verdict hedge_helps=yes || cap verdict hedge_helps=no

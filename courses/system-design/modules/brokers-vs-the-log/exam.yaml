@@ -1,0 +1,491 @@
+id: brokers-vs-the-log-exam
+title: "[[brokers-vs-the-log]] exam: Brokers vs the log"
+intro: |
+  This module's lessons build a message-queue broker that deletes a message on acknowledgement and a
+  log that keeps every message by offset, then weigh the two for a real job. The practical part rebuilds
+  both with Redis: a reliable queue that walks a message through deliver and ack until it is gone, an
+  append-only stream that survives any number of reads, and a side-by-side run where a late consumer
+  gets nothing from the queue and the full history from the log.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-queue-ack-deletes
+    question: 'A worker finishes a job and acknowledges it. What does a message-queue broker normally do with that message?'
+    options:
+      - text: 'It deletes it: the designed end of a message''s life in a queue is to be consumed and destroyed, so the work is done once and then gone'
+        correct: true
+      - 'It keeps it so other consumers can read it later at their own pace'
+      - 'It moves it to the tail of the queue to be processed a second time'
+      - 'It archives it to disk and serves it to any consumer that asks for that offset'
+    explain: 'A queue is a place where messages wait to be taken away, not a place where they live. The ack is the consumer saying the work is done, and the broker answers by deleting the message. Keeping messages for replay or for several independent readers is exactly what a queue does not do -- that is the log.'
+
+  - id: e-deliver-ack-split
+    question: 'Why does a reliable broker split delivery and acknowledgement into two steps, holding the message in flight in between, instead of deleting it the instant it is delivered?'
+    options:
+      - text: 'So a consumer crash before the ack causes a redelivery rather than a lost message, which is at-least-once delivery'
+        correct: true
+      - 'So two consumers can both receive the same message and process it in parallel'
+      - 'So the producer can cancel a message after it is delivered but before it is processed'
+      - 'To make delivery faster, since deleting on delivery is an expensive disk write'
+    explain: 'If the broker deleted the message on delivery, a worker that died mid-work would take the message to the grave and the task would never happen. The deliver-then-ack split keeps the message marked in flight until the consumer confirms success; a crash or a timeout before that ack sends it back out. That is at-least-once, and its cost is a possible duplicate.'
+
+  - id: e-lpop-destructive
+    question: 'A naive consumer uses LPOP to take a message, then crashes before doing the work. What is the state of the system?'
+    options:
+      - text: 'The message is gone and the work never happened, with nothing left to retry, because LPOP removed and returned the head in one atomic step'
+        correct: true
+      - 'The message is still on the queue, because the work did not complete, so a new consumer picks it up'
+      - 'The message is on a dead-letter queue, where failed messages go automatically'
+      - 'Redis rolls the LPOP back when it notices the consumer died, restoring the message'
+    explain: 'LPOP is a destructive read: it removes and returns the head atomically, so the instant the consumer holds the message the broker no longer has it. A crash before the work leaves the queue empty and the task undone. This is why the reliable pattern never pops -- it moves the message to an in-flight list first.'
+
+  - id: e-lmove-deliver
+    question: 'In the reliable-queue pattern, what does `LMOVE jobs processing LEFT RIGHT` accomplish?'
+    options:
+      - text: 'It atomically pops the head of `jobs` and pushes it onto `processing`, so the message is delivered -- no other worker can see it -- but not yet deleted'
+        correct: true
+      - 'It copies the message to `processing` while leaving it on `jobs`, so two workers can take it'
+      - 'It deletes the message from `jobs` and acknowledges it in one step'
+      - 'It moves every message from `jobs` to `processing` at once for batch delivery'
+    explain: 'The move is the delivery. The message leaves `jobs` so no other worker can take it, and lands in `processing` as a record that it is out for work and not yet acked. Because it still exists, a crash leaves it recoverable instead of lost -- which a plain LPOP cannot promise.'
+
+  - id: e-lrem-is-ack
+    question: 'With the message parked in `processing`, how does the worker acknowledge it once the work is done?'
+    options:
+      - text: 'With `LREM processing 1 <message>`, which removes the one copy from the in-flight list and so deletes it from the broker entirely'
+        correct: true
+      - 'By moving it back to `jobs`, which marks it complete'
+      - 'By calling LPOP on `processing`, which the broker treats as an ack'
+      - 'By waiting for the in-flight timeout to expire, which auto-acks the message'
+    explain: 'The ack is the removal from the in-flight list. `LREM processing 1 <message>` takes one copy of the value off `processing`, and now the message exists nowhere in the broker. That deletion is the healthy end of a queued message''s life.'
+
+  - id: e-competing-consumers
+    question: 'Two workers pull from the same queue at the same moment and the queue holds two messages. What does each worker get?'
+    options:
+      - text: 'Each gets a different message, because the broker serialises the pops and delivers each message to exactly one consumer'
+        correct: true
+      - 'Both workers get both messages, and whichever acks first wins'
+      - 'Both workers get the message at the head, because it is first in line'
+      - 'Neither gets anything until the producer assigns messages to specific workers'
+    explain: 'LMOVE is atomic and the broker serialises the deliveries, so competing consumers share the work rather than duplicate it: one message to one worker, the next to the next. That load-balancing is what makes a queue a work distributor -- and it is also why a queue cannot fan one event out to several subscribers.'
+
+  - id: e-crash-redelivery
+    question: 'A worker holds a message in `processing` and then is killed before acking. On a real broker, what happens to that message?'
+    options:
+      - text: 'A recovery step moves the stranded message back to the ready queue so another worker can take it -- at the cost that a worker which crashed after doing the work causes a duplicate'
+        correct: true
+      - 'The message is lost, because the worker that held it is gone'
+      - 'Redis detects the dead worker and acks the message on its behalf'
+      - 'The message stays in `processing` forever and is never delivered again'
+    explain: 'An unacked message in flight is recoverable: a janitor (or a visibility timeout) returns it to the ready queue. That is at-least-once in action. The broker cannot tell a crash-before-work from a crash-after-work -- it sees only a missing ack -- so it redelivers, and the consumer must be built so a second delivery does no extra harm.'
+
+  - id: e-queue-no-fanout
+    question: 'Why is a message queue a poor fit when two different services each need to react to the same event?'
+    options:
+      - text: 'The first consumer to take the message deletes it for everyone, so the second service never sees it'
+        correct: true
+      - 'A queue reorders messages, so the two services would see the event at different times'
+      - 'A queue can hold only one subscriber per message by configuration, which you could raise'
+      - 'A queue is too slow to deliver one message to two services at once'
+    explain: 'A queue hands each message to exactly one consumer and deletes it on ack, so there is nothing left for a second independent subscriber. Fanning one event out to several services, each with its own view, is precisely what a log does and a queue cannot.'
+
+  - id: e-production-brokers
+    question: 'RabbitMQ, SQS and others implement the deliver-then-ack model with their own names. What does SQS call the window during which a delivered-but-unacked message is hidden from other consumers?'
+    options:
+      - text: 'The visibility timeout -- the in-flight window after which an unacked message becomes visible again for redelivery'
+        correct: true
+      - 'The retention period, which is how long a consumed message is archived'
+      - 'The dead-letter interval, which is how long a message waits before being dropped'
+      - 'The replication lag, which is how far a replica trails the primary'
+    explain: 'The in-flight holding area the lab builds out of a `processing` list is the same idea production brokers ship: SQS calls it the visibility timeout, AMQP calls the ack a basic.ack. The message is claimed and hidden until the consumer acks or the window expires, at which point it is redelivered.'
+
+  - id: e-log-read-nondestructive
+    question: 'In a log, what happens to a message when a consumer reads it?'
+    options:
+      - text: 'Nothing: the message stays at its offset, unchanged, available to any other consumer or to the same one again'
+        correct: true
+      - 'It is deleted once the consumer acknowledges it, the same as in a queue'
+      - 'It is moved to the end of the log so it can be reprocessed'
+      - 'It is hidden from that one consumer but still visible to others'
+    explain: 'Reading a log is non-destructive. The message belongs to the log, not to any consumer, and a read is just a copy out at a given offset. This single inversion separates a log from a queue, and everything else -- many readers, replay from zero -- follows from it.'
+
+  - id: e-log-consumer-is-offset
+    question: 'Two consumers read one log, one at offset 1000 and one at offset 12. Where does each one''s "I have read to here" position live?'
+    options:
+      - text: 'With each consumer, as a remembered offset, so the two read the same stored messages independently and at their own pace'
+        correct: true
+      - 'In the log, which hands each message to whichever consumer asks first'
+      - 'In the log, which deletes a message once both consumers have passed its offset'
+      - 'The two consumers must stay within a few offsets of each other or the log blocks the faster one'
+    explain: 'A consumer in a log is a cursor -- an offset it remembers -- and that state belongs to the consumer, not the log. The log stores each message once and serves it to anyone at any offset, so a far-ahead and a far-behind consumer draw from the same unchanging data without affecting each other.'
+
+  - id: e-log-offset-meaning
+    question: 'In the stream lab, `XADD events 1-1 data e1` returns `1-1`. What is that number?'
+    options:
+      - text: 'The message''s offset: an ever-increasing id that both names the message and fixes its place in the order of the log'
+        correct: true
+      - 'A checksum of the message body, used to detect corruption'
+      - 'The number of consumers that have read the message so far'
+      - 'A timestamp the consumer chose, with no effect on ordering'
+    explain: 'The offset is the address of the message, permanent and ordered. `XADD` assigns it (here an explicit `1-1` for a stable example; Redis picks one with `*`), and `XRANGE`/`XREAD` read by it. Offset 2-1 was appended after 1-1 and before 3-1, for every reader, forever.'
+
+  - id: e-log-xlen-unchanged
+    question: 'Consumers A and B read a three-message stream several times over. Afterward, `XLEN events` reports what, and why?'
+    options:
+      - text: '3 -- no number of reads by any number of consumers removes a message from a log'
+        correct: true
+      - '0 -- the reads consumed the messages, draining the stream'
+      - '1 -- only the last-read message survives as the log''s tail'
+      - '6 -- each read re-appends the messages it saw'
+    explain: 'The defining invariant of a log is that reading never shortens it. The only things that ever remove a message are an explicit trim (XTRIM, Kafka compaction) or a retention policy ageing it out by time or size -- never a read. That is exactly why a new consumer can replay the whole history.'
+
+  - id: e-log-replay-zero
+    question: 'A brand-new consumer that has never touched a log starts up and sets its cursor at 0. What can it read?'
+    options:
+      - text: 'The entire history from the first message onward, because earlier reads never deleted anything, so every message is still stored'
+        correct: true
+      - 'Only messages produced after it connected, because earlier ones were consumed by other consumers'
+      - 'Nothing, until a producer sends a new message addressed to it'
+      - 'Only the most recent message, because the log keeps just the tail'
+    explain: 'Because reading is non-destructive, the messages other consumers already read are still there, so a fresh consumer starts at zero and replays everything. This is impossible with a queue, where those messages were deleted the instant the first consumer acked them. Replay is the log''s defining capability.'
+
+  - id: e-log-only-trim-shrinks
+    question: 'What is the only thing that ever shortens a log?'
+    options:
+      - text: 'An explicit trim or a retention policy that ages messages out by time or size -- never a read'
+        correct: true
+      - 'A consumer acknowledging a message it has finished with'
+      - 'A second consumer reading past the first consumer''s offset'
+      - 'The log compacting itself automatically whenever memory is low'
+    explain: 'Reads leave a log intact, so a log grows without limit unless a policy bounds it. Trimming and retention are the only removals, and they are a real decision: too short and you lose the replay you built the log for, too long and you pay to store events no one will read again.'
+
+  - id: e-log-xread-greater
+    question: 'A consumer runs `XREAD COUNT 100 STREAMS events 1-1`. Which messages does it get back?'
+    options:
+      - text: 'Those with an offset strictly greater than 1-1, so it resumes exactly after the last message it saw'
+        correct: true
+      - 'The message at offset 1-1 and everything after it, including 1-1 itself'
+      - 'Only the single message at offset 1-1'
+      - 'The 100 most recent messages, ignoring the offset argument'
+    explain: 'XREAD returns messages with an offset greater than the one you pass, so a consumer resumes by handing back the offset it last saw and gets only what it has not seen. Passing 0 means from the very start; passing 1-1 means everything after 1-1.'
+
+  - id: e-log-two-speeds
+    question: 'Consumer A reads the whole log in one call; consumer B reads the first message now and the rest hours later. What do they end up seeing?'
+    options:
+      - text: 'Exactly the same messages in exactly the same order, because the messages never moved and never disappeared -- only the offset each remembers differs'
+        correct: true
+      - 'Different messages, because B''s slow reading let A''s reads delete the ones B had not reached'
+      - 'A sees all three; B sees only the first, because a second read is not allowed'
+      - 'B blocks A until it catches up, so neither finishes'
+    explain: 'The only state that differs between the two consumers is the offset each remembers, and that lives with the consumer, not the log. A slow consumer does not block a fast one and loses nothing, because nothing is consumed. In Kafka this is literally how it works: each consumer group stores its own committed offset.'
+
+  - id: e-log-retention-bill
+    question: 'What is the cost a log charges that a queue does not, and how is it bounded?'
+    options:
+      - text: 'Storage: messages pile up because reads never remove them, so you must set a retention policy to age them out by time or size rather than letting consumption bound the size'
+        correct: true
+      - 'Latency: a log is always slower to read than a queue because it keeps so many messages'
+      - 'Ordering: a log cannot keep messages in order once it grows past one machine'
+      - 'Delivery: a log can lose messages under load, which a queue never does'
+    explain: 'Retention is the log''s bill. Nothing but trimming and retention shrinks it, so it grows without limit unless you bound it, and the window is a real decision sized by the furthest-back replay any consumer might legitimately need. A queue instead stays small on its own because consumed work is deleted.'
+
+  - id: e-kafka-offset-per-group
+    question: 'In Kafka, where is a consumer''s progress through a partition actually stored?'
+    options:
+      - text: 'In a committed offset kept per consumer group, separate from the stored records, so each group reads the same messages at its own position'
+        correct: true
+      - 'In the record itself, which the broker marks as read for that consumer'
+      - 'In the producer, which tracks how far each consumer has got'
+      - 'Nowhere: Kafka deletes a record once it has been delivered to every consumer'
+    explain: 'The broker stores the records once; each consumer group commits its own offset. That is why a slow consumer does not block a fast one and a new group can start at zero and replay. The hand-built log lab makes the same split visible: the data is in the stream, the position is the reader''s own bookmark.'
+
+  - id: e-deciding-question
+    question: 'What single question most reliably decides between a queue and a log for a workload?'
+    options:
+      - text: 'Does each message need to be seen by more than one independent consumer -- now, or by a future consumer that will replay it?'
+        correct: true
+      - 'Is the message large or small?'
+      - 'Does the producer send faster than one consumer can handle?'
+      - 'Is the system written in a language with a good Kafka client?'
+    explain: 'The deleting-versus-keeping difference maps almost perfectly onto this one question. One consumer ever, a one-shot task, means deleting on ack is right and a queue gives you retry and dead-lettering on top. Several consumers each needing every message, or a future replay, means you must keep the messages, which is a log. Size and throughput are secondary.'
+
+  - id: e-queue-per-message-lifecycle
+    question: 'You need to retry one specific failing message a few times and then dead-letter it, while the rest of the stream flows on. Which shape does this naturally?'
+    options:
+      - text: 'A queue, because the broker tracks each in-flight message individually and can redeliver, retry and dead-letter that one without touching the others'
+        correct: true
+      - 'A log, because the offset lets you single out and reprocess just the failing message'
+      - 'Either one equally, since both track per-message delivery state'
+      - 'Neither; per-message retry requires a database, not a broker'
+    explain: 'Per-message lifecycle is a queue strength and a log weakness. A queue holds each in-flight message separately, so it can redeliver, count attempts and dead-letter one message while every other flows through. A log advances a single offset over a sequence, so a stuck message either blocks the offset or is skipped.'
+
+  - id: e-queue-depth-vs-log-lag
+    question: 'Why is a queue''s depth a direct backlog signal while a log''s length is not?'
+    options:
+      - text: 'A queue drains to zero as consumers keep up, so its depth measures work not yet done; a log only grows until retention trims it, so you watch each consumer''s lag -- how far its offset trails the end -- instead'
+        correct: true
+      - 'A log''s length always reads zero, so there is nothing to measure'
+      - 'A queue''s depth is hidden by the broker, so you must infer it from the log''s length'
+      - 'They are the same signal under two names and can be used interchangeably'
+    explain: 'Done work is gone from a queue, so its depth is an honest backlog measure that drops to zero when workers keep up. A log keeps everything, so its length grows regardless of whether consumers are caught up; the real signal is consumer lag. Watching a log''s length as if it meant backlog will alarm you at a healthy system.'
+
+  - id: e-log-wrong-for-oneshot
+    question: 'Why is a log a poor fit for simple fire-and-forget background jobs done by a worker pool?'
+    options:
+      - text: 'A log keeps every message and makes each consumer track its own offset, and it does not load-balance a pool without partitions and consumer groups, nor offer per-message retry or dead-letter -- all overhead a one-shot task does not need'
+        correct: true
+      - 'A log cannot store more than one message per key, so jobs would overwrite each other'
+      - 'A log deletes messages on read, so a job could be lost before the worker finishes'
+      - 'A log guarantees exactly-once delivery, which is too slow for background jobs'
+    explain: 'For do-this-task-once work, a queue is simpler and does more out of the box: competing-consumer load balancing, redelivery and dead-lettering. A log forces you to own offsets, keep every message, and reach for partitions and consumer groups just to get a worker pool -- effort misplaced on fire-and-forget jobs.'
+
+  - id: e-use-both
+    question: 'A large system runs a log as a durable event backbone that many services read, and also runs queues. Why both rather than one?'
+    options:
+      - text: 'The log gives every service its own replayable view of all events, while queues hanging off it handle the one-shot work each service then needs done, with per-message retry and load balancing'
+        correct: true
+      - 'Running both is always a mistake; a good design uses exactly one broker shape'
+      - 'The queue stores the events and the log is only a backup of the queue'
+      - 'The log is for small messages and the queue is for large ones'
+    explain: 'The two shapes solve different problems. The log is the shared, retained source of truth every service subscribes to at its own offset and can replay. The actual work an event triggers -- send this email, resize this image -- is one-shot task work that belongs in a queue with its redelivery and dead-lettering. The log fans events out to services; queues distribute the resulting tasks within a service.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `qnet` that the queue''s broker and its two workers share.'
+    accept:
+      - docker network create qnet
+    pattern: '^docker network create qnet$'
+    explain: 'The lab puts the broker and the workers on one user-defined network so the workers can reach the broker by the name `broker`.'
+
+  - id: e-cmd-run-broker
+    kind: command
+    question: 'Start the queue broker in the background, named `broker`, attached to `qnet`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name broker --network qnet redis:7-alpine
+    pattern: '^docker run -d --name broker --network qnet redis:7-alpine$'
+    explain: 'The workers run the same `redis:7-alpine` image so they carry `redis-cli`; the broker is detached with -d so the command returns instead of blocking.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before using the broker, wait up to 30 seconds for it to answer PING from w1, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec w1 redis-cli -h broker PING" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec w1 redis-cli -h broker PING"'
+    pattern: '^wait-for ("docker exec w1 redis-cli -h broker PING" --timeout 30|--timeout 30 "docker exec w1 redis-cli -h broker PING")$'
+    explain: 'A fixed sleep is a bet on how fast Redis starts; wait-for polls the condition and fails loudly if it never becomes true, instead of hanging.'
+
+  - id: e-cmd-rpush
+    kind: command
+    question: 'From w1, enqueue three jobs named `job-1`, `job-2`, `job-3` onto the list `jobs`, appending to its tail.'
+    accept:
+      - docker exec w1 redis-cli -h broker RPUSH jobs job-1 job-2 job-3
+    pattern: '^docker exec w1 redis-cli -h broker RPUSH jobs job-1 job-2 job-3$'
+    explain: 'RPUSH appends to the tail, so `jobs` becomes a first-in-first-out line of work with `job-1` at the head.'
+
+  - id: e-cmd-lmove-deliver
+    kind: command
+    question: 'From w1, deliver the head of `jobs` without deleting it, by atomically moving it to the tail of the in-flight list `processing`.'
+    accept:
+      - docker exec w1 redis-cli -h broker LMOVE jobs processing LEFT RIGHT
+    pattern: '^docker exec w1 redis-cli -h broker LMOVE jobs processing LEFT RIGHT$'
+    explain: 'LMOVE pops the head of `jobs` (LEFT) and pushes it onto the tail of `processing` (RIGHT) atomically, which is delivery without deletion: claimed, not yet acked.'
+
+  - id: e-cmd-lrem-ack
+    kind: command
+    question: 'From w1, acknowledge `job-1` by removing one copy of it from the in-flight list `processing`.'
+    accept:
+      - docker exec w1 redis-cli -h broker LREM processing 1 job-1
+    pattern: '^docker exec w1 redis-cli -h broker LREM processing 1 job-1$'
+    explain: 'The ack is the delete from the in-flight list: `LREM processing 1 job-1` removes one `job-1`, and now the message exists nowhere in the broker.'
+
+  - id: e-cmd-llen
+    kind: command
+    question: 'From w1, print how many messages are waiting in the ready queue `jobs`.'
+    accept:
+      - docker exec w1 redis-cli -h broker LLEN jobs
+    pattern: '^docker exec w1 redis-cli -h broker LLEN jobs$'
+    explain: 'LLEN counts the list, so `LLEN jobs` is the queue depth -- a direct measure of work not yet delivered.'
+
+  - id: e-cmd-xadd
+    kind: command
+    question: 'From ca, append a message to the log stream `events` at the explicit offset `1-1`, with the field `data` set to `e1`.'
+    accept:
+      - docker exec ca redis-cli -h logbroker XADD events 1-1 data e1
+    pattern: '^docker exec ca redis-cli -h logbroker XADD events 1-1 data e1$'
+    explain: 'XADD appends to the stream and records the offset; the explicit `1-1` keeps the example stable, where `*` would let Redis assign one.'
+
+  - id: e-cmd-xread-start
+    kind: command
+    question: 'From ca, read up to 100 messages of the `events` stream from the very beginning (offset greater than 0).'
+    accept:
+      - docker exec ca redis-cli -h logbroker XREAD COUNT 100 STREAMS events 0
+    pattern: '^docker exec ca redis-cli -h logbroker XREAD COUNT 100 STREAMS events 0$'
+    explain: 'XREAD returns messages with an offset greater than the one you pass, so `0` means from the very start. Reading does not consume, so the stream is unchanged afterward.'
+
+  - id: e-cmd-xrange-all
+    kind: command
+    question: 'From ca, read the whole `events` stream front to back, from the smallest offset to the largest.'
+    accept:
+      - docker exec ca redis-cli -h logbroker XRANGE events - +
+    pattern: '^docker exec ca redis-cli -h logbroker XRANGE events - \+$'
+    explain: 'In XRANGE the `-` and `+` mean from the smallest offset to the largest, so every message comes back with its offset, in order -- and nothing is removed.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from the lessons -- a reliable Redis queue of a broker and workers, an
+    append-only Redis stream, or the two run side by side -- and the checks read the broker directly or
+    over captured evidence, so each one is wrong before the solution and right after it.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-ack-deletes
+      title: "Deliver, acknowledge, and prove the message is gone"
+      goal: |
+        The setup has built a queue broker `broker` and two worker containers `w1` and `w2` on a network
+        `qnet`, with one job `only-job` waiting on the list `jobs` and the in-flight list `processing`
+        empty. Walk the message through the reliable handshake and prove acked means gone.
+
+        1. From `w1`, deliver the message without deleting it: `LMOVE jobs processing LEFT RIGHT`.
+        2. From `w1`, acknowledge it: `LREM processing 1 only-job`, which deletes it from the broker.
+        3. From `w2` -- a fresh worker -- try to take a message with `LMOVE jobs processing LEFT RIGHT`.
+           There is nothing to take; record the length of its reply (in bytes) as event `fresh` with
+           `got=N` (it will be 0).
+
+        When you are done the queue is empty, nothing is stranded in flight, and `only-job` exists
+        nowhere in the broker.
+      hints:
+        - "`LMOVE jobs processing LEFT RIGHT` delivers without deleting; `LREM processing 1 only-job` is the ack that deletes."
+        - "A fresh worker taking from an empty queue gets an empty reply: `g=$(docker exec w2 redis-cli -h broker LMOVE jobs processing LEFT RIGHT | tr -d '\n' | wc -c | tr -d ' '); cap fresh got=$g` records 0."
+        - "After the ack, `only-job` is in neither `jobs` nor `processing`, so a grep across both lists counts it zero times."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f broker w1 w2 >/dev/null 2>&1 || true
+        docker network rm qnet >/dev/null 2>&1 || true
+        docker network create qnet >/dev/null
+        docker run -d --name broker --network qnet redis:7-alpine >/dev/null
+        docker run -d --name w1 --network qnet redis:7-alpine tail -f /dev/null >/dev/null
+        docker run -d --name w2 --network qnet redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec w1 redis-cli -h broker PING" --timeout 30
+        docker exec broker redis-cli DEL jobs processing >/dev/null
+        docker exec broker redis-cli RPUSH jobs only-job >/dev/null
+      checks:
+        - name: "the ready queue is empty after the deliver and ack"
+          run: docker exec broker redis-cli LLEN jobs
+          expect: "0"
+          within: 15
+        - name: "the message exists in neither the queue nor the in-flight list"
+          run: docker exec broker sh -c 'redis-cli LRANGE jobs 0 -1; redis-cli LRANGE processing 0 -1' | grep -c only-job
+          expect: "0"
+          within: 15
+        - name: "a fresh worker asking for the acked message got nothing"
+          run: assert-evidence fresh --where got=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec w1 redis-cli -h broker LMOVE jobs processing LEFT RIGHT
+        docker exec w1 redis-cli -h broker LREM processing 1 only-job
+        g=$(docker exec w2 redis-cli -h broker LMOVE jobs processing LEFT RIGHT | tr -d '\n' | wc -c | tr -d ' '); cap fresh got=$g
+
+    - id: p-log-nondestructive
+      title: "Build a log and prove reading does not consume"
+      goal: |
+        The setup has built a log broker `logbroker` and two consumer containers `ca` and `cb` on a
+        network `lognet`, with an empty stream. Append a three-message log and prove that reading it any
+        number of times removes nothing.
+
+        1. From `ca`, append three messages to the stream `events`: offset `1-1` with `data` `e1`, `2-1`
+           with `e2`, `3-1` with `e3`.
+        2. From `ca`, read the whole log from the start: `XREAD COUNT 100 STREAMS events 0`.
+        3. From `cb`, read only the first message (`XREAD COUNT 1 STREAMS events 0`), then resume from
+           offset `1-1` with `XREAD COUNT 100 STREAMS events 1-1`.
+        4. Read the whole log from `ca` once more, to hammer the point that re-reading is allowed.
+
+        When you are done, `events` still holds all three messages and a fresh consumer starting at
+        offset zero can still read the first one.
+      hints:
+        - "`XADD events 1-1 data e1` appends at an explicit offset; do the same for 2-1/e2 and 3-1/e3."
+        - "`XREAD COUNT n STREAMS events <offset>` returns messages with offset strictly greater than the one you pass, so `0` is from the very start and `1-1` resumes after the first."
+        - "`XLEN events` counts the messages; it is the same before and after any amount of reading."
+      setup: |
+        docker rm -f logbroker ca cb >/dev/null 2>&1 || true
+        docker network rm lognet >/dev/null 2>&1 || true
+        docker network create lognet >/dev/null
+        docker run -d --name logbroker --network lognet redis:7-alpine >/dev/null
+        docker run -d --name ca --network lognet redis:7-alpine tail -f /dev/null >/dev/null
+        docker run -d --name cb --network lognet redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec ca redis-cli -h logbroker PING" --timeout 30
+        docker exec logbroker redis-cli DEL events >/dev/null
+      checks:
+        - name: "the log holds all three messages after all the reading"
+          run: docker exec logbroker redis-cli XLEN events
+          expect: "3"
+          within: 15
+        - name: "a fresh consumer starting at the beginning still reads the first message"
+          run: docker run --rm --network lognet redis:7-alpine redis-cli -h logbroker EVAL "return redis.call('XRANGE', KEYS[1], '-', '+', 'COUNT', 1)[1][2][2]" 1 events
+          expect: "e1"
+          within: 20
+        - name: "reading from yet another consumer still removes nothing"
+          run: docker run --rm --network lognet redis:7-alpine sh -c 'redis-cli -h logbroker XREAD COUNT 100 STREAMS events 0 >/dev/null; redis-cli -h logbroker XLEN events'
+          expect: "3"
+          within: 20
+      solution: |
+        docker exec ca redis-cli -h logbroker XADD events 1-1 data e1
+        docker exec ca redis-cli -h logbroker XADD events 2-1 data e2
+        docker exec ca redis-cli -h logbroker XADD events 3-1 data e3
+        docker exec ca redis-cli -h logbroker XREAD COUNT 100 STREAMS events 0
+        docker exec cb redis-cli -h logbroker XREAD COUNT 1 STREAMS events 0
+        docker exec cb redis-cli -h logbroker XREAD COUNT 100 STREAMS events 1-1
+        docker exec ca redis-cli -h logbroker XREAD COUNT 100 STREAMS events 0
+
+    - id: p-queue-vs-log-late
+      title: "A late consumer, two answers"
+      goal: |
+        The setup has built a broker `broker` and two consumer containers `c1` and `c2` on a network
+        `cmp`, and produced the same three messages `m1`, `m2`, `m3` into a queue (the list `jobs`) and
+        into a log (the stream `events`, at offsets `1-1`, `2-1`, `3-1`). Make consumer 1 fully consume
+        the queue, then show what each broker gives a late consumer 2.
+
+        1. On `c1`, process the queue: for each of `m1`, `m2`, `m3`, `LMOVE jobs processing LEFT RIGHT`
+           to deliver, then `LREM processing 1 <message>` to ack and delete.
+        2. On `c1`, read the whole log from the start with `XREAD COUNT 100 STREAMS events 0`.
+        3. On `c2`, try to take from the queue with `LMOVE jobs processing LEFT RIGHT`; record the byte
+           length of the reply as event `queue_late` with `got=N` (it will be 0).
+        4. On `c2`, read the first message of the log back; capture event `log_late` with `ok=1` if it is
+           `m1` (`ok=0` otherwise).
+
+        When you are done the queue is empty, so the late consumer gets nothing from it, while the log
+        still holds all three messages and replays the first.
+      hints:
+        - "A loop does the queue in three steps: `docker exec c1 sh -c 'for m in m1 m2 m3; do redis-cli -h broker LMOVE jobs processing LEFT RIGHT >/dev/null; redis-cli -h broker LREM processing 1 $m >/dev/null; done'`."
+        - "`g=$(docker exec c2 redis-cli -h broker LMOVE jobs processing LEFT RIGHT | tr -d '\n' | wc -c | tr -d ' '); cap queue_late got=$g` records what the empty queue gave the late consumer."
+        - "Read the first log message with `f=$(docker exec c2 redis-cli -h broker EVAL \"return redis.call('XRANGE', KEYS[1], '-', '+', 'COUNT', 1)[1][2][2]\" 1 events)`, then `[ \"$f\" = m1 ] && cap log_late ok=1 || cap log_late ok=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f broker c1 c2 >/dev/null 2>&1 || true
+        docker network rm cmp >/dev/null 2>&1 || true
+        docker network create cmp >/dev/null
+        docker run -d --name broker --network cmp redis:7-alpine >/dev/null
+        docker run -d --name c1 --network cmp redis:7-alpine tail -f /dev/null >/dev/null
+        docker run -d --name c2 --network cmp redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec c1 redis-cli -h broker PING" --timeout 30
+        docker exec broker redis-cli DEL jobs processing events >/dev/null
+        docker exec broker redis-cli RPUSH jobs m1 m2 m3 >/dev/null
+        docker exec broker redis-cli XADD events 1-1 data m1 >/dev/null
+        docker exec broker redis-cli XADD events 2-1 data m2 >/dev/null
+        docker exec broker redis-cli XADD events 3-1 data m3 >/dev/null
+      checks:
+        - name: "the queue is empty after consumer 1 acked every message"
+          run: docker exec broker redis-cli LLEN jobs
+          expect: "0"
+          within: 15
+        - name: "a late consumer got nothing from the queue"
+          run: assert-evidence queue_late --where got=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the late consumer could replay the first message from the log"
+          run: assert-evidence log_late --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec c1 sh -c 'for m in m1 m2 m3; do redis-cli -h broker LMOVE jobs processing LEFT RIGHT >/dev/null; redis-cli -h broker LREM processing 1 $m >/dev/null; done'
+        docker exec c1 redis-cli -h broker XREAD COUNT 100 STREAMS events 0 >/dev/null
+        g=$(docker exec c2 redis-cli -h broker LMOVE jobs processing LEFT RIGHT | tr -d '\n' | wc -c | tr -d ' '); cap queue_late got=$g
+        f=$(docker exec c2 redis-cli -h broker EVAL "return redis.call('XRANGE', KEYS[1], '-', '+', 'COUNT', 1)[1][2][2]" 1 events); [ "$f" = m1 ] && cap log_late ok=1 || cap log_late ok=0

@@ -1,0 +1,550 @@
+id: mapreduce-and-dataflow-exam
+title: "[[mapreduce-and-dataflow]] exam: MapReduce and the dataflow model"
+intro: |
+  This module's lessons build MapReduce as three real Unix processes, express the same job as a one-pass
+  dataflow of operators, and open up the shuffle between them. The practical part rebuilds those labs:
+  word count as map, sort and reduce; the count-filter-sort job as a streaming operator pipeline; and a
+  combiner that shrinks the shuffle while leaving the answer unchanged, proved on captured evidence.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-contract
+    question: 'In the MapReduce model the programmer writes map and reduce. What is the one genuinely distributed thing the framework does that neither function expresses?'
+    options:
+      - text: 'It gathers every key-value pair the mappers produced, wherever in the cluster they ran, so that all values for one key reach the same reduce call -- the shuffle -- and it schedules, parallelizes and retries the tasks around it'
+        correct: true
+      - 'It chooses which key each record should get, so the mapper only has to read the input'
+      - 'It folds the values for each key into a total, which is why reduce is optional'
+      - 'It writes the business logic, leaving map and reduce as configuration'
+    explain: 'The programmer supplies map (record to key-value pairs) and reduce (fold a key''s values). Everything else -- splitting the input, running map tasks in parallel, the shuffle that moves each key''s pairs onto one reducer, the sort, and re-running failed tasks -- is the framework''s. The mapper picks the keys and the reducer does the folding; the framework''s unique job is the shuffle and the orchestration around it.'
+
+  - id: e-sort-is-shuffle
+    question: 'In the pipeline map.py | sort | reduce.py, what does the sort in the middle correspond to in a real MapReduce job?'
+    options:
+      - text: 'The shuffle: it brings every occurrence of the same key next to its siblings so the reducer can fold each key in one local pass'
+        correct: true
+      - 'The reduce step, since sorting is what produces the final answer'
+      - 'An optimization that could be removed without changing the result'
+      - 'The map step, because it transforms every record'
+    explain: 'The reducer folds a run of identical keys and relies on them arriving adjacent; sort is what makes them adjacent, which is exactly what the distributed shuffle does by gathering each key''s pairs onto one reduce task and merge-sorting them. Remove the sort and the reducer sees the scattered pairs and cannot total them in one pass. On a cluster this step is the one that crosses the network.'
+
+  - id: e-pure
+    question: 'Why must map and reduce be free of side effects such as writing to a database or reading a clock?'
+    options:
+      - text: 'The framework may run a task more than once -- a retry after a failure, or a duplicate of a straggler -- so only a pure function of the input gives the same answer no matter how many times it runs'
+        correct: true
+      - 'Side effects make the code slower, and MapReduce is built for speed above all'
+      - 'The framework forbids system calls for security reasons'
+      - 'A database cannot be reached from inside a cluster'
+    explain: 'Fault tolerance comes from being able to re-run any task on any machine and get the same result. If reduce incremented an external counter, a retried or duplicated attempt would increment it twice and the output would depend on the framework''s scheduling, not on the data. Purity is what lets the framework retry freely, which is what let MapReduce run across thousands of machines that failed constantly.'
+
+  - id: e-record-counts
+    question: 'Word count turns three lines into ten pairs, the sort passes ten pairs through, and reduce emits seven lines. What do those counts say about the three stages?'
+    options:
+      - text: 'Map expands (one pair per token), the shuffle preserves the count while regrouping, and reduce collapses to one record per distinct key'
+        correct: true
+      - 'Map and reduce both shrink the data, and the shuffle is where it grows'
+      - 'The counts should all be equal; seven is a bug in the reducer'
+      - 'Reduce always produces more records than map, because it adds the totals'
+    explain: 'Map emits one (word, 1) per token, so three short lines become ten pairs -- map expands. The sort reorders those ten pairs but never changes how many there are; the shuffle moves and regroups, it does not create or destroy records. Reduce folds each run of identical keys into one total, so ten pairs over seven distinct words become seven lines. Expand, regroup, collapse is the shape of nearly every job.'
+
+  - id: e-stages
+    question: 'What is the order of stages in a single MapReduce job?'
+    options:
+      - text: 'Input splits, then map tasks over each split in parallel, then the shuffle, then reduce tasks once per key, then the output written to the distributed filesystem'
+        correct: true
+      - 'Shuffle first to balance the input, then map, then reduce, then a final sort'
+      - 'Map and reduce run together per split, then one shuffle merges their outputs'
+      - 'Reduce tasks read the raw input directly; the map stage runs afterwards to format the output'
+    explain: 'The input is split into fixed-size pieces; one map task runs over each split in parallel, ideally on the machine that holds it. Each map task writes its pairs partitioned by key, the shuffle moves each key''s pairs to the reducer that owns it in key order, reduce folds each key, and the result is written out. The stages always go in that order.'
+
+  - id: e-map-local-disk
+    question: 'Where does a map task write its output pairs, and why there rather than to the replicated distributed filesystem?'
+    options:
+      - text: 'To its own machine''s local disk, partitioned by key, because the map output is throwaway intermediate data that the reducers will pull and that is discarded once the job finishes'
+        correct: true
+      - 'To the replicated distributed filesystem, so a failed reducer can read it back'
+      - 'To the reducer''s memory directly, skipping disk entirely'
+      - 'To the same input file it read, appending the pairs after the records'
+    explain: 'Map output is intermediate and disposable, so each map task spills it to its own local disk, partitioned by key, not to the replicated filesystem. If a map task dies, the framework just re-runs it -- the output was a pure function of the split. Only the final reduce output is written to the durable, replicated filesystem.'
+
+  - id: e-barrier
+    question: 'Why is the shuffle described as a barrier, and what does that mean for a slow mapper?'
+    options:
+      - text: 'A reduce task cannot begin folding a key until it has pulled that key''s pairs from every mapper, so the slowest mapper feeding a reducer gates when that reducer can start'
+        correct: true
+      - 'The reduce tasks must all finish before any map task may start the next job'
+      - 'The barrier is a lock that stops two mappers writing the same key at once'
+      - 'It means the shuffle runs on a single machine that every task waits in line for'
+    explain: 'Every mapper holds a little of every reducer''s data, so a reducer must fetch its partition from all of them before it can fold a key. That makes the shuffle a barrier: one straggler in the map stage delays the reduce stage, because the reducer is waiting on the pairs that straggler still owes it.'
+
+  - id: e-independent
+    question: 'Which tasks in a MapReduce job run with no coordination, and where is the one place the whole cluster must cooperate?'
+    options:
+      - text: 'Map tasks never talk to each other and neither do reduce tasks; the only place the cluster cooperates is the shuffle, where pairs produced everywhere must reach the right reducer'
+        correct: true
+      - 'Map tasks coordinate to split the input evenly; reduce tasks run independently'
+      - 'Every task coordinates through a central lock on each key'
+      - 'Reduce tasks coordinate to agree on the final answer; map tasks are independent'
+    explain: 'Each map task chews through its own split with no coordination, so adding machines adds throughput for free, and reduce tasks are independent of each other too. The one arrow where the whole cluster has to cooperate is the shuffle, which can move data for every record in the dataset -- which is why it is the expensive stage.'
+
+  - id: e-side-effect-break
+    question: 'A reducer increments a row in an external database instead of emitting its total. What goes wrong?'
+    options:
+      - text: 'The answer depends on how many times the framework ran the task: a retried or duplicated attempt increments the row twice, so the output changes when a machine dies -- which is not an answer at all'
+        correct: true
+      - 'Nothing, as long as the database is fast enough to keep up with the reducers'
+      - 'The job runs correctly but cannot be parallelized across more than one reducer'
+      - 'The framework detects the write and automatically rolls it back on retry'
+    explain: 'The framework reserves the right to re-run a task or run a duplicate of a straggler. A pure reducer gives the same output every time, but one that increments an external counter adds to it on every attempt, so the final value depends on the scheduler, not the data. Breaking the no-side-effects rule turns a deterministic job into one whose answer changes when a machine fails.'
+
+  - id: e-df-tax
+    question: 'What does a chain of MapReduce jobs pay between each step that a dataflow engine can avoid?'
+    options:
+      - text: 'It writes the whole intermediate result to the replicated distributed filesystem and reads it all back for the next job, so the data is serialized, sent to several nodes, and landed on disk between every step'
+        correct: true
+      - 'It re-runs the map function twice per step to guard against corruption'
+      - 'It recompiles the job''s code between steps, which dataflow caches'
+      - 'It sorts the data an extra time that dataflow skips entirely'
+    explain: 'Each MapReduce job has room for one shuffle, so a multi-step job is several jobs glued by a materialized intermediate: job one writes its whole output to the distributed filesystem, which replicates it, and job two reads it all back. That round trip happens between every pair of steps, on data that exists only to feed the next step. A dataflow engine pipelines narrow steps in memory and materializes only where it chooses.'
+
+  - id: e-df-dag
+    question: 'What is the essential structural difference between a MapReduce job and a dataflow job?'
+    options:
+      - text: 'A dataflow job is one directed acyclic graph of operators handed to the engine as a unit, able to contain many shuffles and many narrow stages; a MapReduce job is a single map-shuffle-reduce, and multi-step work is several such jobs'
+        correct: true
+      - 'A dataflow job has no shuffle, while a MapReduce job is built around one'
+      - 'A dataflow job runs only in memory and never touches disk, while MapReduce never uses memory'
+      - 'A dataflow job uses different operators entirely; map and reduce do not exist in it'
+    explain: 'Both models use the same operators and both shuffle to regroup by key. The change is that a dataflow job is the whole computation expressed as one operator DAG given to the engine at once, so it can span many shuffles and narrow stages and be scheduled as a unit. MapReduce caps a job at one shuffle, so multi-step work becomes a sequence of jobs with materialized intermediates. Dataflow dropped the one-shuffle-per-job boundary, not map and reduce.'
+
+  - id: e-df-kept-dropped
+    question: 'What does a dataflow engine keep from MapReduce, and what does it drop?'
+    options:
+      - text: 'It keeps the operators and the shuffle, coarse-grained deterministic transformations, and recovery by recomputation; it drops the one-shuffle-per-job limit and the rule that every stage materializes to replicated storage'
+        correct: true
+      - 'It drops the shuffle and keeps the one-job-per-shuffle rule, which is why it is faster'
+      - 'It keeps nothing from MapReduce; it is a completely different model with no shuffle'
+      - 'It keeps materializing every stage to disk and drops determinism to go faster'
+    explain: 'Dataflow keeps the operator model and the shuffle, keeps that transformations are deterministic so any piece can be recomputed, and recovers a lost partition by replaying the operators that built it -- the lineage. What it drops is the one-shuffle-per-job cap and the rule that every stage writes to replicated storage. It adds whole-graph scheduling that fuses narrow operators and places computation near data.'
+
+  - id: e-narrow
+    question: 'In the DAG source -> flatMap -> map -> reduceByKey -> filter -> sortBy, which operators are narrow and which force a shuffle?'
+    options:
+      - text: 'source, flatMap, map and filter are narrow and pipeline in memory; reduceByKey forces a shuffle because it must gather all records for a key, and sortBy needs a global ordering across partitions'
+        correct: true
+      - 'Every operator forces a shuffle, since each one transforms records'
+      - 'Only map and filter are narrow; flatMap forces a shuffle because it changes the record count'
+      - 'Nothing shuffles, because the whole graph runs in one process'
+    explain: 'A narrow operator produces each output record from a single input record, so it needs no data from other partitions and the engine fuses it with its neighbours into one pass -- source, flatMap, map and filter. reduceByKey must bring every record for a key together, which is the shuffle, and a global sortBy needs a total ordering across partitions, which also moves data. Fast dataflow jobs minimize what crosses those shuffle boundaries.'
+
+  - id: e-flatmap-narrow
+    question: 'flatMap turns one line into several words, so it changes the record count. Why is it still a narrow operator?'
+    options:
+      - text: 'Narrow means each output record depends on only one input record; flatMap emits its words from a single line and needs no data from any other partition, so it still pipelines in memory'
+        correct: true
+      - 'It is not narrow; changing the record count always forces a shuffle'
+      - 'It is narrow only because the engine buffers the whole input first'
+      - 'It is narrow because it produces exactly one output record per input record'
+    explain: 'Narrow is about where an output record''s inputs come from, not how many outputs there are. flatMap derives all of a line''s words from that one line, with no need to see records from other partitions, so the engine can fuse it with its neighbours into one in-memory pass. An operator is wide only when it must combine records that live in different partitions, which is what reduceByKey and a global sort do.'
+
+  - id: e-df-recovery
+    question: 'A dataflow engine keeps an intermediate only in memory. What has it given up compared with MapReduce, and how does it buy it back?'
+    options:
+      - text: 'It gave up having the intermediate in durable storage to restart from, so after a crash it recomputes the lost partition from its lineage; it buys the property back by choosing to checkpoint expensive intermediates to durable storage'
+        correct: true
+      - 'It gave up determinism, so its results can differ between runs, and there is no way to recover'
+      - 'Nothing -- in-memory intermediates are automatically replicated, so recovery is identical'
+      - 'It gave up the shuffle, so joins no longer work after a failure'
+    explain: 'MapReduce wrote every intermediate to replicated storage, which was expensive but meant a failed job could restart from it. A dataflow engine holding the intermediate in memory recovers a lost partition by replaying the operators that built it, which works because they are deterministic but can mean redoing a long chain. So these engines let you checkpoint chosen intermediates to durable storage, restoring the cheap-restart property where recomputation would be too costly. Materialization becomes a decision, not a law.'
+
+  - id: e-spark-why
+    question: 'Why did a dataflow engine like Spark displace raw MapReduce for iterative and multi-stage work?'
+    options:
+      - text: 'It erases the replicated round trips through the distributed filesystem between steps: narrow stages pipeline in memory and it shuffles only where the graph needs to regroup by key, so a five-stage job skips four full materializations'
+        correct: true
+      - 'It replaced the shuffle with a faster network protocol that MapReduce could not use'
+      - 'It avoids sorting entirely, which MapReduce was forced to do on every job'
+      - 'It runs map and reduce on GPUs rather than CPUs'
+    explain: 'For a three-line toy the cost is invisible, but for a multi-stage job over a terabyte, erasing the serialize-send-to-three-nodes-write-read round trip between each step is the difference between minutes and hours. Spark keeps the same operators and the same shuffle; it just hands the engine the whole graph so it can pipeline the narrow steps and materialize only where it must.'
+
+  - id: e-shuffle-what
+    question: 'What is the shuffle, precisely?'
+    options:
+      - text: 'The all-to-all move in which every reduce task pulls, from every map task, the pairs whose key is partitioned to it, then merge-sorts them so each key''s values arrive together'
+        correct: true
+      - 'The random reordering of input records before the map stage, to balance load across mappers'
+      - 'The replication of the final output across several nodes for durability'
+      - 'The step where the reduce function folds each key''s values into a total'
+    explain: 'Map tasks run scattered across the cluster and each produces pairs for every key; reduce tasks are partitioned by key. The shuffle gets each key''s pairs from wherever a mapper emitted them to the single reducer that owns that key -- every mapper holds a little of every reducer''s data, so it is an all-to-all transfer, after which each reducer merge-sorts its fetched pieces. It is not a pre-map randomization, not output replication, and not the fold itself.'
+
+  - id: e-shuffle-dominates
+    question: 'Why is the shuffle usually the dominant cost of a batch job rather than the map or reduce computation?'
+    options:
+      - text: 'It crosses the network for nearly every record, spills to disk on both sides, and is a barrier the reduce stage cannot start before, while map and reduce are often trivial per-record work'
+        correct: true
+      - 'The map and reduce functions are computationally heavy, and the shuffle just forwards their results'
+      - 'The shuffle recomputes the whole dataset several times to guard against failure'
+      - 'The shuffle compresses and encrypts every record, which is slow'
+    explain: 'Map and reduce are typically cheap per record -- emit a pair, add some numbers. The shuffle is where the data actually moves: it can carry the whole map output across the network, it spills to local disk when the data does not fit in memory on either side, and it is a barrier. That is why the first question about a batch job''s speed is how many bytes cross the shuffle, not how fast the code is.'
+
+  - id: e-partition
+    question: 'On the map side, how does a task decide which reducer each pair belongs to?'
+    options:
+      - text: 'It hashes the pair''s key and computes hash(key) mod R to pick one of the R reducers, then sorts its output by that partition and key and spills it to local disk'
+        correct: true
+      - 'It sends every pair to every reducer and lets the reducers discard the ones they do not own'
+      - 'It assigns pairs to reducers in round-robin order regardless of key'
+      - 'It asks a central coordinator which reducer is least busy for each pair'
+    explain: 'The map task hashes each key and takes hash(key) mod R, so the same key always lands on the same reducer, which is what makes the gather by key possible. It sorts its output by partition and key and spills it locally; each reducer then fetches the one partition that is its own from every map task. Sending every pair everywhere or round-robin would break the rule that all of a key''s pairs reach one reducer.'
+
+  - id: e-combiner
+    question: 'A combiner sums the word-count pairs on each map task before the shuffle. What does it change, and when is it valid?'
+    options:
+      - text: 'It cuts the bytes crossing the shuffle by pre-aggregating each key locally, without changing the final result; it is valid only when the reduce is commutative and associative, such as sum, count, min or max'
+        correct: true
+      - 'It makes the reduce stage unnecessary, since the combiner has already produced the final totals'
+      - 'It changes the result to an approximation in exchange for speed, so it is used only when exact answers are not needed'
+      - 'It is always safe to apply to any reduce function, which is why frameworks enable it by default'
+    explain: 'A combiner is a map-side reduce: it folds a map task''s own output before the shuffle, so sixty "the 1" pairs become one "the 60" and far fewer bytes cross the network. The reducer still sums across map tasks, so the answer is identical -- but only because sum is commutative and associative, meaning partial results combine in any grouping. A wrong combiner gives a fast wrong answer, so it is a deliberate, asserted optimization.'
+
+  - id: e-combiner-average
+    question: 'Average is the classic operation a combiner cannot be applied to directly. Why, and what is the fix?'
+    options:
+      - text: 'You cannot average a set of averages, because that loses how many values each partial covered; you carry (sum, count) through the combiner and divide only at the very end'
+        correct: true
+      - 'Average is too slow to compute on the map side, so it must wait for the reducer'
+      - 'Average is not commutative, though it is associative, so only order matters'
+      - 'Average works fine in a combiner; it is sum that cannot be combined'
+    explain: 'Averaging the partial averages double-counts and under-weights, because the mean of means is not the overall mean unless every group is the same size. The fix is to make the combinable thing a (sum, count) pair -- both of which are commutative and associative -- carry those through the combiner and the shuffle, and divide sum by count once at the end.'
+
+  - id: e-shuffle-bytes
+    question: 'How can you measure the bytes a word-count shuffle would move without running on a cluster?'
+    options:
+      - text: 'Build the map output and weigh it, because the bytes that cross the shuffle are exactly the bytes of the map output -- piping the mapper into wc -c gives the number'
+        correct: true
+      - 'Count the input lines, since the shuffle moves one record per input line'
+      - 'Measure the size of the final reduce output, which equals the shuffle size'
+      - 'There is no way to estimate it without a cluster and a network monitor'
+    explain: 'The shuffle moves the map output to the reducers, so the size of the map output is the size of the shuffle. You can produce the map output on one machine and measure it with wc -c; the no-combiner number is the raw map output, and the combiner number is the map output after map-side aggregation. The reduce output is smaller and the input line count does not capture the per-token expansion.'
+
+  - id: e-skew-combiner
+    question: 'The shuffle corpus repeats the word "the" far more than any other. How does that skew interact with the combiner''s benefit?'
+    options:
+      - text: 'The more skewed the data, the more the combiner saves, because a common key collapses from many pairs to one on every map task'
+        correct: true
+      - 'Skew defeats the combiner, because a common key cannot be pre-aggregated'
+      - 'Skew has no effect on the combiner, which saves the same fraction regardless'
+      - 'Skew makes the combiner produce a wrong answer for the common key'
+    explain: 'The combiner''s saving on a key is proportional to how many pairs for that key a single map task emitted: sixty "the 1" pairs collapse to one "the 60", while a word seen once saves nothing. So the commoner a key is, the bigger its collapse, and a skewed corpus is exactly where the combiner shines. This is a rare case where skew helps -- unlike skew at the reducer, which the batch-joins module takes up.'
+
+  - id: e-evidence
+    question: 'The shuffle lab captures the two byte counts and asserts that the combiner moved fewer bytes, rather than asserting the exact numbers. Why assert only the direction?'
+    options:
+      - text: 'The exact byte counts depend on word lengths and wobble if the corpus changes, but the invariant -- a combiner that pre-aggregates cannot produce more records than the raw map output -- holds on any corpus, so the stable assertion is "combiner bytes are fewer"'
+        correct: true
+      - 'The exact numbers are secret and cannot be written to evidence'
+      - 'assert-evidence can only compare the word "yes", never a number'
+      - 'The direction is easier to type than the number, with no other reason'
+    explain: 'Capturing records each measurement the instant it is true, then asserting against the frozen record rather than re-measuring in the check. The precise bytes are brittle -- change a word and they move -- so the lab asserts the invariant that never wobbles: pre-aggregation cannot emit more records than it consumed, so the combiner''s output is no larger. That is the course''s pattern: capture the transient number, assert the stable property.'
+
+  - id: e-cmd-shuffle
+    kind: command
+    question: 'Run the shuffle stage of word count: pipe the mapper over input.txt through the one standard command that groups the pairs by key.'
+    accept:
+      - python3 map.py < input.txt | sort
+    pattern: '^python3 map\.py < input\.txt \| sort$'
+    explain: 'The mapper emits one word<TAB>1 per token in input order; sort brings every occurrence of a key adjacent to its siblings, which is exactly the regroup-by-key service the distributed shuffle provides.'
+
+  - id: e-cmd-pipeline
+    kind: command
+    question: 'Run the whole word-count job as three processes: mapper over input.txt, the shuffle, then the reducer.'
+    accept:
+      - python3 map.py < input.txt | sort | python3 reduce.py
+    pattern: '^python3 map\.py < input\.txt \| sort \| python3 reduce\.py$'
+    explain: 'map | sort | reduce is MapReduce in miniature: map reshapes records into pairs, sort is the shuffle that groups keys, and the reducer folds each run of identical keys into one total.'
+
+  - id: e-cmd-count-pairs
+    kind: command
+    question: 'Count how many pairs the mapper emits from input.txt (one per word token).'
+    accept:
+      - python3 map.py < input.txt | wc -l
+    pattern: '^python3 map\.py < input\.txt \| wc -l$'
+    explain: 'The mapper emits one pair per token, so the line count is the number of pairs -- the map stage expands the data before anything is grouped or folded.'
+
+  - id: e-cmd-weigh-shuffle
+    kind: command
+    question: 'Measure the bytes the shuffle would move for the word-count job with no combiner: weigh the mapper''s output over input.txt.'
+    accept:
+      - python3 map.py < input.txt | wc -c
+    pattern: '^python3 map\.py < input\.txt \| wc -c$'
+    explain: 'The bytes crossing the shuffle are the bytes of the map output, so piping the mapper into wc -c measures the shuffle size without a cluster.'
+
+  - id: e-cmd-combiner-lines
+    kind: command
+    question: 'Count the records left after a combiner pre-aggregates the map output: mapper over input.txt, then the combiner, then count the lines.'
+    accept:
+      - python3 map.py < input.txt | python3 combine.py | wc -l
+    pattern: '^python3 map\.py < input\.txt \| python3 combine\.py \| wc -l$'
+    explain: 'The combiner sums each key locally, so many pairs for a common key collapse to one, and the line count drops to roughly the number of distinct keys -- which is why the shuffle shrinks.'
+
+  - id: e-cmd-cap-reduced
+    kind: command
+    question: 'Record, as a captured event, that the combiner reduced the shuffle: capture an event named combiner with the field reduced set to yes.'
+    accept:
+      - cap combiner reduced=yes
+    pattern: '^cap combiner reduced=yes$'
+    explain: 'cap writes one JSON line to the evidence file, freezing the verdict the instant it is computed, so a later check can assert the invariant against a stable record instead of re-running the measurement.'
+
+  - id: e-cmd-assert-reduced
+    kind: command
+    question: 'Assert on the captured evidence that the combiner reduced the shuffle: check for a combiner event whose reduced field is yes.'
+    accept:
+      - assert-evidence combiner --where reduced=yes
+    pattern: '^assert-evidence combiner --where reduced=yes$'
+    explain: 'assert-evidence reads the captured events and passes only if one matches the filter, so the check grades the frozen record rather than racing a fresh measurement whose exact bytes depend on word lengths.'
+
+  - id: e-cmd-dataflow
+    kind: command
+    question: 'Run the count-filter-sort job as a single streaming operator pipeline over input.txt, with no intermediate file on disk.'
+    accept:
+      - python3 pipeline.py < input.txt
+    pattern: '^python3 pipeline\.py < input\.txt$'
+    explain: 'The dataflow version composes the operators as generators in one process, so records stream from one to the next and nothing lands on disk between the count and the filter -- the replicated round trip the MapReduce chain paid is gone.'
+
+  - id: e-cmd-sorted-check
+    kind: command
+    question: 'Verify that shuffled.txt is actually in sorted order, using sort''s check mode (it prints nothing and exits zero when the file is sorted).'
+    accept:
+      - sort -c shuffled.txt
+    pattern: '^sort -c shuffled\.txt$'
+    explain: 'sort -c checks order instead of sorting: it is silent and succeeds when the input is already sorted, which is what the reducer needs so that every occurrence of a key arrives adjacent.'
+
+  - id: e-cmd-wc-input
+    kind: command
+    question: 'Count the lines in the corpus file input.txt.'
+    accept:
+      - wc -l input.txt
+    pattern: '^wc -l input\.txt$'
+    explain: 'The input line count is the number of records the mappers read; the map stage then expands each line into one pair per token, which is why the pair count exceeds the line count.'
+
+practical:
+  intro: |
+    Each task rebuilds one of this module's own pipelines on the node with python3 and the Unix tools the
+    lessons use. The shuffle task captures its byte measurements with cap so the check asserts the
+    invariant -- the combiner moved fewer bytes -- rather than a brittle exact number.
+  tasks:
+    - id: p-word-count
+      title: "Word count as map, shuffle, reduce"
+      goal: |
+        Work in `/home/learner/lab/exam-mr-count`. The setup has written `input.txt` with three lines of
+        text. Build word count as three stages and save two of them.
+
+        1. Write a mapper that reads lines on standard input and prints one `word<TAB>1` pair per word
+           token.
+        2. Run `map | sort` and save the sorted pair stream to `shuffled.txt` -- this is the shuffle, so
+           every occurrence of a word must end up adjacent to its siblings.
+        3. Write a reducer that reads the sorted pairs and prints `word<TAB>count` once per distinct word,
+           and save the final result to `counts.txt`.
+
+        Do not count words in the mapper: it can see only its own input and must emit one pair per token,
+        so the totalling happens in the reducer after the sort has grouped the keys.
+      folder: /home/learner/lab/exam-mr-count
+      hints:
+        - "A mapper is two nested loops: for each line on stdin, for each word in line.split(), print the word, a tab, and 1."
+        - "The shuffle is `python3 map.py < input.txt | sort > shuffled.txt`; plain sort groups identical keys because the key starts each line."
+        - "A streaming reducer keeps a current key and a running total, flushes when the key changes, and flushes once more at the end so the last key is emitted."
+      setup: |
+        mkdir -p /home/learner/lab/exam-mr-count
+        rm -f /home/learner/lab/exam-mr-count/*.txt
+        cat > /home/learner/lab/exam-mr-count/input.txt <<'TXT'
+        the quick brown fox
+        the lazy dog
+        the fox jumps
+        TXT
+      checks:
+        - name: "the shuffle produced one pair per token, ten in all"
+          run: cd /home/learner/lab/exam-mr-count && test -s shuffled.txt && wc -l < shuffled.txt
+          expect: "10"
+        - name: "the shuffle really is sorted by key"
+          run: cd /home/learner/lab/exam-mr-count && sort -c shuffled.txt && echo SORTED
+          expect: "SORTED"
+        - name: "the was counted three times"
+          run: cd /home/learner/lab/exam-mr-count && awk '$1=="the"{print $2}' counts.txt
+          expect: "3"
+        - name: "fox was counted twice"
+          run: cd /home/learner/lab/exam-mr-count && awk '$1=="fox"{print $2}' counts.txt
+          expect: "2"
+        - name: "there is one line per distinct word, seven in all"
+          run: cd /home/learner/lab/exam-mr-count && test -s counts.txt && wc -l < counts.txt
+          expect: "7"
+      solution: |
+        cd /home/learner/lab/exam-mr-count
+        cat > map.py <<'PY'
+        import sys
+        for line in sys.stdin:
+            for word in line.split():
+                print(f"{word}\t1")
+        PY
+        cat > reduce.py <<'PY'
+        import sys
+        current, total = None, 0
+        def flush():
+            if current is not None:
+                print(f"{current}\t{total}")
+        for line in sys.stdin:
+            key, value = line.rstrip("\n").split("\t")
+            if key != current:
+                flush()
+                current, total = key, 0
+            total += int(value)
+        flush()
+        PY
+        python3 map.py < input.txt | sort > shuffled.txt
+        python3 reduce.py < shuffled.txt > counts.txt
+
+    - id: p-dataflow
+      title: "Express the job as a dataflow pipeline"
+      goal: |
+        Work in `/home/learner/lab/exam-mr-dataflow`. The setup has written `input.txt`. Build the job
+        "count the words, keep the ones that appear at least twice, and list them from most frequent to
+        least" as a single streaming operator pipeline -- one process, no intermediate file on disk -- and
+        write the result to `top.txt`, one `word count` per line (space separated), ordered by count
+        descending.
+
+        Build it from narrow operators that pass records one at a time (tokenize, map to a pair, filter)
+        and the one operator that must regroup by key (sum the counts). It runs as one pass; no job-one
+        output file is written between the counting and the filtering.
+
+        With this corpus the words appearing at least twice are `the` (4) and `dog` and `fox` (2 each), so
+        the first line of `top.txt` is `the 4`.
+      folder: /home/learner/lab/exam-mr-dataflow
+      hints:
+        - "Each operator is a generator: it takes an iterator and yields transformed records, so chaining them builds the DAG and one final loop pulls everything through in a single pass."
+        - "Summing by key is the only operator that must see a key's records together; a defaultdict(int) over the stream does it, then yield each (key, total)."
+        - "Sort the surviving pairs with key=lambda kv: -kv[1] for descending counts, and print each as `word count` with a space."
+      setup: |
+        mkdir -p /home/learner/lab/exam-mr-dataflow
+        rm -f /home/learner/lab/exam-mr-dataflow/*.txt
+        cat > /home/learner/lab/exam-mr-dataflow/input.txt <<'TXT'
+        the quick brown fox
+        the lazy dog
+        the fox jumps over the dog
+        TXT
+      checks:
+        - name: "the most frequent qualifying word is first"
+          run: cd /home/learner/lab/exam-mr-dataflow && test -s top.txt && head -1 top.txt
+          expect: "the 4"
+        - name: "only words with count at least two survive, three of them"
+          run: cd /home/learner/lab/exam-mr-dataflow && test -s top.txt && wc -l < top.txt
+          expect: "3"
+        - name: "every surviving count is at least two"
+          run: cd /home/learner/lab/exam-mr-dataflow && awk '$2<2{bad=1} END{print (bad?"NO":"YES")}' top.txt
+          expect: "YES"
+        - name: "the counts are in descending order"
+          run: cd /home/learner/lab/exam-mr-dataflow && awk 'NR>1 && $2>prev{bad=1} {prev=$2} END{print (bad?"NO":"YES")}' top.txt
+          expect: "YES"
+      solution: |
+        cd /home/learner/lab/exam-mr-dataflow
+        cat > pipeline.py <<'PY'
+        import sys
+        from collections import defaultdict
+        def source(f):
+            for line in f:
+                yield line
+        def flat_map_tokens(lines):
+            for line in lines:
+                for w in line.split():
+                    yield w
+        def map_to_pair(words):
+            for w in words:
+                yield (w, 1)
+        def reduce_by_key(pairs):
+            counts = defaultdict(int)
+            for k, v in pairs:
+                counts[k] += v
+            for k, v in counts.items():
+                yield (k, v)
+        def filter_min(pairs, n):
+            for k, v in pairs:
+                if v >= n:
+                    yield (k, v)
+        def sort_desc(pairs):
+            yield from sorted(pairs, key=lambda kv: -kv[1])
+        dag = sort_desc(filter_min(reduce_by_key(map_to_pair(flat_map_tokens(source(sys.stdin)))), 2))
+        for k, v in dag:
+            print(f"{k} {v}")
+        PY
+        python3 pipeline.py < input.txt > top.txt
+
+    - id: p-shuffle-combiner
+      title: "Weigh the shuffle, then shrink it with a combiner"
+      goal: |
+        Work in `/home/learner/lab/exam-mr-shuffle`. The setup has written `input.txt` (twenty lines of
+        `the cat the dog the bird`) and truncated `/tmp/evidence.jsonl`. Measure the shuffle a word-count
+        job would move, cut it with a combiner, and prove the cut was real and free.
+
+        1. Write a mapper that emits one `word<TAB>1` per token. Run it over `input.txt`, measure the bytes
+           of its output with `wc -c`, and `cap shuffle phase=nocombiner bytes=<n>`.
+        2. Write a combiner that sums the pairs by key (a map-side reduce). Pipe the mapper through it,
+           measure the bytes, and `cap shuffle phase=combiner bytes=<n>`.
+        3. If the combiner's bytes are fewer than the no-combiner bytes, `cap combiner reduced=yes`,
+           otherwise `cap combiner reduced=no`. Then write `verdict.txt` with the single line
+           `shuffle_reduced=yes`, written only when `assert-evidence` confirms the invariant held.
+        4. Finish the job by reducing the combiner's output across keys into `counts.txt`, to prove the
+           answer is unchanged -- `the` must still total 60.
+
+        Do not assert the exact byte counts, which depend on word lengths; assert that the combiner moved
+        fewer bytes, which holds on any corpus because pre-aggregation cannot produce more records than the
+        raw map output.
+      folder: /home/learner/lab/exam-mr-shuffle
+      hints:
+        - "Capture the measurement into a shell variable: nocombiner=$(python3 map.py < input.txt | wc -c | tr -dc 0-9), then cap shuffle phase=nocombiner bytes=$nocombiner."
+        - "The combiner is a reducer run on the map output before the shuffle: a defaultdict(int) summing by key, then one line per key."
+        - "Compare with awk: awk \"BEGIN{exit !($combiner < $nocombiner)}\" exits zero when the combiner moved fewer bytes; use it to decide which cap line to write, then gate verdict.txt on assert-evidence."
+      setup: |
+        mkdir -p /home/learner/lab/exam-mr-shuffle
+        rm -f /home/learner/lab/exam-mr-shuffle/*.txt
+        : > /tmp/evidence.jsonl
+        for i in $(seq 1 20); do echo "the cat the dog the bird"; done > /home/learner/lab/exam-mr-shuffle/input.txt
+      checks:
+        - name: "the no-combiner shuffle size was captured"
+          run: assert-evidence shuffle --where phase=nocombiner && echo INVARIANT_HELD
+          expect: "INVARIANT_HELD"
+        - name: "the combiner moved fewer bytes than the raw map output"
+          run: assert-evidence combiner --where reduced=yes && echo INVARIANT_HELD
+          expect: "INVARIANT_HELD"
+        - name: "the verdict file records the invariant"
+          run: cd /home/learner/lab/exam-mr-shuffle && test -s verdict.txt && cat verdict.txt
+          expect: "shuffle_reduced=yes"
+        - name: "the combined answer is still correct: the totals 60"
+          run: cd /home/learner/lab/exam-mr-shuffle && awk '$1=="the"{print $2}' counts.txt
+          expect: "60"
+      solution: |
+        cd /home/learner/lab/exam-mr-shuffle
+        cat > map.py <<'PY'
+        import sys
+        for line in sys.stdin:
+            for word in line.split():
+                print(f"{word}\t1")
+        PY
+        cat > combine.py <<'PY'
+        import sys
+        from collections import defaultdict
+        counts = defaultdict(int)
+        for line in sys.stdin:
+            word, value = line.rstrip("\n").split("\t")
+            counts[word] += int(value)
+        for word, total in counts.items():
+            print(f"{word}\t{total}")
+        PY
+        nocombiner=$(python3 map.py < input.txt | wc -c | tr -dc 0-9)
+        cap shuffle phase=nocombiner bytes=$nocombiner
+        combiner=$(python3 map.py < input.txt | python3 combine.py | wc -c | tr -dc 0-9)
+        cap shuffle phase=combiner bytes=$combiner
+        if awk "BEGIN{exit !($combiner < $nocombiner)}"; then cap combiner reduced=yes; else cap combiner reduced=no; fi
+        : > verdict.txt
+        assert-evidence combiner --where reduced=yes && echo shuffle_reduced=yes >> verdict.txt
+        python3 map.py < input.txt | python3 combine.py | sort | python3 combine.py > counts.txt

@@ -1,0 +1,635 @@
+id: avro-protobuf-thrift-exam
+title: "[[avro-protobuf-thrift]] exam: Avro, Protobuf, Thrift"
+intro: |
+  This module encodes the same record three ways: Protobuf and Thrift put a numeric tag in front of
+  every field, while Avro writes only the values and leans on the writer''s schema to read them back. The
+  practical part rebuilds each encoder on the node -- the Protobuf wire format tag by tag, the two Thrift
+  protocols measured against each other, and Avro''s schema resolution across a reordered reader schema.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-pb-key-byte
+    question: 'In the Protobuf wire format, what is in the key byte that precedes each field''s value?'
+    options:
+      - text: 'The field''s tag number and a 3-bit wire type, packed as (tag << 3) | wire_type, so a reader can find the value''s end without the schema'
+        correct: true
+      - 'The field''s name as a short string, so the reader can match it by name'
+      - 'A checksum of the value, for integrity'
+      - 'The total length of the message so far'
+    explain: 'The key packs the tag in the high bits and a wire type (0 varint, 2 length-delimited, 1 and 5 fixed-width) in the low three bits. The tag is the identity; the wire type tells a reader how many bytes the value occupies, which is what lets it skip a tag it has never seen.'
+
+  - id: e-pb-rename
+    question: 'You rename a Protobuf field from name to full_name but keep its tag at 1. What happens to messages on the wire?'
+    options:
+      - text: 'Nothing changes; the name is not encoded, only the tag is, so old and new code interoperate once both are recompiled'
+        correct: true
+      - 'Old messages become unreadable because the field name changed'
+      - 'The field is dropped until every client upgrades'
+      - 'The tag is automatically reassigned to avoid a collision'
+    explain: 'Only the tag number travels; the name is documentation both sides compiled into their own code. Keep the tag stable and the rename is invisible to the bytes -- the flip side of the real rule, that the tag is the contract you must never change or reuse.'
+
+  - id: e-pb-skip
+    question: 'An old reader that knows tags 1, 2 and 4 receives a message from a newer writer that also includes tag 5. How does it cope?'
+    options:
+      - text: 'It reads tag 5''s key, learns the wire type, uses it to step over the value''s exact length, and continues with the fields it knows'
+        correct: true
+      - 'It raises an error, because an unknown tag means a corrupt message'
+      - 'It stops parsing at tag 5 and returns only the fields before it'
+      - 'It guesses the field is a string and tries to decode the rest as text'
+    explain: 'Because the wire type is in the key byte, every value is self-describing in length even when the tag is unknown. The reader skips the unknown field by exactly its size and keeps its place -- that is forward compatibility, free from the wire type.'
+
+  - id: e-pb-reuse
+    question: 'Why must you never reuse a retired tag number for a different field in a Protobuf schema?'
+    options:
+      - text: 'A message written by old code still carries the old field''s meaning under that number, so a new reader would misinterpret those bytes as the new field'
+        correct: true
+      - 'The compiler forbids it, so it is impossible to do by accident'
+      - 'Reusing a number makes every message larger'
+      - 'It is allowed; tag numbers can be freely recycled once a field is deleted'
+    explain: 'The tag is the field''s identity on the wire, and old messages do not disappear. Give a retired number to a new field and the new reader parses old data as the new field, silently. The reserved keyword exists to fence off deleted numbers.'
+
+  - id: e-pb-varint
+    question: 'Why is Protobuf compact for the small integers that dominate real data?'
+    options:
+      - text: 'Numbers are varints -- base-128, one byte per 7 bits -- so a value under 128 costs one byte instead of the four or eight a fixed-width field would'
+        correct: true
+      - 'Integers are stored as their decimal text, which is short for small numbers'
+      - 'The schema compiler rounds small integers down to a single bit'
+      - 'Small integers are omitted from the wire entirely and defaulted by the reader'
+    explain: 'A varint uses the top bit of each byte as a continue flag and spends only as many bytes as the number needs. Most ids, counts and enums fit in one byte, which is why Protobuf beats a format that spends a fixed four or eight bytes per integer.'
+
+  - id: e-pb-repeated
+    question: 'How does a repeated Protobuf field, like a list of interests, appear on the wire?'
+    options:
+      - text: 'As the same tag written once per element, back to back, with no array wrapper and no count'
+        correct: true
+      - 'As one tag followed by a count and then the packed elements, always'
+      - 'As a nested message containing the whole list under a single tag'
+      - 'As a special list wire type that carries the element count in its key byte'
+    explain: 'The repeated field is just its tag emitted more than once, one key-and-value per element. There is no array framing; the reader collects every value it sees under that tag.'
+
+  - id: e-pb-wiretype-purpose
+    question: 'What is the single most important thing the 3-bit wire type in the key byte makes possible?'
+    options:
+      - text: 'A reader can find the end of a value, and therefore skip a field whose tag it has never seen, without the schema'
+        correct: true
+      - 'A reader can decrypt the value without a shared key'
+      - 'A reader can reorder fields into ascending tag order'
+      - 'A reader can compress the value before storing it'
+    explain: 'The wire type says whether a value is a varint, length-delimited, or fixed-width, which is exactly enough to know where it ends. That is what lets an old reader step over an unknown field and keep parsing the fields it does understand.'
+
+  - id: e-pb-proto3-optional
+    question: 'Why did proto3 make every field optional on the wire and remove the required keyword?'
+    options:
+      - text: 'A required field has no value in a message written before it existed, so adding one can never be compatible; making every field optional means an old message can simply lack the new tag'
+        correct: true
+      - 'Optional fields parse faster than required ones'
+      - 'Required fields could not be given a tag number'
+      - 'proto3 removed defaults, so required fields had nothing to fall back on'
+    explain: 'A required field cannot be added compatibly, because old messages lack it, which is why required is considered a design mistake. proto3 makes every field optional with a default so an old message that omits the new tag is a handled case.'
+
+  - id: e-th-two-protocols
+    question: 'What does it mean that Thrift offers both BinaryProtocol and CompactProtocol?'
+    options:
+      - text: 'One schema can be serialized with either wire format; Binary is simple and fixed-width, Compact applies varints, zig-zag and delta-encoded ids to shrink it'
+        correct: true
+      - 'They are two different schema languages that happen to share a name'
+      - 'BinaryProtocol is for disk and CompactProtocol is for network, and they are not interchangeable for the same data'
+      - 'CompactProtocol drops field ids, so it cannot evolve a schema the way Binary can'
+    explain: 'The schema is the same; only the encoding differs. Binary spends a type byte, a two-byte id and fixed-width values per field; Compact keeps the same ids and types but encodes integers as varints, signs them with zig-zag, and stores each field id as a small delta in half a byte.'
+
+  - id: e-th-compact-header
+    question: 'In Thrift CompactProtocol, what is packed into the single header byte that precedes most field values?'
+    options:
+      - text: 'The field id as a 4-bit delta from the previous field''s id in the high nibble, and a 4-bit compact type code in the low nibble'
+        correct: true
+      - 'The absolute field id as a full byte'
+      - 'A varint length of the value that follows'
+      - 'The field''s name hashed to one byte'
+    explain: 'Fields are written in ascending id order, so the gap to the previous id is usually tiny and fits in four bits; the other four bits hold the type. That is how a header that cost three bytes in BinaryProtocol collapses to one.'
+
+  - id: e-th-converge
+    question: 'Encoded the same record, Thrift CompactProtocol is 25 bytes and Protobuf is 24, while Thrift BinaryProtocol is 46. What does this show?'
+    options:
+      - text: 'The compact binary encoding of a tagged record is essentially a solved problem: once you apply varints, zig-zag and small field-id headers, two independently designed formats land within a byte'
+        correct: true
+      - 'Protobuf is fundamentally more efficient and Thrift should not be used'
+      - 'The 21-byte gap is measurement error; all three are really the same size'
+      - 'CompactProtocol is larger because it carries more schema information than Protobuf'
+    explain: 'Binary''s 46 bytes come from fixed-width ids and values; the same techniques Protobuf uses get Compact to 25. The last byte of difference is structural -- Thrift wraps the list and ends with a STOP, Protobuf writes the repeated tag twice. Two teams aimed at the same target and hit the same spot.'
+
+  - id: e-th-differences
+    question: 'Setting byte sizes aside, what is a genuine design difference between Thrift and Protobuf rather than a difference in the wire bytes?'
+    options:
+      - text: 'Thrift''s schema has first-class list, set and map container types and shipped with a full RPC framework; Protobuf models containers with repeated fields and added RPC (gRPC) separately'
+        correct: true
+      - 'Thrift puts field names on the wire and Protobuf does not'
+      - 'Thrift cannot skip unknown fields, so it cannot evolve schemas'
+      - 'Protobuf uses field ids but Thrift uses field names as the identity'
+    explain: 'Both drop the name and key on a numeric id, and both skip unknown fields by reading the type from the header, so their evolution rules match. The real differences are the surrounding design: Thrift''s distinct container types and its bundled RPC stack versus Protobuf''s single wire format and the gRPC ecosystem.'
+
+  - id: e-th-binary-fat
+    question: 'What makes Thrift BinaryProtocol so much larger than CompactProtocol on the same record?'
+    options:
+      - text: 'It is fixed-width: a type byte and a two-byte id in front of every field, a four-byte integer regardless of value, and a four-byte length on every string'
+        correct: true
+      - 'It repeats the field name as text in front of every value'
+      - 'It stores a checksum after every field'
+      - 'It pads every field to the next 16-byte boundary'
+    explain: 'Nothing in BinaryProtocol adapts to the data: the id 1337 takes four bytes though it fits in two, and the field id takes two bytes though it is 1. That regularity makes it easy to read in a dump and is exactly why it is big.'
+
+  - id: e-th-ascending-order
+    question: 'Why must CompactProtocol emit a struct''s fields in ascending field-id order?'
+    options:
+      - text: 'The one-byte header stores the id as a delta from the previous field, which only stays small enough to fit in four bits if the ids go out in order'
+        correct: true
+      - 'Out-of-order fields would be dropped by the reader'
+      - 'The STOP byte only works when fields are sorted'
+      - 'Ascending order is required for the zig-zag transform to be reversible'
+    explain: 'In order, the gaps between ids are tiny and fit in the header''s high nibble. Out of order, a delta can exceed 15, forcing the fallback form -- a type byte plus a full zig-zag varint id -- which loses the compactness the format exists for.'
+
+  - id: e-th-compact-savings
+    question: 'The 21 bytes CompactProtocol saves over BinaryProtocol come from three substitutions. What are they?'
+    options:
+      - text: 'Two-byte field ids become a nibble delta, four-byte integers become varints, and four-byte string lengths become varints'
+        correct: true
+      - 'Field names are removed, checksums are removed, and padding is removed'
+      - 'Strings are compressed, integers are deduplicated, and the STOP byte is dropped'
+      - 'The schema is embedded once instead of per field, saving the rest'
+    explain: 'Each substitution trades a fixed width for a value-sized one: the field-id header shrinks from three bytes to one, every integer from four bytes to a varint, every length from four bytes to a varint. Squeeze all of that out and Compact lands within a byte of Protobuf.'
+
+  - id: e-th-same-evolution
+    question: 'How do Thrift''s schema-evolution rules compare to Protobuf''s?'
+    options:
+      - text: 'They are the same: keep field ids stable, never reuse a retired id, add fields old readers can miss, and rename freely because the name is not on the wire'
+        correct: true
+      - 'Thrift forbids adding fields, while Protobuf allows it'
+      - 'Thrift keys on names, so renaming breaks the wire, unlike Protobuf'
+      - 'Thrift cannot remove fields, while Protobuf can'
+    explain: 'Both key on a numeric id, drop the name, and skip unknown fields by reading the type from the header. The discipline ports straight across: stable ids, no reuse, optional new fields, free renames.'
+
+  - id: e-av-no-tags
+    question: 'What is in an Avro-encoded record besides the field values themselves?'
+    options:
+      - text: 'Nothing -- the values are concatenated in schema order, with no field tags, no field names, and no record header'
+        correct: true
+      - 'A small integer tag before each field, like Protobuf but shorter'
+      - 'The field names as short strings, so the reader can match by name'
+      - 'A length prefix for the whole record followed by tagged fields'
+    explain: 'Avro writes only the values, in the order the schema lists the fields, each in its own self-delimiting encoding. There is no per-field tag or name and no record framing, which is why it is the most compact of the three and why the schema is mandatory to parse at all.'
+
+  - id: e-av-need-schema
+    question: 'You are handed a buffer of Avro bytes with no schema. What can you do with it?'
+    options:
+      - text: 'Essentially nothing reliable -- without the exact writer''s schema there is no way to know where one field ends and the next begins or what each value means'
+        correct: true
+      - 'Decode it fully, because Avro records are self-describing like JSON'
+      - 'Skip unknown fields by their wire type, as in Protobuf'
+      - 'Read the field names embedded in the bytes and infer the types'
+    explain: 'Avro carries no per-field metadata, so there is no wire type to skip by and no name to read. The first value''s decoding determines where the second begins, so a wrong schema desynchronises immediately. The writer''s schema is the decoder.'
+
+  - id: e-av-resolution
+    question: 'A reader''s schema lists a field lang the writer did not have, and the writer had a field internal the reader does not. How does Avro''s schema resolution handle each?'
+    options:
+      - text: 'lang is filled from the default declared in the reader''s schema; internal is decoded to keep the parser aligned and then dropped because the reader has nowhere for it'
+        correct: true
+      - 'Both fields cause a parse error, because the schemas do not match exactly'
+      - 'lang is left null and internal is kept as an extra field in the result'
+      - 'The reader must fall back to the writer''s schema and ignore its own'
+    explain: 'Resolution decodes with the writer''s schema and maps onto the reader''s by name. A reader-only field takes the reader schema''s default (backward compatibility); a writer-only field is decoded to stay aligned, then discarded (forward compatibility). Field order is irrelevant because the match is by name.'
+
+  - id: e-av-dynamic
+    question: 'Why is Avro especially well suited to schemas generated from something else, such as a database table''s columns?'
+    options:
+      - text: 'Avro fields have no tag numbers to assign and protect, so a schema can be generated straight from the columns and regenerated when they change, with no tag allocation or reuse rules to manage'
+        correct: true
+      - 'Avro can parse without any schema, so generated schemas are optional'
+      - 'Avro embeds the schema in every record, so generation is unnecessary'
+      - 'Generated schemas are smaller in Avro because field names are omitted from the schema'
+    explain: 'Protobuf and Thrift make you invent a stable integer tag per field and never reuse a retired one -- a chore for a schema that mirrors a changing table. Avro keys on names and resolves by name, so a schema derived from the columns just works, which is why it dominates data-lake storage.'
+
+  - id: e-av-most-compact
+    question: 'Why is an Avro record the smallest of the three encodings of the same data?'
+    options:
+      - text: 'It carries no per-field tag or name at all, so even the one-byte tag that Protobuf and Thrift spend is gone'
+        correct: true
+      - 'It compresses every value with a built-in algorithm'
+      - 'It drops every field whose value equals its default'
+      - 'It stores integers in four bits instead of a varint'
+    explain: 'Avro encodes values and nothing else, in schema order. Removing the per-field tag that the tagged formats spend is what makes it smaller than even CompactProtocol, at the cost of needing the writer''s schema to read the bytes.'
+
+  - id: e-av-schema-source
+    question: 'In an Avro dataflow the bytes do not contain the schema, so where does a reader obtain the writer''s schema?'
+    options:
+      - text: 'Once in a large file''s header, or as a small version number per record that the reader resolves through a schema registry, or exchanged in an RPC connection handshake'
+        correct: true
+      - 'It is always embedded in every record alongside the values'
+      - 'The reader guesses it from the field values'
+      - 'It is hard-coded into the Avro library and never changes'
+    explain: 'Each dataflow ships the schema differently: an object container writes it once in the file header, a row or message carries a version number resolved through a registry, and an RPC connection exchanges both schemas in its handshake. The bytes never carry it.'
+
+  - id: e-av-desync
+    question: 'Reading Avro bytes with a wrong-but-related schema fails differently from Protobuf. How?'
+    options:
+      - text: 'There is no wire type to skip by, so a wrong schema desynchronises on the first field and produces garbage or an error, rather than skipping an unknown field cleanly'
+        correct: true
+      - 'It always raises a clear "unknown tag" error naming the bad field'
+      - 'It silently returns the correct values because Avro is self-correcting'
+      - 'It reads the field names from the bytes and realigns automatically'
+    explain: 'Each field''s position depends on correctly decoding the one before it, and Avro carries no per-field metadata, so a mismatch collapses the decode immediately. Protobuf''s wire type gives it a safety net Avro deliberately chose not to carry.'
+
+  - id: e-av-primitives
+    question: 'What are Avro''s primitive encodings for a long, a string, and a record?'
+    options:
+      - text: 'A long is a zig-zag varint, a string is a varint byte length then the UTF-8 bytes, and a record is its fields concatenated in order with no header, separator or count'
+        correct: true
+      - 'A long is four fixed bytes, a string is null-terminated, and a record is length-prefixed'
+      - 'A long is decimal text, a string is a tag plus bytes, and a record is a tagged list'
+      - 'All three are stored as JSON and then gzipped'
+    explain: 'These compact, self-delimiting encodings are what let Avro drop all framing: the integer and the string each say how long they are, and the record is simply its fields back to back in schema order.'
+
+  - id: e-cmd-pb-key
+    kind: command
+    question: 'Write the Python expression for the Protobuf key byte of field number 3 with wire type 2 (length-delimited).'
+    accept:
+      - "(3 << 3) | 2"
+      - "3 << 3 | 2"
+      - "(3<<3)|2"
+      - "3<<3|2"
+      - "26"
+    pattern: '^(\(?3 *<< *3\)? *\| *2|26)$'
+    explain: 'The key packs the tag in the high bits and the 3-bit wire type in the low bits: (3 << 3) | 2 = 24 | 2 = 26, which is 0x1A. A reader splits it back with k >> 3 for the tag and k & 7 for the wire type.'
+
+  - id: e-cmd-th-compact-header
+    kind: command
+    question: 'Write the Python expression for a Thrift CompactProtocol field header byte whose field-id delta is 2 and whose compact type code is 8 (string).'
+    accept:
+      - "(2 << 4) | 8"
+      - "2 << 4 | 8"
+      - "(2<<4)|8"
+      - "2<<4|8"
+      - "40"
+      - "0x28"
+    pattern: '^(\(?2 *<< *4\)? *\| *8|40|0x28)$'
+    explain: 'The high nibble is the field-id delta and the low nibble is the compact type, so the header is (2 << 4) | 8 = 40, which is 0x28. Packing the delta into four bits is what lets one byte do a job BinaryProtocol spent three on.'
+
+  - id: e-cmd-zigzag
+    kind: command
+    question: 'Avro encodes an int or long with which transformation applied before the base-128 varint bytes are written?'
+    accept:
+      - zigzag
+      - zig-zag
+      - zigzag encoding
+      - zig-zag encoding
+      - zigzag varint
+    pattern: '^zig-?zag( encoding| varint)?$'
+    explain: 'Avro applies zig-zag -- (n << 1) ^ (n >> 63) for a 64-bit long -- which maps small-magnitude signed numbers to small unsigned ones so the varint stays short for negatives. Thrift''s CompactProtocol uses the same trick.'
+
+  - id: e-cmd-pb-key-string
+    kind: command
+    question: 'Write the Python expression for the Protobuf key byte of field 1, a string (wire type 2).'
+    accept:
+      - "(1 << 3) | 2"
+      - "1 << 3 | 2"
+      - "(1<<3)|2"
+      - "1<<3|2"
+      - "10"
+      - "0x0a"
+      - "0x0A"
+    pattern: '^(\(?1 *<< *3\)? *\| *2|10|0x0[aA])$'
+    explain: '(1 << 3) | 2 = 8 | 2 = 10, which is 0x0A -- the first byte of the encoded Person, followed by the length 4 and the bytes of Alan.'
+
+  - id: e-cmd-pb-key-int
+    kind: command
+    question: 'Write the Python expression for the Protobuf key byte of field 2, an int32 (wire type 0, a varint).'
+    accept:
+      - "(2 << 3) | 0"
+      - "2 << 3 | 0"
+      - "(2<<3)|0"
+      - "2<<3|0"
+      - "16"
+      - "0x10"
+    pattern: '^(\(?2 *<< *3\)? *\| *0|16|0x10)$'
+    explain: '(2 << 3) | 0 = 16, which is 0x10 -- the key for the int32 id field, after which the varint b9 0a carries 1337.'
+
+  - id: e-cmd-tag-extract
+    kind: command
+    question: 'Given a decoded Protobuf key value k, write the Python expression that extracts the field tag.'
+    accept:
+      - "k >> 3"
+      - "keyval >> 3"
+    pattern: '^(k|keyval) >> 3$'
+    explain: 'The key packs the tag in the high bits, so shifting right by 3 recovers it; the low three bits that remain are the wire type, read with k & 7.'
+
+  - id: e-cmd-wire-extract
+    kind: command
+    question: 'Given a decoded Protobuf key value k, write the Python expression that extracts the 3-bit wire type.'
+    accept:
+      - "k & 0x7"
+      - "k & 7"
+      - "keyval & 0x7"
+      - "keyval & 7"
+    pattern: '^(k|keyval) & (0x7|7)$'
+    explain: 'Masking the low three bits with k & 7 isolates the wire type, which tells the reader how long the value is and therefore how to skip a tag it does not recognise.'
+
+  - id: e-cmd-compact-varint-length
+    kind: command
+    question: 'In Thrift CompactProtocol a string''s length is encoded as a ____ rather than a fixed four-byte integer. Fill in the one word.'
+    accept:
+      - varint
+    pattern: '^varint$'
+    explain: 'Compact replaces the four-byte big-endian length BinaryProtocol uses with a base-128 varint, so a short string spends one byte on its length instead of four.'
+
+  - id: e-cmd-mkdir-avro
+    kind: command
+    question: 'Create the working directory ~/lab/encode/avro and any parent, the way the Avro lesson sets up its lab.'
+    accept:
+      - mkdir -p ~/lab/encode/avro
+    pattern: '^mkdir -p ~/lab/encode/avro$'
+    explain: 'The -p flag makes the parents as needed and does not error if the directory already exists, so the setup is idempotent.'
+
+  - id: e-cmd-stop-byte
+    kind: command
+    question: 'What byte value ends a Thrift struct in both BinaryProtocol and CompactProtocol -- the STOP marker?'
+    accept:
+      - "0"
+      - "0x00"
+    pattern: '^(0|0x00)$'
+    explain: 'A single zero type byte closes the struct. Protobuf has no such marker; it simply stops at the end of the buffer, which is the one structural byte of difference from CompactProtocol.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s encoders on the node and lets a short Python program do the
+    bit work, so the checks read the byte counts and decoded values the program left in files rather than
+    any value that varies with the machine.
+  tasks:
+    - id: p-protobuf-wire
+      title: "Encode and skip, tag by tag"
+      goal: |
+        Work in `/home/learner/lab/exam-protobuf`. The setup makes the directory and nothing else.
+
+        Write a `python3` program that encodes the `Person` message
+        `{ name: "Alan" (tag 1), id: 1337 (tag 2), interests: ["crypto", "maths"] (tag 4) }`
+        using the wire format from the lesson -- a key byte of `(tag << 3) | wire_type` per field, varints
+        for integers and lengths -- and writes four files:
+
+        1. `bytes.txt`: one line, the number of bytes the encoded message occupies.
+        2. `tags.txt`: one line, the field tag numbers in wire order, space separated; the repeated field
+           appears twice.
+        3. `roundtrip.txt`: one line, `name id interests`, where interests is the two interests joined by a
+           comma -- all read back from the bytes using no field names.
+        4. `skip.txt`: one line, `name id skipped=N`. Build a second message that also carries tag 5 (a
+           string), parse it with a reader that knows only tags 1, 2 and 4, and report the skipped count.
+
+        Let the program compute every number; do not type the byte count or the tags in by hand.
+      folder: /home/learner/lab/exam-protobuf
+      hints:
+        - "A varint writes 7 bits per byte, setting the top bit of every byte except the last; the key is varint((tag << 3) | wire_type)."
+        - "Wire type 0 is a varint value, wire type 2 is a length (a varint) then that many raw bytes."
+        - "To skip an unknown field, still read its key for the wire type, then read the value as usual and discard it, counting it."
+      setup: |
+        mkdir -p /home/learner/lab/exam-protobuf
+        rm -f /home/learner/lab/exam-protobuf/*.txt
+      checks:
+        - name: "The message is 24 bytes"
+          run: cd /home/learner/lab/exam-protobuf && test -s bytes.txt && cat bytes.txt
+          expect: "24"
+        - name: "The tags appear in order, with tag 4 twice"
+          run: cd /home/learner/lab/exam-protobuf && test -s tags.txt && cat tags.txt
+          expect: "1 2 4 4"
+        - name: "The message round-trips with no field names"
+          run: cd /home/learner/lab/exam-protobuf && test -s roundtrip.txt && cat roundtrip.txt
+          expect: "Alan 1337 crypto,maths"
+        - name: "An old reader skips the one unknown field"
+          run: cd /home/learner/lab/exam-protobuf && test -s skip.txt && cat skip.txt
+          expect: "Alan 1337 skipped=1"
+      solution: |
+        cd /home/learner/lab/exam-protobuf
+        python3 - <<'PY'
+        def varint(n):
+            out = bytearray()
+            while True:
+                b = n & 0x7F; n >>= 7
+                out.append(b | 0x80 if n else b)
+                if not n: return bytes(out)
+        def key(t, w): return varint((t << 3) | w)
+        def fb(t, s): b = s.encode(); return key(t, 2) + varint(len(b)) + b
+        def fv(t, n): return key(t, 0) + varint(n)
+
+        msg = fb(1, "Alan") + fv(2, 1337) + fb(4, "crypto") + fb(4, "maths")
+        open("bytes.txt", "w").write("%d\n" % len(msg))
+
+        def read_varint(buf, i):
+            n = shift = 0
+            while True:
+                b = buf[i]; i += 1
+                n |= (b & 0x7F) << shift
+                if not (b & 0x80): return n, i
+                shift += 7
+        def parse(buf):
+            i = 0; out = []
+            while i < len(buf):
+                k, i = read_varint(buf, i)
+                tag, wire = k >> 3, k & 0x7
+                if wire == 0:
+                    v, i = read_varint(buf, i)
+                else:
+                    ln, i = read_varint(buf, i); v = buf[i:i+ln]; i += ln
+                out.append((tag, wire, v))
+            return out
+
+        fields = parse(msg)
+        open("tags.txt", "w").write(" ".join(str(t) for t, _, _ in fields) + "\n")
+        name = [f[2].decode() for f in fields if f[0] == 1][0]
+        id_ = [f[2] for f in fields if f[0] == 2][0]
+        ints = ",".join(f[2].decode() for f in fields if f[0] == 4)
+        open("roundtrip.txt", "w").write("%s %d %s\n" % (name, id_, ints))
+
+        new_msg = fb(1, "Alan") + fv(2, 1337) + fb(4, "crypto") + fb(5, "Turing")
+        KNOWN = {1, 2, 4}; nm = None; idv = None; skipped = 0
+        for tag, wire, v in parse(new_msg):
+            if tag not in KNOWN: skipped += 1; continue
+            if tag == 1: nm = v.decode()
+            if tag == 2: idv = v
+        open("skip.txt", "w").write("%s %d skipped=%d\n" % (nm, idv, skipped))
+        PY
+
+    - id: p-thrift-measure
+      title: "Encode three ways and measure"
+      goal: |
+        Work in `/home/learner/lab/exam-thrift`. The setup makes the directory and nothing else.
+
+        Encode the record `Person { 1: name="Alan", 2: id=1337, 4: interests=["crypto","maths"] }` in Thrift
+        BinaryProtocol and in Thrift CompactProtocol, using the layouts from the lesson, and write three
+        files:
+
+        1. `sizes.txt`: one line, `binary compact` -- the byte length of the BinaryProtocol encoding and the
+           byte length of the CompactProtocol encoding, space separated.
+        2. `deltas.txt`: one line, the three field-id deltas CompactProtocol writes into its headers, in
+           order, space separated. (Fields go out in ascending id order; each delta is this id minus the
+           previous id, starting from 0.)
+        3. `smaller.txt`: one line, the single word `compact` if the CompactProtocol encoding is smaller than
+           the BinaryProtocol one, else `binary`. Let the program decide by comparing the two lengths.
+
+        Let the program compute the sizes; do not type them in.
+      folder: /home/learner/lab/exam-thrift
+      hints:
+        - "BinaryProtocol per field: a type byte, a two-byte big-endian id, then the value; a string is a four-byte length then the bytes, an i32 is four bytes, a list is an element-type byte and a four-byte count; a STOP byte (0) ends the struct."
+        - "CompactProtocol field header is one byte: (id_delta << 4) | compact_type, with deltas 1, 1, 2; integers are varints after zig-zag, string lengths are plain varints, the short list header is (count << 4) | element_type."
+        - "zig-zag of n is (n << 1) ^ (n >> 63); for 1337 that is 2674, a two-byte varint."
+      setup: |
+        mkdir -p /home/learner/lab/exam-thrift
+        rm -f /home/learner/lab/exam-thrift/*.txt
+      checks:
+        - name: "Binary is 46 bytes and compact is 25"
+          run: cd /home/learner/lab/exam-thrift && test -s sizes.txt && cat sizes.txt
+          expect: "46 25"
+        - name: "The compact field-id deltas are 1, 1, 2"
+          run: cd /home/learner/lab/exam-thrift && test -s deltas.txt && cat deltas.txt
+          expect: "1 1 2"
+        - name: "Compact is the smaller of the two"
+          run: cd /home/learner/lab/exam-thrift && test -s smaller.txt && cat smaller.txt
+          expect: "compact"
+      solution: |
+        cd /home/learner/lab/exam-thrift
+        python3 - <<'PY'
+        import struct
+        T_I32, T_STRING, T_LIST, T_STOP = 8, 11, 15, 0
+        CT_I32, CT_STRING, CT_LIST = 5, 8, 9
+
+        def b_string(s):
+            b = s.encode(); return struct.pack(">i", len(b)) + b
+        def binary(name, id_, interests):
+            out = bytearray()
+            out += struct.pack(">bh", T_STRING, 1) + b_string(name)
+            out += struct.pack(">bh", T_I32, 2) + struct.pack(">i", id_)
+            out += struct.pack(">bh", T_LIST, 4)
+            out += struct.pack(">b", T_STRING) + struct.pack(">i", len(interests))
+            for x in interests: out += b_string(x)
+            out += struct.pack(">b", T_STOP)
+            return bytes(out)
+
+        def varint(n):
+            out = bytearray()
+            while True:
+                b = n & 0x7F; n >>= 7
+                out.append(b | 0x80 if n else b)
+                if not n: return bytes(out)
+        def zigzag(n): return (n << 1) ^ (n >> 63)
+        def c_string(s): b = s.encode(); return varint(len(b)) + b
+        def compact(name, id_, interests):
+            out = bytearray(); prev = 0; deltas = []
+            d = 1 - prev; deltas.append(d); out.append((d << 4) | CT_STRING); prev = 1
+            out += c_string(name)
+            d = 2 - prev; deltas.append(d); out.append((d << 4) | CT_I32); prev = 2
+            out += varint(zigzag(id_))
+            d = 4 - prev; deltas.append(d); out.append((d << 4) | CT_LIST); prev = 4
+            out.append((len(interests) << 4) | CT_STRING)
+            for x in interests: out += c_string(x)
+            out.append(0x00)
+            return bytes(out), deltas
+
+        bmsg = binary("Alan", 1337, ["crypto", "maths"])
+        cmsg, deltas = compact("Alan", 1337, ["crypto", "maths"])
+        open("sizes.txt", "w").write("%d %d\n" % (len(bmsg), len(cmsg)))
+        open("deltas.txt", "w").write(" ".join(str(d) for d in deltas) + "\n")
+        open("smaller.txt", "w").write(("compact" if len(cmsg) < len(bmsg) else "binary") + "\n")
+        PY
+
+    - id: p-avro-resolve
+      title: "Encode with no tags, then resolve two schemas"
+      goal: |
+        Work in `/home/learner/lab/exam-avro`. The setup makes the directory and nothing else.
+
+        Using Avro''s primitive encodings -- a long is a zig-zag varint, a string is its zig-zag varint
+        byte length then the UTF-8 bytes, a record is its fields concatenated in schema order with no tags
+        or names -- write a `python3` program that writes three files.
+
+        The WRITER schema is `name:string, id:long, country:string, internal:string` and the record is
+        `{name:"Alan", id:1337, country:"UK", internal:"secret"}`.
+
+        The READER schema is `id:long, name:string, country:string, lang:string` with `lang` defaulting to
+        `"en"` -- it reorders the fields, adds `lang`, and does not know `internal`.
+
+        1. `bytes.txt`: one line, the number of bytes in the encoded record under the writer schema (it is
+           17 -- 5 for name, 2 for id, 3 for country, 7 for internal).
+        2. `resolved.txt`: one line, `id name country lang`, the four reader fields after resolving the
+           writer''s bytes against the reader''s schema -- matched by name, `lang` from its default,
+           `internal` dropped.
+        3. `needs_schema.txt`: one line, the single word `mismatch` if decoding the same bytes with the
+           reader''s field list treated as the writer''s schema fails or gives a different first field than
+           the true one, else `ok`. It should be `mismatch`.
+
+        Let the program compute everything; do not type the byte count or the resolved values by hand.
+      folder: /home/learner/lab/exam-avro
+      hints:
+        - "zig-zag of n is (n << 1) ^ (n >> 63); a varint writes 7 bits per byte with the top bit set on all but the last. A string is enc_long(len(bytes)) + bytes."
+        - "Decode with the WRITER schema into a dict keyed by field name, then build the reader result by taking each reader field from that dict or, if absent, from the reader defaults."
+        - "For needs_schema.txt, decode once with the writer schema and once pretending the reader field list is the writer schema; if the second raises or disagrees on the first field, write mismatch."
+      setup: |
+        mkdir -p /home/learner/lab/exam-avro
+        rm -f /home/learner/lab/exam-avro/*.txt
+      checks:
+        - name: "The record is 17 bytes"
+          run: cd /home/learner/lab/exam-avro && test -s bytes.txt && cat bytes.txt
+          expect: "17"
+        - name: "Resolution reorders, defaults lang, and drops internal"
+          run: cd /home/learner/lab/exam-avro && test -s resolved.txt && cat resolved.txt
+          expect: "1337 Alan UK en"
+        - name: "The bytes cannot be read with the wrong schema"
+          run: cd /home/learner/lab/exam-avro && test -s needs_schema.txt && cat needs_schema.txt
+          expect: "mismatch"
+      solution: |
+        cd /home/learner/lab/exam-avro
+        python3 - <<'PY'
+        def varint(n):
+            out = bytearray()
+            while True:
+                b = n & 0x7F; n >>= 7
+                out.append(b | 0x80 if n else b)
+                if not n: return bytes(out)
+        def zigzag(n): return (n << 1) ^ (n >> 63)
+        def enc_long(n): return varint(zigzag(n))
+        def enc_str(s): b = s.encode(); return enc_long(len(b)) + b
+
+        writer = [("name","string"),("id","long"),("country","string"),("internal","string")]
+        record = {"name":"Alan","id":1337,"country":"UK","internal":"secret"}
+        msg = b"".join(enc_str(record[n]) if t=="string" else enc_long(record[n]) for n,t in writer)
+        open("bytes.txt","w").write("%d\n" % len(msg))
+
+        def read_varint(buf, i):
+            n = shift = 0
+            while True:
+                b = buf[i]; i += 1
+                n |= (b & 0x7F) << shift
+                if not (b & 0x80): return n, i
+                shift += 7
+        def read_long(buf, i):
+            u, i = read_varint(buf, i); return (u >> 1) ^ -(u & 1), i
+        def read_str(buf, i):
+            ln, i = read_long(buf, i)
+            if ln < 0 or i + ln > len(buf): raise ValueError("bad length")
+            return buf[i:i+ln].decode(), i + ln
+        def decode(schema):
+            i = 0; out = {}
+            for name, typ in schema:
+                v, i = (read_str(msg, i) if typ == "string" else read_long(msg, i))
+                out[name] = v
+            return out
+
+        decoded = decode(writer)
+        reader = [("id","long"),("name","string"),("country","string"),("lang","string")]
+        defaults = {"lang":"en"}
+        resolved = {n: (decoded[n] if n in decoded else defaults[n]) for n,_ in reader}
+        open("resolved.txt","w").write("%s %s %s %s\n" %
+            (resolved["id"], resolved["name"], resolved["country"], resolved["lang"]))
+
+        try:
+            wrong = decode(reader)
+            verdict = "ok" if wrong.get("name") == decoded["name"] else "mismatch"
+        except Exception:
+            verdict = "mismatch"
+        open("needs_schema.txt","w").write(verdict + "\n")
+        PY

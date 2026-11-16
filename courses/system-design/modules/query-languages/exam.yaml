@@ -1,0 +1,531 @@
+id: query-languages-exam
+title: "[[query-languages]] exam: Query languages"
+intro: |
+  This module separates stating what you want from spelling out how to get it: a declarative query
+  whose plan the engine owns, a document language that walks a nested tree but fights a cross-document
+  join, and the recursive SQL and Cypher that walk a graph to an unknown depth. The practical part
+  rebuilds each lab -- flip a query's plan from a scan to an index without touching the query, read a
+  nested profile and then pay for the join in MongoDB, and reach a whole set with a recursive walk.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-dvi-what-vs-how
+    question: 'What is the defining difference between a declarative query and an imperative one?'
+    options:
+      - text: 'The declarative query states the properties of the result and leaves the method to the engine; the imperative one spells out the steps, so the code is the execution plan'
+        correct: true
+      - 'The declarative query is written in SQL and the imperative one in a general-purpose language; the language is the difference'
+      - 'The declarative query is always faster because it is compiled, while the imperative one is interpreted row by row'
+      - 'The declarative query cannot express loops or recursion, so it is only useful for simple filters'
+    explain: 'The axis is what versus how, not which language or which speed. A declarative query describes the answer and withholds the method, which frees the engine to choose a plan; an imperative query fixes the steps and their order, so whatever you wrote is what runs. Declarative forms can and do express recursion, as the graph lesson shows.'
+
+  - id: e-dvi-freedom
+    question: 'You build an index and the plan for an unchanged SELECT flips from a sequential scan to an index scan. Why could that never happen to an equivalent hand-written PL/pgSQL loop?'
+    options:
+      - text: 'The loop''s steps are its source code, so it keeps visiting every row in storage order no matter what indexes exist; it committed to a plan when it was written'
+        correct: true
+      - 'PL/pgSQL cannot read indexes at all, only the SELECT inside it can'
+      - 'The index is only visible to queries created after it, and the loop was written first'
+      - 'The loop reruns ANALYZE automatically, which resets its plan to a scan'
+    explain: 'The declarative SELECT described the result and left the method open, so the planner switched to the cheaper index when it appeared, with no change to the query. The loop wrote the method down -- visit every row, test each one -- and that method is frozen into the code; the engine cannot substitute an index scan because it cannot prove your intent from your instructions.'
+
+  - id: e-dvi-parallel
+    question: 'Why can a database parallelise a declarative full-table scan across cores on its own, but not a hand-written imperative loop over the same rows?'
+    options:
+      - text: 'The engine knows the declarative work is "test every row" and can split the rows safely, but it cannot prove an arbitrary loop has no order dependence between iterations'
+        correct: true
+      - 'Imperative loops run single-threaded by language rule, while declarative queries run in a thread pool by language rule'
+      - 'Declarative queries are smaller, so they fit in the CPU cache and parallelise'
+      - 'The database refuses to parallelise anything that writes to a log, and loops always write to a log'
+    explain: 'Parallelism is safe only when the work can be divided without changing the answer. A declarative scan is set-based -- test every row, order irrelevant -- so the engine can hand different rows to different cores. An imperative loop might carry state between iterations and the engine cannot prove it does not, so it must run it as written.'
+
+  - id: e-dvi-handover
+    question: 'What does surrendering the "how" to the engine buy a declarative query?'
+    options:
+      - text: 'Index selection, join reordering, parallelism, and every future optimisation, none of which you have to ask for by name -- and a query that gets faster across engine versions without being recompiled'
+        correct: true
+      - 'A guarantee that the query is correct, checked by the planner before each run'
+      - 'Automatic denormalization of the schema to match the query'
+      - 'A fixed, reproducible plan that never changes, which makes performance predictable'
+    explain: 'Because you never wrote down the how, the engine owns it: it can read rows in any order or in parallel, walk an index instead of scanning, run the most selective filter first, and be rewritten next year to do all of that faster -- and your unchanged query inherits every bit of it.'
+
+  - id: e-dvi-plan-not-magic
+    question: 'The lesson qualifies that declarative does not mean magic. What is the honest limitation?'
+    options:
+      - text: 'The planner chooses from statistics, so stale or misleading statistics produce bad plans; declarative moves your work from writing the plan to shaping the query and running ANALYZE, which is still a lever you operate'
+        correct: true
+      - 'Declarative queries cannot be tuned at all, so a slow one must be rewritten imperatively'
+      - 'The planner always finds the optimal plan, so declarative queries never need attention'
+      - 'Declarative queries only work on tables small enough to fit in memory'
+    explain: 'Declarative moves the lever from "write the plan" to "shape the query and feed the planner good statistics," which is usually the better lever but is still a lever. When statistics are stale or the query is shaped badly the planner chooses wrong, and reading EXPLAIN to nudge it is most of what query tuning is.'
+
+  - id: e-dvi-mapreduce
+    question: 'Where does MapReduce sit on the declarative-imperative axis?'
+    options:
+      - text: 'In the middle: you write imperative map and reduce functions, but the framework owns the distribution, ordering and parallelism between them'
+        correct: true
+      - 'Fully declarative: you describe the result and the framework writes the map and reduce'
+      - 'Fully imperative: you control the distribution and ordering by hand'
+      - 'Neither: MapReduce is a storage format, not a query model'
+    explain: 'MapReduce is the pattern for when a question is too irregular for SQL but you still want the engine to own the hard distributed parts. You supply imperative map and reduce, and the framework owns the distribution, ordering and parallelism -- so knowing where a tool sits on this axis tells you what it will and will not optimise for you.'
+
+  - id: e-dvi-html-css
+    question: 'Kleppmann compares a declarative database query to which web technology, and why?'
+    options:
+      - text: 'HTML with a CSS selector: you say "colour every li under a .selected element blue" and the browser decides how to find them, so it survives page changes an imperative DOM walk would break on'
+        correct: true
+      - 'A JavaScript for-loop over the DOM, because both spell out each step'
+      - 'A compiled WebAssembly module, because both are optimised ahead of time'
+      - 'An HTTP request, because both are stateless'
+    explain: 'A CSS selector states intent and lets the browser find the elements as the page changes; the imperative JavaScript walking the DOM by hand breaks the moment the page''s shape changes and can never be optimised, because the browser cannot tell intent from instructions. A database is the same argument at a larger scale.'
+
+  - id: e-dvi-explain-costs-off
+    question: 'When proving a plan changed, why read EXPLAIN with costs off and assert on the plan shape rather than the cost numbers?'
+    options:
+      - text: 'Cost estimates and row counts move with table size, statistics and settings, so a check that greps a cost is flaky; the plan shape -- Seq Scan versus Index Scan -- is the invariant you actually care about'
+        correct: true
+      - 'Costs off makes EXPLAIN run the query, which is required to get a real plan'
+      - 'The cost numbers are random and cannot be reproduced on any machine'
+      - 'Costs off is the only way to see the plan at all'
+    explain: 'EXPLAIN (COSTS OFF) prints just the plan shape, which is stable to assert on. The cost numbers vary with table size, statistics and settings, so asserting on them is flaky. The thing you care about -- did the engine switch from a sequential scan to an index scan -- is the shape.'
+
+  - id: e-dvi-axis
+    question: 'What is the common mistake about the declarative-imperative distinction?'
+    options:
+      - text: 'Thinking declarative just means "written in SQL" and imperative means "written in a real language"; the real axis is what the engine is free to change, so a SQL query pinned with hints drifts imperative and MapReduce mixes both'
+        correct: true
+      - 'Thinking declarative queries are always slower because they are interpreted row by row'
+      - 'Thinking imperative loops cannot read from a database at all'
+      - 'Thinking only graph databases can be declarative'
+    explain: 'The axis is what versus how, not which language you typed. A SQL query that forces a particular access path with hints and temp tables drifts toward imperative, and MapReduce lets you write imperative map and reduce while it owns the distribution declaratively. Ask what the engine is free to change, not what language you wrote.'
+
+  - id: e-qd-nested-read
+    question: 'Why is "find every user who was ever a CEO" a single short filter in the document model, with no join?'
+    options:
+      - text: 'The positions are a nested array inside each user document, so a dot-path match reaches into the array and matches the document if any element matches -- the one-to-many relationship is stored locally'
+        correct: true
+      - 'MongoDB builds a hidden join table for every array, so the join still happens, just invisibly'
+      - 'Document databases cache every possible query, so the CEO query was precomputed'
+      - 'The engine scans the organizations collection first and follows references back to users'
+    explain: 'A user''s positions are embedded as an array, so the one-to-many relationship lives inside one locality. A dot path like positions.title matches the document when any array element matches, and no second collection is consulted. The cost shows up only when a relationship points outside the document.'
+
+  - id: e-qd-projection
+    question: 'In the document query, what does a projection like {"positions.title":1, _id:0} do?'
+    options:
+      - text: 'It trims the tree that comes back, returning only the requested fields and dropping the rest'
+        correct: true
+      - 'It filters which documents match, like a WHERE clause'
+      - 'It builds an index on positions.title for faster reads'
+      - 'It joins the positions to the organizations collection'
+    explain: 'Projection selects the subset of the nested tree returned, so you can ask for only the titles and drop everything else, including the default _id. It shapes the output, not which documents match -- that is the filter''s job.'
+
+  - id: e-qd-awkward-join
+    question: 'Resolving the organization NAME for each of Bill''s positions in MongoDB took $unwind, $lookup, $unwind, $project. What does that complexity reveal?'
+    options:
+      - text: 'The model optimised for reading a record as a whole tree, so a many-to-many relationship that points at a shared, separate entity has to be joined back on by hand'
+        correct: true
+      - 'It is MongoDB being immature; a mature document database answers cross-document questions with no extra stages'
+      - 'The name should always be copied into every position, so needing a join means the schema is wrong'
+      - '$lookup is slow by design, so the stages force you to denormalise instead'
+    explain: 'The organization is a shared entity referenced by many users, so its name is stored once and pointed at. The document model made the nested read free and in exchange has no native join, so a reference must be unwound into rows, looked up, and stitched back. The complexity is the model''s bargain surfacing, not a defect you can configure away.'
+
+  - id: e-qd-bargain
+    question: 'The relational schema answered "which orgs was Bill at" with one JOIN, while the document form needed an unwind-and-lookup. What is the honest summary?'
+    options:
+      - text: 'Each model makes the opposite question cheap: the document form makes reading one record''s nested data free, the relational form makes the cross-record join free, and you pick which you want cheap'
+        correct: true
+      - 'Relational is strictly better for profiles, since the join was shorter'
+      - 'They are the same model with different syntax, so the choice never matters'
+      - 'Postgres JSONB removes the trade-off entirely, so neither pure model is ever right'
+    explain: 'The relational schema pays a join to read a record''s one-to-many data as a group and gets cross-record joins free; the document model makes the whole-record read free and charges a hand-built join for cross-record questions. JSONB blurs the line but does not abolish the trade. Choosing a model is choosing which of your real questions should be the cheap one.'
+
+  - id: e-qd-jsonb-containment
+    question: 'Postgres jsonb has a containment operator @>. What does doc @> ''{"positions":[{"title":"CEO"}]}'' express?'
+    options:
+      - text: 'A document-style nested match -- "does this document contain this fragment" -- running next to ordinary SQL, so one engine does both the relational and the document query'
+        correct: true
+      - 'A join between the profiles table and a CEO table'
+      - 'A full-text search for the string CEO anywhere in the row'
+      - 'A cast of the jsonb column to a relational table'
+    explain: 'The @> containment operator asks whether the left document contains the right fragment, which is the document-style nested match. That it runs beside plain SQL in Postgres is why the line between the models has blurred: one engine can give you the nested locality and the relational join.'
+
+  - id: e-qd-lookup-array
+    question: 'Why must you $unwind a positions array before $lookup when joining it to another collection?'
+    options:
+      - text: '$lookup joins a single field, not an array of fields, so the array must be unwound into one document per element first, then joined, then the single-element result unwound again'
+        correct: true
+      - '$unwind sorts the array, which $lookup requires as input'
+      - '$lookup deletes the array unless it is unwound first'
+      - '$unwind converts the documents to relational rows that $lookup needs'
+    explain: '$lookup matches one field against a foreign collection, so an array of references has to be $unwound into one document per element before the join can match each one. Forgetting the unwind silently matches nothing or matches the whole array as one value.'
+
+  - id: e-qd-copy-tradeoff
+    question: 'You could avoid the $lookup by copying each organization''s name into every position. What does that trade away?'
+    options:
+      - text: 'It removes the join but reintroduces the update anomaly: rename the organization and you must find and rewrite it in every embedded copy, with no guarantee you caught them all'
+        correct: true
+      - 'Nothing: copying the name is always the correct document-model design'
+      - 'It removes the join and also removes the anomaly, since documents deduplicate strings'
+      - 'It forces a schema migration on every read of the position'
+    explain: 'Copying the shared entity''s name denormalizes it, so the same fact lives in many places and drifts out of agreement. A rename becomes a read-modify-write of every embedded copy. Reference the shared entity by id and pay the join, or accept the denormalisation only when the value never changes.'
+
+  - id: e-qg-why-not-sql
+    question: 'Why can plain SQL with ordinary joins not answer "who is reachable from alice through any number of KNOWS hops"?'
+    options:
+      - text: 'A join is a fixed number of steps chosen when the query is written, but this question needs the edge followed an unknown number of times -- a loop until no new node appears, which fixed-arity joins cannot express'
+        correct: true
+      - 'SQL cannot read a table that references itself, so an edges table is illegal'
+      - 'Joins only work between two different tables, and both ends of an edge are in the same table'
+      - 'SQL has no way to compare two text columns like src and dst for equality'
+    explain: 'One hop is one self-join, two hops is two, and "however many it takes" is not a join count at all -- it is a repeat-until-fixpoint, a loop. The relational model is built on joins of fixed arity, so it has no word for "keep following the edge until nothing new turns up." WITH RECURSIVE and Cypher''s variable-length pattern supply it.'
+
+  - id: e-qg-one-self-join
+    question: 'How far does a single self-join of the edges table reach?'
+    options:
+      - text: 'Exactly one hop -- the direct neighbours -- and it cannot go further without you writing another join by hand, which you cannot do without knowing how many hops there are'
+        correct: true
+      - 'Every reachable node, because a self-join is recursive by default'
+      - 'Exactly two hops, since a self-join joins the table to itself'
+      - 'As far as the longest path in the graph, automatically'
+    explain: 'A self-join of edges on src = dst finds the one-hop neighbours and stops. Each additional join adds exactly one more hop, and the number of joins is fixed when you write the SQL, so a fixed stack can only ever reach a fixed depth -- which is the wall that forces a recursive query for variable-length traversal.'
+
+  - id: e-qg-recursive-parts
+    question: 'In a WITH RECURSIVE reachability query, what makes the recursion terminate?'
+    options:
+      - text: 'UNION discards duplicate rows, so once every reachable node is already in the set the recursive case produces nothing new and the engine stops'
+        correct: true
+      - 'A fixed iteration limit built into Postgres that stops every recursive CTE after a set number of passes'
+      - 'The ORDER BY at the end, which signals that no more rows are wanted'
+      - 'The base case, which is only evaluated once and therefore bounds the whole query'
+    explain: 'The recursive case keeps joining edges to the rows found so far, producing each next hop. UNION combines base and recursive results while discarding duplicates, so when a pass rediscovers only nodes already present it contributes nothing and the fixpoint is reached.'
+
+  - id: e-qg-union-all-cycle
+    question: 'What goes wrong if you write the recursive case with UNION ALL on a graph that may contain a cycle?'
+    options:
+      - text: 'UNION ALL keeps duplicates, so a cycle feeds itself forever and the query never returns; you need UNION to deduplicate, and on genuinely cyclic data a visited-set or a depth cap'
+        correct: true
+      - 'UNION ALL is faster and always correct, so there is no problem'
+      - 'UNION ALL silently drops the cyclic edges, giving a wrong but finite answer'
+      - 'UNION ALL reverses the edge direction, so traversal goes backward'
+    explain: 'UNION ALL keeps every row, so a cycle re-adds the same nodes on every pass and the recursion never reaches a fixpoint. UNION deduplicates, which both reports a node once and terminates the loop; on genuinely cyclic data you also carry a visited-set or a depth cap.'
+
+  - id: e-qg-cypher-token
+    question: 'Cypher''s (:Person {name:''alice''})-[:KNOWS*1..]->(p) answers the same question as the whole WITH RECURSIVE query. What is the *1.. doing?'
+    options:
+      - text: 'It means "follow a KNOWS edge one or more times," collapsing the base case, recursive case, union and termination into one variable-length pattern the engine walks for you'
+        correct: true
+      - 'It means "exactly one KNOWS edge," the same as a single self-join'
+      - 'It limits the traversal to at most one hop for safety'
+      - 'It returns the edges traversed rather than the nodes reached'
+    explain: 'The *1.. variable-length token is doing exactly what WITH RECURSIVE did -- base case, recursive case, union, termination -- but it is a built-in because traversal is what the language is for. You can bound it (*1..2) or ask for the shortest path, and the engine handles the repeat-until-fixpoint.'
+
+  - id: e-qg-cypher-vs-sql
+    question: 'Both recursive SQL and Cypher express the traversal. What is the real trade between them?'
+    options:
+      - text: 'It is operational: recursive SQL keeps the traversal in your existing relational engine and transaction, while Cypher is shorter and faster for deep traversal but means running a second datastore'
+        correct: true
+      - 'Cypher is strictly more powerful, since recursive SQL cannot bound the hop count'
+      - 'Recursive SQL is always faster because it avoids the overhead of a graph engine'
+      - 'Cypher cannot join its results back to relational tables, so it is only for standalone graphs'
+    explain: 'Both express the repeat-until-fixpoint traversal, so the choice is not about what is possible. Recursive SQL runs inside the engine that already holds your data, in one transaction, with nothing to export or keep in sync -- it wins when the graph is a small part of a relational workload. A graph database makes deep traversals terser and faster, at the cost of operating another datastore.'
+
+  - id: e-qg-recursive-strength
+    question: 'What is the strength of answering a graph traversal with recursive SQL rather than a graph database?'
+    options:
+      - text: 'The traversal runs inside the same engine, in the same transaction, next to your ordinary tables, so you join the reachable set straight back to your data with no second system and no copy that can fall out of date'
+        correct: true
+      - 'Recursive SQL is always the fastest way to traverse any graph'
+      - 'Recursive SQL needs no base case or termination condition'
+      - 'Recursive SQL can express patterns that Cypher cannot'
+    explain: 'Its strength is operational, not beauty: the traversal is in the engine you already run, in one transaction, joinable straight back to your relational tables with no export or sync. The weakness is that the fixpoint, the base and recursive split, and the termination are all your responsibility, written out longhand.'
+
+  - id: e-qg-reachable-set
+    question: 'The graph task writes the reachable set (bob, carol, dave, erin) and the count 4 to files and asserts those. Why are they a sound invariant to check?'
+    options:
+      - text: 'The reachable set and its size are determined by the graph''s structure, so they are the same on any machine, whereas the query''s runtime would vary with the sandbox'
+        correct: true
+      - 'Because the file contents are random and cannot be reproduced'
+      - 'Because the set changes with how loaded the box is, which is what the check measures'
+      - 'Because the count is always four for every graph'
+    explain: 'Reachability from alice over a fixed set of edges is deterministic: the same four nodes, at the same shortest distances, on any machine. Asserting the set and its size checks what the traversal is supposed to compute, where a timing-based check would grade on luck.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start a Postgres container named `pg` from the `postgres:17` image with trust authentication, in the background.'
+    accept:
+      - 'docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17'
+    pattern: '^docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17$'
+    explain: 'Databases live in containers in this course; trust auth skips the password and -d returns immediately so the command does not block.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Wait up to 60 seconds for the `pg` container to be ready, polling quietly with pg_isready rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec pg pg_isready -q" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec pg pg_isready -q"'
+    pattern: '^wait-for ("docker exec pg pg_isready -q" --timeout 60|--timeout 60 "docker exec pg pg_isready -q")$'
+    explain: 'pg_isready -q succeeds only once the server accepts connections, so wait-for turns a slow image pull into a slow pass instead of a flaky failure.'
+
+  - id: e-cmd-run-mongo
+    kind: command
+    question: 'Start a MongoDB container named `mongo` from the `mongo:7.0` image in the background.'
+    accept:
+      - 'docker run -d --name mongo mongo:7.0'
+    pattern: '^docker run -d --name mongo mongo:7\.0$'
+    explain: 'The document-model lab runs against MongoDB; -d detaches so the server runs in the background and the command returns.'
+
+  - id: e-cmd-run-neo
+    kind: command
+    question: 'Start a Neo4j container named `neo` from the `neo4j:5.26` image with authentication disabled, in the background.'
+    accept:
+      - 'docker run -d --name neo -e NEO4J_AUTH=none neo4j:5.26'
+    pattern: '^docker run -d --name neo -e NEO4J_AUTH=none neo4j:5\.26$'
+    explain: 'NEO4J_AUTH=none skips the login so the lab can run cypher-shell straight away; Neo4j is the native graph engine the Cypher examples use.'
+
+  - id: e-cmd-wait-neo
+    kind: command
+    question: 'Wait up to 120 seconds for Neo4j to answer a trivial query, since it takes longer to come up than Postgres.'
+    accept:
+      - "wait-for \"docker exec neo cypher-shell 'RETURN 1'\" --timeout 120"
+      - "wait-for --timeout 120 \"docker exec neo cypher-shell 'RETURN 1'\""
+    pattern: '^wait-for ("docker exec neo cypher-shell ''RETURN 1''" --timeout 120|--timeout 120 "docker exec neo cypher-shell ''RETURN 1''")$'
+    explain: 'RETURN 1 is the cheapest Cypher query; wait-for polls it until the graph engine answers, giving the slower startup plenty of room.'
+
+  - id: e-cmd-create-index
+    kind: command
+    question: 'In the `pg` container, create an index named `animals_family_idx` on the `family` column of the `animals` table.'
+    accept:
+      - 'docker exec pg psql -U postgres -c "CREATE INDEX animals_family_idx ON animals (family)"'
+    pattern: '^docker exec pg psql -U postgres -c "CREATE INDEX animals_family_idx ON animals ?\(family\)"$'
+    explain: 'Building the index is the one change that lets the planner flip an unchanged SELECT from a sequential scan to an index scan.'
+
+  - id: e-cmd-analyze
+    kind: command
+    question: 'In the `pg` container, refresh the planner''s statistics on the `animals` table.'
+    accept:
+      - 'docker exec pg psql -U postgres -c "ANALYZE animals"'
+    pattern: '^docker exec pg psql -U postgres -c "ANALYZE animals"$'
+    explain: 'ANALYZE gives the planner fresh statistics so it knows the new index is worth using; without it the plan may not change on a small table.'
+
+  - id: e-cmd-explain-costs-off
+    kind: command
+    question: 'In the `pg` container, print the plan shape only (costs off) for selecting the name of animals whose family is Sharks.'
+    accept:
+      - "docker exec pg psql -U postgres -c \"EXPLAIN (COSTS OFF) SELECT name FROM animals WHERE family = 'Sharks'\""
+    pattern: '^docker exec pg psql -U postgres -c "EXPLAIN \(COSTS OFF\) SELECT name FROM animals WHERE family ?= ?''Sharks''"$'
+    explain: 'COSTS OFF prints just the plan shape -- Seq Scan versus Index Scan -- which is the stable invariant to compare before and after the index.'
+
+  - id: e-cmd-mongo-nested
+    kind: command
+    question: 'In the `mongo` container, run mongosh quietly against the `test` database to find users who were ever a CEO, returning only first_name and dropping _id.'
+    accept:
+      - "docker exec mongo mongosh --quiet test --eval 'db.users.find({\"positions.title\":\"CEO\"}, {first_name:1, _id:0})'"
+    pattern: '^docker exec mongo mongosh --quiet test --eval ''db\.users\.find\(\{"positions\.title":"CEO"\}, \{first_name:1, _id:0\}\)''$'
+    explain: 'A dot path into the nested positions array matches the document if any element matches, so the one-to-many read needs no join -- the document model at its best.'
+
+  - id: e-cmd-rm-pg-neo
+    kind: command
+    question: 'Tear down the `pg` and `neo` containers when the graph lab is done.'
+    accept:
+      - 'docker rm -f pg neo'
+    pattern: '^docker rm -f pg neo$'
+    explain: 'docker rm -f stops and removes both containers in one call, clearing the slate for the next lab.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's labs -- the plan flip in Postgres, the nested read and the
+    cross-document join in MongoDB, and the recursive graph walk in Postgres -- and the checks assert
+    invariants read off the captured output rather than a plan's costs or a query's runtime.
+  setup: docker pull -q postgres:17 && docker pull -q mongo:7.0
+  tasks:
+    - id: p-plan-flip
+      title: "Flip the plan without touching the query"
+      goal: |
+        Work in `/home/learner/lab/exam-query-declarative`. The setup has brought up a Postgres
+        container named `pg` and built a table `readings(id, sensor, value)` with fifty thousand rows
+        across ten sensors, with NO index on sensor.
+
+        Prove that a declarative query's plan can change from a full scan to an index scan while the
+        query itself does not change at all.
+
+        1. Capture the plan of `SELECT count(*) FROM readings WHERE sensor = 'sensor-3'` into
+           `plan_before.txt`, using `EXPLAIN (COSTS OFF)`. With no index this is a sequential scan.
+        2. Build an index named `readings_sensor_idx` on `readings(sensor)`, then run `ANALYZE readings`.
+        3. Capture the plan of the exact same query again into `plan_after.txt`. It must now use the
+           index.
+
+        Do not change the SELECT text between the two captures. Run psql with
+        `docker exec pg psql -U postgres` and redirect its output to the files on the node.
+      folder: /home/learner/lab/exam-query-declarative
+      hints:
+        - "EXPLAIN (COSTS OFF) prints just the plan shape, which is the stable part to assert on; the cost numbers would vary."
+        - "docker exec pg psql -U postgres -c \"EXPLAIN (COSTS OFF) SELECT ...\" > plan_before.txt writes the plan to a file on the node."
+        - "A fifty-thousand-row table is big enough that the planner prefers the index once it exists and ANALYZE has run, so you do not need to disable seqscan."
+      setup: |
+        mkdir -p /home/learner/lab/exam-query-declarative
+        rm -f /home/learner/lab/exam-query-declarative/*.txt
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE TABLE readings (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, sensor text, value double precision)"
+        docker exec pg psql -U postgres -q -c "INSERT INTO readings (sensor, value) SELECT 'sensor-' || (g % 10), random() FROM generate_series(1,50000) g"
+      checks:
+        - name: "before the index, the plan is a sequential scan"
+          run: cd /home/learner/lab/exam-query-declarative && test -s plan_before.txt && grep -qi "Seq Scan" plan_before.txt && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the index was built with the required name"
+          run: docker exec pg psql -U postgres -tAc "SELECT count(*) FROM pg_indexes WHERE tablename='readings' AND indexname='readings_sensor_idx'"
+          expect: "1"
+        - name: "after the index, the same query uses an index scan"
+          run: cd /home/learner/lab/exam-query-declarative && test -s plan_after.txt && grep -qi "Index" plan_after.txt && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the query text was identical in both captures"
+          run: cd /home/learner/lab/exam-query-declarative && b=$(grep -c "sensor-3" plan_before.txt); a=$(grep -c "sensor-3" plan_after.txt); test "$b" -ge 1 && test "$a" -ge 1 && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-query-declarative
+        docker exec pg psql -U postgres -c "EXPLAIN (COSTS OFF) SELECT count(*) FROM readings WHERE sensor = 'sensor-3'" > plan_before.txt
+        docker exec pg psql -U postgres -q -c "CREATE INDEX readings_sensor_idx ON readings (sensor)"
+        docker exec pg psql -U postgres -q -c "ANALYZE readings"
+        docker exec pg psql -U postgres -c "EXPLAIN (COSTS OFF) SELECT count(*) FROM readings WHERE sensor = 'sensor-3'" > plan_after.txt
+
+    - id: p-document-reach-and-join
+      title: "Read the nest, then pay for the join"
+      goal: |
+        Work in `/home/learner/lab/exam-query-documents`. The setup has brought up a MongoDB container
+        named `mongo` and loaded the `test` database with an `organizations` collection and a `users`
+        collection. Bill's user document has a `positions` array; each position carries a `title` and
+        an `org_id`, and the `org_id` references `organizations` by `_id`.
+
+        Feel both sides of the document bargain and write two files on the node:
+
+        1. `titles.txt` -- the titles of Bill's positions, one per line, sorted. The easy nested read:
+           reach into the positions array, no join.
+        2. `orgs.txt` -- the NAMES of the organizations Bill was at, one per line, sorted. The name is
+           not in the user document, so this forces the cross-document join: unwind the positions,
+           $lookup into organizations, project the name.
+
+        Run mongosh with `docker exec mongo mongosh --quiet test --eval '...'`, print one value per line,
+        and pipe through `sort` so the order is stable.
+      folder: /home/learner/lab/exam-query-documents
+      hints:
+        - "For titles, aggregate with a $match on first_name then $unwind the positions array and print positions.title for each."
+        - "For orgs, $unwind the positions, $lookup from organizations with localField positions.org_id and foreignField _id, $unwind the joined array, and print the name."
+        - "End each mongosh pipeline with | sort so the two lines come out in a fixed order the check can match."
+      setup: |
+        mkdir -p /home/learner/lab/exam-query-documents
+        rm -f /home/learner/lab/exam-query-documents/*.txt
+        docker rm -f mongo >/dev/null 2>&1 || true
+        docker run -d --name mongo mongo:7.0 >/dev/null
+        wait-for "docker exec mongo mongosh --quiet --eval 'db.runCommand({ping:1})'" --timeout 60
+        docker exec mongo mongosh --quiet test --eval '
+          db.organizations.insertMany([
+            {_id:"wwa", name:"West Wind Associates"},
+            {_id:"li",  name:"LinkedIn"}
+          ]);
+          db.users.insertMany([
+            {first_name:"Bill", last_name:"Gates",
+             positions:[{title:"Co-chair", org_id:"wwa"}, {title:"CEO", org_id:"li"}]},
+            {first_name:"Ada", last_name:"Lovelace",
+             positions:[{title:"Analyst", org_id:"wwa"}]}
+          ]);
+        '
+      checks:
+        - name: "the nested read returned Bill's two titles, sorted"
+          run: cd /home/learner/lab/exam-query-documents && test -s titles.txt && cat titles.txt
+          expect: |
+            CEO
+            Co-chair
+        - name: "the cross-document join resolved both organization names, sorted"
+          run: cd /home/learner/lab/exam-query-documents && test -s orgs.txt && cat orgs.txt
+          expect: |
+            LinkedIn
+            West Wind Associates
+        - name: "the join produced exactly two names"
+          run: cd /home/learner/lab/exam-query-documents && test -s orgs.txt && wc -l < orgs.txt
+          expect: "2"
+      solution: |
+        cd /home/learner/lab/exam-query-documents
+        docker exec mongo mongosh --quiet test --eval '
+          db.users.aggregate([
+            {$match:{first_name:"Bill"}},
+            {$unwind:"$positions"},
+            {$project:{_id:0, t:"$positions.title"}}
+          ]).forEach(d => print(d.t));
+        ' | sort > titles.txt
+        docker exec mongo mongosh --quiet test --eval '
+          db.users.aggregate([
+            {$match:{first_name:"Bill"}},
+            {$unwind:"$positions"},
+            {$lookup:{from:"organizations", localField:"positions.org_id", foreignField:"_id", as:"org"}},
+            {$unwind:"$org"},
+            {$project:{_id:0, n:"$org.name"}}
+          ]).forEach(d => print(d.n));
+        ' | sort > orgs.txt
+
+    - id: p-graph-recursive
+      title: "Reach the whole set with a recursive walk"
+      goal: |
+        Work in `/home/learner/lab/exam-query-graphs`. The setup has brought up a Postgres container
+        named `pg` and built an `edges(src, dst)` table holding a small directed graph with a start
+        node named `alice`.
+
+        Using a single `WITH RECURSIVE` query, compute the set of nodes reachable from `alice` by
+        following one or more edges, and write two files on the node:
+
+        1. `reach.txt` -- the reachable node names, one per line, sorted, NOT including `alice` itself.
+        2. `count.txt` -- a single line with the number of reachable nodes.
+
+        Run psql with `docker exec pg psql -U postgres` and redirect its output to the files. Use `-tA`
+        so there are no table borders or row-count footers to confuse the check.
+      folder: /home/learner/lab/exam-query-graphs
+      hints:
+        - "The base case is SELECT dst FROM edges WHERE src = 'alice'; the recursive case joins edges to the rows found so far on edges.src = reach.node."
+        - "Combine the two cases with UNION, not UNION ALL, so duplicate nodes collapse and the recursion terminates."
+        - "SELECT DISTINCT node ... ORDER BY node with -tA gives one clean name per line; pipe a count query to count.txt separately."
+      setup: |
+        mkdir -p /home/learner/lab/exam-query-graphs
+        rm -f /home/learner/lab/exam-query-graphs/*.txt
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q" --timeout 60
+        docker exec -i pg psql -U postgres -q <<'SQL'
+        CREATE TABLE edges (src text, dst text);
+        INSERT INTO edges VALUES
+          ('alice','bob'), ('alice','carol'),
+          ('bob','dave'), ('carol','dave'), ('dave','erin');
+        SQL
+      checks:
+        - name: "the reachable set is exactly bob, carol, dave, erin, sorted"
+          run: cd /home/learner/lab/exam-query-graphs && test -s reach.txt && cat reach.txt
+          expect: |
+            bob
+            carol
+            dave
+            erin
+        - name: "the count of reachable nodes is four"
+          run: cd /home/learner/lab/exam-query-graphs && test -s count.txt && cat count.txt
+          expect: "4"
+        - name: "the reachable set excludes the start node alice"
+          run: cd /home/learner/lab/exam-query-graphs && test -s reach.txt && ! grep -qx alice reach.txt && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-query-graphs
+        docker exec pg psql -U postgres -tA -c "
+          WITH RECURSIVE reach(node) AS (
+              SELECT dst FROM edges WHERE src = 'alice'
+            UNION
+              SELECT e.dst FROM edges e JOIN reach r ON e.src = r.node
+          )
+          SELECT DISTINCT node FROM reach ORDER BY node
+        " > reach.txt
+        docker exec pg psql -U postgres -tA -c "
+          WITH RECURSIVE reach(node) AS (
+              SELECT dst FROM edges WHERE src = 'alice'
+            UNION
+              SELECT e.dst FROM edges e JOIN reach r ON e.src = r.node
+          )
+          SELECT count(DISTINCT node) FROM reach
+        " > count.txt

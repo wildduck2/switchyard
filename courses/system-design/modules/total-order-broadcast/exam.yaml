@@ -1,0 +1,508 @@
+id: total-order-broadcast-exam
+title: "[[total-order-broadcast]] exam: Total-order broadcast"
+intro: |
+  This module's lessons define total-order broadcast by its two promises, prove it is equivalent to
+  consensus, and build a linearizable key-value store on top of it. The practical part rebuilds those
+  results on a shared append-only log held in a Docker volume: replicas that apply the same operations
+  in different orders diverge, every node that reads the one agreed log decides the same first message,
+  and a unique-username claim is won by whoever the log orders first, with every replica agreeing.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-two-properties
+    question: 'Which pair of properties defines total-order broadcast?'
+    options:
+      - text: 'Reliable delivery (a message delivered to one surviving node is delivered to all) and totally ordered delivery (every node delivers messages in the same order)'
+        correct: true
+      - 'Low latency and high throughput, measured at the 99th percentile'
+      - 'FIFO delivery per sender and at-least-once delivery'
+      - 'Delivery in timestamp order with no message delivered twice'
+    explain: 'Total-order broadcast is defined by exactly two safety properties. Reliable delivery means no message is lost between surviving nodes; totally ordered delivery means one global order every node obeys. Latency and throughput are implementation qualities, FIFO per sender is strictly weaker, and timestamp order is not reliable because clocks disagree.'
+
+  - id: e-receive-vs-deliver
+    question: 'A node receives message m4 off the network before it has received m2 and m3. Under total-order broadcast, what must it do?'
+    options:
+      - text: 'Buffer m4 and hold it back; deliver it to the application only after m2 and m3 have been delivered, so the global order is preserved'
+        correct: true
+      - 'Deliver m4 immediately, since it has arrived, and deliver m2 and m3 whenever they turn up'
+      - 'Drop m4, because receiving it out of order means it was corrupted'
+      - 'Deliver m4 but mark it provisional and reorder the application''s view later'
+    explain: 'Receiving bytes and delivering a message to the application are different events, and the ordering guarantee lives at delivery. The network may reorder packets, so a node must buffer a later message until its turn comes in the agreed order. Delivering early would let this node see m4 before m2 while another sees m2 first, breaking total order, and there is no retroactive reordering of what the application has seen.'
+
+  - id: e-order-not-set
+    question: 'Two replicas both deliver the same set of operations -- Set(1), Add(10), Mul(2) -- but one delivers Mul before Add. What happens, and what does it show?'
+    options:
+      - text: 'They diverge (22 versus 12); it shows reliable delivery of the same set is not enough, because operations do not commute, so identical state requires the same order'
+        correct: true
+      - 'They converge, because they processed the same set of operations'
+      - 'They diverge, but only because one of them dropped a message'
+      - 'The multiply is rejected as a duplicate, so both end at 11'
+    explain: 'Both replicas got all three messages, so reliable delivery held completely, yet they ended at different values because Add and Mul do not commute: (1+10)*2 = 22 but (1*2)+10 = 12. State machine replication insists on the same operations in the same order, not merely the same set; the ordering is part of the input.'
+
+  - id: e-append-only
+    question: 'Why can total-order broadcast never reorder, remove, or insert before a message that has already been delivered?'
+    options:
+      - text: 'A node that has read up to position n must be able to trust that prefix forever; the log grows only at the end, so every node agrees on everything through n, and compensation is done by appending, not rewriting'
+        correct: true
+      - 'Because the messages are encrypted and cannot be edited'
+      - 'It can reorder, as long as it does so on every node at once'
+      - 'Because reordering would change the wall-clock timestamps, which are immutable'
+    explain: 'The order is fixed at delivery and the log is append-only. That immutability of the delivered prefix is what makes the log a single source of truth: once a node has read through position n, no later event changes its view of that prefix. A wrong earlier message is fixed by appending a compensating message, not by swapping it out as an ordinary database would.'
+
+  - id: e-log-is-primitive
+    question: 'The lesson says "the log is not a metaphor, it is the primitive". What is the exact correspondence?'
+    options:
+      - text: '"Append to the log" is broadcast a message, "read the next entry" is deliver the next message; every node reading the one log from the front in order is total-order broadcast'
+        correct: true
+      - 'The log is a convenient diagram; the real primitive is a message queue with per-sender FIFO'
+      - 'The log is only an implementation detail of Kafka and does not generalise'
+      - 'The log stores timestamps, and delivery order is computed by sorting them'
+    explain: 'Total-order broadcast and a shared append-only log are the same object. Broadcasting a message is appending it; delivering the next message is reading the next entry. A Kafka partition, a Raft log, and a replication stream are all this primitive with extra features bolted on.'
+
+  - id: e-not-timestamp
+    question: 'Why is sorting messages by a wall-clock timestamp not a total order you can rely on?'
+    options:
+      - text: 'Clocks on different nodes disagree and can run backwards, so timestamps do not yield one agreed sequence; the order in total-order broadcast is an agreed position decided by the protocol, not read off a clock'
+        correct: true
+      - 'Timestamps are too coarse, so many messages share one and cannot be ordered'
+      - 'Sorting is too slow to do on every message'
+      - 'It works fine as long as every node runs NTP'
+    explain: 'Timestamp ordering fails because clocks disagree and two messages can carry the same or out-of-sequence timestamps. Total order is an agreed sequence the protocol produces, not a function of anyone''s clock, which is why building it is as hard as consensus.'
+
+  - id: e-stronger-than-causal
+    question: 'How does total-order broadcast differ from FIFO and causal broadcast, and why is the difference the hard part?'
+    options:
+      - text: 'FIFO orders only one sender''s messages and causal orders only happens-before pairs, both leaving concurrent messages free to interleave differently on different nodes; total-order orders even concurrent messages identically everywhere, which is equivalent to consensus'
+        correct: true
+      - 'They are the same; the names are interchangeable'
+      - 'Total-order is weaker because it only orders messages from one sender'
+      - 'Causal broadcast is strictly stronger than total-order broadcast'
+    explain: 'FIFO and causal both leave concurrent messages free to interleave differently on different nodes, which is exactly where two replicas diverge. Total-order broadcast fixes even concurrent messages into one order everywhere, and that extra strength is what makes it equivalent to consensus and strictly harder.'
+
+  - id: e-smr
+    question: 'State machine replication keeps replicas identical under what conditions?'
+    options:
+      - text: 'Every replica starts in the same state, applies the same operations in the same order, and each operation is deterministic -- then every replica ends in the same state'
+        correct: true
+      - 'Every replica periodically gossips its state and takes the newest value per key'
+      - 'A background job copies the leader''s state to the followers on a timer'
+      - 'Every replica applies the same set of operations, in any order'
+    explain: 'Same start, same deterministic operations, same order gives the same final state. Drop "same order" and the conclusion collapses because operations rarely commute. Total-order broadcast is precisely the primitive that supplies the order state machine replication needs.'
+
+  - id: e-consensus-properties
+    question: 'Which set of properties specifies the consensus problem?'
+    options:
+      - text: 'Validity (the decided value was proposed), integrity (decide at most once), agreement (no two nodes decide differently), and termination (every non-crashed node eventually decides)'
+        correct: true
+      - 'Durability, atomicity, isolation, and consistency'
+      - 'Low latency, high availability, partition tolerance, and strong consistency'
+      - 'Every node proposes a value and the average of the proposals is decided'
+    explain: 'Consensus is validity, integrity, agreement, and termination. Validity forbids inventing a value, integrity forbids changing your mind, agreement forbids two nodes deciding differently, and termination is the liveness requirement. Averaging violates validity, and the ACID properties describe a transaction, not agreement.'
+
+  - id: e-consensus-from-broadcast
+    question: 'You have total-order broadcast and want to decide one value. Why does "everyone broadcasts their proposal and takes the first delivered message as the decision" satisfy agreement and validity?'
+    options:
+      - text: 'Total order means every node delivers the same first message, so all decide the same value (agreement), and that first message was some node''s proposal, so the decided value was proposed (validity)'
+        correct: true
+      - 'Because the broadcast sorts proposals alphabetically, so everyone picks the smallest'
+      - 'Because only one node is allowed to broadcast, so there is one possible decision'
+      - 'Because each node picks its own first message and the network makes them match by luck'
+    explain: 'The construction leans on one property: every node delivers in the same order, so the first delivered message is identical everywhere -- that shared message is the decision (agreement), and it was some node''s proposal (validity). The order the broadcast chose is irrelevant; only that it is the same order for everyone.'
+
+  - id: e-broadcast-from-consensus
+    question: 'How do you build total-order broadcast out of a consensus primitive?'
+    options:
+      - text: 'Run one consensus instance per log position; instance k decides the message at position k, and a node whose proposal loses a slot retries in the next one'
+        correct: true
+      - 'Run consensus once to elect a leader, who then sends messages over plain TCP in any order it likes'
+      - 'Have every node broadcast and sort the messages by the sender''s node id'
+      - 'You cannot; consensus is strictly weaker than total-order broadcast'
+    explain: 'A shared log is a sequence of positions, so run one consensus instance per position: agreement per instance means every node gets the same value at every position, which is totally ordered delivery. A node whose message loses a slot retries in the next. This is the structure of multi-Paxos and Raft, with a leader as the optimization that decides most slots in one round trip, so the two problems are equivalent.'
+
+  - id: e-flp-on-log
+    question: 'Total-order broadcast is equivalent to consensus, and consensus is subject to FLP. What does that imply, and how do real systems cope?'
+    options:
+      - text: 'No deterministic shared log exists in a purely asynchronous, crash-prone system; real systems assume partial synchrony and use timeouts as a failure detector, sacrificing liveness (progress may stall) but never safety (they never decide wrongly)'
+        correct: true
+      - 'FLP applies only to consensus, not to the log, because the log is built differently'
+      - 'It means consensus is impossible in practice, so all real systems give up on agreement'
+      - 'Real systems defeat FLP by using faster networks, which make message delay bounded'
+    explain: 'Equivalence transfers FLP to the log: in a purely asynchronous system where a node may crash, no deterministic algorithm guarantees both safety and termination, because a crashed node is indistinguishable from a slow one. Systems weaken the asynchrony assumption with partial synchrony and timeout-based failure detectors; the property that bends is liveness, while safety is always preserved. Faster hardware makes stalls rarer but never bounds delay provably.'
+
+  - id: e-minority-refuses
+    question: 'Why does a consensus-backed log refuse writes on the minority side of a partition instead of accepting them?'
+    options:
+      - text: 'To preserve agreement it must not decide on the minority side, so it stalls there rather than risk two nodes deciding differently -- the deliberate choice to sacrifice liveness for safety that FLP forces'
+        correct: true
+      - 'Because the minority side has no disk to write to'
+      - 'Because the majority side physically blocks the minority''s network'
+      - 'It does accept them, and reconciles later by taking the newest timestamp'
+    explain: 'A consensus system keeps safety by never deciding without a majority, so the minority side cannot make progress and looks unavailable rather than inconsistent. That is CAP in work clothes: during a partition it chooses to stall writes it cannot safely order over risking disagreement.'
+
+  - id: e-writes-converge
+    question: 'In the linearizable store built on the log, why do all replicas end up holding identical state?'
+    options:
+      - text: 'Every mutation flows through the log, so each replica delivers the same commands in the same order and applies each deterministically -- state machine replication'
+        correct: true
+      - 'Replicas gossip their maps and take the majority value per key'
+      - 'Clients write to all replicas at once over separate connections'
+      - 'A background job compares replicas and copies the newest value everywhere'
+    explain: 'A client never touches a replica''s map directly; the only way state changes is by delivering a log entry. Since total-order broadcast delivers the same commands in the same order and each is deterministic, every replica walks the identical sequence of states and ends equal byte for byte. Gossip and repair jobs are how weaker systems approximate this without a log.'
+
+  - id: e-unique-claim
+    question: 'Two users broadcast a claim for the username "alice". How does the log make exactly one win, with every replica agreeing?'
+    options:
+      - text: 'The log puts the two claims in one agreed order; every replica delivers them in that order and applies "succeed only if still unowned", so the first claim wins everywhere and the second loses everywhere'
+        correct: true
+      - 'Each replica picks a winner at random and they reconcile later'
+      - 'The user with the lower id always wins, by comparing ids at read time'
+      - 'Both claims succeed and the store keeps two owners for alice'
+    explain: 'Compare-and-set becomes trivial with a total order. Both claims enter the log, which fixes one order; every replica applies the deterministic rule "succeed only if the key is still unowned". The claim delivered first finds alice free and wins, the second finds it taken and loses, and because the order is identical everywhere the winner is identical everywhere -- a linearizable compare-and-set with no coordination beyond the log.'
+
+  - id: e-stale-read
+    question: 'Why is a plain local read of a replica not linearizable, and what is the fix?'
+    options:
+      - text: 'A replica can be behind on the log, so its local state misses writes committed at later positions; the fix is to sync -- catch up to the log''s tail (or sequence the read through the log) before answering'
+        correct: true
+      - 'Local reads are fine; linearizability only constrains writes'
+      - 'Local reads return future values, so you must wait for them to settle'
+      - 'The fix is to read from two replicas and average the results'
+    explain: 'Totally ordered delivery guarantees order, not currency. A replica at position 5 while the log is at 9 holds a consistent but stale view and a local read misses writes 6 through 9. That is sequential consistency, not linearizability, which must behave like a single up-to-date copy. The fix is to sync the read to the log tail -- append the read or a marker and wait for it, or read from a known-current leader.'
+
+  - id: e-write-ack
+    question: 'After a client broadcasts a write through the log, how does it learn the write''s outcome (its position, or whether its claim won)?'
+    options:
+      - text: 'It waits until its own message is delivered back to it; only then does it know the write''s position and can read the outcome -- this wait is where a consensus write''s latency lives'
+        correct: true
+      - 'The broadcast call returns the position synchronously, before any node delivers the message'
+      - 'It never finds out; log writes are fire-and-forget'
+      - 'It polls a central coordinator that tracks every write''s status out of band'
+    explain: 'Total-order broadcast is asynchronous about your own writes: broadcasting hands the message to the protocol but does not reveal its position, which is fixed only when the message is ordered and delivered. The client waits for its own message to come back, and at that moment knows everything ordered before it and the result. That round trip to a majority is the cost of a strongly consistent write.'
+
+  - id: e-order-not-freshness
+    question: 'What does total-order broadcast give a passive reader, and what does it not?'
+    options:
+      - text: 'It gives ordering, not freshness: a crashed, partitioned, or slow replica has a consistent but frozen view and is within the guarantee, so currency must be enforced on the read path by syncing to the tail'
+        correct: true
+      - 'It gives both ordering and freshness, so any local read is always current'
+      - 'It gives freshness but not ordering, so reads are current but may be out of order'
+      - 'It gives neither; a reader must contact every replica'
+    explain: 'Totally ordered delivery forces order, not currency. A replica that stopped delivering is consistent but frozen and perfectly within the guarantee. Freshness is a read-path discipline -- sync to the tail -- which is why a linearizable read costs more than a stale one even in a healthy system.'
+
+  - id: e-three-read-ways
+    question: 'The lesson gives three ways to do a linearizable read. What do they have in common?'
+    options:
+      - text: 'They all make sure you have delivered everything ordered before the read: sequence the read through the log, append a no-op marker and wait for it, or read from a replica (the leader) known to be current'
+        correct: true
+      - 'They all read from two replicas and compare, taking the value that matches'
+      - 'They all add a wall-clock timestamp to the read and sort by it'
+      - 'They all skip the log and read directly from durable storage'
+    explain: 'Sequencing the read through the log, waiting for a sync marker, and reading from a known-current leader are the same idea: do not answer until you have caught up to the log position that defines "now". Raft''s read-index and leader leases are the third form in production.'
+
+  - id: e-no-direct-write
+    question: 'Why must a client never write directly to a replica''s local state, only through the log?'
+    options:
+      - text: 'The moment one mutation bypasses the log it is not in the one agreed order every other replica replays, so replicas can diverge; routing all mutation through delivered log commands is the entire reason they stay identical'
+        correct: true
+      - 'Direct writes are slower than log writes, so they are discouraged for performance'
+      - 'A replica''s local state is read-only and rejects writes'
+      - 'Direct writes work, as long as the client writes to all replicas'
+    explain: 'All mutation must flow through delivered log commands. A change that bypasses the log is not in the order the other replicas replay, so they diverge. That discipline -- state changes only by delivering a log entry -- is what makes the replicas provably equal.'
+
+  - id: e-costlier-read
+    question: 'Why does a linearizable read cost more than a stale local read even when nothing is broken?'
+    options:
+      - text: 'It has to sync to the log tail before answering, so it pays a round trip to confirm it has seen everything ordered before it, while a stale read just returns whatever the replica happens to hold'
+        correct: true
+      - 'It has to decrypt the value, which a stale read skips'
+      - 'It reads from disk while a stale read reads from memory'
+      - 'There is no difference in cost; both are local lookups'
+    explain: 'The log gives order, not freshness, so a linearizable read must catch up to the tail -- a sync that costs a round trip -- before it can behave like a single current copy. A stale read skips that and returns the replica''s possibly-behind view, which is the cheap escape hatch for applications that tolerate staleness.'
+
+  - id: e-decision-was-proposed
+    question: 'In "decide = the first delivered message", why is the decided value guaranteed to be one that was actually proposed?'
+    options:
+      - text: 'The first delivered message is itself some node''s broadcast proposal, so whatever the agreed order happened to be, its first element was proposed by someone -- that is validity'
+        correct: true
+      - 'Because the protocol discards any message that was not proposed before deciding'
+      - 'Because the decided value is computed as a function of all proposals'
+      - 'Because only valid values can be delivered; invalid ones are filtered at receipt'
+    explain: 'The decision is literally the first message in the agreed order, and every message in the order is a proposal some node broadcast. So the decided value was proposed -- validity -- regardless of which order the broadcast chose. The construction never invents a value.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the Rust crate''s tests the quiet way the lessons use to confirm two replicas converge on the same log and diverge on a reordered one.'
+    accept:
+      - cargo test -q
+    pattern: '^cargo test -q$'
+    explain: 'cargo test compiles the crate and runs its tests; -q keeps the output to the pass/fail summary, which is how every lesson in this module checks its state machine.'
+
+  - id: e-cmd-mkdir-crate
+    kind: command
+    question: 'Make the directory for the state-machine crate the first lesson builds, including its `src` folder, at `~/lab/tob/sm/src` (create parents as needed).'
+    accept:
+      - mkdir -p ~/lab/tob/sm/src
+    pattern: '^mkdir -p ~/lab/tob/sm/src$'
+    explain: 'mkdir -p creates the crate directory and its src folder in one step, the first move of each Rust lab in this module.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'In the practical''s log lab, create the Docker network `tobnet` that the replica containers share.'
+    accept:
+      - docker network create tobnet
+    pattern: '^docker network create tobnet$'
+    explain: 'The replicas sit on one user-defined network so they can share the volume that stands in for the single agreed log.'
+
+  - id: e-cmd-volume-create
+    kind: command
+    question: 'Create the Docker volume `tobvol` that holds the shared append-only log the replicas read.'
+    accept:
+      - docker volume create tobvol
+    pattern: '^docker volume create tobvol$'
+    explain: 'The shared volume mounted at /shared is the lab''s stand-in for the one agreed log; every replica reads the same file from it.'
+
+  - id: e-cmd-run-replica
+    kind: command
+    question: 'Start a replica container named `r1` in the background from `alpine:3.21`, on network `tobnet`, with volume `tobvol` mounted at `/shared`, kept alive with `tail -f /dev/null`.'
+    accept:
+      - docker run -d --name r1 --network tobnet -v tobvol:/shared alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name r1 --network tobnet -v tobvol:/shared alpine:3\.21 tail -f /dev/null$'
+    explain: 'The replica is a plain Alpine container that just stays up (tail -f /dev/null) so later commands can exec into it; -d returns immediately, and the shared volume gives it the log.'
+
+  - id: e-cmd-wait-replica
+    kind: command
+    question: 'Wait up to 30 seconds for the `r1` container to be runnable, polling `docker exec r1 true` rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec r1 true" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec r1 true"'
+    pattern: '^wait-for ("docker exec r1 true" --timeout 30|--timeout 30 "docker exec r1 true")$'
+    explain: 'wait-for polls until the container accepts an exec, instead of betting a fixed sleep on how fast it starts.'
+
+  - id: e-cmd-broadcast-claim
+    kind: command
+    question: 'Broadcast a claim by appending the line `claim alice user1` to the shared log at `/shared/log` from inside `r1`.'
+    accept:
+      - docker exec r1 sh -c 'echo "claim alice user1" >> /shared/log'
+    pattern: '^docker exec r1 sh -c ''echo "claim alice user1" >> /shared/log''$'
+    explain: 'Appending to the shared log is the lab''s "broadcast": it adds the message at the end of the one agreed order, where every replica will deliver it.'
+
+  - id: e-cmd-decide
+    kind: command
+    question: 'From node `n1`, run the `decide.sh` script that reads the decision -- the first delivered message -- off the shared log.'
+    accept:
+      - docker exec n1 sh /shared/decide.sh
+    pattern: '^docker exec n1 sh /shared/decide\.sh$'
+    explain: 'decide.sh prints the first line of the agreed log, which every node reads identically, so every node decides the same value.'
+
+  - id: e-cmd-apply-log
+    kind: command
+    question: 'Deliver the agreed-order log to replica `r1` by running `apply.sh` on `/shared/log_ordered` inside the container.'
+    accept:
+      - docker exec r1 sh /shared/apply.sh /shared/log_ordered
+    pattern: '^docker exec r1 sh /shared/apply\.sh /shared/log_ordered$'
+    explain: 'apply.sh replays the operations in the file in order and prints the register, which is how the lab shows that the order, not the set, decides the final state.'
+
+  - id: e-cmd-net-rm
+    kind: command
+    question: 'Tear down the `tobnet` network at the end of the lab.'
+    accept:
+      - docker network rm tobnet
+    pattern: '^docker network rm tobnet$'
+    explain: 'Removing the user-defined network is the cleanup step once the replica containers are gone, so the next run starts clean.'
+
+practical:
+  intro: |
+    Each task rebuilds a result from the lessons on a shared append-only log held in a Docker volume --
+    the lab''s stand-in for total-order broadcast. Replica containers read the one log and capture their
+    outcome with `cap`, so the checks assert an invariant rather than racing which append landed first.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-order-decides-state
+      title: "Same set, different order, different state"
+      goal: |
+        The setup has built two replica containers `r1` and `r2` on network `tobnet`, sharing a volume
+        at `/shared`. The volume holds `apply.sh` (replays a log of operations against an integer
+        register and prints `x=<value> applied=<count>`), the agreed log `log_ordered` (`set 1`,
+        `add 10`, `mul 2`) and the same three operations reordered in `log_reordered` (`set 1`, `mul 2`,
+        `add 10`). Both result files `/shared/r1.result` and `/shared/r2.result` start at `none`.
+
+        Show that the order, not the set, decides the final state:
+
+        1. On `r1`, deliver the agreed order: `apply.sh /shared/log_ordered`. Write the register value
+           it prints into `/shared/r1.result`, and capture it as event `ordered` with `x=<value>`.
+        2. On `r2`, deliver the same three operations reordered: `apply.sh /shared/log_reordered`.
+           Write its register value into `/shared/r2.result`, and capture it as event `reordered` with
+           `x=<value>`.
+
+        The agreed order reaches 22 and the reordered one reaches 12 -- the replicas diverge on the same
+        set of operations.
+      hints:
+        - "Parse the register out of the script's output: `xo=$(docker exec r1 sh /shared/apply.sh /shared/log_ordered | sed -n 's/^x=\\([0-9-]*\\).*/\\1/p')`."
+        - "Record each result into its file and the evidence: `docker exec r1 sh -c \"echo $xo > /shared/r1.result\"` then `cap ordered x=$xo`."
+        - "Add and Mul do not commute: (1+10)*2 is 22 but (1*2)+10 is 12, so the two replicas must end at different numbers."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f r1 r2 >/dev/null 2>&1 || true
+        docker network rm tobnet >/dev/null 2>&1 || true
+        docker volume rm tobvol >/dev/null 2>&1 || true
+        docker network create tobnet >/dev/null
+        docker volume create tobvol >/dev/null
+        docker run -d --name r1 --network tobnet -v tobvol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name r2 --network tobnet -v tobvol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec r1 true" --timeout 30
+        docker exec -i r1 sh -c 'cat > /shared/apply.sh' <<'EOF'
+        x=0
+        n=0
+        while read -r op arg; do
+          case "$op" in
+            set) x="$arg" ;;
+            add) x=$((x + arg)) ;;
+            mul) x=$((x * arg)) ;;
+            *) continue ;;
+          esac
+          n=$((n + 1))
+        done < "$1"
+        echo "x=$x applied=$n"
+        EOF
+        docker exec -i r1 sh -c 'cat > /shared/log_ordered' <<'EOF'
+        set 1
+        add 10
+        mul 2
+        EOF
+        docker exec -i r1 sh -c 'cat > /shared/log_reordered' <<'EOF'
+        set 1
+        mul 2
+        add 10
+        EOF
+        docker exec r1 sh -c 'echo none > /shared/r1.result; echo none > /shared/r2.result'
+      checks:
+        - name: "the agreed in-order log reaches 22"
+          run: assert-evidence ordered --where x=22 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the same operations reordered reach 12, not 22"
+          run: assert-evidence reordered --where x=12 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the two replicas hold different state"
+          run: docker exec r1 sh -c '[ "$(cat /shared/r1.result)" != "$(cat /shared/r2.result)" ] && echo DIVERGED || echo SAME'
+          expect: DIVERGED
+          within: 15
+      solution: |
+        xo=$(docker exec r1 sh /shared/apply.sh /shared/log_ordered | sed -n 's/^x=\([0-9-]*\).*/\1/p')
+        docker exec r1 sh -c "echo $xo > /shared/r1.result"
+        cap ordered x=$xo
+        xd=$(docker exec r2 sh /shared/apply.sh /shared/log_reordered | sed -n 's/^x=\([0-9-]*\).*/\1/p')
+        docker exec r2 sh -c "echo $xd > /shared/r2.result"
+        cap reordered x=$xd
+
+    - id: p-first-delivered-decides
+      title: "Every node decides the first delivered message"
+      goal: |
+        The setup has built three nodes `n1`, `n2`, `n3` on network `tobnet`, sharing a volume at
+        `/shared` with an empty log `/shared/log` and `decide.sh` (prints the first line of the log).
+        Build consensus on top of the log: every node broadcasts a proposal, and every node decides the
+        first delivered message.
+
+        1. Broadcast the three proposals into the one agreed log, in this order: `banana` from `n2`,
+           then `apple` from `n1`, then `cherry` from `n3` (append each as a line to `/shared/log`).
+        2. From each node, run `decide.sh` to read the first delivered message, and capture it as event
+           `decision` with `who=<node> value=<the value>`.
+
+        Every node delivers the same first message, so every node decides `banana` -- agreement -- and
+        that value was one that was proposed -- validity.
+      hints:
+        - "Broadcast = append to the shared log: `docker exec n2 sh -c 'echo banana >> /shared/log'`, then apple from n1, then cherry from n3, in that order."
+        - "Decide and capture per node: `d1=$(docker exec n1 sh /shared/decide.sh); cap decision who=n1 value=$d1`."
+        - "The agreed order is whatever the appends make it; here banana goes in first, so decide.sh returns banana on every node."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm tobnet >/dev/null 2>&1 || true
+        docker volume rm tobvol >/dev/null 2>&1 || true
+        docker network create tobnet >/dev/null
+        docker volume create tobvol >/dev/null
+        docker run -d --name n1 --network tobnet -v tobvol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name n2 --network tobnet -v tobvol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name n3 --network tobnet -v tobvol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec n1 true" --timeout 30
+        docker exec -i n1 sh -c 'cat > /shared/decide.sh' <<'EOF'
+        head -n 1 /shared/log
+        EOF
+        docker exec n1 sh -c ': > /shared/log'
+      checks:
+        - name: "all three nodes decided the first delivered message"
+          run: assert-evidence decision --where value=banana --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a second node independently decides the same first value"
+          run: docker exec n2 sh /shared/decide.sh
+          expect: banana
+          within: 15
+        - name: "the decided value is one that was proposed (validity)"
+          run: docker exec n1 sh -c 'grep -Fxq banana /shared/log && echo PROPOSED'
+          expect: PROPOSED
+          within: 15
+      solution: |
+        docker exec n2 sh -c 'echo banana >> /shared/log'
+        docker exec n1 sh -c 'echo apple >> /shared/log'
+        docker exec n3 sh -c 'echo cherry >> /shared/log'
+        d1=$(docker exec n1 sh /shared/decide.sh); cap decision who=n1 value=$d1
+        d2=$(docker exec n2 sh /shared/decide.sh); cap decision who=n2 value=$d2
+        d3=$(docker exec n3 sh /shared/decide.sh); cap decision who=n3 value=$d3
+
+    - id: p-unique-claim
+      title: "A unique claim the log orders for you"
+      goal: |
+        The setup has built two replica containers `r1` and `r2` on network `tobnet`, sharing a volume
+        at `/shared` with an empty log `/shared/log` and `apply.sh` (replays the claims in the log and
+        prints the owner of a given key, first claim wins). Register a unique username through the log.
+
+        1. Broadcast two claims for `alice` into the one agreed log, in this order: `claim alice user1`
+           from `r1`, then `claim alice user2` from `r2` (append each as a line to `/shared/log`).
+        2. From each replica, run `apply.sh alice` to resolve the owner, and capture it as event `owner`
+           with `who=<replica> owner=<the owner>`.
+
+        Both claims enter the log, but the first in the agreed order wins, and every replica agrees that
+        `alice` belongs to `user1`.
+      hints:
+        - "Broadcast = append to the shared log: `docker exec r1 sh -c 'echo \"claim alice user1\" >> /shared/log'`, then user2 from r2."
+        - "Resolve and capture per replica: `o1=$(docker exec r1 sh /shared/apply.sh alice); cap owner who=r1 owner=$o1`."
+        - "apply.sh takes the first claim for the key as the owner, so whoever the log orders first wins on every replica."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f r1 r2 >/dev/null 2>&1 || true
+        docker network rm tobnet >/dev/null 2>&1 || true
+        docker volume rm tobvol >/dev/null 2>&1 || true
+        docker network create tobnet >/dev/null
+        docker volume create tobvol >/dev/null
+        docker run -d --name r1 --network tobnet -v tobvol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name r2 --network tobnet -v tobvol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec r1 true" --timeout 30
+        docker exec -i r1 sh -c 'cat > /shared/apply.sh' <<'EOF'
+        key="$1"
+        owner=""
+        while read -r op k o rest; do
+          [ "$op" = claim ] || continue
+          [ "$k" = "$key" ] || continue
+          if [ -z "$owner" ]; then owner="$o"; fi
+        done < /shared/log
+        printf '%s\n' "$owner"
+        EOF
+        docker exec r1 sh -c ': > /shared/log'
+      checks:
+        - name: "both replicas resolve alice to the same owner"
+          run: assert-evidence owner --where owner=user1 --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the live replica reports the first claimant as owner"
+          run: docker exec r1 sh /shared/apply.sh alice
+          expect: user1
+          within: 15
+        - name: "both claims were broadcast to the one log, yet only the first owns the key"
+          run: docker exec r2 sh -c 'grep -c "^claim alice " /shared/log'
+          expect: "2"
+          within: 15
+      solution: |
+        docker exec r1 sh -c 'echo "claim alice user1" >> /shared/log'
+        docker exec r2 sh -c 'echo "claim alice user2" >> /shared/log'
+        o1=$(docker exec r1 sh /shared/apply.sh alice); cap owner who=r1 owner=$o1
+        o2=$(docker exec r2 sh /shared/apply.sh alice); cap owner who=r2 owner=$o2

@@ -1,0 +1,529 @@
+id: exactly-once-and-checkpointing-exam
+title: "[[exactly-once-and-checkpointing]] exam: Exactly-once and checkpointing"
+intro: |
+  This module's lessons build a stateful stream operator that checkpoints its state bound to the input
+  offset, fix the replay that re-emits output with an idempotent and a transactional sink, and then run
+  the whole machine through a crash and recover it exactly once. The practical part rebuilds those labs:
+  an atomic checkpoint restored from a file, a replay written exactly once into an idempotent Redis sink,
+  and a stream job crashed mid-stream and recovered to the ground truth.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-state-plus-offset
+    question: 'A checkpoint for a running per-key count saves the operator state. Why does it also save the input offset that state reflects?'
+    options:
+      - text: 'Recovery resumes reading from the saved offset, so without it a restart either re-reads records already folded into the restored state (doubling counts) or skips records that were never folded in (losing counts) -- the state is meaningless without the position it corresponds to'
+        correct: true
+      - 'The offset is only monitoring metadata; the restored state alone recovers correctly'
+      - 'The offset lets the operator compress the state so it fits in storage'
+      - 'Saving the offset lets the processor skip the checkpoint when the offset has not moved'
+    explain: 'A checkpoint''s state is exactly the result of replaying the log up to some offset. Recovery restores that state and replays from the same offset forward, so a wrong or missing offset makes the replay re-count records already in the state or jump past records that are not. The (state, offset) pair is the atomic unit; neither half is useful without the other.'
+
+  - id: e-temp-rename
+    question: 'The operator writes each checkpoint to a temp file and then renames it over the real file. What does the rename buy?'
+    options:
+      - text: 'Atomicity: a reader sees either the complete old checkpoint or the complete new one, never a half-written mix, and a crash mid-write leaves the previous good checkpoint intact'
+        correct: true
+      - 'Speed: renaming is faster than writing, so the checkpoint interval can be shorter'
+      - 'Compression: the rename deduplicates identical checkpoints to save disk'
+      - 'Ordering: it guarantees checkpoints are applied in offset order during recovery'
+    explain: 'If state and offset were written in two steps into the live file, a crash between them would leave a checkpoint whose halves disagree, and recovery trusts that corrupt pair. Writing to a temp file and renaming makes the swap atomic within the filesystem, so the checkpoint is all-or-nothing.'
+
+  - id: e-disagreeing-worse
+    question: 'The lesson says a checkpoint whose state and offset disagree is worse than having no checkpoint at all. Why worse?'
+    options:
+      - text: 'Recovery trusts the checkpoint, so a disagreeing pair makes it resume from a position that does not match the restored state, silently doubling or losing records; with no checkpoint it would simply replay from the start'
+        correct: true
+      - 'A disagreeing checkpoint takes more disk than a correct one, so it wastes space'
+      - 'A disagreeing checkpoint cannot be read back, so recovery crashes immediately and loudly'
+      - 'There is no difference; a disagreeing checkpoint recovers the same as none'
+    explain: 'The danger is that recovery does not second-guess the checkpoint -- it restores the state and resumes at the saved offset as if they belong together. When they do not, the result is wrong but looks fine. A missing checkpoint at least fails safe by replaying from the beginning.'
+
+  - id: e-barrier
+    question: 'In a multi-operator dataflow, how does a barrier (Chandy-Lamport, Flink) produce a consistent global snapshot without stopping the stream?'
+    options:
+      - text: 'A barrier is injected at a chosen offset and flows in-band with the records; each operator snapshots its state when the barrier reaches it and forwards it, so every operator cuts the stream at the same logical point even though they snapshot at different wall-clock moments'
+        correct: true
+      - 'A coordinator pauses every operator at the same instant, snapshots them all, then resumes'
+      - 'Each operator snapshots on a shared wall-clock timer so the snapshots line up in real time'
+      - 'The source stops emitting until every operator confirms it is idle, then snapshots begin'
+    explain: 'The barrier travels with the data, so the cut it defines is logical, not temporal: everything before it is in the snapshot and everything after it is not, at every operator, whenever each one sees it. Operators keep processing the whole time, so there is no stop-the-world pause.'
+
+  - id: e-barrier-complete
+    question: 'When is a distributed checkpoint behind a barrier declared complete and usable for recovery?'
+    options:
+      - text: 'Only once every operator has durably stored its part of the snapshot behind that barrier -- the atomic-commit guarantee applied to the whole graph'
+        correct: true
+      - 'As soon as the source has injected the barrier into the stream'
+      - 'As soon as the first operator snapshots its state behind the barrier'
+      - 'After a fixed timeout, whether or not every operator has stored its part'
+    explain: 'A global checkpoint either fully exists, with every operator''s state cut at the same barrier, or it does not count. The single-file write-temp-then-rename is the same all-or-nothing promise at the smallest possible scale.'
+
+  - id: e-state-not-output
+    question: 'An operator checkpoints its state and recovers correctly, yet its downstream sink ends up with duplicated output. How is that possible?'
+    options:
+      - text: 'Exactly-once state is not exactly-once output: the records between the last checkpoint and the crash are replayed on recovery, and the operator re-emits their output to the sink, which is a side effect no checkpoint spans'
+        correct: true
+      - 'The checkpoint was corrupted, so the restored state was wrong and produced extra output'
+      - 'The sink lost its own transaction log and replayed writes internally'
+      - 'Checkpointing never recovers state correctly; the duplication proves the state doubled too'
+    explain: 'Recovery replays the log from the last checkpoint''s offset, so records after that offset -- already processed and already written once -- are processed and written again. The internal state is exactly-once because every record is folded in once relative to the restored state, but the sink is a separate system, so its writes are at-least-once unless made idempotent or transactional.'
+
+  - id: e-naive-double
+    question: 'A window total of 7 is written to a naive sink with INCRBY total 7, the operator crashes and replays, and the sink now reads 14. What does this show?'
+    options:
+      - text: 'The replay re-ran the same append, and an accumulating write has no idea it is a repeat, so the second INCRBY doubled a result that was genuinely 7'
+        correct: true
+      - 'Redis corrupted the key during the crash and returned a random value'
+      - 'The window actually held 14; the first write under-counted'
+      - 'The TTL on the key expired and Redis re-added the value'
+    explain: 'The replay is the recovery mechanism, not a bug -- it is what keeps data from being lost. The problem is that a bare INCRBY accumulates, so replaying the write adds 7 a second time. The fix is not to stop the replay but to make the second write harmless.'
+
+  - id: e-idempotent-id
+    question: 'An idempotent sink keys each write by a result id so a replay overwrites instead of duplicating. Why must that id be deterministic across passes?'
+    options:
+      - text: 'The replay must address the same slot the first pass wrote, so the id has to be computed the same way from the data both times -- (window, key) works; a random id or a wall-clock timestamp would write to a new slot and duplicate'
+        correct: true
+      - 'A deterministic id is shorter, so it saves space in the sink'
+      - 'Determinism lets the sink sort the writes, which is required for idempotence'
+      - 'It is not required; any unique id per write gives idempotence'
+    explain: 'Idempotence here means the second write lands on exactly the same location as the first and overwrites it. That only holds if the operator computes the same id on the replay as on the first pass, so the id must be a pure function of the data -- the window and key of an aggregate are ideal. This is why Kafka''s idempotent producer keys on a producer id plus a per-partition sequence number.'
+
+  - id: e-hset-twice
+    question: 'The lab runs HSET results w1:a 7 twice. After both writes, what do HLEN results and HGET results w1:a read, and why?'
+    options:
+      - text: 'HLEN reads 1 and HGET reads 7: the second HSET overwrote the same field with the same value, so the replay happened but changed nothing in effect'
+        correct: true
+      - 'HLEN reads 2 and HGET reads 7: each HSET adds a new field'
+      - 'HLEN reads 1 and HGET reads 14: the second HSET added to the first'
+      - 'HLEN reads 2 and HGET reads 14: the field and the value both doubled'
+    explain: 'HSET to the same field is an overwrite, not an append, so writing the same (window, key) result twice leaves one field holding the one value. The second HSET returns 0 (no new field) but the sink''s content is identical to one write -- that is the idempotent sink absorbing the replay.'
+
+  - id: e-idempotent-limit
+    question: 'What is the limit of the idempotent overwrite sink, and which outputs force the transactional cure instead?'
+    options:
+      - text: 'It must be an overwrite addressed by a deterministic id; output that must accumulate or be append-only -- an audit log, a running INCR, an email per event -- has no slot to overwrite, so a replay appends a real duplicate'
+        correct: true
+      - 'It only works for numeric results; any text result forces the transactional sink'
+      - 'It needs the checkpoint, which an accumulating sink cannot provide'
+      - 'There is no limit; the idempotent sink handles accumulating output too'
+    explain: 'An idempotent sink needs a slot it can overwrite with the same value. An append-only or accumulating output has no such slot -- every emission is a new fact -- so the replay produces a genuine duplicate, and the fix moves to buffering output and committing it transactionally with the checkpoint.'
+
+  - id: e-transactional-skip
+    question: 'The transactional sink commits output with an EVAL script that takes a skip branch when the stored checkpoint mark is already at or past this result''s checkpoint. What does that skip accomplish?'
+    options:
+      - text: 'A replay of an already-committed checkpoint commits nothing: the unit of commit is the checkpoint, so once its batch of output is durable the sink refuses to commit it twice, which is what makes even an accumulating sink exactly-once'
+        correct: true
+      - 'The skip deletes the previous output so the replay can re-write it cleanly'
+      - 'The skip advances the checkpoint mark past the result without writing the output'
+      - 'The skip is only an optimization; committing twice would also be correct'
+    explain: 'The transactional sink raises the unit of commit from the individual result to the whole checkpoint. Output produced before a crash but after the last checkpoint was never committed, so it is discarded and the replay re-produces and commits it; a checkpoint already committed is rejected wholesale by the skip branch.'
+
+  - id: e-transactional-vs-idempotent
+    question: 'What does a transactional (two-phase-commit) sink do that an idempotent overwrite sink cannot, and at what cost?'
+    options:
+      - text: 'It makes accumulating or all-or-nothing-with-the-offsets output exactly-once by buffering and committing it as one unit with the checkpoint; the cost is that the external system must offer a transaction spanning pre-commit and commit, which is why Flink''s exactly-once sinks are a short list'
+        correct: true
+      - 'It is faster because it batches writes, with no other difference'
+      - 'It removes the replay, so no record is ever processed twice'
+      - 'It needs no support from the external system, unlike the idempotent sink'
+    explain: 'The idempotent sink requires an overwrite by a deterministic id and cannot make an append-only output exactly-once. The transactional sink buffers output and commits it atomically with the checkpoint, so it covers accumulating output -- but it needs the external system to support a transaction that can span pre-commit and commit, which not every database offers.'
+
+  - id: e-famous-two
+    question: 'Which real systems are the two cures from this lesson at production scale?'
+    options:
+      - text: 'Flink''s TwoPhaseCommitSink is the transactional sink (pre-commit on checkpoint, commit on confirmation); Kafka''s idempotent producer is the idempotent sink (a producer id plus a per-partition sequence number lets the broker drop a retried write)'
+        correct: true
+      - 'Both are Kafka transactions; Flink has no exactly-once sink of its own'
+      - 'Flink''s sink is idempotent and Kafka''s producer is transactional; the roles are reversed'
+      - 'Neither exists in production; the two cures are only teaching toys'
+    explain: 'Flink''s end-to-end exactly-once is the transactional sink: it pre-commits buffered output on each checkpoint and commits only when the checkpoint is confirmed. Kafka''s idempotent producer is the idempotent sink, keyed on a producer id plus a sequence the broker checks to drop retries.'
+
+  - id: e-recovery-three
+    question: 'What are the three moves of recovery from a checkpoint, in order?'
+    options:
+      - text: 'Restore the operator state from the last checkpoint, rewind the input to that checkpoint''s offset, then replay the log forward from that offset'
+        correct: true
+      - 'Replay the whole log from offset 0, overwrite the state with the checkpoint, then truncate the sink'
+      - 'Rewind to offset 0, restore the state, then skip forward to the crash point without reprocessing'
+      - 'Reconstruct the state by reading the sink, rewind to the last offset, then resume'
+    explain: 'Recovery restores the (state, offset) pair, rewinds the replayable input to that offset, and replays forward. Records before the offset are already folded into the restored state and never re-read; records at or after it are applied exactly once relative to the restored state.'
+
+  - id: e-replayable-source
+    question: 'Why must the source be a replayable log with durable offsets rather than a fire-and-forget queue for this recovery to work?'
+    options:
+      - text: 'Recovery rewinds the input to the checkpoint''s offset and replays forward, so the source has to be able to re-deliver records from a past position; a fire-and-forget queue cannot rewind, so there is nothing to replay from the consistent cut'
+        correct: true
+      - 'A replayable log is faster to read than a queue, so recovery finishes sooner'
+      - 'A queue cannot store the checkpoint, only a log can'
+      - 'A fire-and-forget queue would double every record even without a crash'
+    explain: 'The whole protocol depends on rewinding to a saved offset, which requires a source that keeps records and lets a consumer re-read from a position. This is exactly what the messaging part built: a replayable log with durable offsets, as opposed to a queue that forgets a record once it is handed out.'
+
+  - id: e-records-between
+    question: 'The last checkpoint was at offset 10 and the job crashed at offset 12. What happens to records 10 and 11 on recovery, and why is it correct?'
+    options:
+      - text: 'They are replayed because the checkpoint offset sits before them; their effect on the restored state is applied exactly once, and their already-written sink output is overwritten with the identical value by the idempotent sink -- so neither the state nor the output doubles'
+        correct: true
+      - 'They are skipped because they were already processed before the crash'
+      - 'They are lost because the checkpoint did not include them, an acceptable trade'
+      - 'They are replayed and do double the result, tolerated as at-least-once'
+    explain: 'Records between the last checkpoint and the crash are exactly the ones reprocessed, and that is the mechanism. Their earlier state effect died with the volatile memory, so replay rebuilds it once relative to the restored state; their earlier output is overwritten by the idempotent sink with the same value.'
+
+  - id: e-del-work-state
+    question: 'In the recovery lab you run DEL work:state between the crash run and the recovery run. What does deleting it model, and why does it matter?'
+    options:
+      - text: 'It models the lost volatile in-memory state: a real crash takes the working state with it, so only the durable checkpoint survives into recovery -- keeping work:state would be cheating, letting recovery lean on memory a crash would have destroyed'
+        correct: true
+      - 'It frees disk space so the recovered operator has room to run'
+      - 'It resets the Redis list so the log can be replayed from the top'
+      - 'It is a no-op; the recover mode rebuilds work:state regardless'
+    explain: 'The honest model of a crash is that everything in memory is gone and only what was written durably remains. Deleting work:state leaves just the checkpoint at offset 10, which is precisely what recovery must rebuild the answer from.'
+
+  - id: e-break-the-lab
+    question: 'In the recovery lab, which single change turns the exactly-once result into a wrong one, and how?'
+    options:
+      - text: 'Saving the state but not the offset: recovery would not know to resume at 10, so it would re-read from 0 (doubling records 0-9) or skip ahead (losing records 10-19)'
+        correct: true
+      - 'Checkpointing every four records instead of every five: the final counts would differ'
+      - 'Using a larger Redis instance: the state would no longer fit and recovery would truncate it'
+      - 'Running recovery immediately instead of after a delay: the replay would race the checkpoint'
+    explain: 'The checkpoint''s correctness rides on binding state to the offset it reflects. Drop the offset and recovery has no consistent point to resume from. The checkpoint interval only changes how much gets replayed, not the final answer, and the instance size and timing are irrelevant because the invariant is asserted against the deterministic ground truth.'
+
+  - id: e-incrby-break
+    question: 'The recovery lab''s sink is a keyed HSET. If it were an INCRBY instead, what would go wrong on recovery?'
+    options:
+      - text: 'The replay of records 10 and 11 would add their output a second time, so the sink would over-count even though the state recovered correctly'
+        correct: true
+      - 'The state would fail to restore, because INCRBY cannot be checkpointed'
+      - 'Nothing would change; INCRBY and HSET recover identically'
+      - 'The offset would stop advancing, so the job would never finish recovery'
+    explain: 'The idempotent HSET overwrites the same key with the same final value, so replaying a record is a no-op in effect. An INCRBY accumulates, so replaying records 10 and 11 adds their contribution again -- exactly the double-write the idempotent sink exists to prevent.'
+
+  - id: e-assert-invariant
+    question: 'Why does the recovery lab capture the crash and the recovery as evidence and assert invariants against a known ground truth, instead of reading the live run?'
+    options:
+      - text: 'The crash and the recovery are transient and timing-dependent, so observing them live races the schedule; the final counts are fully determined by the fixed log, so the stable thing to assert is that the sink equals the deterministic ground truth a=10, b=5, c=5'
+        correct: true
+      - 'assert-evidence runs faster than redis-cli, so the check finishes before the TTL expires'
+      - 'Checks are forbidden from running docker, only from reading evidence files'
+      - 'The capture is required to advance the offset the recovered operator reads'
+    explain: 'Exactly-once is not something you can catch in one lucky instant; it is an invariant established over the whole run and checked against a known answer. Capturing the transient events and asserting the fixed ground truth is the capture-then-assert discipline every timing-dependent lab in the course uses.'
+
+  - id: e-checkpoint-knob
+    question: 'How often to checkpoint is a knob. What is the trade-off between checkpointing often and checkpointing rarely?'
+    options:
+      - text: 'Checkpoint often and recovery replays little but the steady-state cost of snapshotting rises; checkpoint rarely and steady state is cheap but a crash replays more -- how far back the last checkpoint is sets the recovery cost'
+        correct: true
+      - 'Checkpointing often is strictly better; there is no steady-state cost to it'
+      - 'Checkpointing rarely is strictly better; replay is always free'
+      - 'The checkpoint frequency changes the final answer, so it must be tuned for correctness'
+    explain: 'The checkpoint interval trades steady-state overhead against recovery cost. Frequent checkpoints make a restart cheap but add snapshot work to normal running; rare checkpoints keep running cheap but force a longer replay after a crash. It does not affect the final answer, only the cost of getting there.'
+
+  - id: e-idempotent-needs-nothing
+    question: 'The lesson says the idempotent sink needs nothing from the checkpoint, while the transactional sink is tied to it. What is the distinction?'
+    options:
+      - text: 'The idempotent sink only needs the result to carry a reproducible id so a replay overwrites the same slot -- no checkpoint coordination; the transactional sink buffers output and commits it as one unit with the checkpoint mark, so it is coupled to the checkpoint by construction'
+        correct: true
+      - 'The idempotent sink needs the checkpoint mark on every write; the transactional sink does not'
+      - 'Both are tied to the checkpoint equally; the lesson draws no distinction'
+      - 'Neither is tied to the checkpoint; both work from the result id alone'
+    explain: 'An idempotent write is self-contained: give the result a deterministic id and a replay is harmless, no matter when or whether a checkpoint happened. A transactional sink''s whole mechanism is to commit buffered output together with the checkpoint, so it cannot be decoupled from it.'
+
+  - id: e-stack-of-three
+    question: 'The part concludes that a stream processor earns exactly-once from three stacked mechanisms. Which three, and what does pulling one out do?'
+    options:
+      - text: 'A replayable log with durable offsets, a checkpoint that binds state to offset atomically, and an idempotent or transactional sink; pull any one and the guarantee collapses into at-least-once or at-most-once'
+        correct: true
+      - 'A fast network, a large memory, and a leader election; losing one slows recovery but keeps correctness'
+      - 'A single Redis instance, a fixed sleep between writes, and a retry loop; all three are optional'
+      - 'Three independent replicas of the operator voting on each result; a majority gives exactly-once'
+    explain: 'Exactly-once is not a flag but three plain parts: a log you can rewind, a checkpoint that binds state to offset as one atomic fact, and a sink that absorbs the unavoidable replay. Every production processor that advertises exactly-once is these three parts engineered hard, and dropping any one breaks the guarantee.'
+
+  - id: e-cmd-run-sink
+    kind: command
+    question: 'Start the exactly-once sink in the background, named `sink`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name sink redis:7-alpine
+    pattern: '^docker run -d --name sink redis:7-alpine$'
+    explain: 'The sink is a plain Redis, run detached with -d so the command returns, and it carries redis-cli for the HSET and INCRBY writes the lab makes.'
+
+  - id: e-cmd-wait-sink
+    kind: command
+    question: 'Before using the sink, wait up to 30 seconds for Redis to answer PING, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec sink redis-cli PING'
+      - 'wait-for "docker exec sink redis-cli PING" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec sink redis-cli PING|"docker exec sink redis-cli PING" --timeout 30)$'
+    explain: 'A fixed sleep is a bet on how fast Redis starts; wait-for polls PING and fails loudly if it never answers, instead of racing the container''s startup.'
+
+  - id: e-cmd-incrby
+    kind: command
+    question: 'Write the window total of 7 into the naive append sink by adding it to the running key `total`.'
+    accept:
+      - docker exec sink redis-cli INCRBY total 7
+    pattern: '^docker exec sink redis-cli INCRBY total 7$'
+    explain: 'INCRBY accumulates, so running it a second time on replay adds 7 again and the total reads 14 -- the double-write the idempotent sink fixes.'
+
+  - id: e-cmd-hset
+    kind: command
+    question: 'Write the result 7 idempotently: set field `w1:a` of the hash `results` to `7`.'
+    accept:
+      - docker exec sink redis-cli HSET results w1:a 7
+    pattern: '^docker exec sink redis-cli HSET results w1:a 7$'
+    explain: 'HSET to the deterministic id `w1:a` is an overwrite, so writing it twice on a replay leaves one field holding 7 -- the same state as writing it once.'
+
+  - id: e-cmd-hget
+    kind: command
+    question: 'Read back the stored value of field `w1:a` in the hash `results`.'
+    accept:
+      - docker exec sink redis-cli HGET results w1:a
+    pattern: '^docker exec sink redis-cli HGET results w1:a$'
+    explain: 'Reading the field shows the result survived the replay as 7, not 14: the overwrite made the second write a no-op in effect.'
+
+  - id: e-cmd-hlen
+    kind: command
+    question: 'Count how many fields the hash `results` holds.'
+    accept:
+      - docker exec sink redis-cli HLEN results
+    pattern: '^docker exec sink redis-cli HLEN results$'
+    explain: 'HLEN reads 1 after two writes to the same deterministic id, proving the replay addressed the same slot rather than adding a duplicate field.'
+
+  - id: e-cmd-run-broker
+    kind: command
+    question: 'Start the recovery lab''s Redis in the background, named `broker`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name broker redis:7-alpine
+    pattern: '^docker run -d --name broker redis:7-alpine$'
+    explain: 'The broker holds the input log (a Redis list), the volatile working state, the durable checkpoint and the sink, all in one instance for the recovery lab.'
+
+  - id: e-cmd-rpush
+    kind: command
+    question: 'Append the record `a` to the input log, which is the Redis list named `log`, on the broker.'
+    accept:
+      - docker exec broker redis-cli RPUSH log a
+    pattern: '^docker exec broker redis-cli RPUSH log a$'
+    explain: 'The log is a Redis list and the offset is an index into it, so RPUSH adds the next record to replay and LLEN/LINDEX read it back.'
+
+  - id: e-cmd-get-offset
+    kind: command
+    question: 'Read the durable checkpoint offset the operator saved, the key `ckpt:offset`, on the broker.'
+    accept:
+      - docker exec broker redis-cli GET ckpt:offset
+    pattern: '^docker exec broker redis-cli GET ckpt:offset$'
+    explain: 'After the crash this reads 10: the last consistent cut the operator committed, the position recovery rewinds the input to.'
+
+  - id: e-cmd-del-workstate
+    kind: command
+    question: 'Model the crash by throwing away the volatile working state: delete the key `work:state` on the broker.'
+    accept:
+      - docker exec broker redis-cli DEL work:state
+    pattern: '^docker exec broker redis-cli DEL work:state$'
+    explain: 'A real crash loses all in-memory state, so deleting work:state leaves only the durable checkpoint for recovery to rebuild the answer from.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's labs -- an atomic checkpoint restored from a file, a replay
+    against an idempotent Redis sink, and a stream job crashed mid-stream and recovered -- and captures the
+    transient moments with `cap` so the checks assert an invariant rather than racing the crash.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-checkpoint-restore
+      title: "Checkpoint a running count and restore it"
+      goal: |
+        The setup has created `/home/learner/lab/exam-checkpointing` with a ten-record `stream.txt` (keys,
+        one per line) and two programs: `operator.awk`, which keeps a running per-key count and checkpoints
+        the pair `(offset, sorted counts)` every `k` records with an atomic temp-then-rename, and
+        `restore.awk`, which reads a checkpoint back into restored state.
+
+        1. Run the operator over `stream.txt` with a checkpoint every five records, writing the checkpoint
+           to `ckpt.txt`.
+        2. Reconstruct the state from `ckpt.txt` alone, writing the result to `restored.txt`.
+
+        The checkpoint must hold the offset the state reflects and the counts in sorted key order; the
+        restored state must match the state the live operator held at that offset.
+      folder: /home/learner/lab/exam-checkpointing
+      hints:
+        - "Pass the knobs as awk variables: `awk -v k=5 -v ckpt=ckpt.txt -f operator.awk stream.txt`."
+        - "The last checkpoint reflects offset 10, the whole stream; count the keys in the ten lines to predict it."
+        - "`awk -f restore.awk ckpt.txt > restored.txt` turns the saved pair back into restored state."
+      setup: |
+        mkdir -p /home/learner/lab/exam-checkpointing
+        cd /home/learner/lab/exam-checkpointing
+        rm -f ckpt.txt ckpt.txt.tmp restored.txt
+        printf 'a\nb\na\nc\na\nb\na\nc\na\nb\n' > stream.txt
+        cat > operator.awk <<'EOF'
+        { c[$1]++; n++; if (n % k == 0) writeck(n) }
+        function writeck(off,   tmp, key) {
+          tmp = ckpt ".tmp"
+          printf "offset %d\n", off > tmp
+          close(tmp)
+          for (key in c) printf "%s %d\n", key, c[key] | ("sort >> " tmp)
+          close("sort >> " tmp)
+          system("mv " tmp " " ckpt)
+        }
+        EOF
+        cat > restore.awk <<'EOF'
+        NR==1 && $1=="offset" { print "restored offset " $2; next }
+        { print "restored " $1 " " $2 }
+        EOF
+      checks:
+        - name: "the checkpoint holds the offset and the sorted counts it reflects"
+          run: cd /home/learner/lab/exam-checkpointing && test -s ckpt.txt && cat ckpt.txt
+          expect: |
+            offset 10
+            a 5
+            b 3
+            c 2
+        - name: "recovery reconstructs the exact state from the checkpoint alone"
+          run: cd /home/learner/lab/exam-checkpointing && test -s restored.txt && cat restored.txt
+          expect: |
+            restored offset 10
+            restored a 5
+            restored b 3
+            restored c 2
+      solution: |
+        cd /home/learner/lab/exam-checkpointing
+        awk -v k=5 -v ckpt=ckpt.txt -f operator.awk stream.txt
+        awk -f restore.awk ckpt.txt > restored.txt
+
+    - id: p-idempotent-sink
+      title: "A replay writes the result exactly once"
+      goal: |
+        The setup has started a Redis container `sink`, waited for `PING`, cleared the keys `total` and
+        `results`, and truncated `/tmp/evidence.jsonl`. A window aggregate produced the result 7 for
+        `(window w1, key a)`, whose deterministic id is `w1:a`.
+
+        Show the naive double-write and the idempotent fix side by side.
+
+        1. On the naive append sink, write the result twice with `INCRBY total 7` (a first pass and a
+           replay). Read `total` into a variable and capture `cap naive value=<that number>` -- it will be
+           14, the doubled result.
+        2. On the idempotent sink, write the result twice with `HSET results w1:a 7`. Capture `cap write n=1`
+           after the first and `cap write n=2` after the second.
+        3. Read `HGET results w1:a` into a variable and capture `cap stored value=<that number>`, and read
+           `HLEN results` and capture `cap fields count=<that length>`.
+
+        You should get a naive value of 14 but a stored value of 7 in a single field: the accumulating sink
+        doubled, the idempotent sink absorbed the replay.
+      hints:
+        - "`INCRBY` accumulates, so running it twice doubles; `nv=$(docker exec sink redis-cli GET total); cap naive value=$nv` records the doubled total."
+        - "`HSET` to the same field with the same value overwrites, so the second write changes nothing in effect."
+        - "`v=$(docker exec sink redis-cli HGET results w1:a); cap stored value=$v` records the value as a bare number to assert on."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f sink >/dev/null 2>&1 || true
+        docker run -d --name sink redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec sink redis-cli PING
+        docker exec sink redis-cli DEL total results >/dev/null
+      checks:
+        - name: "the naive append sink doubled the result to 14"
+          run: assert-evidence naive --where value=14 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the idempotent result was written twice -- a real replay happened"
+          run: assert-evidence write --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the idempotent sink holds exactly one field for the result"
+          run: assert-evidence fields --where count=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the idempotent stored value is the window total, not doubled"
+          run: assert-evidence stored --where value=7 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the live idempotent sink agrees: one field, value 7"
+          run: docker exec sink sh -c '[ "$(redis-cli HLEN results)" = 1 ] && [ "$(redis-cli HGET results w1:a)" = 7 ]' && echo ONCE
+          expect: ONCE
+          within: 15
+      solution: |
+        docker exec sink redis-cli INCRBY total 7 >/dev/null
+        docker exec sink redis-cli INCRBY total 7 >/dev/null
+        nv=$(docker exec sink redis-cli GET total); cap naive value=$nv
+        docker exec sink redis-cli HSET results w1:a 7 >/dev/null
+        cap write n=1
+        docker exec sink redis-cli HSET results w1:a 7 >/dev/null
+        cap write n=2
+        v=$(docker exec sink redis-cli HGET results w1:a); cap stored value=$v
+        c=$(docker exec sink redis-cli HLEN results); cap fields count=$c
+
+    - id: p-crash-recover
+      title: "Crash a stream job and recover it exactly once"
+      goal: |
+        The setup has started a Redis container `broker`, waited for `PING`, written `/home/learner/operator.sh`
+        (the operator from the lesson), loaded a twenty-record log as the pattern `a b a c` repeated five
+        times (so the true counts are `a=10, b=5, c=5`), reset the checkpoint, and truncated
+        `/tmp/evidence.jsonl`.
+
+        Run the job, crash it mid-stream, and recover it so every record is counted exactly once.
+
+        1. Run `sh /home/learner/operator.sh fresh 12` to process the log and crash after twelve records. It
+           checkpoints at offsets 5 and 10 and captures a `crash` event at offset 12.
+        2. Model the lost volatile state: `docker exec broker redis-cli DEL work:state`.
+        3. Run `sh /home/learner/operator.sh recover` to restore the checkpoint, rewind to the checkpointed
+           offset, and replay to the end. It captures a `recovered` event at offset 20.
+
+        The operator captures its own `checkpoint`, `crash` and `recovered` events; you just drive it.
+      hints:
+        - "`sh /home/learner/operator.sh fresh 12` crashes after twelve records, two past the offset-10 checkpoint -- the records that will be replayed."
+        - "Deleting `work:state` between the two runs is what makes it a real crash: only the durable checkpoint survives into recovery."
+        - "The idempotent `HSET sink key val` is what lets the replay of records 10 and 11 overwrite rather than double."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f broker >/dev/null 2>&1 || true
+        docker run -d --name broker redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec broker redis-cli PING
+        docker exec broker redis-cli DEL log work:state ckpt:state sink >/dev/null
+        docker exec broker redis-cli SET ckpt:offset 0 >/dev/null
+        for r in a b a c a b a c a b a c a b a c a b a c; do docker exec broker redis-cli RPUSH log $r >/dev/null; done
+        cat > /home/learner/operator.sh <<'EOF'
+        #!/bin/sh
+        R="docker exec broker redis-cli"
+        MODE="$1"; STOP="${2:-1000000}"; K=5
+        if [ "$MODE" = fresh ]; then
+          $R DEL work:state ckpt:state sink >/dev/null
+          $R SET ckpt:offset 0 >/dev/null
+          off=0
+        else
+          $R DEL work:state >/dev/null
+          $R EVAL "redis.call('DEL',KEYS[1]); local f=redis.call('HGETALL',KEYS[2]); for i=1,#f,2 do redis.call('HSET',KEYS[1],f[i],f[i+1]) end; return 1" 2 work:state ckpt:state >/dev/null
+          off=$($R GET ckpt:offset)
+        fi
+        n=$($R LLEN log)
+        i="$off"; processed=0
+        while [ "$i" -lt "$n" ]; do
+          key=$($R LINDEX log "$i")
+          val=$($R HINCRBY work:state "$key" 1)
+          $R HSET sink "$key" "$val" >/dev/null
+          i=$((i + 1)); processed=$((processed + 1))
+          if [ $((i % K)) -eq 0 ]; then
+            $R EVAL "redis.call('DEL',KEYS[1]); local f=redis.call('HGETALL',KEYS[2]); for j=1,#f,2 do redis.call('HSET',KEYS[1],f[j],f[j+1]) end; redis.call('SET',KEYS[3],ARGV[1]); return 1" 3 ckpt:state work:state ckpt:offset "$i" >/dev/null
+            cap checkpoint offset="$i"
+          fi
+          if [ "$processed" -ge "$STOP" ]; then
+            cap crash offset="$i"
+            exit 0
+          fi
+        done
+        cap recovered offset="$i"
+        EOF
+      checks:
+        - name: "a crash really happened at offset 12, past the last checkpoint"
+          run: assert-evidence crash --where offset=12 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "recovery replayed all the way to the end of the log"
+          run: assert-evidence recovered --where offset=20 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the job checkpointed at least twice before the crash"
+          run: assert-evidence checkpoint --min 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "nothing lost, nothing doubled: the sink equals the ground truth"
+          run: docker exec broker sh -c '[ "$(redis-cli HGET sink a)" = 10 ] && [ "$(redis-cli HGET sink b)" = 5 ] && [ "$(redis-cli HGET sink c)" = 5 ]' && echo EXACTLY_ONCE
+          expect: EXACTLY_ONCE
+          within: 20
+        - name: "the recovered state totals exactly the twenty input records"
+          run: docker exec broker sh -c 'a=$(redis-cli HGET sink a); b=$(redis-cli HGET sink b); c=$(redis-cli HGET sink c); echo $((a + b + c))'
+          expect: "20"
+          within: 20
+      solution: |
+        sh /home/learner/operator.sh fresh 12
+        docker exec broker redis-cli DEL work:state >/dev/null
+        sh /home/learner/operator.sh recover

@@ -1,0 +1,464 @@
+id: page-layout-and-indexes-exam
+title: "[[page-layout-and-indexes]] exam: Page layout and indexes"
+intro: |
+  This module opens a real PostgreSQL page byte by byte with pageinspect, measures how a heap scatters a
+  key range and how CLUSTER reorders it, and drives a query from a sequential scan to an index scan to an
+  index-only scan with no heap fetch. The practical part rebuilds those labs: it proves the header math
+  on a page you fill, clusters a scattered heap and proves it ordered, and covers a query so its heap
+  fetches fall to zero.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-pages
+    question: 'Why does a storage engine read and write whole fixed-size pages rather than individual rows?'
+    options:
+      - text: 'The block is the unit the disk and operating system actually transfer, so the engine aligns its reads, writes, caching and locking to that block; a row lives inside a page'
+        correct: true
+      - 'Rows are too small to address individually, so each one is padded up to 8 KB'
+      - 'SQL requires every table to be a multiple of 8 KB'
+      - 'Pages make rows faster to compress; it has nothing to do with the disk'
+    explain: 'Hardware moves blocks, not rows, so the cheapest design makes the database''s unit match the device''s unit. The page is then the atom of I/O, the buffer pool and much of the locking, which is why a query that wants one row still pays for the whole page it sits on.'
+
+  - id: e-regions
+    question: 'A heap page has a header, a line-pointer array, and the tuples. How are the array and the tuples arranged, and why?'
+    options:
+      - text: 'The line-pointer array grows down from just after the header and the tuples grow up from the end, toward each other; the free space between them is pd_upper minus pd_lower, and the page is full when they meet'
+        correct: true
+      - 'Both grow upward from the header, with the tuples stacked on top of the line pointers'
+      - 'The tuples sit at fixed slots and the line pointers are appended after them'
+      - 'The array and the tuples are kept in two separate files that the engine joins on read'
+    explain: 'A small directory at one end and the data at the other, growing toward each other, is how a fixed-size page packs a variable number of variable-length rows and still finds any one in constant time. pd_lower and pd_upper record the two frontiers.'
+
+  - id: e-lower-math
+    question: 'A fresh heap page has three rows and pd_lower is 36. You insert two more rows. What is pd_lower now, and why?'
+    options:
+      - text: '44, because each row adds a 4-byte line pointer to the array and 36 + 2 x 4 = 44'
+        correct: true
+      - '38, because each row adds one byte to the header'
+      - 'It stays 36, because pd_lower only tracks the header, not the rows'
+      - 'It depends on the length of the row text, because pd_lower follows the tuples'
+    explain: 'pd_lower is the end of the line-pointer array, and every row gets exactly one 4-byte line pointer regardless of its size. The tuple''s size moves pd_upper, not pd_lower, so two more rows move the lower frontier down by 8 bytes to 44.'
+
+  - id: e-ctid
+    question: 'An index entry stores the ctid (0,2) for a row. What does the engine do with that pair to fetch the row, and why the indirection through a line pointer?'
+    options:
+      - text: 'Go to page 0, read line pointer 2 to get the tuple''s offset, then read the tuple there; the indirection lets a vacuum move the tuple within its page without touching any index'
+        correct: true
+      - 'Treat it as row number 2 and count two rows into the table from the start'
+      - 'Read byte offset 2 of page 0 directly, with no line-pointer lookup'
+      - 'Look up (0,2) in a global row-id table that maps every ctid to a byte address'
+    explain: 'A ctid is (block number, line-pointer number). Because the index points at the stable line pointer rather than a raw byte offset, a vacuum can compact the page and relocate the tuple while leaving every index untouched -- it just rewrites the line pointer''s offset.'
+
+  - id: e-cost-pages
+    question: 'Why is a storage engine''s cost counted in pages read rather than rows read?'
+    options:
+      - text: 'A query that touches one row still reads the whole 8 KB page it lives on, so a thousand rows scattered across a thousand pages read eight megabytes while the same rows packed onto six pages read forty-eight kilobytes'
+        correct: true
+      - 'Rows are all the same size, so rows and pages are interchangeable units'
+      - 'The engine never reads more than one row per page, so the counts are equal'
+      - 'Row counts are hidden by the planner, so only page counts are visible'
+    explain: 'The page is the unit of I/O, so what a query pays is the number of pages it must touch, not the number of rows it wants. The rest of the module is one long argument about making the rows you want land on as few pages as possible.'
+
+  - id: e-heap-vs-clustered-def
+    question: 'What is the defining difference between a heap table and a clustered (index-organized) table?'
+    options:
+      - text: 'In a heap the rows live in a separate file in roughly insertion order and indexes point to them by address; in a clustered table the rows ARE the leaves of a B-tree keyed on one column, stored in that key''s order'
+        correct: true
+      - 'A heap has no indexes; a clustered table has exactly one index'
+      - 'A heap stores rows compressed; a clustered table stores them uncompressed'
+      - 'A heap is kept in memory; a clustered table is kept on disk'
+    explain: 'The distinction is where the row bytes physically sit. A heap is an unordered file with every index a separate key-to-ctid structure; a clustered table has no separate heap -- the primary-key B-tree''s leaves hold the rows in key order. Postgres tables are always heaps; InnoDB tables are always clustered.'
+
+  - id: e-correlation
+    question: 'On a PostgreSQL heap, pg_stats reports correlation near 0 for column k. What does that tell the planner about a scan of k BETWEEN 1 AND 100?'
+    options:
+      - text: 'The rows for consecutive k are scattered across unrelated pages, so an index range scan would jump all over the disk rather than read pages sequentially'
+        correct: true
+      - 'The column k has no index, so the scan must be sequential'
+      - 'The values of k are nearly all duplicates'
+      - 'The table is nearly empty, so any scan is cheap'
+    explain: 'Correlation measures how closely physical row order matches the column''s sorted order, from -1 to 1. Near 0 means the two are unrelated, so collecting a contiguous key range means visiting many unrelated pages, and the planner may prefer a sequential scan.'
+
+  - id: e-cluster-once
+    question: 'PostgreSQL''s CLUSTER physically reorders a heap by an index. What are its two catches?'
+    options:
+      - text: 'It rewrites the whole table under a heavy lock, so it is an offline maintenance operation, and new inserts go wherever there is free space, so the correlation decays and you must re-CLUSTER periodically'
+        correct: true
+      - 'It runs online with no lock, but only works on tables under 5000 rows'
+      - 'It keeps the table ordered forever, but drops every secondary index in the process'
+      - 'It reorders only the index, not the rows, so the heap is unchanged'
+    explain: 'CLUSTER rewrites the table in index order into a new file, taking a heavy lock, so you do it in a maintenance window. And it is a one-time reorder: Postgres cannot keep a heap clustered, so churn decays the correlation and you re-cluster to restore it.'
+
+  - id: e-innodb-continuous
+    question: 'How does InnoDB differ from PostgreSQL''s CLUSTER in maintaining clustered order?'
+    options:
+      - text: 'InnoDB keeps the primary-key order continuously, splitting and merging B-tree pages as rows arrive so the clustering never decays, at the cost of every insert finding its ordered home instead of appending to a heap'
+        correct: true
+      - 'InnoDB clusters only on demand, exactly like CLUSTER, but without a lock'
+      - 'InnoDB never clusters; it stores every table as a heap like PostgreSQL'
+      - 'InnoDB clusters in the background once an hour, so order decays between runs'
+    explain: 'PostgreSQL trades maintained order for cheap appends -- a heap plus an occasional CLUSTER. InnoDB trades cheap appends for maintained order -- the rows live in the primary-key tree and every insert finds its sorted place, which is why monotonic keys are the standard advice.'
+
+  - id: e-secondary-two-descents
+    question: 'On an InnoDB table clustered on the primary key, why does a lookup through a secondary index cost two tree descents?'
+    options:
+      - text: 'A secondary index stores the primary key, not a direct row address, so you descend the secondary index to get the primary key, then descend the primary-key tree to reach the row'
+        correct: true
+      - 'InnoDB always reads the whole secondary index into memory first'
+      - 'Secondary indexes are stored on a slower disk than the primary key'
+      - 'The second descent re-validates the first as a consistency check'
+    explain: 'Because the rows live in the primary-key tree, there is no stable row address to point at -- a row can move as pages split and merge. So a secondary index maps its key to the primary key value, and reaching the row means a second descent through the primary-key tree.'
+
+  - id: e-fat-pk
+    question: 'On a clustered table, why does a fat primary key (say a UUID string) slow the whole schema down?'
+    options:
+      - text: 'Every secondary index stores the primary key to reach the row, so a fat key makes every secondary index fat on disk and in the buffer pool and every secondary lookup slower'
+        correct: true
+      - 'A fat primary key cannot be indexed at all, so every lookup is a sequential scan'
+      - 'A fat primary key forces the table back into a heap layout'
+      - 'A fat primary key is stored twice in the row, doubling the table size only'
+    explain: 'Because a secondary index points at the primary key rather than a row address, the primary key is copied into every secondary index. A wide key therefore ripples through the whole schema, which is why the choice of clustering key matters so much.'
+
+  - id: e-heap-symmetric
+    question: 'On a PostgreSQL heap, how do the primary-key index and a secondary index differ in how they reach a row?'
+    options:
+      - text: 'They do not: every index is a separate structure mapping keys to ctids, so each lookup is one index descent plus one hop to the heap, and no key is privileged'
+        correct: true
+      - 'The primary-key index holds the rows themselves, while secondary indexes hold only ctids'
+      - 'The primary-key index needs no heap hop, while secondary indexes always do'
+      - 'Secondary indexes point at the primary key, which then points at the heap'
+    explain: 'On a heap the primary-key index is just a unique B-tree that points into the heap like any other index. Every index is symmetric -- one descent plus a ctid hop -- so there is no single free range scan, and a fat key costs you only in the one index that contains it.'
+
+  - id: e-what-stores
+    question: 'On a PostgreSQL heap, what does a secondary index store, and why does reading a row through it take a second access?'
+    options:
+      - text: 'It stores the key paired with the row''s ctid; the index gives you the address, so you still go to the heap page named by the ctid to read the row''s columns -- the heap fetch'
+        correct: true
+      - 'It stores a full copy of every row, so no second access is ever needed'
+      - 'It stores the key paired with the row''s byte offset in memory, which is always cached'
+      - 'It stores only the key; the row is found by scanning the table for that key'
+    explain: 'A heap secondary index maps key to ctid. The descent finds the ctid cheaply, but a ctid is an address, not a row, so the engine must read the heap page it names to get the columns. That hop is cheap when few rows match and scattered when many do.'
+
+  - id: e-plan-flip
+    question: 'A point lookup on a 100k-row table plans as a Seq Scan. You add a B-tree index on the filtered column and ANALYZE. What changes, and what does the index scan do?'
+    options:
+      - text: 'The plan becomes an Index Scan: the engine descends the B-tree to the matching key, reads the ctid, and fetches just the heap page that holds the row, touching a handful of pages instead of the whole table'
+        correct: true
+      - 'Nothing changes; the planner ignores indexes for equality predicates'
+      - 'The plan becomes a parallel Seq Scan, splitting the table across workers'
+      - 'The index replaces the table, so the heap is deleted'
+    explain: 'With a selective equality predicate and an index, the planner switches from reading every page to descending the index and fetching only the matching heap page. The index does not replace the heap; it is a second structure that points into it, which is why the heap fetch still happens.'
+
+  - id: e-two-reads
+    question: 'EXPLAIN (ANALYZE, BUFFERS) on an index scan of a heap shows a few shared-hit and shared-read pages. What are those pages?'
+    options:
+      - text: 'A couple of index pages down to the leaf to find the ctid, plus the one heap page the ctid points at -- the index descent and the heap fetch, two reads rather than one'
+        correct: true
+      - 'Every page of the table, because an index scan still reads the whole relation'
+      - 'Only the single heap page; the index itself is never read from disk'
+      - 'The pages of a temporary sort the index scan builds in memory'
+    explain: 'An index scan on a heap is two reads: the index pages to find the ctid, then the heap page to read the row. For a handful of matching rows that is far cheaper than a sequential scan, which is what the small buffer count shows.'
+
+  - id: e-unselective
+    question: 'Why might the planner refuse an index and choose a sequential scan for a query that matches a large fraction of the table?'
+    options:
+      - text: 'An index scan would pay the index descent and then a scattered heap fetch per matching row, which for many rows can be worse than reading the table in order, so the planner weighs selectivity before choosing'
+        correct: true
+      - 'The planner cannot use an index on a predicate that matches more than one row'
+      - 'Sequential scans are always faster, so the index is never used'
+      - 'The index is automatically disabled once the table passes 100k rows'
+    explain: 'The heap fetch is cheap when few rows match and expensive and scattered when many do. For an unselective predicate the per-row hops outweigh a straight sequential read, so the planner, knowing the statistics, scans the table instead.'
+
+  - id: e-write-cost
+    question: 'Why is "just add an index" a poor default on a write-heavy table?'
+    options:
+      - text: 'Every index must be maintained on every write -- inserts add a sorted entry, updates move it, deletes leave cleanup -- so N indexes turn one row write into N+1 structures to maintain, plus the space each index occupies'
+        correct: true
+      - 'Indexes slow down reads, which matters more on write-heavy tables'
+      - 'An index can only be added while the table is empty'
+      - 'Indexes are stored in memory and compete with the operating system'
+    explain: 'An index is a standing cost paid on every write to keep it sorted, and a standing space cost. On a write-heavy table each extra index multiplies the write work, so the discipline is to index the columns you actually filter and join on and no more.'
+
+  - id: e-index-space
+    question: 'Besides write work, what is the other standing cost of a secondary index?'
+    options:
+      - text: 'Space: an index is a copy of its key columns plus a ctid per row, so a wide index on a big table is a large object on disk and in the buffer pool'
+        correct: true
+      - 'It permanently locks the table it indexes against reads'
+      - 'It forces the table to be rewritten on every query'
+      - 'It doubles the WAL size for every transaction, indexed or not'
+    explain: 'An index duplicates its key columns and a row address per row, so it occupies real disk and buffer-pool space. Each index is a bet that the reads it serves are worth both the writes to maintain it and the space it holds.'
+
+  - id: e-cov-def
+    question: 'What makes an index "cover" a query, and what plan does that enable?'
+    options:
+      - text: 'The index contains every column the query filters on and returns, so the query is answered from the index alone -- an index-only scan with no heap hop'
+        correct: true
+      - 'The index is marked UNIQUE, which lets the planner skip the heap'
+      - 'The index is larger than the table, so it contains a copy of the heap'
+      - 'The index is clustered, so the rows are stored inside it'
+    explain: 'An index covers a query when all of its referenced columns -- the ones it filters on and the ones it returns -- are present in the index. Then there is nothing left to read from the heap, and the engine serves the query with an index-only scan.'
+
+  - id: e-include
+    question: 'To cover SELECT v FROM t WHERE k = ?, where you search by k and return v, why use INCLUDE (v) rather than making v part of the key?'
+    options:
+      - text: 'INCLUDE stores v in the leaf entries so the index covers the query, without paying to keep v sorted or widening the key, since you never search by v'
+        correct: true
+      - 'INCLUDE compresses v, which key columns cannot be'
+      - 'A key can hold only one column, so v must be included'
+      - 'INCLUDE columns are checked for uniqueness, which keys are not'
+    explain: 'You search by k, so k belongs in the key where its sort order drives the descent; you only return v, so it needs to be present for reading but not sorted. INCLUDE stores v as a passenger in the leaves, so the B-tree pays no comparison or ordering cost for it and the internal pages stay narrow.'
+
+  - id: e-visibility-map
+    question: 'A covering index exists, but EXPLAIN shows an index-only scan with Heap Fetches greater than zero. What is going on, and what fixes it?'
+    options:
+      - text: 'The heap pages are not marked all-visible, so the scan must hit the heap to check MVCC visibility; VACUUM populates the visibility map and drops the fetches toward zero'
+        correct: true
+      - 'The index is missing a column; adding it removes the fetches'
+      - 'Heap fetches are random noise in EXPLAIN and can be ignored'
+      - 'The query is not selective enough, so the planner secretly ran a sequential scan'
+    explain: 'Index entries do not record visibility -- that lives in the heap tuple under MVCC -- so an index-only scan must still answer "is this row visible to me?". The visibility map lets it skip that check for all-visible pages, but the map is set by VACUUM, so a freshly loaded table still fetches the heap per row.'
+
+  - id: e-heap-fetches-nonzero
+    question: 'Why does a never-vacuumed table still fetch the heap on every row even with a perfect covering index?'
+    options:
+      - text: 'Its visibility map is empty, so the index-only scan cannot trust any page to be all-visible and must fetch each heap tuple to check visibility; the covering index gives the possibility, VACUUM cashes it in'
+        correct: true
+      - 'A covering index does not work until the table is vacuumed and reindexed together'
+      - 'The planner refuses index-only scans on tables under 100k rows'
+      - 'The included column is stored only after the first VACUUM runs'
+    explain: 'The covering index makes an index-only scan possible, but visibility still has to be checked, and only VACUUM sets the all-visible bits the scan trusts. Covering index plus vacuum equals zero heap fetches; either one alone does not.'
+
+  - id: e-cov-when-worth
+    question: 'When is a covering index a good trade, and when is it a poor one?'
+    options:
+      - text: 'Good for a hot query that returns a few narrow columns over a selective filter, run often enough that removing its heap fetches matters; poor for a query that returns wide columns or runs rarely'
+        correct: true
+      - 'Always good, since an index-only scan is faster than an index scan'
+      - 'Always poor, since the included columns waste space for no gain'
+      - 'Good only on write-heavy tables, where the extra index cost is hidden'
+    explain: 'A covering index is wider -- it carries the included columns in every leaf -- so it costs more disk, buffer-pool space and write work when those columns change. It pays off for hot, narrow, selective reads and not for wide-column or rare queries, which should just pay the hop.'
+
+  - id: e-cov-wide-bad
+    question: 'Why is covering a query that returns many wide columns usually a bad idea?'
+    options:
+      - text: 'You would be duplicating most of the row into the index, so the index approaches the size of the table and the write and space cost outweigh the one heap hop you save'
+        correct: true
+      - 'Wide columns cannot be stored with INCLUDE at all'
+      - 'The planner never chooses an index-only scan when more than two columns are returned'
+      - 'Wide columns make the visibility map impossible to populate'
+    explain: 'INCLUDE copies the included columns into every leaf entry, so covering a wide result set means storing nearly the whole row twice. The discipline is to cover the queries that are both hot and narrow and let the rest pay the heap fetch.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start the Postgres lab in the background, named `pg`, with trust authentication, from the `postgres:17` image.'
+    accept:
+      - docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+    pattern: '^docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17$'
+    explain: 'POSTGRES_HOST_AUTH_METHOD=trust lets the lab connect without a password; -d detaches the server so the command returns.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 60 seconds for Postgres to accept connections as the `postgres` user, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec pg pg_isready -q -U postgres" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec pg pg_isready -q -U postgres"'
+    pattern: '^wait-for ("docker exec pg pg_isready -q -U postgres" --timeout 60|--timeout 60 "docker exec pg pg_isready -q -U postgres")$'
+    explain: 'pg_isready returns success only once the server answers, so wait-for polls it and fails loudly if the server never comes up, instead of racing a fixed sleep.'
+
+  - id: e-cmd-pageinspect
+    kind: command
+    question: 'Create the `pageinspect` extension so you can read and decode raw pages.'
+    accept:
+      - docker exec pg psql -U postgres -c "CREATE EXTENSION IF NOT EXISTS pageinspect"
+    pattern: '^docker exec pg psql -U postgres -c "CREATE EXTENSION IF NOT EXISTS pageinspect"$'
+    explain: 'pageinspect ships with the official image and provides get_raw_page, page_header and heap_page_items, which decode the header and the line-pointer array of a real page.'
+
+  - id: e-cmd-create-table
+    kind: command
+    question: 'Create the tiny table `page_demo (id int, label text)` whose page you will open.'
+    accept:
+      - docker exec pg psql -U postgres -c "CREATE TABLE page_demo (id int, label text)"
+    pattern: '^docker exec pg psql -U postgres -c "CREATE TABLE page_demo \(id int, label text\)"$'
+    explain: 'A few rows fit on one page, block 0, so this small table is what the header and line-pointer lesson reads byte by byte.'
+
+  - id: e-cmd-create-index
+    kind: command
+    question: 'Create a B-tree secondary index named `events_k` on column `k` of the `events` table.'
+    accept:
+      - docker exec pg psql -U postgres -c "CREATE INDEX events_k ON events (k)"
+    pattern: '^docker exec pg psql -U postgres -c "CREATE INDEX events_k ON events \(k\)"$'
+    explain: 'Adding the index is what flips the point lookup''s plan from a Seq Scan to an Index Scan using events_k.'
+
+  - id: e-cmd-cluster
+    kind: command
+    question: 'Physically reorder the heap table `t` to match the index `t_k`.'
+    accept:
+      - docker exec pg psql -U postgres -c "CLUSTER t USING t_k"
+    pattern: '^docker exec pg psql -U postgres -c "CLUSTER t USING t_k"$'
+    explain: 'CLUSTER rewrites the whole table in index order into a new file under a heavy lock, raising the correlation of the clustering key to 1.'
+
+  - id: e-cmd-analyze
+    kind: command
+    question: 'Recompute the statistics on table `t` so the correlation reflects the new physical order.'
+    accept:
+      - docker exec pg psql -U postgres -c "ANALYZE t"
+    pattern: '^docker exec pg psql -U postgres -c "ANALYZE t"$'
+    explain: 'Correlation lives in pg_stats and is only recomputed by ANALYZE, so statistics do not update themselves after a CLUSTER.'
+
+  - id: e-cmd-create-cov
+    kind: command
+    question: 'Create an index named `t_k_cov` on `t (k)` that also carries `v` as a passenger column.'
+    accept:
+      - docker exec pg psql -U postgres -c "CREATE INDEX t_k_cov ON t (k) INCLUDE (v)"
+    pattern: '^docker exec pg psql -U postgres -c "CREATE INDEX t_k_cov ON t \(k\) INCLUDE \(v\)"$'
+    explain: 'INCLUDE (v) stores v in the leaf entries without adding it to the sort key, so the index covers SELECT v ... WHERE k = ? and enables an index-only scan.'
+
+  - id: e-cmd-vacuum
+    kind: command
+    question: 'Vacuum and re-analyze table `t` so its visibility map is populated for an index-only scan.'
+    accept:
+      - docker exec pg psql -U postgres -c "VACUUM (ANALYZE) t"
+    pattern: '^docker exec pg psql -U postgres -c "VACUUM \(ANALYZE\) t"$'
+    explain: 'VACUUM sets the all-visible bits an index-only scan trusts; without it the scan still fetches the heap per row to check visibility.'
+
+  - id: e-cmd-rm-pg
+    kind: command
+    question: 'Tear the Postgres lab down before the next item, removing it even though it is running.'
+    accept:
+      - docker rm -f pg
+    pattern: '^docker rm -f pg$'
+    explain: 'The course runs one heavy system at a time; -f removes the running container so the next lab starts clean.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s Postgres labs -- a page you fill, a scattered heap you
+    cluster, and a query you cover -- and asserts the invariant the lesson proves: the header math, the
+    correlation jump, and the zero heap fetches.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-read-the-page
+      title: "Prove the header math on a page you fill"
+      goal: |
+        A PostgreSQL container `pg` is running with the `pageinspect` extension already created and an
+        empty table `heap_lab (id int, note text)`.
+
+        Insert exactly five rows into `heap_lab`, then read page 0 and prove the layout:
+
+        1. The five rows all landed on block 0 as five live line pointers.
+        2. `pd_lower` is 44, which is the 24-byte header plus five 4-byte line pointers.
+        3. The page size is 8192.
+
+        You do not need to write any files; the checks read the database directly. Your job is to get the
+        five rows onto the page so the header and the line-pointer count come out right.
+      hints:
+        - "A single INSERT with five VALUES rows, or five INSERTs, both put five live tuples on page 0."
+        - "heap_page_items(get_raw_page('heap_lab', 0)) returns one row per line pointer; count the ones with lp_flags = 1."
+        - "page_header(get_raw_page('heap_lab', 0)) has the lower and pagesize columns."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q -U postgres" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE EXTENSION IF NOT EXISTS pageinspect"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE heap_lab (id int, note text)"
+      checks:
+        - name: "five live line pointers sit on page 0"
+          run: docker exec pg psql -U postgres -tAc "SELECT count(*) FROM heap_page_items(get_raw_page('heap_lab', 0)) WHERE lp_flags = 1"
+          expect: "5"
+          within: 20
+        - name: "pd_lower is 24 + 5 x 4 = 44"
+          run: docker exec pg psql -U postgres -tAc "SELECT lower FROM page_header(get_raw_page('heap_lab', 0))"
+          expect: "44"
+          within: 20
+        - name: "the page is 8192 bytes"
+          run: docker exec pg psql -U postgres -tAc "SELECT pagesize FROM page_header(get_raw_page('heap_lab', 0))"
+          expect: "8192"
+          within: 20
+      solution: |
+        docker exec pg psql -U postgres -c "INSERT INTO heap_lab VALUES (1,'a'),(2,'b'),(3,'c'),(4,'d'),(5,'e')"
+        docker exec pg psql -U postgres -c "SELECT lp, lp_off, lp_len, lp_flags FROM heap_page_items(get_raw_page('heap_lab', 0))"
+        docker exec pg psql -U postgres -c "SELECT lower, upper, pagesize FROM page_header(get_raw_page('heap_lab', 0))"
+
+    - id: p-cluster-a-heap
+      title: "Cluster a scattered heap and prove it ordered"
+      goal: |
+        A PostgreSQL container `pg` is running with a table `orders (k int, payload text)` holding 5000
+        rows inserted in random order of `k`, and an index `orders_k` on `k`. ANALYZE has already been
+        run, so the heap''s low correlation is recorded.
+
+        Physically reorder the heap to match the index, then make the statistics reflect the new order.
+        When you are done:
+
+        1. The correlation of `k` must be effectively 1 (physical order matches key order).
+        2. The row returned by `SELECT k FROM orders LIMIT 1` with no ORDER BY -- the first physical row
+           on the heap -- must be the smallest key, 1.
+
+        Re-running ANALYZE after you reorder is part of the job: statistics do not update themselves.
+      hints:
+        - "CLUSTER orders USING orders_k rewrites the table in index order."
+        - "Correlation lives in pg_stats and is only recomputed by ANALYZE, so run ANALYZE after CLUSTER."
+        - "A bare SELECT ... LIMIT 1 with no ORDER BY returns whatever sits first physically, which after clustering is the smallest key."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q -U postgres" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE TABLE orders (k int, payload text)"
+        docker exec pg psql -U postgres -q -c "INSERT INTO orders SELECT g, repeat('x',40) FROM generate_series(1,5000) g ORDER BY random()"
+        docker exec pg psql -U postgres -q -c "CREATE INDEX orders_k ON orders (k)"
+        docker exec pg psql -U postgres -q -c "ANALYZE orders"
+      checks:
+        - name: "correlation of k is now effectively 1"
+          run: docker exec pg psql -U postgres -tAc "SELECT correlation > 0.99 FROM pg_stats WHERE tablename='orders' AND attname='k'"
+          expect: "t"
+          within: 30
+        - name: "the first physical row holds the smallest key"
+          run: docker exec pg psql -U postgres -tAc "SELECT k FROM orders LIMIT 1"
+          expect: "1"
+          within: 20
+      solution: |
+        docker exec pg psql -U postgres -c "CLUSTER orders USING orders_k"
+        docker exec pg psql -U postgres -c "ANALYZE orders"
+        docker exec pg psql -U postgres -c "SELECT correlation FROM pg_stats WHERE tablename='orders' AND attname='k'"
+
+    - id: p-cover-the-query
+      title: "Cover a query and drive heap fetches to zero"
+      goal: |
+        A PostgreSQL container `pg` is running with a table `metrics (k int, v int, payload text)` holding
+        100000 rows and a plain index `metrics_k` on `k` only. ANALYZE has been run.
+
+        The hot query is `SELECT v FROM metrics WHERE k BETWEEN 1 AND 50`. Right now it plans as an
+        ordinary index scan that hops to the heap for every `v`. Make it an index-only scan that touches
+        the heap zero times:
+
+        1. Create an index on `k` that also carries `v`, so the index covers the query.
+        2. Make the visibility map current so the index-only scan can trust it.
+
+        When you are done, the plan for that query must be an `Index Only Scan` and must report
+        `Heap Fetches: 0`. Both halves -- the covering index and the vacuum -- are needed for the zero.
+      hints:
+        - "CREATE INDEX metrics_cov ON metrics (k) INCLUDE (v) puts v in the leaf without adding it to the key."
+        - "VACUUM sets the all-visible bits in the visibility map; without it an index-only scan still fetches the heap to check visibility."
+        - "Read the plan with EXPLAIN (ANALYZE, COSTS OFF) SELECT v FROM metrics WHERE k BETWEEN 1 AND 50 and look for the Heap Fetches line."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q -U postgres" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE TABLE metrics (k int, v int, payload text)"
+        docker exec pg psql -U postgres -q -c "INSERT INTO metrics SELECT g, g*2, repeat('x',40) FROM generate_series(1,100000) g"
+        docker exec pg psql -U postgres -q -c "CREATE INDEX metrics_k ON metrics (k)"
+        docker exec pg psql -U postgres -q -c "ANALYZE metrics"
+      checks:
+        - name: "the query plans as an index-only scan"
+          run: docker exec pg psql -U postgres -tAc "EXPLAIN (COSTS OFF) SELECT v FROM metrics WHERE k BETWEEN 1 AND 50" | grep -q "Index Only Scan" && echo CONFIRMED
+          expect: CONFIRMED
+          within: 20
+        - name: "the index-only scan makes zero heap fetches"
+          run: 'docker exec pg psql -U postgres -tAc "EXPLAIN (ANALYZE, COSTS OFF) SELECT v FROM metrics WHERE k BETWEEN 1 AND 50" | grep -q "Heap Fetches: 0" && echo CONFIRMED'
+          expect: CONFIRMED
+          within: 30
+      solution: |
+        docker exec pg psql -U postgres -c "CREATE INDEX metrics_cov ON metrics (k) INCLUDE (v)"
+        docker exec pg psql -U postgres -c "VACUUM (ANALYZE) metrics"
+        docker exec pg psql -U postgres -c "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT v FROM metrics WHERE k BETWEEN 1 AND 50"

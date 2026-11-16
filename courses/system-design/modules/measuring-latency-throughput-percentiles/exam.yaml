@@ -1,0 +1,638 @@
+id: measuring-latency-throughput-percentiles-exam
+title: "[[measuring-latency-throughput-percentiles]] exam: Measuring latency, throughput and percentiles"
+intro: |
+  This module builds the measuring rig the rest of the course leans on: a capped server whose
+  throughput curve rises then saturates, a coin-flip server whose bimodal latency the mean hides and
+  the tail percentiles reveal, and a log-bucketed histogram that stores a distribution in constant
+  memory. The practical part rebuilds all three from their Rust servers and grades the invariant each
+  one guarantees rather than a wobbling millisecond.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-throughput-def
+    question: 'How is throughput measured, as an arithmetic?'
+    options:
+      - text: 'Send N requests, time the batch from the first going out to the last coming back, and divide: throughput = N / elapsed seconds'
+        correct: true
+      - 'Read the requests-per-second figure the service reports in its own metrics endpoint'
+      - 'Take the reciprocal of the mean response time of a single request'
+      - 'Multiply the number of CPU cores by the service rate of one core'
+    explain: 'Throughput has no mystery: it is completions per unit time, N divided by the elapsed wall-clock seconds of the batch. The whole craft is making elapsed mean what you think -- the clock started when the first request left and stopped when the last reply arrived, with nothing but the service under test on the critical path.'
+
+  - id: e-throughput-not-fixed
+    question: 'You are asked "how many requests per second does this service do?" Why is a single number not a complete answer?'
+    options:
+      - text: 'Throughput depends on how hard you push: it rises with offered concurrency until a resource saturates, so the honest answer is a curve of throughput against concurrency, not one number'
+        correct: true
+      - 'Because throughput and response time are the same measurement, so you must quote both'
+      - 'Because requests per second changes only with the hardware, which the question did not specify'
+      - 'Because a single number would be the mean, and means are always misleading'
+    explain: 'Throughput is not a fixed property of a service; it is a function of offered load. At low concurrency you measure the load you happened to apply, not the capacity. The number stops moving only once you have pushed past the bottleneck, so the trustworthy artefact is the whole curve and the headline figure is the flat ceiling at its top.'
+
+  - id: e-closed-loop
+    question: 'The rig drives load with `seq 1 N | xargs -P C`. What load model is that, and what does C control?'
+    options:
+      - text: 'A closed model: at most C requests are in flight at once and a new one starts only when an old one finishes, so C is the concurrency dial'
+        correct: true
+      - 'An open model: requests fire at a fixed rate C per second regardless of how the server copes'
+      - 'A burst model: all N requests are sent at once and C is the retry count'
+      - 'A serial model: requests run one at a time and C is ignored'
+    explain: 'xargs -P C keeps at most C copies of the curl command running, starting a new one only as an old one completes -- the definition of a closed loop. C is the number of requests in flight, the concurrency you dial. An open model that fires at a fixed rate matters for percentiles, but closed is exactly right for reading throughput against concurrency.'
+
+  - id: e-capacity
+    question: 'The capped server holds K worker permits and serves each request for `service` milliseconds. What is its throughput ceiling?'
+    options:
+      - text: 'K / service requests per second -- 4 permits at 10 ms each is 400 per second, and no client concurrency can push past it because a fifth concurrent request waits for a permit before its service clock starts'
+        correct: true
+      - 'Unbounded, since each connection gets its own thread'
+      - 'C / service, where C is the client concurrency, with no ceiling of its own'
+      - '1 / service, because the permits only reduce latency, not raise throughput'
+    explain: 'At most K requests are ever in service, each taking service seconds, so the server completes at most K / service per second. A pool of 4 permits at 10 ms is a 400-per-second ceiling that no amount of client concurrency can exceed: extra requests wait for a permit before their service time even begins.'
+
+  - id: e-littles-law
+    question: 'The closed loop holds C requests in flight against a server where each request spends W in the system on average. By Little''s law, what is the throughput X?'
+    options:
+      - text: 'X = C / W: with C in flight, throughput is concurrency divided by time-in-system, which is why it rises with C while W is flat and pins once W starts growing'
+        correct: true
+      - 'X = C * W: throughput is the product of concurrency and time-in-system'
+      - 'X = W / C: throughput falls as concurrency rises'
+      - 'X is independent of C once the server is running'
+    explain: 'Little''s law is L = X * W, and in a closed loop the in-flight count L is exactly the concurrency C you dialled, so X = C / W. While a permit is always free, W is just the service time, flat, and X climbs straight with C. Once every permit is busy, each new request''s W includes its wait for a permit, and W grows just enough to hold X at the ceiling.'
+
+  - id: e-saturation
+    question: 'You sweep C = 1, 4, 16, 64 against the 4-permit, 10 ms server and read rps near 100, 400, 400, 400. What happened between C=16 and C=64?'
+    options:
+      - text: 'Nothing to throughput: the server was already saturated at C=4, so the extra concurrency only built a queue of requests waiting for a permit and added no completions per second'
+        correct: true
+      - 'The server sped up to absorb the load, keeping rps constant'
+      - 'Throughput should have quadrupled; a flat number means the measurement is broken'
+      - 'The client ran out of connections, so rps was capped artificially'
+    explain: 'Capacity is K/service = 4/0.010 = 400 per second, reached the moment C fills all four permits, at C=4. Beyond that, extra client concurrency cannot create extra service capacity; it only lengthens the queue. Throughput stays pinned at 400 while response time climbs. Flat throughput under rising concurrency is the signature of a saturated bottleneck, not a broken measurement.'
+
+  - id: e-generator-ceiling
+    question: 'Your real service answers in 200 microseconds and your shell loop reports a throughput far below what the service can do. What is the most likely cause?'
+    options:
+      - text: 'You are measuring the load generator, not the server: shell forks and xargs scheduling cannot keep enough requests genuinely in flight against a sub-millisecond service'
+        correct: true
+      - 'The service has a hidden rate limiter at exactly that throughput'
+      - 'Little''s law does not apply below one millisecond'
+      - 'curl always caps throughput for security reasons'
+    explain: 'A benchmark measures whatever sits on the critical path, and a loop of forked curls has its own ceiling that is fine against a 10 ms service and hopeless against a 200 microsecond one. When the generator is slower than the service, you report the client''s limit with the server''s name on it. Use a compiled, open-model generator and suspect the generator first.'
+
+  - id: e-warmup
+    question: 'Why do serious benchmarks run a warm-up phase whose results they discard?'
+    options:
+      - text: 'The first requests to a fresh server pay costs steady-state ones do not -- TCP setup to a cold stack, un-warmed caches and code paths -- so folding them into the number drags the throughput down below the service''s real rate'
+        correct: true
+      - 'A warm-up lets the server reach its maximum clock speed, which doubles throughput permanently'
+      - 'Discarding the first results hides requests that failed, improving the number'
+      - 'The warm-up is only needed to let the load generator allocate memory, nothing to do with the server'
+    explain: 'Cold requests pay connection setup, cold caches and un-warmed code paths that the steady state does not, so they measure the warm-up rather than the service. Real tools run and discard a warm-up phase; our server is deliberately trivial so the effect is small, but when the number matters you do the same.'
+
+  - id: e-response-distribution
+    question: 'Why is response time described as a distribution rather than a number, and why is the mean the wrong summary of it?'
+    options:
+      - text: 'It is a different value for every request, spread across a range; the mean is pulled toward the common fast case and is nearly blind to the slow requests that users actually notice'
+        correct: true
+      - 'The mean is hard to compute, so a distribution is used as a shortcut'
+      - 'Response time is actually a single number; "distribution" is just jargon for it'
+      - 'The mean overstates the slow case, so it makes the service look worse than it is'
+    explain: 'Every request takes its own time, so response time is a spread of values. The mean answers "if latency were a budget shared equally, what would each get" -- a question almost nobody asks. It rides the common fast case and says nothing about how bad the bad case is, which is exactly the experience that matters.'
+
+  - id: e-mean-hides-tail
+    question: 'A service takes 2 ms for 98% of requests and 200 ms for 2%. Its mean is about 6 ms. Why do operators quote the p99 (200 ms) rather than the mean?'
+    options:
+      - text: 'The mean is pulled down by the common fast case and is nearly blind to the slow 2%; the p99 is defined to report exactly that bad-case slice, which is the experience users actually notice'
+        correct: true
+      - 'The p99 is easier to compute than the mean'
+      - 'The mean is always wrong; percentiles are always right'
+      - 'The p99 and the mean are the same for a bimodal distribution'
+    explain: 'The mean averages the whole distribution, so a tall spike of fast requests drags it near the fast mode where almost no real request lands -- it is lowest precisely when the tail is worst. The p99 is the value 99% of requests beat, so it reports the slow 2% directly: the one-in-fifty user waiting a fifth of a second, which at scale is a huge number of real requests.'
+
+  - id: e-bimodal-numbers
+    question: 'For that same 98%-at-2 ms, 2%-at-200 ms service, what are the median and the p99.9?'
+    options:
+      - text: 'The median is 2 ms, because more than half the requests are in the fast spike, and the p99.9 is 200 ms, because the slowest 0.1% all land in the slow mode'
+        correct: true
+      - 'The median is 6 ms and the p99.9 is 6 ms, both equal to the mean'
+      - 'The median is 100 ms, halfway between the two modes'
+      - 'The median is 200 ms, because the slow case dominates the middle of the distribution'
+    explain: 'With 98% of requests fast, the middle one is fast, so the median is 2 ms -- down in the fast spike, nowhere near the mean. The slowest 2% are all at 200 ms, so both the p99 and the p99.9 cut into that band and report 200 ms. The mean says 6 ms and a user in fifty waits 200 ms, thirty-three times the mean.'
+
+  - id: e-percentile-by-position
+    question: 'You have 2000 latency samples sorted ascending. How do you read the p99 and p99.9 from them?'
+    options:
+      - text: 'The p99 is the sample at rank 0.99*2000 = 1980 and the p99.9 is the sample at rank 1998: a percentile is the element at that position in the sorted list'
+        correct: true
+      - 'The p99 is the mean of the slowest 1% of samples'
+      - 'The p99 is the mean plus three standard deviations'
+      - 'You must fit a normal curve and read the percentile off it'
+    explain: 'The percentile of a sample needs no model: sort ascending, and the pX is the value at position X% of the way through. Rank 1980 of 2000 is the value 99% of requests came in under; rank 1998 is the p99.9. Fitting a normal curve would be wrong -- latency distributions are skewed with a long right tail, which is why the mean and the tail diverge.'
+
+  - id: e-sample-count
+    question: 'Why is a p99.9 computed from 200 samples essentially meaningless, while a p50 from 200 is fine?'
+    options:
+      - text: 'The p99.9 cuts the slowest 0.1%, so 200 samples expect zero to one sample in that tail -- a single noisy data point; the p50 has half the samples below it, so 200 pins it well'
+        correct: true
+      - '200 samples is too few for any percentile, including the median'
+      - 'The p99.9 requires floating-point precision the shell does not have'
+      - 'There is no difference; both need exactly the same number of samples'
+    explain: 'A percentile is only as stable as the number of samples that fall in the tail it cuts. The p99.9 lives in the slowest 0.1%, so you need about 1000 samples just to expect one tail sample and many thousands to settle; from 200 it is the second-slowest request, pure noise. The p50 has 100 samples on each side at N=200. Match the sample count to the deepest percentile you quote.'
+
+  - id: e-coordinated-omission
+    question: 'A closed-loop tester waits for each response before sending the next request. Why can its p99 be far too optimistic against a service that queues under load?'
+    options:
+      - text: 'When the server stalls the client stalls too, so it issues fewer requests exactly during the slow periods; the slow experiences are under-counted and diluted by fast ones, which is coordinated omission'
+        correct: true
+      - 'Closed-loop testers round percentiles down to the nearest millisecond'
+      - 'It measures only failed requests, which are always fast'
+      - 'The p99 is optimistic only because 99 is less than 100'
+    explain: 'In a closed loop a stall at the server stalls the client, so during the exact window a real user population would be piling up and suffering, the tester sends fewer samples. The few slow samples it takes get averaged against a backlog of fast ones a real workload would also have seen as slow, so the reported tail is far rosier than reality. The fix is an open-model generator like wrk2.'
+
+  - id: e-why-closed-ok-here
+    question: 'The tail lesson measures the coin-flip server with a closed loop and still trusts the result. Why does coordinated omission not corrupt it here?'
+    options:
+      - text: 'Every request flips its coin independently, so there is no stall for the client to coordinate with -- the closed loop measures the true distribution; the hazard appears only once the thing being measured has queueing in it'
+        correct: true
+      - 'The coin-flip server corrects for coordinated omission internally before replying'
+      - 'Coordinated omission only affects the mean, never the percentiles'
+      - 'The samples are taken at a low enough concurrency that the loop is actually open'
+    explain: 'Coordinated omission bites when a server stall drags the client''s request rate down during the slow period. The coin-flip server has no queueing -- each request independently sleeps 2 ms or 200 ms regardless of the others -- so there is no stall to coordinate with and the closed loop measures the real shape. The moment a service queues, a naive closed-loop tail becomes a comforting fiction.'
+
+  - id: e-why-histogram
+    question: 'Why do production monitoring systems store a latency histogram rather than keeping every sample to sort and select percentiles?'
+    options:
+      - text: 'A histogram costs a fixed, tiny amount of memory no matter how many requests arrive, while keeping and sorting every sample grows without bound; the histogram trades exactness for constant cost'
+        correct: true
+      - 'A histogram gives exact percentiles and sorting does not'
+      - 'Sorting is impossible on streaming data, so no percentile can be computed without a histogram'
+      - 'Histograms store the mean, which is all anyone needs'
+    explain: 'Sorting to pick a percentile needs the whole sample set in memory, hopeless at a hundred thousand requests a second per metric. A histogram keeps only a fixed set of bucket counts, so its memory is constant regardless of volume, and you read a percentile by walking the cumulative counts. The cost is exactness: it can only localise a percentile to a bucket.'
+
+  - id: e-read-off-histogram
+    question: 'Your log2 histogram shows cumulative percent reaching 98.1% at the 8 ms bucket and 100% at the 256 ms bucket, with nothing between. Where is the p99, and how precisely do you know it?'
+    options:
+      - text: 'In the 128-to-256 ms bucket, because the cumulative count first crosses 99% there; you know it only to within that bucket, not as an exact value'
+        correct: true
+      - 'Exactly 99 ms, read directly off the cumulative column'
+      - 'At 8 ms, the last bucket before the cumulative reached 98%'
+      - 'Exactly 256 ms, the upper bound of the bucket it falls in'
+    explain: 'You read a percentile by walking the cumulative percent from the fast end until it first reaches the mark. The cumulative is still 98.1% after the 8 ms bucket, so 99% is not reached until the 256 ms bucket, and the p99 lives there. Because the histogram kept only counts, the most it can say is "between 128 and 256 ms" -- it cannot tell a p99 of 130 ms from one of 250 ms.'
+
+  - id: e-log-buckets
+    question: 'Why do latency histograms use log-spaced (each roughly twice the last) buckets instead of evenly spaced ones?'
+    options:
+      - text: 'Log spacing makes every bucket the same percentage wide, so a few dozen buckets cover many orders of magnitude with a bounded relative error, instead of needing thousands of fixed-width buckets mostly empty'
+        correct: true
+      - 'Even-spaced buckets give wrong percentiles; log-spaced ones give exact percentiles'
+      - 'Log spacing uses less CPU to compute the logarithm'
+      - 'Latencies are always powers of two, so log buckets fit them exactly'
+    explain: 'Latencies span microseconds to seconds, and even-width buckets would need thousands of 1 ms slots, nearly all empty, while still too coarse at the fast end. Log spacing makes each bucket a fixed fraction wider than the last, so the relative error is the same small percentage everywhere -- fine where values are small, coarse where large. HdrHistogram formalises this to hit a chosen relative error across nine orders of magnitude.'
+
+  - id: e-hdrhistogram
+    question: 'HdrHistogram lets you ask for, say, 0.1% relative error across a range from sub-microsecond to an hour. How does it keep that error bounded at both ends of the range?'
+    options:
+      - text: 'It keeps a fixed number of linear sub-buckets inside each power-of-two band, so a value near 2 ms is resolved to the microsecond while one near 2 seconds is resolved to the millisecond -- fine resolution where numbers are small, coarse where large'
+        correct: true
+      - 'It stores every raw sample and only buckets them when you read a percentile'
+      - 'It uses one enormous bucket per millisecond across the whole range'
+      - 'It rounds every value to the nearest power of two, giving a fixed 100% relative error'
+    explain: 'The uncertainty is one bucket wide, so HdrHistogram makes each bucket a fixed small percentage of its value by placing a fixed count of linear sub-buckets within each power-of-two band. Near 2 ms the sub-buckets are microseconds; near 2 seconds they are milliseconds. The relative error stays bounded at both ends, in a fixed, tiny footprint.'
+
+  - id: e-localize-bucket
+    question: 'The exact position-based p99 is 203 ms and the histogram reports the p99 in the 128-to-256 ms bucket. Why can the two never agree exactly?'
+    options:
+      - text: 'The histogram threw the individual values away and kept only counts, so the most it can ever say is which bucket the percentile is in; the exact value within the bucket is unknowable from it'
+        correct: true
+      - 'The histogram is computed from a different, smaller set of samples than the exact method'
+      - 'The exact method is wrong because latency is not sortable'
+      - 'They do agree exactly; any difference is a bug in the bucketing script'
+    explain: 'A histogram keeps bucket counts, not values, so it localises a percentile to a bucket and no finer. The exact p99 of 203 ms sits inside the bucket the histogram pointed at -- above 128, no more than 256 -- so the two are consistent, but the histogram cannot distinguish a p99 of 130 from one of 250. That gap is the price of the constant memory.'
+
+  - id: e-cannot-average
+    question: 'Ten servers each report a p99 latency of 100 ms. What is the fleet-wide p99, and why?'
+    options:
+      - text: 'Unknown from the ten numbers alone: percentiles are positions in a distribution, not averageable quantities, so you must merge the servers'' histograms and read the p99 off the combined distribution'
+        correct: true
+      - '100 ms, the mean of the ten p99s'
+      - '1000 ms, the sum of the ten p99s'
+      - '100 ms, because the p99 is the same on every server'
+    explain: 'Averaging percentiles is meaningless -- a p99 is a position in one server''s distribution, and the mean of ten positions is not the position in the combined one. If one server is slammed and the others idle, the fleet p99 can be far above 100 ms. Merge the distributions instead, trivial with histograms: add the bucket counts and read the p99 off the sum. That mergeability is why histograms are the unit of storage.'
+
+  - id: e-cannot-add-hops
+    question: 'A request calls service A then service B. Why is its p99 not simply A''s p99 plus B''s p99?'
+    options:
+      - text: 'The slow cases of A and B rarely line up on the same request, so adding the tails overestimates; and a wide fan-out does the opposite, making a leaf''s tail hit almost every parent -- the relationship is never a simple sum'
+        correct: true
+      - 'Because latency is measured in different units on each hop'
+      - 'Because the p99 of a sum is always the maximum of the two p99s'
+      - 'It is exactly the sum; adding per-hop p99s is the correct way to budget latency'
+    explain: 'A request''s tail is not the sum of its components'' tails. The slow moments of A and B seldom coincide, so adding overestimates; but with a wide fan-out the chance that at least one call is slow rises until the leaf tail hits nearly every parent request. That is the tail-at-scale problem -- budget with the combined distribution or measure end-to-end.'
+
+  - id: e-not-future-request
+    question: 'What does a p99 of 200 ms promise, and what does it not?'
+    options:
+      - text: 'It promises that over the measured window 99% of observed requests came in under 200 ms; it says nothing about any single future request, which could be the slow one -- a p99 is a frequency, not a cap'
+        correct: true
+      - 'It promises every future request will complete in 200 ms or less'
+      - 'It promises the next request has a 99% chance of being exactly 200 ms'
+      - 'It promises the mean is below 200 ms'
+    explain: 'A p99 is a summary of past observations in one window with one load model: 1% of those requests were slower than 200 ms. It tells you how often, not when. The very next request can be the one-in-a-hundred slow one, so code that assumes "we are under the p99 budget so this call is fine" relies on a guarantee the number never made. Use timeouts for the request in front of you.'
+
+  - id: e-grade-invariant
+    question: 'Why do the tasks assert an invariant -- the percentiles are ordered, the mean sits far below the p99 -- rather than check the exact milliseconds?'
+    options:
+      - text: 'The absolute figures wobble with the box and the coin flips and would flake, while the relationships hold on any machine for this distribution; you compute the comparisons, capture a verdict, and assert on the verdict'
+        correct: true
+      - 'assert-evidence cannot read numbers, only booleans'
+      - 'The exact milliseconds are secret and must not be recorded'
+      - 'Checking exact values is slower than checking a boolean'
+    explain: 'The exact rps and milliseconds depend on the box and the moment, so a check expecting "400.0" or "200 ms" would flake on the first busy node. The invariants -- the curve rises then saturates, the percentiles are ordered, the mean is far below the tail -- hold on any machine. Compute those comparisons from a captured sample, record a verdict with cap, and assert on the verdict.'
+
+  - id: e-cmd-compile-coin
+    kind: command
+    question: 'Compile the coin-flip latency server `coin-server.rs` to a binary `coin-server` with optimisations on.'
+    accept:
+      - rustc -O coin-server.rs -o coin-server
+    pattern: '^rustc -O coin-server\.rs -o coin-server$'
+    explain: 'The rust add-on gives rustc; -O builds an optimised binary that starts in a fraction of a second, so the server''s own service time, not a cold compile, is what you measure.'
+
+  - id: e-cmd-compile-cap
+    kind: command
+    question: 'Compile the capped throughput server `cap-server.rs` to a binary `cap-server` with optimisations on.'
+    accept:
+      - rustc -O cap-server.rs -o cap-server
+    pattern: '^rustc -O cap-server\.rs -o cap-server$'
+    explain: 'cap-server holds a counting semaphore of permits, so its capacity is K/service -- a number you know in advance and can check the measurement against. -O keeps the server fast enough that the shell loop measures it, not the compiler.'
+
+  - id: e-cmd-start-cap
+    kind: command
+    question: 'Start the capped server in the background on 127.0.0.1:8080 with a 10 ms service time and 4 permits -- a 400-per-second ceiling.'
+    accept:
+      - './cap-server 127.0.0.1:8080 10 4 &'
+      - ./cap-server 127.0.0.1:8080 10 4
+    pattern: '^\./cap-server 127\.0\.0\.1:8080 10 4( &)?$'
+    explain: 'The three arguments are the address, the service milliseconds and the permit count; backgrounding it with & lets the shell return so you can drive load at it.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 20 seconds for the server to answer a request on 127.0.0.1:8080, polling rather than sleeping a fixed time.'
+    accept:
+      - wait-for curl -sf -o /dev/null http://127.0.0.1:8080/ --timeout 20
+    pattern: '^wait-for curl -sf -o /dev/null http://127\.0\.0\.1:8080/ --timeout 20$'
+    explain: 'A fixed sleep is a bet on how fast the box booted; wait-for polls the curl until it succeeds and gives up loudly after the timeout instead of hanging, which is the rule the whole course runs on.'
+
+  - id: e-cmd-rps-sweep
+    kind: command
+    question: 'Run the measuring loop `rps.sh` to fire 400 requests at concurrency 4 and print the requests per second.'
+    accept:
+      - sh rps.sh 4 400
+    pattern: '^sh rps\.sh 4 400$'
+    explain: 'rps.sh brackets the batch with date, divides N by the elapsed seconds, and captures the result with cap loadsweep; concurrency 4 fills the server''s four permits, so the rps lands near the 400 ceiling.'
+
+  - id: e-cmd-curl-timing
+    kind: command
+    question: 'Make one request to 127.0.0.1:8080, discard the body, and print curl''s total time for it (the per-request latency sample).'
+    accept:
+      - 'curl -s -o /dev/null -w ''%{time_total}\n'' http://127.0.0.1:8080/'
+      - 'curl -s -o /dev/null -w "%{time_total}\n" http://127.0.0.1:8080/'
+    pattern: '^curl -s -o /dev/null -w .+ http://127\.0\.0\.1:8080/$'
+    explain: 'The -w ''%{time_total}'' format prints the whole request''s wall-clock time; collecting many of these, sorted, is the raw material a percentile is selected from by position.'
+
+  - id: e-cmd-percentiles
+    kind: command
+    question: 'Run `percentiles.sh` to collect 2000 samples at concurrency 10 and print the mean, p50, p99 and p99.9.'
+    accept:
+      - sh percentiles.sh 2000 10
+    pattern: '^sh percentiles\.sh 2000 10$'
+    explain: '2000 samples is enough that the p99.9 (rank 1998) is not noise, and concurrency 10 against the thread-per-connection server avoids queueing, so you measure the service''s own distribution.'
+
+  - id: e-cmd-hist
+    kind: command
+    question: 'Build the log2-bucketed histogram from the collected latencies in `/tmp/samples.txt` with `hist.sh`.'
+    accept:
+      - sh hist.sh /tmp/samples.txt
+    pattern: '^sh hist\.sh /tmp/samples\.txt$'
+    explain: 'hist.sh assigns each latency to the smallest power-of-two upper bound and prints each bucket''s count, running cumulative and cumulative percent -- you read a percentile by walking the cum% column until it crosses the mark.'
+
+  - id: e-cmd-sort
+    kind: command
+    question: 'Sort the raw latency samples in `/tmp/samples.txt` ascending so a percentile can be picked by position.'
+    accept:
+      - sort -n /tmp/samples.txt
+    pattern: '^sort -n /tmp/samples\.txt$'
+    explain: '-n sorts numerically; once sorted ascending, the pX is simply the element at rank X% of the way through, which is how the exact position-based percentile is computed.'
+
+  - id: e-cmd-pkill
+    kind: command
+    question: 'Stop the capped server by exact process name when you are done.'
+    accept:
+      - pkill -x cap-server
+    pattern: '^pkill -x cap-server$'
+    explain: 'pkill -x matches the exact process name, so it stops the cap-server without touching other processes; the lessons end each run this way to leave the node clean.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s rigs from its Rust server -- the capped throughput server,
+    the coin-flip latency server -- drives load at it, and captures a verdict with `cap` so the checks
+    assert the invariant the setup guarantees rather than a wobbling number.
+  tasks:
+    - id: p-throughput-curve
+      title: "Measure the throughput curve"
+      goal: |
+        Work in `/home/learner/lab/exam-perf`. The setup compiles and starts the capped server with a
+        10 ms service time and 4 permits on `127.0.0.1:8080`, waits for it to answer, and truncates
+        `/tmp/evidence.jsonl`.
+
+        Drive four sweeps and record a verdict:
+
+        1. Measure throughput at concurrency 1, 4, 16 and 64. Each sweep fires some requests with at most
+           C in flight, times the whole batch, and records `cap loadsweep c=<C> n=<N> rps=<value>`. Use
+           at least 200 requests at C=1 and more at higher C so each run lasts about a second.
+        2. From the captured rps values, compute two booleans and record them with
+           `cap verdict rises=<true|false> saturates=<true|false>`:
+           - `rises` is true when the rps at C=4 is more than twice the rps at C=1.
+           - `saturates` is true when the rps at C=64 is less than 1.5 times the rps at C=16.
+
+        Both are true on any machine: a 4-permit server cannot turn more than four requests'' worth of
+        concurrency into throughput, so the curve must rise then flatten.
+      folder: /home/learner/lab/exam-perf
+      hints:
+        - "A sweep is seq 1 N | xargs -P C -I{} curl -s -o /dev/null http://127.0.0.1:8080/, bracketed by date +%s.%N to get elapsed, then rps = N/elapsed via awk."
+        - "Keep the four rps values in shell variables so you can compare them; capture each with cap loadsweep c=... rps=... as you go."
+        - "Compute the booleans with awk 'BEGIN{print (a>2*b)?\"true\":\"false\"}' and cap the verdict; assert-evidence reads the capture, never a live race."
+      setup: |
+        mkdir -p /home/learner/lab/exam-perf
+        cd /home/learner/lab/exam-perf
+        cat > cap-server.rs <<'EOF'
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::{Arc, Condvar, Mutex};
+        use std::{thread, time::Duration};
+        fn main() {
+            let addr = std::env::args().nth(1).unwrap_or_else(|| "127.0.0.1:8080".to_string());
+            let service: u64 = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(10);
+            let permits: i64 = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(4);
+            let listener = TcpListener::bind(&addr).expect("bind");
+            let sem = Arc::new((Mutex::new(permits), Condvar::new()));
+            for stream in listener.incoming() {
+                let mut s = match stream { Ok(s) => s, Err(_) => continue };
+                let sem = sem.clone();
+                thread::spawn(move || {
+                    let mut buf = [0u8; 1024];
+                    let _ = s.read(&mut buf);
+                    { let (lock, cv) = &*sem; let mut n = lock.lock().unwrap(); while *n <= 0 { n = cv.wait(n).unwrap(); } *n -= 1; }
+                    thread::sleep(Duration::from_millis(service));
+                    { let (lock, cv) = &*sem; let mut n = lock.lock().unwrap(); *n += 1; cv.notify_one(); }
+                    let body = b"ok\n";
+                    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let _ = s.write_all(head.as_bytes());
+                    let _ = s.write_all(body);
+                });
+            }
+        }
+        EOF
+        rustc -O cap-server.rs -o cap-server
+        pkill -x cap-server 2>/dev/null || true
+        fuser -k 8080/tcp 2>/dev/null || true
+        for _ in $(seq 1 50); do fuser 8080/tcp >/dev/null 2>&1 || break; sleep 0.3; done
+        : > /tmp/evidence.jsonl
+        ./cap-server 127.0.0.1:8080 10 4 >/dev/null 2>&1 &
+        wait-for curl -sf -o /dev/null http://127.0.0.1:8080/ --timeout 20
+      checks:
+        - name: "a single-request sweep was captured"
+          run: assert-evidence loadsweep --where c=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "a saturating sweep was captured"
+          run: assert-evidence loadsweep --where c=64 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "throughput rose with concurrency while capacity was spare"
+          run: assert-evidence verdict --where rises=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "throughput saturated once the permits were full"
+          run: assert-evidence verdict --where saturates=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-perf
+        sweep() {
+          C=$1; N=$2
+          start=$(date +%s.%N)
+          seq 1 "$N" | xargs -P "$C" -I{} curl -s -o /dev/null http://127.0.0.1:8080/
+          end=$(date +%s.%N)
+          rps=$(awk -v s="$start" -v e="$end" -v n="$N" 'BEGIN{printf "%.1f", n/(e-s)}')
+          cap loadsweep c="$C" n="$N" rps="$rps" >/dev/null 2>&1
+          echo "$rps"
+        }
+        r1=$(sweep 1 200)
+        r4=$(sweep 4 400)
+        r16=$(sweep 16 800)
+        r64=$(sweep 64 800)
+        rises=$(awk -v a="$r4" -v b="$r1" 'BEGIN{print (a>2*b)?"true":"false"}')
+        sat=$(awk -v a="$r64" -v b="$r16" 'BEGIN{print (a<1.5*b)?"true":"false"}')
+        cap verdict rises="$rises" saturates="$sat" >/dev/null 2>&1
+
+    - id: p-measure-tail
+      title: "Measure the tail and show the mean hides it"
+      goal: |
+        Work in `/home/learner/lab/exam-tail`. The setup compiles and starts the coin-flip server with a
+        2% slow rate on `127.0.0.1:8080`, waits for it to answer, and truncates `/tmp/evidence.jsonl`.
+
+        Measure one distribution and record a verdict:
+
+        1. Collect at least 2000 latency samples at concurrency 10. From the sorted samples compute, in
+           milliseconds, the mean and the p50, p99 and p99.9 by position, and record them with
+           `cap latency mean_ms=<m> p50_ms=<v> p99_ms=<v> p999_ms=<v>`.
+        2. From those values compute two booleans and record them with
+           `cap verdict ordered=<true|false> mean_hides_tail=<true|false>`:
+           - `ordered` is true when p50 <= p99 <= p99.9.
+           - `mean_hides_tail` is true when the p99 is more than five times the mean.
+
+        Both are true on any machine for this bimodal service: the median rides the fast mode and the
+        mean barely leaves it, while the p99 and p99.9 land on the 200 ms slow mode.
+      folder: /home/learner/lab/exam-tail
+      hints:
+        - "Collect samples with seq 1 2000 | xargs -P 10 -I{} curl -s -o /dev/null -w '%{time_total}\\n' http://127.0.0.1:8080/ | sort -n into a file."
+        - "A percentile by position: k = int(N*q) (clamp to at least 1 and at most N), then sed -n \"${k}p\" the sorted file; multiply seconds by 1000 for ms."
+        - "The mean is awk '{s+=$1} END{printf \"%.1f\", (s/NR)*1000}' over the samples; compute the booleans with awk and cap the verdict."
+      setup: |
+        mkdir -p /home/learner/lab/exam-tail
+        cd /home/learner/lab/exam-tail
+        cat > coin-server.rs <<'EOF'
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::time::{SystemTime, UNIX_EPOCH};
+        use std::{thread, time::Duration};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        fn main() {
+            let addr = std::env::args().nth(1).unwrap_or_else(|| "127.0.0.1:8080".to_string());
+            let p: u64 = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(2);
+            let listener = TcpListener::bind(&addr).expect("bind");
+            for stream in listener.incoming() {
+                let mut s = match stream { Ok(s) => s, Err(_) => continue };
+                thread::spawn(move || {
+                    let mut buf = [0u8; 1024];
+                    let _ = s.read(&mut buf);
+                    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+                    let t = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos() as u64;
+                    let mut x = n.wrapping_mul(2654435761).wrapping_add(t) | 1;
+                    x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+                    let slow = (x % 100) < p;
+                    thread::sleep(Duration::from_millis(if slow { 200 } else { 2 }));
+                    let body = b"ok\n";
+                    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let _ = s.write_all(head.as_bytes());
+                    let _ = s.write_all(body);
+                });
+            }
+        }
+        EOF
+        rustc -O coin-server.rs -o coin-server
+        pkill -x coin-server 2>/dev/null || true
+        fuser -k 8080/tcp 2>/dev/null || true
+        for _ in $(seq 1 50); do fuser 8080/tcp >/dev/null 2>&1 || break; sleep 0.3; done
+        : > /tmp/evidence.jsonl
+        ./coin-server 127.0.0.1:8080 2 >/dev/null 2>&1 &
+        wait-for curl -sf -o /dev/null http://127.0.0.1:8080/ --timeout 20
+      checks:
+        - name: "the latency sample was captured with all four figures"
+          run: assert-evidence latency >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the percentiles came out ordered"
+          run: assert-evidence verdict --where ordered=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the mean sat far below the p99: it hid the tail"
+          run: assert-evidence verdict --where mean_hides_tail=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the service still answers"
+          run: curl -sf -o /dev/null http://127.0.0.1:8080/ && echo PASS
+          expect: "PASS"
+          within: 15
+      solution: |
+        cd /home/learner/lab/exam-tail
+        seq 1 2000 | xargs -P 10 -I{} curl -s -o /dev/null -w '%{time_total}\n' http://127.0.0.1:8080/ | sort -n > /tmp/samples.txt
+        lines=$(wc -l < /tmp/samples.txt)
+        pick() { k=$(awk -v n="$lines" -v q="$1" 'BEGIN{k=int(n*q); if(k<1)k=1; if(k>n)k=n; print k}'); sed -n "${k}p" /tmp/samples.txt | awk '{printf "%.1f", $1*1000}'; }
+        mean=$(awk '{s+=$1} END{printf "%.1f", (s/NR)*1000}' /tmp/samples.txt)
+        p50=$(pick 0.50); p99=$(pick 0.99); p999=$(pick 0.999)
+        cap latency n="$lines" mean_ms="$mean" p50_ms="$p50" p99_ms="$p99" p999_ms="$p999" >/dev/null 2>&1
+        ordered=$(awk -v a="$p50" -v b="$p99" -v c="$p999" 'BEGIN{print (a<=b && b<=c)?"true":"false"}')
+        hides=$(awk -v m="$mean" -v p="$p99" 'BEGIN{print (p>5*m)?"true":"false"}')
+        cap verdict ordered="$ordered" mean_hides_tail="$hides" >/dev/null 2>&1
+
+    - id: p-read-histogram
+      title: "Read a percentile off a histogram"
+      goal: |
+        Work in `/home/learner/lab/exam-hist`. The setup compiles and starts the coin-flip server (2%
+        slow) on `127.0.0.1:8080`, waits for it to answer, truncates `/tmp/evidence.jsonl`, and writes
+        the `hist.sh` histogram script into the folder.
+
+        Build a histogram and read a percentile off it:
+
+        1. Collect at least 2000 latency samples at concurrency 10 into a file.
+        2. Build the log2 histogram with `hist.sh`. Find the p99 bucket: the smallest `<=ms` upper bound
+           whose cumulative percent first reaches 99.00. Find the p50 bucket the same way at 50.00.
+           Record them with `cap histpctl p50_bucket_ms=<v> p99_bucket_ms=<v>`.
+        3. Compute the exact position-based p99 in ms from the same sorted samples, and record it with
+           `cap exact p99_ms=<v>`.
+        4. From those values compute two booleans and record them with
+           `cap verdict tail_higher=<true|false> consistent=<true|false>`:
+           - `tail_higher` is true when the p99 bucket upper bound is greater than the p50 bucket upper bound.
+           - `consistent` is true when the exact p99 is greater than half the p99 bucket upper bound and
+             no greater than the p99 bucket upper bound (it falls inside that log2 bucket).
+
+        Both are true on any machine: the slow mode lands in a higher bucket than the fast median, and
+        the exact percentile must sit inside the bucket the histogram pointed at.
+      folder: /home/learner/lab/exam-hist
+      hints:
+        - "Collect samples: seq 1 2000 | xargs -P 10 -I{} curl -s -o /dev/null -w '%{time_total}\\n' http://127.0.0.1:8080/ > s.txt"
+        - "The p99 bucket: run sh hist.sh s.txt and take the first <=ms row whose cum% is >= 99.00."
+        - "The exact p99: sort -n s.txt, then sed -n of the line at int(NR*0.99), times 1000; consistent means the exact p99 is in (bucket/2, bucket]."
+      setup: |
+        mkdir -p /home/learner/lab/exam-hist
+        cd /home/learner/lab/exam-hist
+        cat > coin-server.rs <<'EOF'
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::time::{SystemTime, UNIX_EPOCH};
+        use std::{thread, time::Duration};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        fn main() {
+            let addr = std::env::args().nth(1).unwrap_or_else(|| "127.0.0.1:8080".to_string());
+            let p: u64 = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(2);
+            let listener = TcpListener::bind(&addr).expect("bind");
+            for stream in listener.incoming() {
+                let mut s = match stream { Ok(s) => s, Err(_) => continue };
+                thread::spawn(move || {
+                    let mut buf = [0u8; 1024];
+                    let _ = s.read(&mut buf);
+                    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+                    let t = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos() as u64;
+                    let mut x = n.wrapping_mul(2654435761).wrapping_add(t) | 1;
+                    x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+                    let slow = (x % 100) < p;
+                    thread::sleep(Duration::from_millis(if slow { 200 } else { 2 }));
+                    let body = b"ok\n";
+                    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let _ = s.write_all(head.as_bytes());
+                    let _ = s.write_all(body);
+                });
+            }
+        }
+        EOF
+        cat > hist.sh <<'EOF'
+        #!/bin/sh
+        awk '{
+          ms = $1 * 1000;
+          b = 1; while (b < ms && b < 1024) b *= 2;
+          cnt[b]++; total++;
+        }
+        END {
+          n = split("1 2 4 8 16 32 64 128 256 512 1024", B, " ");
+          cum = 0;
+          printf "%8s %8s %8s %8s\n", "<=ms", "count", "cum", "cum%";
+          for (i = 1; i <= n; i++) {
+            c = cnt[B[i]] + 0; cum += c;
+            printf "%8d %8d %8d %7.2f%%\n", B[i], c, cum, (cum / total) * 100;
+          }
+        }' "$1"
+        EOF
+        rustc -O coin-server.rs -o coin-server
+        pkill -x coin-server 2>/dev/null || true
+        fuser -k 8080/tcp 2>/dev/null || true
+        for _ in $(seq 1 50); do fuser 8080/tcp >/dev/null 2>&1 || break; sleep 0.3; done
+        : > /tmp/evidence.jsonl
+        ./coin-server 127.0.0.1:8080 2 >/dev/null 2>&1 &
+        wait-for curl -sf -o /dev/null http://127.0.0.1:8080/ --timeout 20
+      checks:
+        - name: "the histogram percentile buckets were captured"
+          run: assert-evidence histpctl >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the exact position-based p99 was captured"
+          run: assert-evidence exact >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the p99 bucket is higher than the p50 bucket"
+          run: assert-evidence verdict --where tail_higher=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the exact p99 falls inside the bucket the histogram pointed at"
+          run: assert-evidence verdict --where consistent=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-hist
+        seq 1 2000 | xargs -P 10 -I{} curl -s -o /dev/null -w '%{time_total}\n' http://127.0.0.1:8080/ > s.txt
+        bucket_at() {
+          sh hist.sh s.txt | awk -v q="$1" 'NR>1 { gsub("%","",$4); if ($4+0 >= q) { print $1; exit } }'
+        }
+        p50b=$(bucket_at 50.00)
+        p99b=$(bucket_at 99.00)
+        cap histpctl p50_bucket_ms="$p50b" p99_bucket_ms="$p99b" >/dev/null 2>&1
+        sort -n s.txt -o s.txt
+        k=$(awk 'END{k=int(NR*0.99); if(k<1)k=1; print k}' s.txt)
+        ep99=$(sed -n "${k}p" s.txt | awk '{printf "%.1f", $1*1000}')
+        cap exact p99_ms="$ep99" >/dev/null 2>&1
+        higher=$(awk -v a="$p99b" -v b="$p50b" 'BEGIN{print (a>b)?"true":"false"}')
+        consistent=$(awk -v e="$ep99" -v hi="$p99b" 'BEGIN{print (e>hi/2 && e<=hi)?"true":"false"}')
+        cap verdict tail_higher="$higher" consistent="$consistent" >/dev/null 2>&1

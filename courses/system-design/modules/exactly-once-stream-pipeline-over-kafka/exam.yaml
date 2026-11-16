@@ -1,0 +1,819 @@
+id: exactly-once-stream-pipeline-over-kafka-exam
+title: "[[exactly-once-stream-pipeline-over-kafka]] exam: Capstone: an exactly-once stream pipeline"
+intro: |
+  This module builds a producer, a windowed processor and a sink over a single-node Kafka broker, makes
+  the consume-process-produce loop exactly-once with transactions and read_committed, and kills the
+  processor in the gap that double-counts to prove recovery lost and doubled nothing. The practical part
+  runs the pipeline end to end for the ground-truth total, proves read_committed hides an aborted write,
+  and crashes the processor mid-stream to show the total stays at the ground truth.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-three-jobs
+    question: 'What are the three jobs a stream pipeline is always made of, in order?'
+    options:
+      - text: 'A producer that appends events to a log, a stateful processor that folds them into per-window aggregates, and a sink that materializes the result where a reader can see it'
+        correct: true
+      - 'A load balancer, a cache and a database'
+      - 'A leader, a set of followers and a client'
+      - 'An ingest buffer, a nightly batch job and a report'
+    explain: 'The producer puts events on the log, the processor reads and aggregates over windows, and the sink writes the aggregates out. The log in the middle is replayable and ordered within a partition, so a processor that falls over rewinds and reads again.'
+
+  - id: e-log-not-queue
+    question: 'Why is the thing in the middle of the pipeline a log, not a plain queue?'
+    options:
+      - text: 'A log is replayable, partitioned and ordered within a partition, so a processor that falls over can rewind and read the same records again rather than losing the ones it had not finished'
+        correct: true
+      - 'A queue cannot hold more than one message at a time'
+      - 'A log delivers messages faster than a queue in every case'
+      - 'A queue cannot be consumed by more than one process'
+    explain: 'Replay is the property recovery depends on. Because the log keeps the records and the consumed offset is separate, a crash rewinds to the last committed offset and reprocesses, which a destructive queue cannot offer.'
+
+  - id: e-event-time
+    question: 'Why does the processor window on each record''s event-time rather than on the time it reads the record?'
+    options:
+      - text: 'Event-time is a property of the record, so a replayed record lands in the same window it did the first time; processing-time drifts with load, retries and replays'
+        correct: true
+      - 'Processing-time is unavailable from a Kafka consumer'
+      - 'Event-time is always larger, so the windows are bigger and cheaper'
+      - 'They are the same number in a correctly configured cluster'
+    explain: 'If a crash forces a re-read, each record must fold into the same window, or the aggregate changes with when the crash happened -- the nondeterminism exactly-once is meant to remove. Event-time does not move; processing-time does.'
+
+  - id: e-key-partition
+    question: 'The producer stamps each reading with a key. What does the key do for the running sum?'
+    options:
+      - text: 'It pins every reading for a given key to one partition, so that key''s running sum is never split across partitions and can be folded in order'
+        correct: true
+      - 'It encrypts the record so only the right consumer can read it'
+      - 'It sets the event-time, since the key and the timestamp are the same field'
+      - 'It tells the broker how many times to deliver the record'
+    explain: 'All the `a` readings share a partition because they share a key, so their aggregate is computed in one place and one order rather than scattered across partitions where a per-partition sum would be partial.'
+
+  - id: e-namespace
+    question: 'The single-node Kafka image advertises itself as localhost:9092. Why run the client container with --network "container:broker"?'
+    options:
+      - text: 'Sharing the broker''s network namespace makes localhost:9092 mean the broker for the client too, so the advertised listener address works unchanged; on a separate network the client would resolve the name but then be told to connect to its own localhost'
+        correct: true
+      - 'A user network cannot carry TCP, only HTTP'
+      - 'It makes the client faster by skipping DNS'
+      - 'Kafka refuses connections from containers on user networks'
+    explain: 'A client connects to a bootstrap address, then the broker hands back its advertised listener for all further traffic. The single-node image advertises localhost:9092, only correct inside its own namespace, so the client joins that namespace.'
+
+  - id: e-kraft
+    question: 'What does KRaft mode let a single Kafka container be?'
+    options:
+      - text: 'A complete if unreplicated cluster: one node that is both the broker serving data and the controller holding the metadata in its own internal Raft quorum, with no separate ZooKeeper ensemble'
+        correct: true
+      - 'A ZooKeeper node that other brokers connect to for metadata'
+      - 'A client that proxies to a managed Kafka in the cloud'
+      - 'A broker that cannot hold topics until a second node joins'
+    explain: 'Modern Kafka runs its metadata in an internal Raft quorum (KRaft), so one container is broker and controller at once -- exactly what a single-machine capstone wants.'
+
+  - id: e-the-crack
+    question: 'In the non-transactional processor, what is the crack a crash can open between producing to sums and committing the input offsets?'
+    options:
+      - text: 'The partial sums are already in sums but the offsets are not committed, so recovery re-reads the same batch, re-produces the same sums, and the additive sink counts that window twice'
+        correct: true
+      - 'The offsets are committed but the sums are lost, so the window is dropped'
+      - 'Nothing: Kafka commits the produce and the offset atomically by default'
+      - 'The broker rejects the second produce because the keys already exist'
+    explain: 'Produce-then-commit is two steps with a crash-sized gap. A crash after the produce leaves the output written and the input apparently unconsumed, so recovery reprocesses the batch and the sink double-counts the window.'
+
+  - id: e-ground-truth
+    question: 'The pipeline aggregates a fixed set of eight readings whose per-window sums total 130. Why does the module hold onto 130?'
+    options:
+      - text: 'It is a known ground truth: every run is measured against it, so a total above 130 means a result was doubled and a total below means one was lost'
+        correct: true
+      - '130 is the number of records produced, so it checks nothing was dropped'
+      - '130 is the broker''s partition count, fixed by the image'
+      - '130 is arbitrary and changes each run with the data'
+    explain: 'Because the eight readings are fixed, the correct per-window sums are known and total 130. That fixed target is what makes a crash''s damage visible: 136 is a double, 124 is a loss.'
+
+  - id: e-state-vs-output
+    question: 'A stream processor checkpoints its state and recovers by replaying from the last offset. Why is its output still not exactly-once?'
+    options:
+      - text: 'Emitting output is a side effect in another system that no checkpoint or offset commit spans, so after a crash the processor re-emits output it already produced -- the state is exactly-once, the output is written twice'
+        correct: true
+      - 'Checkpoints are lossy, so some state is always wrong after recovery'
+      - 'Replay is nondeterministic, so the recovered state differs from the original'
+      - 'The output topic has shorter retention than the input, so old output is lost'
+    explain: 'Replay makes the internal aggregate exactly-once, but the emission happened outside that loop and nothing ties it to the offset advance. Exactly-once state and exactly-once output are different claims.'
+
+  - id: e-two-cures
+    question: 'What are the two cures for the double-write, and what does each do?'
+    options:
+      - text: 'An atomic commit that ties output and offset into one unit so a crash leaves both or neither, and an idempotent sink that keys the write so a repeat overwrites instead of adding'
+        correct: true
+      - 'A longer retention and a bigger consumer timeout'
+      - 'A second broker and a third replica of each topic'
+      - 'Disabling retries and reading from the latest offset only'
+    explain: 'The atomic commit removes the gap; the idempotent sink makes the gap harmless. Kafka gives the atomic commit between topics with transactions, and you build the idempotent sink for anything outside Kafka.'
+
+  - id: e-idempotent-producer
+    question: 'What does the idempotent producer (enable.idempotence) fix, and what does it leave unfixed?'
+    options:
+      - text: 'It stamps each record with a producer id and sequence number so the broker drops a retried send''s duplicate -- fixing the write path -- but it says nothing about the consumed offset'
+        correct: true
+      - 'It commits the consumed offset atomically with the output, so nothing else is needed'
+      - 'It makes the sink idempotent automatically for any database'
+      - 'It disables producer retries so duplicates can never occur'
+    explain: 'The idempotent producer deduplicates a retried append on the write path, which is necessary but not sufficient: tying in the consumed offset is the transaction''s job, not idempotence''s.'
+
+  - id: e-send-offsets
+    question: 'In the transactional loop, what does send_offsets_to_transaction do that an ordinary offset commit does not?'
+    options:
+      - text: 'It folds the consumed input offsets into the producer''s transaction, so the offset advance commits atomically with the produced output -- both or neither'
+        correct: true
+      - 'It commits the offsets faster by batching them'
+      - 'It resets the consumer to the earliest offset before committing'
+      - 'It disables the consumer''s own offset tracking permanently'
+    explain: 'An ordinary commit advances the offset as a separate step -- the very gap that double-counts. send_offsets_to_transaction hands the offsets to the producer so commit_transaction lands the output and the offset together.'
+
+  - id: e-read-committed
+    question: 'Why does a transactional pipeline need the downstream consumer set to read_committed?'
+    options:
+      - text: 'A transaction''s output is physically in the log before it commits, and an aborted transaction''s messages stay in the log with an abort marker; read_committed skips them, while the default read_uncommitted would hand the sink output that was never committed'
+        correct: true
+      - 'read_committed is faster because it reads fewer partitions'
+      - 'Without it the consumer cannot join a consumer group'
+      - 'read_committed compresses the messages, saving disk'
+    explain: 'The producer-side transaction is only half the guarantee. Messages are written as they are produced, so an aborted or open transaction leaves records in the log; read_committed returns only committed ones.'
+
+  - id: e-isolation-experiment
+    question: 'Reading the same sums log two ways gives 130 with read_committed and 1129 with read_uncommitted. What does the difference show?'
+    options:
+      - text: 'read_uncommitted includes a planted aborted write of 999 that never committed, while read_committed steps over it; the only change between the two reads is the one config line isolation.level'
+        correct: true
+      - 'read_uncommitted read a second partition that read_committed skipped'
+      - 'read_committed lost 999 bytes of data that read_uncommitted preserved'
+      - 'The broker gave two different totals because the log changed between reads'
+    explain: 'Two reads of one log, two answers: the aborted ghost of 999 is physically present, and only read_committed respects the abort marker and ignores it, which is 130 versus 1129.'
+
+  - id: e-idempotent-sink
+    question: 'Your sink is a database, not a Kafka topic, so no transaction spans Kafka and the database. How do you still get an exactly-once effect?'
+    options:
+      - text: 'Make the write idempotent by keying it on something deterministic -- a window id -- and upserting, so a replayed result overwrites with the same value instead of adding'
+        correct: true
+      - 'Use read_committed on the consumer; that alone makes the database write exactly-once'
+      - 'Generate a fresh random id per write attempt so each write is unique'
+      - 'There is no way; exactly-once is impossible once the sink leaves Kafka'
+    explain: 'read_committed gets the message to the sink once from Kafka''s side, but applying it to the database is a separate side effect. Keying on the window and upserting makes a repeat a no-op.'
+
+  - id: e-random-id-defeats
+    question: 'Why would generating a fresh random id per write attempt defeat an idempotent sink?'
+    options:
+      - text: 'A retry would carry a new id and look like a brand-new write, so the sink would not recognize it as a repeat and would apply it again instead of overwriting'
+        correct: true
+      - 'Random ids are too large for the sink to store'
+      - 'The broker rejects any message whose id it has not seen before'
+      - 'A random id makes the write faster, which races the commit'
+    explain: 'Idempotence works by recognizing a key already seen. A deterministic key -- the window -- makes the repeat collapse to a no-op; a per-attempt random id is a different key every time, so the dedup never fires.'
+
+  - id: e-crash-placement
+    question: 'Why is the crash placed deterministically after producing a batch''s output but before committing, rather than as a random kill?'
+    options:
+      - text: 'That instant is the exact gap that double-counts, so placing the exit there makes the outcome reproducible and gradeable instead of depending on where a random kill landed'
+        correct: true
+      - 'A random kill cannot be done in a container'
+      - 'Producing after committing would be faster'
+      - 'The broker only aborts transactions killed at that specific line'
+    explain: 'Produce-then-commit is the gap the whole module is about. A SIGKILL at a random instant would grade differently each run; placing the exit in that gap makes the failure the one that matters, and reproducible.'
+
+  - id: e-136
+    question: 'On the at-least-once pipeline, the crash at batch 2 makes the total come out 136 instead of 130. What happened?'
+    options:
+      - text: 'Batch 2''s output was produced to the log but its offset was not committed, so recovery reprocessed batch 2 and produced its windows a second time; the additive sink counted them twice'
+        correct: true
+      - 'Batch 2 was lost, so the total is missing six'
+      - 'The broker duplicated every message on restart'
+      - 'read_committed added the aborted output to the committed output'
+    explain: 'At-least-once never loses -- the offset stayed at the start of batch 2, so recovery re-read it -- but batch 2''s output had no transaction marker, so reprocessing appended it again and the sink summed both copies.'
+
+  - id: e-fencing
+    question: 'When the transactional processor restarts, what does init_transactions with the same transactional.id do to the dead instance''s open transaction?'
+    options:
+      - text: 'It fences the dead producer by bumping the epoch so it can never commit, and aborts its open transaction, so the half-written batch-2 output is marked aborted and a read_committed sink skips it'
+        correct: true
+      - 'It waits for the dead producer to come back and commit'
+      - 'It deletes the sums topic and starts over'
+      - 'It commits the dead producer''s open transaction to avoid losing work'
+    explain: 'The transactional.id is stable across restarts, so a new instance takes over: init_transactions bumps the epoch, fences the older instance out of committing, and aborts its open transaction. The committed offset is still the end of batch 1.'
+
+  - id: e-three-parts
+    question: 'Which combination delivers the exactly-once result, and what happens if you drop one piece?'
+    options:
+      - text: 'Idempotent producer plus a transactional commit of output-with-offsets plus read_committed on the sink; drop any one and a crash can double or lose a result'
+        correct: true
+      - 'read_committed alone is enough; the other two are optimizations'
+      - 'The idempotent producer alone guarantees exactly-once end to end'
+      - 'Transactions alone, with no consumer-side setting, deliver exactly-once to the sink'
+    explain: 'Drop the transaction and you get the 136 double; drop read_committed and the sink reads the aborted batch; drop idempotence and a producer retry duplicates within a batch. All three together give the 130.'
+
+  - id: e-reprocess-fine
+    question: 'The transactional run reprocessed batch 2 just as the naive run did, yet the total was 130, not 136. What made the difference?'
+    options:
+      - text: 'Its first, interrupted attempt left nothing a committed reader can see; reprocessing is fine, it is uncommitted output surviving the reprocess that doubles a result'
+        correct: true
+      - 'The transactional run skipped batch 2 entirely on recovery'
+      - 'Transactions made reprocessing impossible, so batch 2 ran once'
+      - 'The sink stopped adding partial sums in the transactional run'
+    explain: 'The transaction makes the interrupted attempt vanish behind an abort marker, so the clean reprocess is the only copy a read_committed sink counts. Reprocessing is not the problem; visible uncommitted output is.'
+
+  - id: e-sink-additive
+    question: 'Why does a double-written batch inflate the total rather than leave it unchanged?'
+    options:
+      - text: 'The processor emits one partial sum per batch per window, and the sink adds the partials it finds, so a reprocessed batch contributes its partial sums a second time'
+        correct: true
+      - 'The sink overwrites each window, so a double should have no effect'
+      - 'The broker multiplies the total by the number of consumers'
+      - 'The sink counts the number of messages, not their values'
+    explain: 'The sink is additive because partials for a window meet there; that is exactly why a repeat of the same partial sum inflates the window, and why keying an upsert sink on the window would instead make a repeat harmless.'
+
+  - id: e-capture-evidence
+    question: 'Why does the recovery task capture the crash and the recovery with cap and assert over evidence, rather than observing the live recovery?'
+    options:
+      - text: 'Whether the crash lands before or after a given step is timing-dependent and the recovery races the broker''s fencing and offset bookkeeping, so a live observation grades a race; the captured record is stable even though the moment was not'
+        correct: true
+      - 'cap is required to trigger the crash; without it the processor never exits'
+      - 'assert-evidence is the only command allowed to read result.txt'
+      - 'The broker deletes the evidence unless cap writes it first'
+    explain: 'The crash is recorded the moment it happens and the recovery when the restarted processor finishes, then the invariant is asserted over the stable record and the final total checked against 130 once the dust settles.'
+
+  - id: e-consume-process-produce
+    question: 'What is the consume-process-produce loop, and why does the order of its steps matter?'
+    options:
+      - text: 'Read a batch from the input, fold each record into per-window sums, produce one aggregate per window to the output, and only then commit the consumed input -- committing before the produce is durable would risk losing a window'
+        correct: true
+      - 'Commit the input first, then read and produce, so nothing is read twice'
+      - 'Produce to the output and read from it in the same call, skipping the input topic'
+      - 'The order does not matter because Kafka serializes all three steps'
+    explain: 'The loop reads, aggregates, produces, then commits. The naive version''s gap is exactly between the produce and the commit; the transaction ties the produce and the commit into one atomic unit so a crash leaves both or neither.'
+
+  - id: e-cmd-run-broker
+    kind: command
+    question: 'Start a single-node Kafka broker named `broker` in the background from the `apache/kafka:3.8.0` image.'
+    accept:
+      - docker run -d --name broker apache/kafka:3.8.0
+    pattern: '^docker run -d --name broker apache/kafka:3\.8\.0$'
+    explain: 'The image runs in KRaft mode, so one detached container is a complete broker and controller.'
+
+  - id: e-cmd-wait-broker
+    kind: command
+    question: 'Wait up to 90 seconds for the broker to be ready by listing its topics, rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 90 -- docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list'
+      - 'wait-for "docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list" --timeout 90'
+    pattern: '^wait-for (--timeout 90 -- docker exec broker /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --list|"docker exec broker /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --list" --timeout 90)$'
+    explain: 'The broker boots a JVM, which is not instant, so wait-for polls the topic list and gives up loudly instead of hanging on a bet about startup time.'
+
+  - id: e-cmd-create-topic
+    kind: command
+    question: 'Create the topic `readings` with one partition and a replication factor of one, through the broker.'
+    accept:
+      - docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic readings --partitions 1 --replication-factor 1
+    pattern: '^docker exec broker /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --create --topic readings --partitions 1 --replication-factor 1$'
+    explain: 'One partition keeps the aggregate in order and a replication factor of one is all a single node can offer.'
+
+  - id: e-cmd-install-client
+    kind: command
+    question: 'Wait up to 60 seconds while installing the `confluent-kafka` client into the `app` container.'
+    accept:
+      - 'wait-for --timeout 60 -- docker exec app pip install -q confluent-kafka'
+      - 'wait-for "docker exec app pip install -q confluent-kafka" --timeout 60'
+    pattern: '^wait-for (--timeout 60 -- docker exec app pip install -q confluent-kafka|"docker exec app pip install -q confluent-kafka" --timeout 60)$'
+    explain: 'confluent-kafka is the Python client with real transaction support, which the next lesson''s exactly-once path needs.'
+
+  - id: e-cmd-produce
+    kind: command
+    question: 'Run the producer stage: produce the eight readings onto the readings topic.'
+    accept:
+      - docker exec app python /app/pipe.py produce
+    pattern: '^docker exec app python /app/pipe\.py produce$'
+    explain: 'The producer stamps each reading with a key and an event-time and appends it to readings.'
+
+  - id: e-cmd-process
+    kind: command
+    question: 'Run the non-transactional processor over the readings.'
+    accept:
+      - docker exec app python /app/pipe.py process
+    pattern: '^docker exec app python /app/pipe\.py process$'
+    explain: 'With no tx flag the processor produces its output then commits the offset as two steps -- the gap a crash exploits.'
+
+  - id: e-cmd-process-crash
+    kind: command
+    question: 'Run the transactional processor and have it crash mid-stream at batch 2.'
+    accept:
+      - docker exec app python /app/pipe.py process tx=1 crash=2
+    pattern: '^docker exec app python /app/pipe\.py process tx=1 crash=2$'
+    explain: 'tx=1 runs the transactional path; crash=2 exits after batch 2 produces its output but before it commits, landing in the gap.'
+
+  - id: e-cmd-abort
+    kind: command
+    question: 'Plant an aborted ghost write into the sums topic.'
+    accept:
+      - docker exec app python /app/pipe.py abort
+    pattern: '^docker exec app python /app/pipe\.py abort$'
+    explain: 'The abort subcommand produces ghost:9=999 inside a transaction and then aborts it, leaving a record in the log that only read_uncommitted will show.'
+
+  - id: e-cmd-sink-committed
+    kind: command
+    question: 'Run the sink with read_committed isolation.'
+    accept:
+      - docker exec app python /app/pipe.py sink iso=read_committed
+    pattern: '^docker exec app python /app/pipe\.py sink iso=read_committed$'
+    explain: 'read_committed returns only committed output, so an aborted transaction''s records are skipped and the sink materializes the true total.'
+
+  - id: e-cmd-cleanup
+    kind: command
+    question: 'Remove the `app` and `broker` containers, forcing them if running.'
+    accept:
+      - docker rm -f app broker
+    pattern: '^docker rm -f app broker$'
+    explain: 'docker rm -f tears down the pipeline in one step so the node resets clean between labs.'
+
+practical:
+  intro: |
+    Each task rebuilds the same pipeline the lessons use -- a single-node KRaft broker, the `readings`
+    and `sums` topics, and an `app` container running `pipe.py` in the broker''s network namespace -- and
+    measures the result against the known ground truth of 130, capturing the transient crash and recovery
+    with `cap` so the checks assert an invariant rather than racing a live restart.
+  setup: docker pull -q apache/kafka:3.8.0
+  tasks:
+    - id: p-run-the-pipeline
+      title: "Run the pipeline end to end"
+      goal: |
+        The setup has started a single-node Kafka broker named `broker`, created the `readings` and `sums`
+        topics, and brought up an `app` container in the broker's network namespace with `confluent-kafka`
+        installed and `/home/learner/lab/exam-eos/pipe.py` in place (the file from this lesson).
+
+        Run the three jobs in order and write two files into `/home/learner/lab/exam-eos`:
+
+        1. `total.txt`: one line, the `TOTAL` line from the sink's `result.txt`, and nothing else.
+        2. `windows.txt`: the six per-window lines from `result.txt`, sorted, without the TOTAL line.
+
+        The eight readings are fixed, so the correct total is 130 and the six windows are known. Produce,
+        then process, then sink, then pull the two files out of `result.txt`.
+      folder: /home/learner/lab/exam-eos
+      hints:
+        - "`docker exec app python /app/pipe.py produce` then `process` then `sink`, in that order."
+        - "The sink writes /home/learner/lab/exam-eos/result.txt because /app is that directory mounted into the container."
+        - "`grep '^TOTAL' result.txt > total.txt` and `grep -v '^TOTAL' result.txt | sort > windows.txt` split the file."
+      checks:
+        - name: "the end-to-end total is the ground truth"
+          run: cd /home/learner/lab/exam-eos && test -s total.txt && cat total.txt
+          expect: "TOTAL 130"
+        - name: "the per-window totals are correct"
+          run: cd /home/learner/lab/exam-eos && test -s windows.txt && cat windows.txt
+          expect: |
+            a:0 10
+            a:1 4
+            a:2 4
+            b:0 10
+            b:1 2
+            b:2 100
+      solution: |
+        cd /home/learner/lab/exam-eos
+        docker exec app python /app/pipe.py produce
+        docker exec app python /app/pipe.py process
+        docker exec app python /app/pipe.py sink
+        grep '^TOTAL' result.txt > total.txt
+        grep -v '^TOTAL' result.txt | sort > windows.txt
+      setup: |
+        mkdir -p /home/learner/lab/exam-eos
+        rm -f /home/learner/lab/exam-eos/*.txt
+        docker rm -f app broker >/dev/null 2>&1 || true
+        docker run -d --name broker apache/kafka:3.8.0 >/dev/null
+        wait-for --timeout 90 -- docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic readings --partitions 1 --replication-factor 1 >/dev/null
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic sums --partitions 1 --replication-factor 1 >/dev/null
+        docker run -d --name app --network "container:broker" -v /home/learner/lab/exam-eos:/app -w /app python:3.12-slim tail -f /dev/null >/dev/null
+        wait-for --timeout 60 -- docker exec app pip install -q confluent-kafka
+        cat > /home/learner/lab/exam-eos/pipe.py <<'PY'
+        import sys, os
+        from confluent_kafka import Producer, Consumer
+
+        BROKER = "localhost:9092"
+        WINDOW = 10
+        INPUT, OUTPUT = "readings", "sums"
+        RESULT = "/app/result.txt"
+
+        RECORDS = [
+            ("a", 1, 5), ("a", 3, 5), ("b", 2, 10), ("a", 11, 1),
+            ("b", 13, 2), ("a", 12, 3), ("b", 21, 100), ("a", 22, 4),
+        ]
+
+        def produce():
+            p = Producer({"bootstrap.servers": BROKER})
+            for key, ts, amt in RECORDS:
+                p.produce(INPUT, key=key, value="%d %d" % (ts, amt))
+            p.flush()
+            print("produced %d records" % len(RECORDS))
+
+        def process(transactional=False, crash_at=0, batch=3):
+            pconf = {"bootstrap.servers": BROKER}
+            if transactional:
+                pconf["transactional.id"] = "eos-proc"
+                pconf["enable.idempotence"] = True
+            p = Producer(pconf)
+            if transactional:
+                p.init_transactions()
+            c = Consumer({"bootstrap.servers": BROKER, "group.id": "eos-proc",
+                          "auto.offset.reset": "earliest", "enable.auto.commit": False,
+              "session.timeout.ms": 6000, "heartbeat.interval.ms": 2000})
+            c.subscribe([INPUT])
+            n = 0
+            while True:
+                msgs, idle = [], 0
+                while len(msgs) < batch and idle < 20:
+                    m = c.poll(1.0)
+                    if m is None:
+                        idle += 1
+                    elif not m.error():
+                        idle = 0
+                        msgs.append(m)
+                if not msgs:
+                    break
+                n += 1
+                if transactional:
+                    p.begin_transaction()
+                sums = {}
+                for m in msgs:
+                    ts, amt = m.value().decode().split()
+                    w = int(ts) // WINDOW
+                    key = "%s:%d" % (m.key().decode(), w)
+                    sums[key] = sums.get(key, 0) + int(amt)
+                for key, v in sums.items():
+                    p.produce(OUTPUT, key=key, value=str(v))
+                p.flush()
+                if crash_at == n:
+                    print("CRASH mid-batch %d (output written, not committed)" % n)
+                    os._exit(1)
+                if transactional:
+                    p.send_offsets_to_transaction(c.position(c.assignment()),
+                                                  c.consumer_group_metadata())
+                    p.commit_transaction()
+                else:
+                    c.commit(asynchronous=False)
+                print("batch %d committed: %s" % (n, sums))
+            c.close()
+            print("processor done")
+
+        def sink(isolation="read_committed"):
+            c = Consumer({"bootstrap.servers": BROKER, "group.id": "sink-%d" % os.getpid(),
+                          "auto.offset.reset": "earliest", "enable.auto.commit": False,
+                          "isolation.level": isolation})
+            c.subscribe([OUTPUT])
+            totals, idle = {}, 0
+            while idle < 8:
+                m = c.poll(1.0)
+                if m is None:
+                    idle += 1
+                elif not m.error():
+                    idle = 0
+                    key = m.key().decode()
+                    totals[key] = totals.get(key, 0) + int(m.value().decode())
+            c.close()
+            with open(RESULT, "w") as f:
+                for key in sorted(totals):
+                    f.write("%s %d\n" % (key, totals[key]))
+                f.write("TOTAL %d\n" % sum(totals.values()))
+            print(open(RESULT).read(), end="")
+
+        if __name__ == "__main__":
+            cmd = sys.argv[1]
+            args = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
+            if cmd == "produce":
+                produce()
+            elif cmd == "process":
+                process(transactional=args.get("tx") == "1", crash_at=int(args.get("crash", 0)))
+            elif cmd == "sink":
+                sink(isolation=args.get("iso", "read_committed"))
+        PY
+        docker exec app python -c "from confluent_kafka import Producer; p=Producer({'bootstrap.servers':'localhost:9092','transactional.id':'warmup','enable.idempotence':True}); p.init_transactions(); p.begin_transaction(); p.commit_transaction()" >/dev/null 2>&1 || true
+    - id: p-prove-isolation
+      title: "Make it transactional and prove the isolation"
+      goal: |
+        The setup has started a single-node Kafka broker `broker`, created the `readings` and `sums`
+        topics, and brought up an `app` container in the broker's namespace with `confluent-kafka` and the
+        pipeline's `pipe.py` in place. The `pipe.py` here has the transactional processor path and an
+        `abort` subcommand that produces `ghost:9 = 999` inside a transaction and then aborts it.
+
+        Run the pipeline transactionally with an aborted ghost write in the log, then read the sink two ways
+        and write two files into `/home/learner/lab/exam-eos`:
+
+        1. `committed.txt`: one line, the `TOTAL` from a `read_committed` sink.
+        2. `uncommitted.txt`: one line, the `TOTAL` from a `read_uncommitted` sink over the same log.
+
+        The order is: produce, abort (plant the ghost), process with `tx=1`, then sink each way. The
+        committed total is the ground truth 130; the uncommitted total is 130 plus the 999 the aborted
+        transaction wrote but never committed.
+      folder: /home/learner/lab/exam-eos
+      hints:
+        - "`docker exec app python /app/pipe.py abort` plants the aborted ghost:9=999 into sums before you process."
+        - "`process tx=1` runs the transactional path; the sink takes `iso=read_committed` or `iso=read_uncommitted`."
+        - "Each sink overwrites result.txt, so grep the TOTAL out into its file before running the other sink."
+      checks:
+        - name: "a read_committed sink ignores the aborted ghost"
+          run: cd /home/learner/lab/exam-eos && test -s committed.txt && cat committed.txt
+          expect: "TOTAL 130"
+        - name: "a read_uncommitted sink over the same log sees it"
+          run: cd /home/learner/lab/exam-eos && test -s uncommitted.txt && cat uncommitted.txt
+          expect: "TOTAL 1129"
+      solution: |
+        cd /home/learner/lab/exam-eos
+        docker exec app python /app/pipe.py produce
+        docker exec app python /app/pipe.py abort
+        docker exec app python /app/pipe.py process tx=1
+        docker exec app python /app/pipe.py sink iso=read_committed
+        grep '^TOTAL' result.txt > committed.txt
+        docker exec app python /app/pipe.py sink iso=read_uncommitted
+        grep '^TOTAL' result.txt > uncommitted.txt
+      setup: |
+        mkdir -p /home/learner/lab/exam-eos
+        rm -f /home/learner/lab/exam-eos/*.txt
+        docker rm -f app broker >/dev/null 2>&1 || true
+        docker run -d --name broker apache/kafka:3.8.0 >/dev/null
+        wait-for --timeout 90 -- docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic readings --partitions 1 --replication-factor 1 >/dev/null
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic sums --partitions 1 --replication-factor 1 >/dev/null
+        docker run -d --name app --network "container:broker" -v /home/learner/lab/exam-eos:/app -w /app python:3.12-slim tail -f /dev/null >/dev/null
+        wait-for --timeout 60 -- docker exec app pip install -q confluent-kafka
+        cat > /home/learner/lab/exam-eos/pipe.py <<'PY'
+        import sys, os
+        from confluent_kafka import Producer, Consumer
+
+        BROKER = "localhost:9092"
+        WINDOW = 10
+        INPUT, OUTPUT = "readings", "sums"
+        RESULT = "/app/result.txt"
+
+        RECORDS = [
+            ("a", 1, 5), ("a", 3, 5), ("b", 2, 10), ("a", 11, 1),
+            ("b", 13, 2), ("a", 12, 3), ("b", 21, 100), ("a", 22, 4),
+        ]
+
+        def produce():
+            p = Producer({"bootstrap.servers": BROKER})
+            for key, ts, amt in RECORDS:
+                p.produce(INPUT, key=key, value="%d %d" % (ts, amt))
+            p.flush()
+            print("produced %d records" % len(RECORDS))
+
+        def process(transactional=False, crash_at=0, batch=3):
+            pconf = {"bootstrap.servers": BROKER}
+            if transactional:
+                pconf["transactional.id"] = "eos-proc"
+                pconf["enable.idempotence"] = True
+            p = Producer(pconf)
+            if transactional:
+                p.init_transactions()
+            c = Consumer({"bootstrap.servers": BROKER, "group.id": "eos-proc",
+                          "auto.offset.reset": "earliest", "enable.auto.commit": False,
+              "session.timeout.ms": 6000, "heartbeat.interval.ms": 2000})
+            c.subscribe([INPUT])
+            n = 0
+            while True:
+                msgs, idle = [], 0
+                while len(msgs) < batch and idle < 20:
+                    m = c.poll(1.0)
+                    if m is None:
+                        idle += 1
+                    elif not m.error():
+                        idle = 0
+                        msgs.append(m)
+                if not msgs:
+                    break
+                n += 1
+                if transactional:
+                    p.begin_transaction()
+                sums = {}
+                for m in msgs:
+                    ts, amt = m.value().decode().split()
+                    w = int(ts) // WINDOW
+                    key = "%s:%d" % (m.key().decode(), w)
+                    sums[key] = sums.get(key, 0) + int(amt)
+                for key, v in sums.items():
+                    p.produce(OUTPUT, key=key, value=str(v))
+                p.flush()
+                if crash_at == n:
+                    print("CRASH mid-batch %d (output written, not committed)" % n)
+                    os._exit(1)
+                if transactional:
+                    p.send_offsets_to_transaction(c.position(c.assignment()),
+                                                  c.consumer_group_metadata())
+                    p.commit_transaction()
+                else:
+                    c.commit(asynchronous=False)
+                print("batch %d committed: %s" % (n, sums))
+            c.close()
+            print("processor done")
+
+        def sink(isolation="read_committed"):
+            c = Consumer({"bootstrap.servers": BROKER, "group.id": "sink-%d" % os.getpid(),
+                          "auto.offset.reset": "earliest", "enable.auto.commit": False,
+                          "isolation.level": isolation})
+            c.subscribe([OUTPUT])
+            totals, idle = {}, 0
+            while idle < 8:
+                m = c.poll(1.0)
+                if m is None:
+                    idle += 1
+                elif not m.error():
+                    idle = 0
+                    key = m.key().decode()
+                    totals[key] = totals.get(key, 0) + int(m.value().decode())
+            c.close()
+            with open(RESULT, "w") as f:
+                for key in sorted(totals):
+                    f.write("%s %d\n" % (key, totals[key]))
+                f.write("TOTAL %d\n" % sum(totals.values()))
+            print(open(RESULT).read(), end="")
+
+        def abort():
+            p = Producer({"bootstrap.servers": BROKER, "transactional.id": "ghost",
+                          "enable.idempotence": True})
+            p.init_transactions()
+            p.begin_transaction()
+            p.produce(OUTPUT, key="ghost:9", value="999")
+            p.flush()
+            p.abort_transaction()
+            print("aborted ghost:9=999 into %s" % OUTPUT)
+
+        if __name__ == "__main__":
+            cmd = sys.argv[1]
+            args = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
+            if cmd == "produce":
+                produce()
+            elif cmd == "process":
+                process(transactional=args.get("tx") == "1", crash_at=int(args.get("crash", 0)))
+            elif cmd == "sink":
+                sink(isolation=args.get("iso", "read_committed"))
+            elif cmd == "abort":
+                abort()
+        PY
+    - id: p-prove-recovery
+      title: "Kill the processor and prove exactly-once on evidence"
+      goal: |
+        The setup has started a single-node Kafka broker `broker`, created the `readings` and `sums`
+        topics, and brought up an `app` container in the broker's namespace with `confluent-kafka` and the
+        transactional `pipe.py` in place. The processor takes `crash=N` to exit mid-batch N, after
+        producing that batch's output but before committing.
+
+        Reproduce a mid-stream crash on the transactional pipeline and prove recovery lost and doubled
+        nothing, capturing the transient moments as evidence:
+
+        1. Produce the eight readings.
+        2. Run the transactional processor with the crash set at batch 2 (`tx=1 crash=2`). It exits
+           non-zero. Capture the event `crash` with field `batch=2` straight after.
+        3. Restart the transactional processor with no crash (`tx=1`) so it fences the dead one, resumes
+           from the last committed offset and finishes. Capture the event `recovered` with field
+           `batch=done`.
+        4. Read the sink with `iso=read_committed`, then split `result.txt` into `total.txt` (the TOTAL
+           line) and `crashed-window.txt` (the two lines for the windows the crashed batch fed, `a:1` and
+           `b:1`), sorted.
+
+        The crashed batch fed windows `a:1` and `b:1`; exactly-once means they come out 4 and 2, and the
+        total comes out 130 -- not the 136 the at-least-once pipeline gives.
+      folder: /home/learner/lab/exam-eos
+      hints:
+        - "`docker exec app python /app/pipe.py process tx=1 crash=2 ; cap crash batch=2` captures the crash whatever the exit status, because the semicolon runs cap regardless."
+        - "After the restart finishes, `cap recovered batch=done` records the recovery; assert-evidence reads both back."
+        - "`grep -E '^a:1|^b:1' result.txt | sort > crashed-window.txt` pulls the two windows the crashed batch fed."
+      checks:
+        - name: "the crash was captured at batch 2"
+          run: assert-evidence crash --where batch=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the recovery was captured"
+          run: assert-evidence recovered --where batch=done >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "recovery doubled nothing and lost nothing: the total is the ground truth"
+          run: cd /home/learner/lab/exam-eos && test -s total.txt && cat total.txt
+          expect: "TOTAL 130"
+        - name: "the crashed batch's windows are counted exactly once"
+          run: cd /home/learner/lab/exam-eos && test -s crashed-window.txt && cat crashed-window.txt
+          expect: |
+            a:1 4
+            b:1 2
+      solution: |
+        cd /home/learner/lab/exam-eos
+        docker exec app python /app/pipe.py produce
+        docker exec app python /app/pipe.py process tx=1 crash=2 ; cap crash batch=2
+        docker exec app python /app/pipe.py process tx=1 ; cap recovered batch=done
+        docker exec app python /app/pipe.py sink iso=read_committed
+        grep '^TOTAL' result.txt > total.txt
+        grep -E '^a:1|^b:1' result.txt | sort > crashed-window.txt
+      setup: |
+        mkdir -p /home/learner/lab/exam-eos
+        rm -f /home/learner/lab/exam-eos/*.txt
+        : > /tmp/evidence.jsonl
+        docker rm -f app broker >/dev/null 2>&1 || true
+        docker run -d --name broker apache/kafka:3.8.0 >/dev/null
+        wait-for --timeout 90 -- docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic readings --partitions 1 --replication-factor 1 >/dev/null
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic sums --partitions 1 --replication-factor 1 >/dev/null
+        docker run -d --name app --network "container:broker" -v /home/learner/lab/exam-eos:/app -w /app python:3.12-slim tail -f /dev/null >/dev/null
+        wait-for --timeout 60 -- docker exec app pip install -q confluent-kafka
+        cat > /home/learner/lab/exam-eos/pipe.py <<'PY'
+        import sys, os
+        from confluent_kafka import Producer, Consumer
+
+        BROKER = "localhost:9092"
+        WINDOW = 10
+        INPUT, OUTPUT = "readings", "sums"
+        RESULT = "/app/result.txt"
+
+        RECORDS = [
+            ("a", 1, 5), ("a", 3, 5), ("b", 2, 10), ("a", 11, 1),
+            ("b", 13, 2), ("a", 12, 3), ("b", 21, 100), ("a", 22, 4),
+        ]
+
+        def produce():
+            p = Producer({"bootstrap.servers": BROKER})
+            for key, ts, amt in RECORDS:
+                p.produce(INPUT, key=key, value="%d %d" % (ts, amt))
+            p.flush()
+            print("produced %d records" % len(RECORDS))
+
+        def process(transactional=False, crash_at=0, batch=3):
+            pconf = {"bootstrap.servers": BROKER}
+            if transactional:
+                pconf["transactional.id"] = "eos-proc"
+                pconf["enable.idempotence"] = True
+            p = Producer(pconf)
+            if transactional:
+                p.init_transactions()
+            c = Consumer({"bootstrap.servers": BROKER, "group.id": "eos-proc",
+                          "auto.offset.reset": "earliest", "enable.auto.commit": False,
+              "session.timeout.ms": 6000, "heartbeat.interval.ms": 2000})
+            c.subscribe([INPUT])
+            n = 0
+            while True:
+                msgs, idle = [], 0
+                while len(msgs) < batch and idle < 20:
+                    m = c.poll(1.0)
+                    if m is None:
+                        idle += 1
+                    elif not m.error():
+                        idle = 0
+                        msgs.append(m)
+                if not msgs:
+                    break
+                n += 1
+                if transactional:
+                    p.begin_transaction()
+                sums = {}
+                for m in msgs:
+                    ts, amt = m.value().decode().split()
+                    w = int(ts) // WINDOW
+                    key = "%s:%d" % (m.key().decode(), w)
+                    sums[key] = sums.get(key, 0) + int(amt)
+                for key, v in sums.items():
+                    p.produce(OUTPUT, key=key, value=str(v))
+                p.flush()
+                if crash_at == n:
+                    print("CRASH mid-batch %d (output written, not committed)" % n)
+                    os._exit(1)
+                if transactional:
+                    p.send_offsets_to_transaction(c.position(c.assignment()),
+                                                  c.consumer_group_metadata())
+                    p.commit_transaction()
+                else:
+                    c.commit(asynchronous=False)
+                print("batch %d committed: %s" % (n, sums))
+            c.close()
+            print("processor done")
+
+        def sink(isolation="read_committed"):
+            c = Consumer({"bootstrap.servers": BROKER, "group.id": "sink-%d" % os.getpid(),
+                          "auto.offset.reset": "earliest", "enable.auto.commit": False,
+                          "isolation.level": isolation})
+            c.subscribe([OUTPUT])
+            totals, idle = {}, 0
+            while idle < 8:
+                m = c.poll(1.0)
+                if m is None:
+                    idle += 1
+                elif not m.error():
+                    idle = 0
+                    key = m.key().decode()
+                    totals[key] = totals.get(key, 0) + int(m.value().decode())
+            c.close()
+            with open(RESULT, "w") as f:
+                for key in sorted(totals):
+                    f.write("%s %d\n" % (key, totals[key]))
+                f.write("TOTAL %d\n" % sum(totals.values()))
+            print(open(RESULT).read(), end="")
+
+        if __name__ == "__main__":
+            cmd = sys.argv[1]
+            args = dict(a.split("=", 1) for a in sys.argv[2:] if "=" in a)
+            if cmd == "produce":
+                produce()
+            elif cmd == "process":
+                process(transactional=args.get("tx") == "1", crash_at=int(args.get("crash", 0)))
+            elif cmd == "sink":
+                sink(isolation=args.get("iso", "read_committed"))
+        PY
+        docker exec app python -c "from confluent_kafka import Producer; p=Producer({'bootstrap.servers':'localhost:9092','transactional.id':'warmup','enable.idempotence':True}); p.init_transactions(); p.begin_transaction(); p.commit_transaction()" >/dev/null 2>&1 || true

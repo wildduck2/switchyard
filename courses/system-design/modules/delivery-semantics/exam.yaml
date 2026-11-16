@@ -1,0 +1,487 @@
+id: delivery-semantics-exam
+title: "[[delivery-semantics]] exam: Delivery semantics"
+intro: |
+  This module's lessons show that a delivery guarantee follows from when a consumer acknowledges a
+  message relative to doing the work, that at-least-once hands you duplicates you must make harmless with
+  idempotency, and that exactly-once is an effect you assemble, not a delivery you switch on. The
+  practical part rebuilds the Redis-queue labs: lose one message and duplicate another, make a
+  redelivery a no-op by keying the effect, and commit the effect and the ack atomically so a redelivery
+  charges once.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ack-timing
+    question: 'What actually decides whether a consumer gets at-most-once or at-least-once delivery?'
+    options:
+      - text: 'When it acknowledges relative to doing the work: ack before the work risks loss (at-most-once); ack after the work risks a duplicate (at-least-once)'
+        correct: true
+      - 'A configuration flag on the broker that selects the guarantee independently of the consumer'
+      - 'Whether the network between broker and consumer is reliable; a reliable network gives exactly-once'
+      - 'The broker''s storage durability: fsyncing every message gives at-least-once, not fsyncing gives at-most-once'
+    explain: 'The guarantee is a consequence of ack timing, which the consumer controls. Acking before the work means a crash in the gap loses the message; acking after means a crash in the gap redelivers it. Durability and network quality change how often a crash happens, not which of the two outcomes a crash produces.'
+
+  - id: e-atmost-lpop
+    question: 'A consumer does `LPOP jobs` to take a message, then crashes before writing the result. What is the state of the system?'
+    options:
+      - text: 'The message is gone and the work never happened, with nothing left to retry, because LPOP removed it atomically when it was taken'
+        correct: true
+      - 'The message is still on the queue, because the work did not complete, so a new consumer picks it up'
+      - 'The message is on a dead-letter queue, where failed messages go automatically'
+      - 'Redis rolls the LPOP back when it detects the consumer died, restoring the message'
+    explain: 'LPOP removes and returns the head in one atomic step -- the take-and-ack of at-most-once. The instant the consumer holds the message the broker no longer has it, so a crash before the work leaves the queue empty and the task undone. Redis tracks no liveness and rolls nothing back; the message is simply lost.'
+
+  - id: e-atleast-redelivery
+    question: 'In the reliable-queue pattern the consumer moves a message to `processing`, does the work, then removes it. Why does a crash between the work and the removal cause a duplicate?'
+    options:
+      - text: 'The message is left in `processing`, so a recovery consumer reclaims it and redoes the work, because it cannot tell the work already happened'
+        correct: true
+      - 'The LMOVE is not atomic, so the message exists on both lists and is processed from each'
+      - 'Redis duplicates the message internally when it detects the missing removal'
+      - 'The work writes to the ledger twice by itself when interrupted'
+    explain: 'The removal from `processing` is the ack, and it never ran, so the message sits in the in-flight list looking exactly like one that was claimed but may not be done. A recovery consumer has no record of the effect, so it safely redoes the work. The duplicate is the direct price of never losing the message.'
+
+  - id: e-no-third-wire
+    question: 'Why can a smarter broker not give exactly-once delivery on the wire, avoiding both loss and duplication?'
+    options:
+      - text: 'When a consumer goes silent after being handed a message, the broker cannot tell whether the work happened, so it must either forget the message (risk loss) or redeliver it (risk a duplicate) -- there is no third signal'
+        correct: true
+      - 'It can, by using TCP, which guarantees every packet is delivered exactly once'
+      - 'It can, by having the consumer send the ack before processing, which closes both windows'
+      - 'Exactly-once is possible but too slow, so brokers choose not to offer it'
+    explain: 'A missing ack is identical whether the work ran or not, and whether the ack itself was the thing that got lost. With no signal to distinguish the cases, the broker has only two policies -- forget or redeliver. This is the Two Generals result in work clothes; no faster network or cleverer broker removes the ambiguity, because it is in the information.'
+
+  - id: e-reliable-queue
+    question: 'What makes a plain Redis list into an at-least-once queue instead of an at-most-once one?'
+    options:
+      - text: 'Replacing the destructive `LPOP` with `LMOVE jobs processing LEFT RIGHT` to claim the message into an in-flight list, doing the work, and only then removing it with `LREM`'
+        correct: true
+      - 'Setting a durability flag so Redis fsyncs each message before delivering it'
+      - 'Reading the message twice on purpose so a second copy is always available'
+      - 'Adding a TTL to each message so it reappears after it expires'
+    explain: 'A plain LPOP removes and returns in one step with no way to put the message back. The reliable-queue pattern atomically moves the message to a `processing` list, does the work, then removes it -- so a crash before that removal leaves the message recoverable. The ack moved from the take to the LREM, which is what turns loss into redelivery.'
+
+  - id: e-why-duplicate
+    question: 'Which crash, specifically, produces the duplicate under at-least-once?'
+    options:
+      - text: 'A consumer that finished the work but died before acking: the broker never heard the ack, so it redelivers to someone who redoes the completed work'
+        correct: true
+      - 'A consumer that crashed before taking the message, so the broker sends it twice'
+      - 'A consumer that acked twice by mistake, so the broker delivered twice to match'
+      - 'A consumer that took the message but refused to do the work'
+    explain: 'The dangerous case is the work completing and the ack not arriving -- most often because the ack itself was lost. From the broker''s side a missing ack is unanswerable, so it redelivers, and the already-done work runs a second time. That is exactly why consumers must be idempotent.'
+
+  - id: e-idem-def
+    question: 'Which operation is idempotent -- safe to apply any number of times with the same result as applying it once?'
+    options:
+      - text: '`SET balance:ord-2 = charged`: writing the same value to the same key leaves the same state no matter how many times it runs'
+        correct: true
+      - '`INCR charges`: incrementing a counter, because each call is a valid operation'
+      - '`RPUSH effects charge:ord-2`: appending to a list, because the list reliably stores the message'
+      - '`send_email(receipt)`: sending a receipt, because email delivery is itself reliable'
+    explain: 'Idempotency is about the state after repeats, not about whether each call is valid. Setting a key to a fixed value is idempotent; incrementing a counter and appending to a list both move the state on every call; sending an email has a visible external effect each time. The first is the keyed-effect route, the others need a dedup layer to become safe under at-least-once.'
+
+  - id: e-retryable-vs-idem
+    question: 'What is the difference between an operation that is merely retryable and one that is idempotent, and why does at-least-once need the stronger one?'
+    options:
+      - text: 'Retryable means safe to attempt again after a failure; idempotent means safe to apply again even when the first attempt already succeeded -- and at-least-once redelivers messages whose first processing may well have succeeded'
+        correct: true
+      - 'They are the same property under two names; any retryable operation is automatically idempotent'
+      - 'Idempotent is weaker: it only promises the operation can be retried, while retryable promises the same result'
+      - 'Retryable applies to reads and idempotent to writes; at-least-once is a write guarantee, so it needs idempotent'
+    explain: 'Retryable says nothing about the case where the first attempt actually took effect -- it only licenses another attempt after an observed failure. Idempotency covers exactly the dangerous case: the first attempt succeeded, you did not learn that it did, and you apply it again. At-least-once is precisely that situation, so a consumer under it must be idempotent, not just retryable.'
+
+  - id: e-keyed-effect
+    question: 'Last lesson''s duplicate came from `RPUSH effects charge:ord-2` running twice. Replacing it with `HSET balances ord-2 charged` fixes the duplicate. Why?'
+    options:
+      - text: 'The second HSET writes the same field `ord-2` with the same value, overwriting rather than adding, so the ledger holds one entry however many times the message is redelivered'
+        correct: true
+      - 'HSET refuses to write a field that already exists, so the second call is rejected'
+      - 'Redis deduplicates identical commands automatically within a time window'
+      - 'HSET is slower, so the redelivery times out before it can add a second entry'
+    explain: 'RPUSH appends, so two deliveries made two rows. HSET addresses a slot by field name, and the order id is a stable name, so the second delivery lands on the same slot and overwrites it with an identical value. There is no rejection; overwriting with the same value is exactly a no-op. The dedup is the write itself, with no separate bookkeeping.'
+
+  - id: e-dedup-nx
+    question: 'A dedup store uses `SET seen:ord-7 1 NX` before doing the work. What does the reply tell the consumer?'
+    options:
+      - text: '`OK` means the id was new, so do the work; an empty reply means the id was already there, so skip -- an atomic test-and-set in one round trip'
+        correct: true
+      - 'It always returns OK, so the consumer does the work every time'
+      - 'It returns the number of times the id has been seen, which the consumer compares to a threshold'
+      - 'It returns the TTL remaining on the id, which the consumer uses to decide whether to retry'
+    explain: 'SET ... NX writes only if the key does not already exist and reports whether it wrote. The first call for an id returns OK (new -- do the work); a redelivery returns an empty reply (already seen -- skip). Wrapping the work in that test makes a redelivery cost one round trip and nothing else.'
+
+  - id: e-dedup-trap-mark-first
+    question: 'A consumer marks the message id as seen in a dedup store, then does the work, and crashes between the two. What happens on redelivery?'
+    options:
+      - text: 'The redelivery finds the id already marked and skips the work, so the effect is lost -- silently, while the store reports the message as handled'
+        correct: true
+      - 'The redelivery redoes the work, producing a duplicate, because the crash rolled back the mark'
+      - 'Nothing is wrong: marking first guarantees exactly-once because the id is recorded first'
+      - 'Redis detects the crash and removes the mark so the work can be retried'
+    explain: 'Mark-then-act fails toward loss: the id is recorded as handled but the work never ran, so the redelivery sees a known id and skips. Act-then-mark fails the other way, toward a duplicate. Either ordering of two separate steps reintroduces the loss-versus-duplicate choice inside your own code.'
+
+  - id: e-dedup-fix-atomic
+    question: 'Given the two-step dedup trap, how do you actually get idempotency?'
+    options:
+      - text: 'Collapse the two steps into one: make the mark and the effect a single atomic unit, or key the effect so there is nothing separate to mark'
+        correct: true
+      - 'Always mark before acting, since recording the id first is the safe order'
+      - 'Always act before marking, since doing the work first is the safe order'
+      - 'Add a longer timeout between the mark and the act so the crash window shrinks to nothing'
+    explain: 'The gap exists only because marking and acting are two steps a crash can land between. Keying the effect collapses dedup into one write that cannot half-happen, and an atomic transaction over the mark and the effect does the same. Reordering the two steps only moves the failure; it does not close the gap.'
+
+  - id: e-eo-delivery-impossible
+    question: 'Why is exactly-once *delivery* impossible on an unreliable network, stated carefully?'
+    options:
+      - text: 'After sending a message and hearing nothing, the broker cannot distinguish "processed, ack lost" from "crashed after" and "crashed before," so any assumption it makes is wrong in at least one reality'
+        correct: true
+      - 'Networks are too slow to deliver an ack within the timeout, so delivery can never be confirmed'
+      - 'Brokers lack the storage to remember which messages were delivered, so they cannot avoid redelivering'
+      - 'It is possible, but only with a synchronous two-phase commit on every message'
+    explain: 'The impossibility is informational, not about speed or storage. Silence after sending is produced equally by three realities the broker cannot tell apart, so it must assume done (at-most-once) or not-done (at-least-once). What people call exactly-once is built one layer up, by making the duplicate harmless, not by perfecting delivery.'
+
+  - id: e-eo-recipe
+    question: 'What three ingredients combine to give exactly-once *effect*?'
+    options:
+      - text: 'At-least-once delivery, an idempotent effect, and an atomic commit that ties the effect and the acknowledgement together'
+        correct: true
+      - 'A reliable network, a fast broker, and a consumer that never crashes'
+      - 'At-most-once delivery, a dedup store, and a two-phase commit across broker and consumer'
+      - 'Exactly-once delivery plus a retry policy plus a dead-letter queue'
+    explain: 'At-least-once keeps the message alive, an idempotent effect makes a redelivery a no-op, and the atomic commit removes the gap between doing the work and acking. All three are required: drop at-least-once and a lost message is never retried, drop idempotence and the retry double-applies, drop atomicity and you are back to the two-step dedup gap.'
+
+  - id: e-eo-atomic-buys
+    question: 'The atomic commit runs the effect (`HSET`) and the ack (`LREM`) inside one Redis script. What does the atomicity buy that two separate commands would not?'
+    options:
+      - text: 'There is no instant where the effect ran but the ack did not, or the reverse, so a crash leaves the message either fully committed or still in flight to be safely redelivered'
+        correct: true
+      - 'It runs faster, so the window for a crash is too small to matter'
+      - 'It prevents the message from ever being redelivered, which makes the effect happen once'
+      - 'It locks the broker so no other consumer can claim the message during processing'
+    explain: 'The two-step dedup store broke because marking the id and doing the work had a crash-sized gap between them. One atomic script closes the gap: it completes or it does not, so the effect and the ack are always in agreement. Speed only shrinks the window; atomicity removes it.'
+
+  - id: e-eo-survives
+    question: 'The lab commits a message with the atomic script, then strands it in `processing` and runs the same script again. After this redelivery, what do `HLEN balances` and `LLEN processing` show?'
+    options:
+      - text: '1 and 0: committed twice, charged once, in-flight list drained -- the keyed HSET made the repeated commit a no-op'
+        correct: true
+      - '2 and 0: the second commit added a second charge'
+      - '1 and 1: the message stayed in flight because the second commit could not run'
+      - '0 and 1: the second commit cleared the ledger and re-stranded the message'
+    explain: 'The message was delivered twice and the effect happened once. At-least-once redelivery kept it alive, the keyed HSET made the second write a no-op, and the atomic script meant the ack and the effect never disagreed. Pull any one out and it breaks: that is exactly-once effect, assembled from three parts.'
+
+  - id: e-kafka-eos
+    question: 'Kafka advertises exactly-once semantics. In terms of the three-part recipe, what is it actually providing?'
+    options:
+      - text: 'The idempotent producer is a keyed, deduplicated effect on the write path (producer id plus a sequence number), and transactions give an atomic commit of output messages with input offsets -- over a wire that is still at-least-once'
+        correct: true
+      - 'Kafka genuinely delivers each message to the network exactly once, making the recipe unnecessary'
+      - 'Kafka uses a reliable network layer that eliminates lost acks, so duplicates cannot occur'
+      - 'Kafka''s exactly-once works for any external side effect, such as sending an email or charging a card'
+    explain: 'Producer ids and per-message sequence numbers let the broker drop a retried duplicate, and transactions let a consume-process-produce loop commit produced messages and consumed offsets atomically. The wire underneath is still at-least-once. That is why the guarantee holds inside Kafka''s own read-process-write loop but not for arbitrary side effects, which carry no sequence number Kafka can dedup on.'
+
+  - id: e-outbox
+    question: 'The transactional outbox makes "update a row and publish a message" reliable across two systems with no shared transaction. How?'
+    options:
+      - text: 'Write the message into an `outbox` table in the same database transaction as the row change (one atomic commit), then a separate relay reads the outbox and publishes at-least-once, with the consumer deduping on the message''s id'
+        correct: true
+      - 'Run a distributed two-phase commit spanning the database and the broker on every publish'
+      - 'Publish the message first, then update the row only if the publish was acknowledged'
+      - 'Store the message in the broker and have the database read it back on demand'
+    explain: 'There is no transaction that spans the database and the broker, so the outbox puts the message and the row change in one database transaction that is atomic, and a relay publishes the outbox at-least-once. Again the same three parts: atomic commit of effect and record, at-least-once relay, idempotent consumer.'
+
+  - id: e-which-guarantee-chooses
+    question: 'When is at-most-once actually the right choice over at-least-once?'
+    options:
+      - text: 'When a stale duplicate is worse than a gap -- a metrics sample or a sensor reading you will get a fresh one of in a second -- so losing the occasional message is cheaper than handling duplicates'
+        correct: true
+      - 'When the data is a payment, because losing a payment is acceptable but duplicating it is not'
+      - 'Whenever the network is reliable, because then nothing is ever lost anyway'
+      - 'Never: at-least-once is strictly better in every situation'
+    explain: 'At-most-once trades loss for never duplicating, which fits data where a fresh value arrives shortly and a stale duplicate would mislead. Anything that must never be dropped -- a payment -- picks at-least-once and spends effort making the duplicate harmless. Almost everything real chooses at-least-once because silent loss is the worse failure.'
+
+  - id: e-durability-not-guarantee
+    question: 'A team turns on per-message fsync durability on the broker, hoping it will stop duplicates. What does durability actually change?'
+    options:
+      - text: 'Nothing about which guarantee you get: durability changes how often a crash loses broker state, not whether a missing ack is read as done or not-done'
+        correct: true
+      - 'It upgrades the queue from at-least-once to exactly-once by persisting every ack'
+      - 'It switches the queue to at-most-once, because fsynced messages are deleted on delivery'
+      - 'It removes the duplicate by making the network reliable'
+    explain: 'The guarantee is set by the consumer''s ack timing, not by broker storage. Durability and network quality change how often a crash happens, but a crash still produces loss or a duplicate depending on whether the ack came before or after the work. No storage flag collapses that choice.'
+
+  - id: e-dedup-ttl
+    question: 'A dedup store of seen message ids needs a TTL on each id. Why, and what is the TTL a bet on?'
+    options:
+      - text: 'Without a TTL the set of ids grows forever; the TTL must outlast any possible redelivery delay, so it is a bet on the maximum redelivery delay rather than a proof'
+        correct: true
+      - 'The TTL makes the dedup atomic, which it is not otherwise'
+      - 'The TTL is what forces a redelivery, so the consumer gets a second chance'
+      - 'Without a TTL the ids would be deleted immediately, so duplicates would slip through'
+    explain: 'You keep each id long enough to recognise a redelivery, then let it expire so the store does not grow without bound. Sizing the TTL is a bet on how late a redelivery could arrive -- safe if you size it generously, but a bet, not a proof, which is one more reason the keyed-effect route is nicer when it applies.'
+
+  - id: e-tcp-not-eo
+    question: 'Why does TCP''s reliable, in-order delivery not give you exactly-once processing?'
+    options:
+      - text: 'TCP''s guarantee is per-connection and does not survive a crash and reconnect, which is exactly when a message is redelivered'
+        correct: true
+      - 'TCP delivers packets out of order, so the consumer cannot tell duplicates apart'
+      - 'TCP has no acknowledgements, so the broker cannot know a message arrived'
+      - 'TCP duplicates every packet by design for reliability'
+    explain: 'TCP makes a single connection reliable, but the failure that causes a redelivery is a consumer crash and a new connection, across which TCP guarantees nothing. The ambiguity that forces at-least-once lives above the transport, in whether the work and its ack survived the crash.'
+
+  - id: e-set-nx-reply
+    question: 'You run `SET seen:ord-7 1 NX` twice in a row on a fresh key. What are the two replies?'
+    options:
+      - text: '`OK` the first time (the key was new and was written) and an empty reply the second time (the key already existed, so nothing was written)'
+        correct: true
+      - '`OK` both times, because SET always succeeds'
+      - 'An empty reply both times, because NX never writes'
+      - '`OK` then an error, because writing an existing key with NX is rejected'
+    explain: 'NX writes only if the key does not exist and reports whether it wrote. The first SET creates the key and returns OK; the second finds it already there and returns an empty reply without writing. That difference is the atomic test-and-set a dedup store checks before doing the work.'
+
+  - id: e-list-vs-hash-count
+    question: 'A message is processed twice. With the ledger as a list (`RPUSH effects ...`) versus a hash keyed by order id (`HSET balances ord-2 ...`), what is the resulting count?'
+    options:
+      - text: 'The list holds two entries (RPUSH appends on each delivery); the hash holds one (the second HSET overwrites the same field)'
+        correct: true
+      - 'Both hold one, because Redis deduplicates identical values'
+      - 'Both hold two, because the message was delivered twice either way'
+      - 'The list holds one and the hash holds two, because a hash grows per write'
+    explain: 'RPUSH appends, so two deliveries make two rows -- the at-least-once duplicate. HSET addresses a slot by field name, so the second delivery overwrites the same field and the count stays at one. The hash key is what collapses the repeat into a no-op; the list is what let the duplicate through.'
+
+  - id: e-cmd-run-broker
+    kind: command
+    question: 'Start the broker in the background, named `broker`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name broker redis:7-alpine
+    pattern: '^docker run -d --name broker redis:7-alpine$'
+    explain: 'The image carries `redis-cli`, so the whole experiment is driven with `docker exec broker redis-cli ...`; -d detaches the server so the command returns.'
+
+  - id: e-cmd-wait-ping
+    kind: command
+    question: 'Before using Redis, wait up to 30 seconds for the broker to answer PING, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec broker redis-cli PING'
+      - 'wait-for "docker exec broker redis-cli PING" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec broker redis-cli PING|"docker exec broker redis-cli PING" --timeout 30)$'
+    explain: 'A fixed sleep bets on how fast Redis starts; wait-for polls PING and gives up loudly rather than hanging if it never answers.'
+
+  - id: e-cmd-rpush-job
+    kind: command
+    question: 'Enqueue one job with the value `charge:ord-1` onto the list `jobs`.'
+    accept:
+      - docker exec broker redis-cli RPUSH jobs "charge:ord-1"
+      - docker exec broker redis-cli RPUSH jobs charge:ord-1
+    pattern: '^docker exec broker redis-cli RPUSH jobs "?charge:ord-1"?$'
+    explain: 'RPUSH appends the message to the tail of the queue; the value is the job to be done.'
+
+  - id: e-cmd-lpop
+    kind: command
+    question: 'Take the head of `jobs` with the destructive read that removes and returns it in one step -- the take-and-ack of at-most-once.'
+    accept:
+      - docker exec broker redis-cli LPOP jobs
+    pattern: '^docker exec broker redis-cli LPOP jobs$'
+    explain: 'LPOP removes and returns the head atomically, so the broker forgets the message the instant it is taken. A crash before the work then loses it -- at-most-once.'
+
+  - id: e-cmd-lmove
+    kind: command
+    question: 'Claim the head of `jobs` into the in-flight list `processing` without deleting it, the reliable-queue way.'
+    accept:
+      - docker exec broker redis-cli LMOVE jobs processing LEFT RIGHT
+    pattern: '^docker exec broker redis-cli LMOVE jobs processing LEFT RIGHT$'
+    explain: 'LMOVE atomically pops the head of `jobs` and pushes it onto `processing`, claiming the message without acking it, so a crash leaves it recoverable.'
+
+  - id: e-cmd-lrem
+    kind: command
+    question: 'Acknowledge `charge:ord-2` by removing one copy of it from the in-flight list `processing`.'
+    accept:
+      - docker exec broker redis-cli LREM processing 1 "charge:ord-2"
+      - docker exec broker redis-cli LREM processing 1 charge:ord-2
+    pattern: '^docker exec broker redis-cli LREM processing 1 "?charge:ord-2"?$'
+    explain: 'The removal from `processing` is the ack; it is what a crash before this step skips, stranding the message for a redelivery.'
+
+  - id: e-cmd-hset
+    kind: command
+    question: 'Record the charge for order `ord-2` idempotently by writing the field `ord-2` to the hash `balances` with the value `charged`.'
+    accept:
+      - docker exec broker redis-cli HSET balances ord-2 charged
+    pattern: '^docker exec broker redis-cli HSET balances ord-2 charged$'
+    explain: 'HSET addresses a slot by field name, so a second delivery overwrites the same field with the same value -- a no-op. The keyed effect is idempotent by construction.'
+
+  - id: e-cmd-set-nx
+    kind: command
+    question: 'Atomically test-and-set the dedup marker for message id `ord-7`: set `seen:ord-7` to `1` only if it does not already exist.'
+    accept:
+      - docker exec broker redis-cli SET seen:ord-7 1 NX
+    pattern: '^docker exec broker redis-cli SET seen:ord-7 1 NX$'
+    explain: 'SET ... NX writes only if the key is new and reports whether it wrote, so OK means do the work and an empty reply means skip a message already seen.'
+
+  - id: e-cmd-hlen
+    kind: command
+    question: 'Print how many charges the idempotent ledger `balances` holds.'
+    accept:
+      - docker exec broker redis-cli HLEN balances
+    pattern: '^docker exec broker redis-cli HLEN balances$'
+    explain: 'HLEN counts the fields in the hash; it stays at one across a redelivery, which is how the keyed-effect no-op is made visible.'
+
+  - id: e-cmd-del
+    kind: command
+    question: 'Start from a clean slate by deleting the keys `jobs`, `processing` and `effects`.'
+    accept:
+      - docker exec broker redis-cli DEL jobs processing effects
+    pattern: '^docker exec broker redis-cli DEL jobs processing effects$'
+    explain: 'Clearing the keys before an experiment makes a count mean what you expect, with no leftovers from a previous run.'
+
+practical:
+  intro: |
+    Each task rebuilds a Redis-queue lab from the lessons on a single `broker` container and captures the
+    transient lost-or-duplicated moment with `cap`, so the checks assert the invariant over the evidence
+    rather than racing the live broker. Each starts visibly wrong and ends right.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-lose-and-duplicate
+      title: "Lose one message, duplicate another"
+      goal: |
+        The setup has started a Redis container `broker`, waited for `PING`, cleared the keys `jobs`,
+        `processing` and `effects`, and truncated `/tmp/evidence.jsonl`. Reproduce both delivery
+        guarantees and capture what each did to the ledger.
+
+        At-most-once, losing a message:
+
+        1. `RPUSH jobs "charge:ord-1"`, then `LPOP jobs` to take-and-ack in one step.
+        2. The consumer crashes before doing the work, so do not write to `effects`.
+        3. Capture event `atmost` with `effect=N`, where N is the current `LLEN effects` (it will be 0).
+
+        At-least-once, duplicating a message:
+
+        4. `RPUSH jobs "charge:ord-2"`, then `LMOVE jobs processing LEFT RIGHT` to claim it.
+        5. Do the work: `RPUSH effects "charge:ord-2"`. The consumer crashes before the `LREM`, so the
+           message is stranded in `processing`.
+        6. A recovery consumer reclaims it: `RPUSH effects "charge:ord-2"` again, then
+           `LREM processing 1 "charge:ord-2"`.
+        7. Capture event `atleast` with `effect=N`, where N is the current `LLEN effects` (it will be 2).
+      hints:
+        - "`LPOP` removes and returns the head atomically -- the take-and-ack of at-most-once; a crash before the work loses it."
+        - "`n=$(docker exec broker redis-cli LLEN effects); cap atmost effect=$n` records the ledger length as a bare number."
+        - "The duplicate comes from doing the work twice around a crash that skipped the ack: write to effects, skip the LREM, then on recovery write to effects again and run the LREM."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f broker >/dev/null 2>&1 || true
+        docker run -d --name broker redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec broker redis-cli PING
+        docker exec broker redis-cli DEL jobs processing effects >/dev/null
+      checks:
+        - name: "at-most-once lost the message: the ledger stayed empty"
+          run: assert-evidence atmost --where effect=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "at-least-once duplicated the message: the ledger holds two"
+          run: assert-evidence atleast --where effect=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the ledger really ended with two entries from the two runs"
+          run: docker exec broker redis-cli LLEN effects
+          expect: "2"
+          within: 15
+      solution: |
+        docker exec broker redis-cli RPUSH jobs "charge:ord-1" >/dev/null
+        docker exec broker redis-cli LPOP jobs >/dev/null
+        n=$(docker exec broker redis-cli LLEN effects); cap atmost effect=$n
+        docker exec broker redis-cli RPUSH jobs "charge:ord-2" >/dev/null
+        docker exec broker redis-cli LMOVE jobs processing LEFT RIGHT >/dev/null
+        docker exec broker redis-cli RPUSH effects "charge:ord-2" >/dev/null
+        docker exec broker redis-cli RPUSH effects "charge:ord-2" >/dev/null
+        docker exec broker redis-cli LREM processing 1 "charge:ord-2" >/dev/null
+        n=$(docker exec broker redis-cli LLEN effects); cap atleast effect=$n
+
+    - id: p-idempotent-noop
+      title: "Make the redelivery a no-op"
+      goal: |
+        The setup has started a Redis container `broker`, waited for `PING`, cleared the keys, and
+        truncated `/tmp/evidence.jsonl`. A message `charge:ord-2` will be delivered twice, modelling an
+        at-least-once redelivery after a crash. Make the second delivery have no effect beyond the first,
+        using the keyed-effect route.
+
+        1. First delivery: record the charge with `HSET balances ord-2 charged`. Capture event `deliver`
+           with `n=1`.
+        2. Second delivery (the redelivery): record it the same way, `HSET balances ord-2 charged` again.
+           Capture event `deliver` with `n=2`.
+        3. After both, read `HLEN balances` into a variable and capture event `ledger` with `count=N`.
+
+        You should capture two `deliver` events (the message really was processed twice) but a `ledger`
+        count of 1 (the effect happened once).
+      hints:
+        - "`HSET balances ord-2 charged` writes the field named ord-2; running it again overwrites the same field, so the hash never grows past one entry."
+        - "Capture the two deliveries as the same event with a different field: `cap deliver n=1` then `cap deliver n=2`, so `assert-evidence deliver --count 2` sees both."
+        - "`c=$(docker exec broker redis-cli HLEN balances); cap ledger count=$c` records the effect count as a bare number."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f broker >/dev/null 2>&1 || true
+        docker run -d --name broker redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec broker redis-cli PING
+        docker exec broker redis-cli DEL jobs processing effects balances seen >/dev/null
+      checks:
+        - name: "the message was delivered twice"
+          run: assert-evidence deliver --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the effect happened exactly once: the ledger count is 1"
+          run: assert-evidence ledger --where count=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the ledger really holds one charge for ord-2 and nothing else"
+          run: docker exec broker sh -c '[ "$(redis-cli HLEN balances)" = 1 ] && [ "$(redis-cli HGET balances ord-2)" = charged ]' && echo ONE
+          expect: ONE
+          within: 15
+      solution: |
+        docker exec broker redis-cli HSET balances ord-2 charged >/dev/null
+        cap deliver n=1
+        docker exec broker redis-cli HSET balances ord-2 charged >/dev/null
+        cap deliver n=2
+        c=$(docker exec broker redis-cli HLEN balances); cap ledger count=$c
+
+    - id: p-exactly-once-effect
+      title: "Exactly-once effect under a redelivery"
+      goal: |
+        The setup has started a Redis container `broker`, waited for `PING`, cleared the keys, pushed
+        `charge:ord-3` onto `jobs`, and truncated `/tmp/evidence.jsonl`. Commit the message with an atomic
+        script, then survive a redelivery of it.
+
+        1. Claim the message into the in-flight list with `LMOVE jobs processing LEFT RIGHT`.
+        2. Commit it atomically: one `EVAL` that runs `HSET balances ord-3 charged` (the keyed effect) and
+           `LREM processing 1 "charge:ord-3"` (the ack) in a single script. Capture event `commit` with
+           `n=1`.
+        3. Model a redelivery: `RPUSH processing "charge:ord-3"` to strand it again, then run the *same*
+           `EVAL` a second time. Capture event `commit` with `n=2`.
+        4. Read `HLEN balances` into a variable and capture event `effect` with `count=N`.
+
+        You should capture two `commit` events but an `effect` count of 1: committed twice, charged once.
+      hints:
+        - "The script is one argument: `EVAL \"redis.call('HSET', KEYS[1], ARGV[1], 'charged'); redis.call('LREM', KEYS[2], 1, ARGV[2]); return redis.call('HLEN', KEYS[1])\" 2 balances processing ord-3 \"charge:ord-3\"`."
+        - "A Lua script runs atomically, so the HSET and the LREM cannot be interrupted between them -- that is the atomic commit the two-step dedup store lacked."
+        - "`c=$(docker exec broker redis-cli HLEN balances); cap effect count=$c` records the effect count as a bare number to assert on."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f broker >/dev/null 2>&1 || true
+        docker run -d --name broker redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec broker redis-cli PING
+        docker exec broker redis-cli DEL jobs processing balances >/dev/null
+        docker exec broker redis-cli RPUSH jobs "charge:ord-3" >/dev/null
+      checks:
+        - name: "the message was committed twice -- a real redelivery happened"
+          run: assert-evidence commit --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the effect happened exactly once despite the redelivery"
+          run: assert-evidence effect --where count=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the ledger holds one charge and the in-flight list is drained"
+          run: docker exec broker sh -c '[ "$(redis-cli HLEN balances)" = 1 ] && [ "$(redis-cli LLEN processing)" = 0 ]' && echo ONCE
+          expect: ONCE
+          within: 15
+      solution: |
+        docker exec broker redis-cli LMOVE jobs processing LEFT RIGHT >/dev/null
+        docker exec broker redis-cli EVAL "redis.call('HSET', KEYS[1], ARGV[1], 'charged'); redis.call('LREM', KEYS[2], 1, ARGV[2]); return redis.call('HLEN', KEYS[1])" 2 balances processing ord-3 "charge:ord-3" >/dev/null
+        cap commit n=1
+        docker exec broker redis-cli RPUSH processing "charge:ord-3" >/dev/null
+        docker exec broker redis-cli EVAL "redis.call('HSET', KEYS[1], ARGV[1], 'charged'); redis.call('LREM', KEYS[2], 1, ARGV[2]); return redis.call('HLEN', KEYS[1])" 2 balances processing ord-3 "charge:ord-3" >/dev/null
+        cap commit n=2
+        c=$(docker exec broker redis-cli HLEN balances); cap effect count=$c
