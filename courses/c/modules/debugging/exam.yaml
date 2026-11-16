@@ -1,0 +1,469 @@
+id: debugging-exam
+title: "[[debugging]] exam: Debugging"
+intro: |
+  Read a backtrace and a watchpoint, make a core dump and name the crash in it, and fix a
+  bug that only a sanitizer catches. The practical starts each program from a broken state.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-g
+    question: Why build a program with `-g` before debugging it?
+    options:
+      - text: 'It records the names, line numbers and types the debugger maps machine addresses back to.'
+        correct: true
+      - text: 'It disables optimization so the program runs correctly.'
+        why: '`-g` adds debug info; optimization is controlled by `-O`.'
+      - text: 'The program cannot run at all without it.'
+        why: 'It runs fine without `-g`; only the debugger''s view of it suffers.'
+      - text: 'It lets the debugger attach to a running process.'
+        why: 'Attaching is a separate action, and it is disabled in this sandbox.'
+    explain: '`-g` writes the map from addresses to source. Without it a backtrace shows bare addresses and `print` has no variables.'
+
+  - id: e-bt-order
+    question: 'A backtrace shows `#0 parse … at p.c:12`, `#1 … load () at p.c:30`, `#2 … main () at p.c:44`. Where is execution stopped, and who called that function?'
+    options:
+      - text: 'Stopped in `parse` at line 12; `load` called it at line 30.'
+        correct: true
+      - text: 'Stopped in `main` at line 44; it called `parse` directly.'
+        why: '`main` is the oldest frame; it called `load`, not `parse`.'
+      - text: 'Stopped in `load`; `parse` called it.'
+        why: '`parse` is frame 0, the innermost; `load` is its caller.'
+      - text: 'The order cannot be read from a backtrace.'
+        why: 'Frames run newest (#0) to oldest, so the chain is exact.'
+    explain: 'Frame `#0` is where execution stopped; each higher number is the caller below it. So `parse` is current and `load` called it.'
+
+  - id: e-next-step
+    question: 'Stopped on a line that calls `checksum(buf, n)`, you type `next`. What happens?'
+    options:
+      - text: '`checksum` runs to completion and the debugger stops on the next line in this function.'
+        correct: true
+      - text: 'The debugger stops on the first line inside `checksum`.'
+        why: 'That is `step`, which descends into the call.'
+      - text: 'The whole program runs to the end.'
+        why: 'That is `continue`; `next` advances one source line.'
+      - text: 'The call''s return value is printed and execution stops.'
+        why: 'That is closer to `finish` from inside the call.'
+    explain: '`next` runs the current line, including any call it makes, and stops at the next line in the same function. `step` enters the call instead.'
+
+  - id: e-finish
+    question: 'You are stopped at the top of a helper and type `finish`. What does it do?'
+    options:
+      - text: 'Runs the function to its return and prints the value it returned.'
+        correct: true
+      - text: 'Ends the whole program immediately.'
+        why: 'It returns from the current function, not the program.'
+      - text: 'Steps into the next function the helper calls.'
+        why: 'That is `step`; `finish` runs out of the current frame.'
+      - text: 'Deletes all breakpoints and continues.'
+        why: '`finish` neither deletes breakpoints nor runs past the caller.'
+    explain: '`finish` runs until the current frame returns and reports the return value, so you can check a helper''s result without stepping through it.'
+
+  - id: e-watch-meaning
+    question: 'You `watch count` and `continue`. The debugger stops with `Old value = 5`, `New value = 8`, and a source line. What is that line?'
+    options:
+      - text: 'The line whose execution changed `count` from 5 to 8.'
+        correct: true
+      - text: 'The line where `count` was declared.'
+        why: 'A watchpoint reports a change, not a declaration.'
+      - text: 'The next line that reads `count`.'
+        why: '`watch` fires on writes; reads need `rwatch`.'
+      - text: 'A line where `count` happens to equal 8.'
+        why: 'It stops at the write that produced 8, not an unrelated place.'
+    explain: 'A write watchpoint stops the instant the value changes, reporting the old value, the new value, and the line that stored it.'
+
+  - id: e-watch-scope
+    question: 'You `watch total`, a local. The function returns and the debugger prints that the watchpoint was deleted because the program left the block where its expression is valid. Why?'
+    options:
+      - text: '`total` is a local, so its storage ends at the return; the debugger will not report writes to that reused memory.'
+        correct: true
+      - text: 'The watchpoint hit its maximum number of changes.'
+        why: 'Watchpoints do not expire by count; scope ends this one.'
+      - text: 'The value stopped changing.'
+        why: 'It is removed because the variable left scope, not because it went quiet.'
+      - text: 'It is an error from building without `-g`.'
+        why: 'It is normal for a local and unrelated to `-g`.'
+    explain: 'A local''s address is only valid inside its block. When the block exits, the debugger deletes the watchpoint. Watch a global or a heap object to follow a value across calls.'
+
+  - id: e-core-contents
+    question: What does a core dump contain?
+    options:
+      - text: 'A snapshot of the crashed process''s memory and registers at the instant it died.'
+        correct: true
+      - text: 'A log of every line executed before the crash.'
+        why: 'A core is a state snapshot, not an execution trace.'
+      - text: 'The source code of the program.'
+        why: 'Source comes from your files and the `-g` info, not the core.'
+      - text: 'A list of the signals the program received.'
+        why: 'It records the final state and fatal signal, not a signal log.'
+    explain: 'A core is the process''s memory image and registers at death. With the matching executable and its `-g` info, the debugger turns it into a readable backtrace.'
+
+  - id: e-core-pattern
+    question: 'A program crashes with `Segmentation fault (core dumped)`, but there is no `core` file in the directory. Why?'
+    options:
+      - text: '`core_pattern` pipes the core to systemd-coredump instead of writing a local file.'
+        correct: true
+      - text: 'The program did not really crash.'
+        why: 'It did, and a core was made; it just went to the handler.'
+      - text: 'Core dumps are disabled entirely.'
+        why: 'The message says one was dumped; the pattern chose where.'
+      - text: 'The debugger deleted the core after reading it.'
+        why: 'No debugger was involved; the kernel followed `core_pattern`.'
+    explain: 'A leading `|` in `/proc/sys/kernel/core_pattern` pipes the core to a handler, so no file lands beside the program. Make your own with GDB''s `generate-core-file`.'
+
+  - id: e-core-norun
+    question: 'You open a core with `gdb ./prog core` and type `continue`. What happens?'
+    options:
+      - text: 'Nothing to continue: the program is not running, so run, step and continue do not apply.'
+        correct: true
+      - text: 'The program resumes from the crash and may recover.'
+        why: 'There is no live process to resume; the core is frozen.'
+      - text: 'The debugger re-runs the program from the start.'
+        why: 'Loading a core does not start a process.'
+      - text: 'The core advances to the next instruction.'
+        why: 'A core is read-only state; nothing executes from it.'
+    explain: 'A core is post-mortem: you read the backtrace, frames and variables, but there is no live process for execution commands to act on.'
+
+  - id: e-lldb-frame-variable
+    question: 'In GDB you use `info args` and `info locals`. What one LLDB command shows both?'
+    options:
+      - text: '`frame variable`'
+        correct: true
+      - text: '`info frame`'
+        why: 'Not an LLDB command; LLDB uses `frame variable`.'
+      - text: '`register read`'
+        why: 'That prints CPU registers, not named variables.'
+      - text: '`thread backtrace`'
+        why: 'That prints the call stack, not this frame''s variables.'
+    explain: '`frame variable` prints the current frame''s arguments and locals together, covering GDB''s `info args` and `info locals`.'
+
+  - id: e-lldb-map
+    question: 'You know `bt` and `p` from GDB. Which LLDB commands do the same (backtrace, print an expression)?'
+    options:
+      - text: '`thread backtrace` (aliased `bt`) and `print` (aliased `p`).'
+        correct: true
+      - text: '`info stack` and `echo`.'
+        why: 'Not LLDB commands; it uses `thread backtrace` and `print`.'
+      - text: '`where` and `display`.'
+        why: '`display` auto-prints repeatedly; the backtrace is `thread backtrace`.'
+      - text: '`stack` and `eval`.'
+        why: 'Neither is the command; `bt` and `p` carry straight over.'
+    explain: 'LLDB defines `bt` for `thread backtrace` and `p` for `print`, so both habits transfer from GDB.'
+
+  - id: e-strace-enoent
+    question: '`strace` prints `openat(AT_FDCWD, "config.ini", O_RDONLY) = -1 ENOENT (No such file or directory)`. What does it tell you?'
+    options:
+      - text: 'The program asked to open `config.ini` relative to the current directory, and the kernel refused because no such file exists.'
+        correct: true
+      - text: 'The file opened successfully and is empty.'
+        why: '`= -1` is a failure; success returns a file descriptor.'
+      - text: 'The program lacks permission to read the file.'
+        why: 'That is `EACCES`; `ENOENT` means the path does not exist.'
+      - text: 'The kernel crashed while opening the file.'
+        why: 'The kernel returned an ordinary error code; nothing crashed.'
+    explain: 'A syscall line ends with its result. `= -1 ENOENT` means the open failed because the path does not exist, resolved from the current directory.'
+
+  - id: e-syscall-vs-lib
+    question: 'Your code calls `fopen("data", "r")`. Where does it show up in the tracers?'
+    options:
+      - text: 'As an `fopen` line in `ltrace`, and underneath as an `openat` system call in `strace`.'
+        correct: true
+      - text: 'Only in `strace`, because `fopen` is a system call.'
+        why: '`fopen` is a library function; the syscall it makes is `openat`.'
+      - text: 'Only in `ltrace`, because `fopen` never reaches the kernel.'
+        why: 'It reaches the kernel through `openat` to open the file.'
+      - text: 'In neither; `fopen` is resolved at compile time.'
+        why: 'It is a real run-time call, visible at both boundaries.'
+    explain: '`fopen` is a library call (one `ltrace` line) that works through the `openat` syscall (one `strace` line). The tools watch the two boundaries.'
+
+  - id: e-which-race
+    question: "Two threads increment the same global with no lock, and the total is wrong only sometimes. Which sanitizer names it?"
+    options:
+      - text: 'ThreadSanitizer (`-fsanitize=thread`), which reports a data race.'
+        correct: true
+      - text: 'AddressSanitizer, as a heap-buffer-overflow.'
+        why: 'There is no out-of-bounds access; the bug is unsynchronized sharing.'
+      - text: 'UBSan, as signed overflow.'
+        why: 'The arithmetic is fine; the problem is the race.'
+      - text: 'LeakSanitizer.'
+        why: 'Nothing leaks; it is a shared global.'
+    explain: 'A data race, two threads accessing one object with at least one write and no ordering, is exactly what ThreadSanitizer detects.'
+
+  - id: e-ubsan-continues
+    question: 'Under UBSan a program prints `runtime error: signed integer overflow …` and then prints a result anyway. Why does it not halt like an ASan crash?'
+    options:
+      - text: 'UBSan defaults to reporting and continuing; the operation still produced a value, which then prints.'
+        correct: true
+      - text: 'The overflow was harmless, so continuing was correct.'
+        why: 'Signed overflow is undefined; UBSan flagged a real bug.'
+      - text: 'The report was buffered from a previous run.'
+        why: 'It is from this run, printed as the overflow executed.'
+      - text: 'UBSan only warns at compile time.'
+        why: 'UBSan instruments run time; the message is produced then.'
+    explain: 'UBSan defaults to report-and-continue, so several reports and their garbage values can print. ASan instead halts at the first memory error.'
+
+  - id: e-msan-libc
+    question: Why do the graders use valgrind rather than MemorySanitizer for uninitialized reads?
+    options:
+      - text: 'MSan needs the whole program, including libc, built with MSan, or it falsely flags fine values; valgrind needs no instrumented libc.'
+        correct: true
+      - text: 'MSan cannot detect uninitialized reads.'
+        why: 'It can; the obstacle is the instrumented-stdlib requirement.'
+      - text: 'valgrind is faster than MSan.'
+        why: 'MSan is faster; the reason is the libc requirement.'
+      - text: 'MSan works only on data races.'
+        why: 'That is TSan; MSan targets uninitialized reads.'
+    explain: 'MSan must track every byte''s definedness, including inside libc, so it needs a standard library built with it. On the system libc it raises false positives.'
+
+  - id: e-combine
+    question: 'Why does `gcc -fsanitize=address,thread main.c` fail to compile?'
+    options:
+      - text: 'ASan and TSan each rewrite memory layout their own way, so only one of the heavy memory sanitizers can run per build.'
+        correct: true
+      - text: 'TSan does not exist in GCC.'
+        why: 'GCC has TSan; it just cannot combine with ASan.'
+      - text: 'You must list them in alphabetical order.'
+        why: 'Order is not the issue; the two are mutually exclusive.'
+      - text: '`-fsanitize` takes only one name ever.'
+        why: '`address,undefined` is a valid pair; ASan and TSan are the incompatible ones.'
+    explain: 'ASan, TSan and MSan each control memory layout, so they are mutually exclusive. UBSan adds checks without changing layout, so it combines with any of them.'
+
+  - id: e-launch-model
+    question: In this sandbox, how does GDB get hold of the program it debugs?
+    options:
+      - text: 'It launches the program itself with `run`; attaching to an already-running process is disabled.'
+        correct: true
+      - text: 'It attaches to the running process by its PID.'
+        why: 'Attaching is turned off here; GDB must launch the program.'
+      - text: 'It reads the program''s memory through a core file only.'
+        why: 'A core is one option, but for a live session GDB launches the program.'
+      - text: 'It recompiles the program with tracing built in.'
+        why: 'GDB does not recompile; it loads and runs the existing binary.'
+    explain: 'The sandbox uses the launch model: `gdb ./prog` then `run` starts the program under GDB. Attaching to a separate running process is disabled.'
+
+  - id: e-cmd-asan
+    kind: command
+    question: 'Build `main.c` into `prog` with gcc, debug info, and both AddressSanitizer and UBSan on.'
+    accept:
+      - gcc -g -fsanitize=address,undefined main.c -o prog
+    pattern: '^(gcc|cc|clang) -g -fsanitize=address,undefined (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-fsanitize=address,undefined` turns on ASan and UBSan together, and `-g` gives the reports line numbers.'
+
+  - id: e-cmd-gdb-bt
+    kind: command
+    question: 'In one non-interactive GDB command, run `./prog` and print its backtrace when it stops.'
+    accept:
+      - gdb -batch -ex run -ex bt ./prog
+    pattern: '^gdb -batch -ex run -ex bt (\./prog|--args \./prog)$'
+    explain: '`-batch` runs the `-ex` commands and exits; `run` launches the program and `bt` prints the stack at the stop.'
+
+  - id: e-cmd-strace-open
+    kind: command
+    question: 'Trace only the `openat` system calls `./prog` makes.'
+    accept:
+      - strace -e trace=openat ./prog
+    pattern: '^strace -e (trace=)?openat \./prog$'
+    explain: '`-e trace=openat` filters the trace to the open calls, where a bad path shows up as `-1 ENOENT`.'
+
+  - id: e-cmd-tsan
+    kind: command
+    question: 'Build `main.c` into `prog` with gcc, debug info, and ThreadSanitizer.'
+    accept:
+      - gcc -g -fsanitize=thread main.c -o prog
+    pattern: '^(gcc|cc|clang) -g -fsanitize=thread (main\.c -o prog|-o prog main\.c)( -lpthread| -pthread)?$'
+    explain: '`-fsanitize=thread` instruments memory accesses and synchronization so a data race is reported.'
+
+  - id: e-cmd-ltrace
+    kind: command
+    question: 'Trace the library calls that `./prog` makes.'
+    accept:
+      - ltrace ./prog
+    pattern: '^ltrace \./prog$'
+    explain: '`ltrace` shows calls into shared libraries, such as `fopen`, `malloc` and `strcpy`, with their arguments and return values.'
+
+  - id: e-cmd-strace-c
+    kind: command
+    question: 'Print a per-syscall summary (counts and errors) for a run of `./prog`.'
+    accept:
+      - strace -c ./prog
+    pattern: '^strace -c \./prog$'
+    explain: '`-c` prints a table of each syscall''s count, errors and time, so the `errors` column points at refused requests.'
+
+practical:
+  intro: |
+    Three programs, each starting broken: a logic bug to find with the debugger, a crash
+    to capture as a core, and an out-of-bounds read only a sanitizer catches.
+  tasks:
+    - id: p-fix-the-max
+      title: Find the wrong maximum with the debugger
+      goal: |
+        `~/lab/debugging/exam/peak` finds the highest of four temperature readings, all
+        below zero, but prints `max = 0`. Open it under GDB or LLDB, inspect `max` as the
+        loop runs to see why it never drops below zero, then fix the function so it prints
+
+        ```
+        max = -2
+        ```
+      hints:
+        - 'Starting `max` at `0` means no negative reading can ever beat it; start from the first element instead.'
+        - 'Initialize `max = r[0]` and loop from index `1`, so `max` is always a real reading.'
+      folder: /home/learner/lab/debugging/exam/peak
+      setup: |
+        mkdir -p /home/learner/lab/debugging/exam/peak
+        [ -f /home/learner/lab/debugging/exam/peak/main.c ] && exit 0
+        cat > /home/learner/lab/debugging/exam/peak/main.c <<'C'
+        #include <stdio.h>
+
+        static int max_of(const int *r, int n) {
+            int max = 0;                 /* bug: no reading is above zero */
+            for (int i = 0; i < n; i++)
+                if (r[i] > max) max = r[i];
+            return max;
+        }
+
+        int main(void) {
+            int readings[4] = { -5, -9, -2, -7 };
+            printf("max = %d\n", max_of(readings, 4));
+            return 0;
+        }
+        C
+      checks:
+        - name: the maximum is the largest reading, not zero
+          run: cy-run /home/learner/lab/debugging/exam/peak
+          expect: "max = -2"
+        - name: max is seeded from a real reading, not 0
+          run: grep -q 'max = r\[0\]' /home/learner/lab/debugging/exam/peak/main.c
+      solution: |
+        cd /home/learner/lab/debugging/exam/peak
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        static int max_of(const int *r, int n) {
+            int max = r[0];
+            for (int i = 1; i < n; i++)
+                if (r[i] > max) max = r[i];
+            return max;
+        }
+
+        int main(void) {
+            int readings[4] = { -5, -9, -2, -7 };
+            printf("max = %d\n", max_of(readings, 4));
+            return 0;
+        }
+        C
+        gcc -std=c23 -g -Wall -Wextra main.c -o prog
+        ./prog
+
+    - id: p-capture-core
+      title: Capture a core and name the crash
+      goal: |
+        `~/lab/debugging/exam/decode` crashes when it decodes a frame whose payload
+        pointer is null. Build it with `-g`, run it under GDB, and save a core named
+        `core` in the folder with `generate-core-file`. The checks open your core and
+        confirm it captured the crash in `decode_payload`.
+      hints:
+        - '`gdb -batch -ex run -ex ''generate-core-file core'' ./prog` crashes it and writes the core in one go.'
+        - 'Build with `-g` first, or the core will not carry the function name the check looks for.'
+      folder: /home/learner/lab/debugging/exam/decode
+      setup: |
+        mkdir -p /home/learner/lab/debugging/exam/decode
+        rm -f /home/learner/lab/debugging/exam/decode/core
+        [ -f /home/learner/lab/debugging/exam/decode/main.c ] && exit 0
+        cat > /home/learner/lab/debugging/exam/decode/main.c <<'C'
+        #include <stdio.h>
+
+        struct frame { int type; const int *payload; };
+
+        static int decode_payload(const struct frame *f) {
+            return f->payload[0];          /* crashes when payload is NULL */
+        }
+
+        int main(void) {
+            struct frame f = { .type = 1, .payload = NULL };
+            printf("first = %d\n", decode_payload(&f));
+            return 0;
+        }
+        C
+      checks:
+        - name: a core file was saved in the folder
+          run: sh -c 'file /home/learner/lab/debugging/exam/decode/core 2>/dev/null | grep -q "core file" && echo saved'
+          expect: saved
+        - name: the core captured the crash in decode_payload
+          run: sh -c 'cd /home/learner/lab/debugging/exam/decode && gdb -batch -ex bt ./prog core 2>/dev/null | grep -q decode_payload && echo found'
+          expect: found
+      solution: |
+        cd /home/learner/lab/debugging/exam/decode
+        gcc -std=c23 -g -Wall -Wextra main.c -o prog
+        gdb -batch -ex run -ex "generate-core-file core" ./prog
+        file core
+
+    - id: p-sanitizer-clean
+      title: Make a dot product clean under the sanitizers
+      goal: |
+        `~/lab/debugging/exam/dot` computes the dot product of two vectors, but `dot` in
+        `dot.c` runs its index one past the end. `cy-run` prints a plausible number, but
+        `cy-test` builds with ASan and UBSan and catches the out-of-bounds read. Fix the
+        loop bound so it reads only the `n` elements, and `cy-test` reports `ok`.
+      hints:
+        - 'A loop with `i <= n` reads `a[n]` and `b[n]`, one past the last valid index.'
+        - 'The valid indices are `0` to `n - 1`; the condition should be `i < n`.'
+      folder: /home/learner/lab/debugging/exam/dot
+      setup: |
+        mkdir -p /home/learner/lab/debugging/exam/dot
+        [ -f /home/learner/lab/debugging/exam/dot/dot.h ] || cat > /home/learner/lab/debugging/exam/dot/dot.h <<'H'
+        #ifndef DOT_H
+        #define DOT_H
+        #include <stddef.h>
+        long dot(const int *a, const int *b, size_t n);
+        #endif
+        H
+        [ -f /home/learner/lab/debugging/exam/dot/main.c ] || cat > /home/learner/lab/debugging/exam/dot/main.c <<'M'
+        #include <stdio.h>
+        #include "dot.h"
+        int main(void) {
+            int a[3] = { 1, 2, 3 };
+            int b[3] = { 4, 5, 6 };
+            printf("dot = %ld\n", dot(a, b, 3));
+            return 0;
+        }
+        M
+        [ -f /home/learner/lab/debugging/exam/dot/dot.c ] || cat > /home/learner/lab/debugging/exam/dot/dot.c <<'C'
+        #include "dot.h"
+
+        long dot(const int *a, const int *b, size_t n) {
+            long sum = 0;
+            for (size_t i = 0; i <= n; i++)   /* bug: <= reads one past */
+                sum += (long)a[i] * b[i];
+            return sum;
+        }
+        C
+      checks:
+        - name: the dot product is clean under ASan and UBSan
+          run: |
+            cy-test /home/learner/lab/debugging/exam/dot <<'T'
+            #include <cy/assert.h>
+            #include "dot.h"
+            CY_TEST(products) {
+                int a[3] = { 1, 2, 3 };
+                int b[3] = { 4, 5, 6 };
+                CY_ASSERT_EQ(dot(a, b, 3), 32L);
+                int u[2] = { 2, 2 };
+                int v[2] = { 3, 3 };
+                CY_ASSERT_EQ(dot(u, v, 2), 12L);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/debugging/exam/dot
+        cat > dot.c <<'C'
+        #include "dot.h"
+
+        long dot(const int *a, const int *b, size_t n) {
+            long sum = 0;
+            for (size_t i = 0; i < n; i++)
+                sum += (long)a[i] * b[i];
+            return sum;
+        }
+        C
+        cy-build .
