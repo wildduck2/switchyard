@@ -1,0 +1,23 @@
+#!/bin/sh
+# cy-test [dir] < test.c: builds the project's library sources (every .c but main.c) together with
+# the test file from standard input, under -std=c23 and ASan+UBSan, in a grading copy so the
+# learner's folder is never written to, runs it, and prints ok or the failing cases and messages.
+# The test includes <cy/assert.h> and the project's own public header.
+. /usr/local/lib/cy/common.sh
+cy_dir "$1"
+root=$(pwd -P)
+work=/var/cache/cy-grade/$(printf %s "$root" | sha256sum | cut -c1-16)
+mkdir -p "$work"
+# copy the project by content (so a second run rebuilds only what changed), without the binary
+rsync -rlp --checksum --delete --exclude /prog --exclude /.git "$root/" "$work/" 2>/dev/null \
+  || { rm -rf "$work"; mkdir -p "$work"; cp -r "$root/." "$work/"; rm -f "$work/prog"; }
+cat > "$work/cy_grade_test.c"
+# the library sources: every .c but the project's main.c and the test file itself
+libsrc=$(cd "$work" && cy_sources | grep -v 'cy_grade_test\.c' | grep -v '/main\.c$' | grep -v '^\./main\.c$')
+out=$(cd "$work" && $CC $STD -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+  -I. -Isrc -I/usr/local/share $(cy_cflags) $libsrc cy_grade_test.c $(cy_ldflags) -o cy_grade 2>&1) || {
+  echo "the test did not build:"; printf '%s\n' "$out" | grep -E 'error:|undefined reference' | head -8; exit 1; }
+res=$(cd "$work" && ASAN_OPTIONS=detect_leaks=1 ./cy_grade 2>&1); code=$?
+[ $code -eq 0 ] && { echo ok; exit 0; }
+printf '%s\n' "$res" | grep -E 'FAIL|runtime error|ERROR: AddressSanitizer|SUMMARY|detected memory leaks' | head -12
+exit 1

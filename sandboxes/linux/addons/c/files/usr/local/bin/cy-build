@@ -1,0 +1,14 @@
+#!/bin/sh
+# cy-build [dir]: builds the project's .c files with -std=c23 -Wall -Wextra into ./prog. Prints ok
+# only when the build is clean: no error and no warning. Otherwise prints the sorted, unique warning
+# and error flags that fired (-Wsign-compare), with "error" for a hard error that names no flag, so
+# a check can expect that line. Warnings count, so a warning-hunting task is graded by this too.
+. /usr/local/lib/cy/common.sh
+cy_dir "$1"
+cy_have_sources
+out=$($CC $STD $WARN $(cy_cflags) $(cy_sources) $(cy_ldflags) -o prog 2>&1); ok=$?
+flags=$(printf '%s\n' "$out" | grep -oE '\[-W[a-z0-9=+-]+\]' | tr -d '[]' | sort -u | tr '\n' ' ' | sed 's/ $//')
+if [ $ok -eq 0 ] && [ -z "$flags" ]; then echo ok; exit 0; fi
+[ -n "$flags" ] || flags=$(printf '%s\n' "$out" | grep -qE 'error:' && echo error)
+echo "${flags:-error}"
+exit 1

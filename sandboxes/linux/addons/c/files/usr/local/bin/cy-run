@@ -1,0 +1,11 @@
+#!/bin/sh
+# cy-run [dir] [args...]: builds the project quietly, then runs ./prog with args and stdin and
+# prints only what the program writes to standard output. A build that fails prints "build failed:"
+# and cy-build's flag line.
+. /usr/local/lib/cy/common.sh
+d=.
+if [ $# -gt 0 ] && [ -d "$1" ]; then d=$1; shift; fi
+cy_dir "$d"
+cy_have_sources
+$CC $STD $(cy_cflags) $(cy_sources) $(cy_ldflags) -o prog 2>/dev/null || { echo "build failed: $(cy-build .)"; exit 1; }
+exec ./prog "$@"

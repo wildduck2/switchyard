@@ -1,0 +1,19 @@
+#!/bin/sh
+# cy-mem [dir] [args...]: builds the project with -g and runs ./prog under valgrind's memcheck.
+# Prints ok when memcheck finds no error and no leak, or the kinds of problem it found.
+. /usr/local/lib/cy/common.sh
+d=.
+if [ $# -gt 0 ] && [ -d "$1" ]; then d=$1; shift; fi
+cy_dir "$d"
+cy_have_sources
+$CC $STD -g $(cy_cflags) $(cy_sources) $(cy_ldflags) -o prog 2>/dev/null || { echo "build failed: $(cy-build .)"; exit 1; }
+log=$(valgrind --error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,possible \
+  ./prog "$@" 2>&1 >/dev/null); code=$?
+[ $code -eq 0 ] && { echo ok; exit 0; }
+# name the problems, without quoting addresses or sizes that vary run to run. Access errors by kind,
+# and only the leak kinds whose byte count is not zero
+access=$(printf '%s\n' "$log" | grep -oE 'Invalid (read|write) of size [0-9]+|Conditional jump or move depends on uninitialised value|Use of uninitialised value|Invalid free|Mismatched free' | sed 's/ of size [0-9]*//' | sort -u)
+leaks=$(printf '%s\n' "$log" | sed -n 's/^==[0-9]*== *\(definitely lost\|indirectly lost\|possibly lost\): \([1-9][0-9,]*\) bytes.*/\1/p' | sort -u)
+probs=$(printf '%s\n' "$access" "$leaks" | grep -v '^$' | sort -u)
+printf '%s\n' "${probs:-memcheck reported an error}"
+exit 1

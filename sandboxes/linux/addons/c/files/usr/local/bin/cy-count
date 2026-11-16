@@ -1,0 +1,14 @@
+#!/bin/sh
+# cy-count [dir] [args...]: builds the project at -O2 and prints the instruction count (cachegrind's
+# Ir total) for one run of ./prog. Deterministic, so a performance check compares it against a
+# baseline the lesson ships, as a ratio, never as wall time.
+. /usr/local/lib/cy/common.sh
+d=.
+if [ $# -gt 0 ] && [ -d "$1" ]; then d=$1; shift; fi
+cy_dir "$d"
+cy_have_sources
+$CC $STD -O2 -g $(cy_cflags) $(cy_sources) $(cy_ldflags) -o prog 2>/dev/null || { echo "build failed: $(cy-build .)"; exit 1; }
+out=$(valgrind --tool=cachegrind --cachegrind-out-file=/dev/null ./prog "$@" 2>&1 >/dev/null)
+ir=$(printf '%s\n' "$out" | sed -n 's/.*I *refs: *\([0-9,]*\).*/\1/p' | tr -d ',')
+[ -n "$ir" ] && { echo "$ir"; exit 0; }
+echo "cachegrind did not report an instruction count"; exit 1

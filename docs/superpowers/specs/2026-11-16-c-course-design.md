@@ -308,3 +308,58 @@ first, end to end, to settle the conventions; the whole-course verify runs once 
 8. Nine projects: one warm-up and eight giant ones (allocator, shell, editor, Redis-compatible
    server, SQL database, language VM, self-hosting C compiler, RISC-V kernel).
 9. Around 42 modules in 6 parts, about 330 lessons.
+
+## Spike results (2026-11-16, on an x86-64 Arch host, in a privileged capture node)
+
+The capture nodes are privileged, as the runner's real nodes are (`profile.yaml` `privileged:
+true`), so seccomp is unconfined. That is what lets the sanitizers, io_uring and the exploitation
+lab work below. Versions are from Ubuntu 26.04's pinned snapshot.
+
+- **T1 (toolchain): pass.** The `c` add-on installs from the snapshot: GCC 15.2.0, Clang 21.1.8,
+  valgrind 3.26.0, GDB 17.1, CMake 4.2.3, Ninja, tmux 3.6, AFL++ 4.33c, redis-cli/redis-benchmark
+  8.0.5 (RESP3), qemu-system-riscv64 10.2.1, qemu-x86_64. Both compilers default to C23
+  (`__STDC_VERSION__` is `202311L`) with no flag. The add-on adds about 1.1 GB (node rootfs 2.1 GB
+  total), well under the Rust add-on. Two packages were added after the first install: `liburing-dev`
+  (U1) and `libclang-rt-<v>-dev` (F1), the latter with the version derived from clang so a snapshot
+  bump moves them together. The `qemu-system-riscv64` binary is in `qemu-system-riscv`, not
+  `qemu-system-misc`. Coexistence with the `rust` add-on (manifest round-trip) is checked when both
+  run on the Mac; on x86-64 nothing cross is installed, so the overlap is only gcc/gdb/valgrind,
+  which both declare.
+- **X1 (cross to x86-64): pass on x86-64, deferred on arm64.** On this x86-64 host, `cy-asm` emits
+  native x86-64 (Intel syntax, directives stripped). The arm64 cross path (Clang `--target`, cross
+  libc, `qemu-x86_64`, `gdb-multiarch`) is exercised when the course is captured on the Mac; the
+  add-on installs the cross toolchain on aarch64 nodes only.
+- **S1 (sanitizers): pass, four of five.** ASan, UBSan, LSan and TSan all fire correctly; TSan works
+  because the node is privileged (it re-execs via `personality()`, which the Rust spike found
+  blocked under the default seccomp). MSan needs an instrumented libc, so it stays Clang-only on a
+  self-built stdlib or is taught as reading; the other four cover the course's needs.
+- **K1 (RISC-V QEMU): pass.** A bare `virt` kernel built with `clang --target=riscv64` and `ld.lld`
+  boots under `qemu-system-riscv64 -nographic -machine virt -bios none` and writes to the UART at
+  0x10000000, then powers off through the SiFive test device. Output is deterministic across runs;
+  no `-icount` needed.
+- **D1 (cores and attach): pass with the launch model.** `ptrace_scope` is 1 on the shared VM, so
+  GDB and LLDB cannot attach to a sibling and `gcore` of one fails. GDB launching the program itself
+  works fully (breakpoints, backtrace at SIGSEGV, printing expressions), and strace works. Debugging
+  lessons launch under the debugger, and a core is made with GDB's `generate-core-file` on a launched
+  program, never by attaching. The core lesson does not rely on the VM's `core_pattern` (it pipes to
+  systemd-coredump).
+- **F1 (fuzzing): pass.** libFuzzer links and finds a planted crash once `libclang-rt-<v>-dev` is
+  installed; AFL++ is present. libFuzzer with ASan is the main fuzzer; AFL++ runs with its skip
+  variables where it needs them.
+- **U1 (io_uring): pass.** A liburing `nop` submits and completes in the privileged node
+  (`res=0`), so the io_uring lesson runs in the node, not only in the VM guest.
+- **E1 (exploitation): pass, feasible.** With ASLR on (`randomize_va_space` is 2), a non-PIE,
+  no-stack-protector binary keeps `win()` at a fixed address, the overflow redirects control (crashes
+  at a controlled point), and rebuilding with `-fstack-protector-strong` stops it ("stack smashing
+  detected"). The exact return-address offset and the stack-alignment detail that the lesson tunes
+  are part of the teaching. No `setarch`/`personality()` is needed.
+- **P1 (cy-tty): pass.** `cy-tty` builds a program, drives it in a tmux pane with scripted keys
+  (Ctrl-Z and Enter included), and prints the screen. A canonical-mode program needs an Enter to
+  deliver its line; raw-mode programs (the shell, the editor) deliver each key at once.
+
+The seven `cy-*` graders were smoke-tested in the node: `cy-build` prints `ok` or the warning and
+error flags (warnings count, so a warning-hunting task is graded by it); `cy-run` prints only the
+program's stdout; `cy-test` builds the library sources with the hidden test under ASan+UBSan in a
+grading copy and prints a clean `FAIL <file>:<line>` or the ASan summary; `cy-mem` names only the
+non-zero valgrind findings; `cy-count` prints a deterministic instruction count; `cy-asm` prints
+x86-64; `cy-tty` drives TUIs.

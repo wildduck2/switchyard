@@ -1,0 +1,28 @@
+#!/bin/sh
+# cy-tty dir keys: builds the project and drives ./prog in a tmux pane of a fixed size, sending the
+# keystrokes in `keys` (one tmux send-keys argument per line of the file, or a literal string), then
+# prints the final screen. For raw-mode programs (the shell, the editor) a check cannot type into
+# otherwise. Keys use tmux syntax: a line "C-z" sends Ctrl-Z, "Enter" sends return, other text is
+# typed literally. A line "sleep N" waits for the screen to settle.
+. /usr/local/lib/cy/common.sh 2>/dev/null || true
+dir=$1; keys=$2
+[ -d "$dir" ] || { echo "There is no folder $dir"; exit 1; }
+( cd "$dir" && cy-build . >/dev/null 2>&1 ) || { echo "build failed: $(cd "$dir" && cy-build .)"; exit 1; }
+sess=cytty_$$
+tmux kill-session -t "$sess" 2>/dev/null
+tmux new-session -d -s "$sess" -x 80 -y 24 "cd '$dir' && ./prog; sleep 2"
+# settle, then send each key line
+sleep 0.4
+printf '%s\n' "$keys" | while IFS= read -r line; do
+  case $line in
+    "") continue ;;
+    sleep\ *) sleep "${line#sleep }" ;;
+    C-*|Enter|Escape|Space|Tab|BSpace|Up|Down|Left|Right|Home|End|PageUp|PageDown)
+      tmux send-keys -t "$sess" "$line" ;;
+    *) tmux send-keys -t "$sess" -l "$line" ;;
+  esac
+  sleep 0.15
+done
+sleep 0.3
+tmux capture-pane -t "$sess" -p
+tmux kill-session -t "$sess" 2>/dev/null
