@@ -272,11 +272,30 @@ modules:
         objective: "Explain the same-origin policy and what CORS relaxes, tell a simple request from a preflighted one, answer both from nginx with an allow-list map, credentials, Vary and always, follow each check the browser makes on what curl shows, and avoid the duplicate, wildcard, null and unanchored-regex mistakes."
       - id: trailers
         title: "Trailers"
-        objective: "Send trailer fields with add_trailer, see the chunked encoding they need and when they are not sent, change their inheritance with add_trailer_inherit (1.29.3), pass a back end's trailers with proxy_pass_trailers (1.27.2), log them, and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs handle headers, CORS and trailers."
+        objective: "Send trailer fields with add_trailer, see the chunked encoding they need and when they are not sent, change their inheritance with add_trailer_inherit (1.29.3), pass a back end's trailers with proxy_pass_trailers (1.27.2), log them, and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs add and remove headers, answer CORS and name themselves."
   - id: compression-and-response-filters
     part: "HTTP in depth"
     title: "Compression and response filters"
-    lessons: []
+    outcome: "Compress responses on the fly with gzip and every directive it has, serve files compressed ahead of time with gzip_static and decompress them for clients that cannot read gzip, rewrite bodies with sub_filter, wrap them with addition and assemble pages with SSI, convert charsets, transform XML with XSLT and pictures with image_filter, answer range requests and seek inside MP4 and FLV files, know where Brotli and zstd come from, and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy do the same jobs."
+    lessons:
+      - id: gzip-compression
+        title: "Compressing responses with gzip"
+        objective: "See where response filters sit in nginx, read Accept-Encoding, Content-Encoding and Vary, turn gzip on and choose its types, minimum length, level, buffers and HTTP version, log $gzip_ratio, understand gzip_proxied and gzip_disable, weigh BREACH, and know that Brotli and zstd come from third-party modules."
+      - id: precompressed-files-and-gunzip
+        title: "Precompressed files and gunzip"
+        objective: "Serve .gz files made ahead of time with gzip_static on and always, keep them in step with their originals, read their headers against on-the-fly gzip, and decompress for clients without gzip support with gunzip and gunzip_buffers."
+      - id: sub-filter-and-addition
+        title: "Rewriting bodies with sub_filter and addition"
+        objective: "Replace strings in responses with sub_filter, sub_filter_once, sub_filter_types and sub_filter_last_modified, avoid the compressed-backend trap with proxy_set_header Accept-Encoding, and add text before and after a body with add_before_body, add_after_body and addition_types."
+      - id: server-side-includes
+        title: "Server Side Includes"
+        objective: "Assemble pages with SSI: include files and proxied requests in parallel or in order, keep a result in a variable, fall back with a stub block, echo variables safely, branch with if, and set ssi_types, ssi_silent_errors, ssi_value_length, ssi_last_modified and ssi_min_file_chunk."
+      - id: charsets-xslt-and-images
+        title: "Charset conversion, XSLT and image_filter"
+        objective: "Convert single-byte charsets to and from UTF-8 with charset_map, source_charset and override_charset, load the XSLT module to turn XML into HTML with stylesheets, parameters and entities while keeping external entities off, and load image_filter to measure, resize, crop and rotate pictures safely."
+      - id: ranges-and-video
+        title: "Range requests, MP4 and FLV"
+        objective: "Answer single, multiple and conditional range requests, limit them with max_ranges, force them for proxied responses, seek inside MP4 files with start, end and key frames, serve FLV from an offset, know what NGINX Plus's HLS and F4F modules do, and compare compression and filtering in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
   - id: http2-and-http3
     part: "HTTP in depth"
     title: "Http2 and http3"
