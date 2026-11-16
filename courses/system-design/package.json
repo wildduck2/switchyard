@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test",
     "check": "bun ../../packages/kit/cli/switchyard.ts check .",
     "lint": "biome check ."
   },
