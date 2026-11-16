@@ -1,0 +1,474 @@
+id: how-computers-store-data-exam
+title: "[[how-computers-store-data]] exam: How computers store data"
+intro: |
+  The theory part asks you to count patterns of bits, convert between decimal, binary and hexadecimal, read two's complement, and predict what programs print with decimals, characters and bytes. The practical part asks you to finish two functions and fix a program with three of this module's mistakes in it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-patterns-six-bits
+    question: How many different patterns can 6 bits make?
+    options:
+      - text: "64"
+        correct: true
+      - "12"
+      - "36"
+      - "63"
+    explain: "Each bit doubles the count: 2⁶ = 64. The largest number 6 bits hold is one less, 63."
+
+  - id: e-largest-ten-bits
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{}", 2_u32.pow(10) - 1);
+      ```
+    options:
+      - text: "`1023`"
+        correct: true
+      - "`1024`"
+      - "`19`"
+      - "`999`"
+    explain: "2¹⁰ is 1,024 patterns, so the largest whole number 10 bits hold is 1,023."
+
+  - id: e-seats
+    question: A stadium gives each of its 500 seats its own number in binary. What is the fewest bits that does it?
+    options:
+      - text: "9"
+        correct: true
+      - "8"
+      - "10"
+      - "500"
+    explain: "8 bits make 256 patterns, too few; 9 bits make 512."
+
+  - id: e-read-binary
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{}", 0b1011_0001);
+      ```
+    options:
+      - text: "`177`"
+        correct: true
+      - "`10110001`"
+      - "`0b10110001`"
+      - "`141`"
+    explain: "128 + 32 + 16 + 1 = 177. `{}` prints decimal, however the number was written."
+
+  - id: e-pad-binary
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{:08b}", 37);
+      ```
+    options:
+      - text: "`00100101`"
+        correct: true
+      - "`100101`"
+      - "`00000037`"
+      - "`10100100`"
+    explain: "37 is 32 + 4 + 1, `100101`, and `08` pads it with zeros to eight digits."
+
+  - id: e-hex-format
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{:X} {:#x}", 3054, 255);
+      ```
+    options:
+      - text: "`BEE 0xff`"
+        correct: true
+      - "`bee 0xFF`"
+      - "`BEE ff`"
+      - "`3054 255`"
+    explain: "3054 is 11 × 256 + 14 × 16 + 14, `BEE`. Capital `X` prints capitals; `#x` adds `0x` and prints small letters."
+
+  - id: e-hex-to-decimal
+    question: "What is `0xC8` in decimal? Type the number."
+    accept: ["200"]
+    pattern: '^200$'
+    explain: "C (12) sixteens and 8 ones: 192 + 8 = 200."
+
+  - id: e-binary-to-hex
+    question: "Write the byte `1010 0101` in hexadecimal, with or without the `0x` prefix."
+    accept: ["A5", "a5", "0xA5", "0xa5"]
+    pattern: '^(0x)?[Aa]5$'
+    explain: "Four bits per hex digit: `1010` is A and `0101` is 5."
+
+  - id: e-colour-blue
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let c = 0x1E90FF;
+          println!("{}", c % 0x100);
+      }
+      ```
+    options:
+      - text: "`255`"
+        correct: true
+      - "`FF`"
+      - "`30`"
+      - "`144`"
+    explain: "`% 0x100` keeps the last two hex digits, `FF`, the blue byte, printed in decimal."
+
+  - id: e-i8-top
+    question: Why does an `i8` stop at 127, when a `u8` goes up to 255?
+    options:
+      - text: "Its 256 patterns are split: 128 for -128 to -1, and 128 for 0 to 127"
+        correct: true
+      - "One of its eight bits is a plus or minus sign, and 127 is the largest the other seven can show"
+      - "Rust leaves the top values free to detect overflow"
+      - "Negative numbers take two bytes each"
+    explain: "In two's complement the top bit is worth -128. With it set you get -128 to -1, without it 0 to 127; 0 takes one of the non-negative patterns."
+
+  - id: e-minus-one-bits
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{:08b}", -1_i8);
+      ```
+    options:
+      - text: "`11111111`"
+        correct: true
+      - "`10000001`"
+      - "`-0000001`"
+      - "`00000001`"
+    explain: "-128 + 127 = -1: every bit is set. One step down from `00000000` rolls over to `11111111`."
+
+  - id: e-read-twos-complement
+    question: "What do the eight bits `10000011` mean as an `i8`?"
+    options:
+      - text: "-125"
+        correct: true
+      - "131"
+      - "-3"
+      - "3"
+    explain: "The top bit is worth -128, and the others add 2 + 1: -128 + 3 = -125."
+
+  - id: e-as-u8
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{}", -56_i8 as u8);
+      ```
+    options:
+      - text: "`200`"
+        correct: true
+      - "`56`"
+      - "`0`"
+      - "It does not build"
+    explain: "`as` between types of one size keeps the bits. `11001000` is -56 as signed and 200 as unsigned."
+
+  - id: e-wrapping
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let x: u8 = 250;
+          println!("{}", x.wrapping_add(10));
+      }
+      ```
+    options:
+      - text: "`4`"
+        correct: true
+      - "`260`"
+      - "`255`"
+      - "A panic, attempt to add with overflow"
+    explain: "260 does not fit in a `u8`, so it wraps past 255 back to 0 and on: 260 - 256 = 4."
+
+  - id: e-point-one
+    question: Why is `0.1 + 0.2 == 0.3` false in Rust?
+    options:
+      - text: "0.1, 0.2 and 0.3 never end in binary, so each is rounded, and the rounded sum is a different `f64` from the rounded 0.3"
+        correct: true
+      - "`f64` stores only one decimal place"
+      - "`==` cannot compare decimals and always gives false"
+      - "It is a bug in Rust that other languages do not have"
+    explain: "A tenth in binary repeats forever, like a third in decimal. Nearly every language prints 0.30000000000000004."
+
+  - id: e-exact-decimal
+    question: "Which of these decimals does an `f64` store exactly?"
+    options:
+      - text: "0.625"
+        correct: true
+      - "0.1"
+      - "0.2"
+      - "0.7"
+    explain: "0.625 is 5/8 = 1/2 + 1/8, a binary fraction that ends: `0.101`. The others repeat forever in binary."
+
+  - id: e-safe-compare
+    question: "`a` and `b` are `f64` values that should be equal. Which condition checks that safely?"
+    options:
+      - text: "`(a - b).abs() < 1e-9`"
+        correct: true
+      - "`a == b`"
+      - "`a - b == 0.0`"
+      - "`a - b < 1e-9`"
+    explain: "Compare the size of the difference with a tolerance. Without `abs`, any large negative difference would pass."
+
+  - id: e-cents
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{}", (0.57_f64 * 100.0) as i64);
+      ```
+    options:
+      - text: "`56`"
+        correct: true
+      - "`57`"
+      - "`0`"
+      - "`57.0`"
+    explain: "0.57 × 100 is 56.99999999999999, and `as i64` cuts off the decimals. `.round()` first would give 57."
+
+  - id: e-money
+    question: A program keeps a bank balance. What should it store it as?
+    options:
+      - text: "A whole number of cents, in an integer type such as `i64`"
+        correct: true
+      - "An `f64` of euros, compared with `==`"
+      - "An `f32` of euros, to save memory"
+      - "An `f64` of euros, rounded to two places after every sum"
+    explain: "Integers are exact. Turn them into euros and cents only when people read them."
+
+  - id: e-char-code
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{}", 'D' as u32);
+      ```
+    options:
+      - text: "`68`"
+        correct: true
+      - "`4`"
+      - "`100`"
+      - "`D`"
+    explain: "A is 65, so D is 68. Small `d` would be 32 more, 100."
+
+  - id: e-char-from
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{:?}", char::from(b'a' + 4));
+      ```
+    options:
+      - text: "`'e'`"
+        correct: true
+      - "`'d'`"
+      - "`101`"
+      - "`'E'`"
+    explain: "`b'a'` is 97, plus 4 is 101, the code of `e`."
+
+  - id: e-code-point
+    question: What is a Unicode code point?
+    options:
+      - text: "The number Unicode gives a character, written like U+00E9 for é"
+        correct: true
+      - "The number of bytes a character takes in a file"
+      - "A character's place in the English alphabet"
+      - "A control character that ends a line"
+    explain: "Unicode numbers every character of every writing system; its first 128 code points are ASCII."
+
+  - id: e-sizes
+    question: |
+      What does this line print?
+
+      ```rust
+      println!("{}", size_of::<i32>() * 3 + size_of::<bool>());
+      ```
+    options:
+      - text: "`13`"
+        correct: true
+      - "`97`"
+      - "`10`"
+      - "`4`"
+    explain: "An `i32` is 4 bytes, so three are 12, and a `bool` takes a whole byte: 13."
+
+  - id: e-little-endian
+    question: "A `u32` holds `0x0A0B0C0D`. On a little-endian machine like the sandbox, which bytes does the debugger show from its address on?"
+    options:
+      - text: "`0d 0c 0b 0a`"
+        correct: true
+      - "`0a 0b 0c 0d`"
+      - "`0a0b0c0d`"
+      - "`d0 c0 b0 a0`"
+    explain: "Little-endian puts the lowest byte, `0D`, at the lowest address, and the highest, `0A`, last."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task's **Prepare** button makes its project in `~/lab/how-computers-store-data/exam`, and the checks build and run it, as in the lessons.
+  tasks:
+    - id: p-hex-digits
+      title: The value of a hex digit
+      goal: |
+        In `~/lab/how-computers-store-data/exam/hex_digits`, finish `hex_value`: it gets one hexadecimal digit, `0` to `9`, `a` to `f` or `A` to `F`, and returns its value, 0 to 15. Use the characters' codes, not Rust's ready-made `to_digit`. When it is right, the program prints `0 is worth 0`, `7 is worth 7`, `9 is worth 9`, `a is worth 10`, `f is worth 15`, `A is worth 10`, `C is worth 12` and `F is worth 15`, then `FF is 255` and `3e is 62`, one per line, with no warnings.
+      hints:
+        - "Three ranges of characters, three cases: `digit >= '0' && digit <= '9'`, then small letters, then capitals."
+        - "A small letter's value is its distance from `'a'`, plus 10."
+      folder: /home/learner/lab/how-computers-store-data/exam/hex_digits
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints each digit's value and the two bytes
+          run: sy-run /home/learner/lab/how-computers-store-data/exam/hex_digits
+          expect: |-
+            0 is worth 0
+            7 is worth 7
+            9 is worth 9
+            a is worth 10
+            f is worth 15
+            A is worth 10
+            C is worth 12
+            F is worth 15
+            FF is 255
+            3e is 62
+        - name: The placeholder is gone, and to_digit does not do the work
+          run: |
+            grep -c 'todo!' /home/learner/lab/how-computers-store-data/exam/hex_digits/src/main.rs
+            grep -c 'to_digit' /home/learner/lab/how-computers-store-data/exam/hex_digits/src/main.rs
+          expect: |-
+            0
+            0
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/how-computers-store-data/exam/hex_digits
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/how-computers-store-data/exam/hex_digits
+        cat > src/main.rs <<'RS'
+        fn main() {
+            show('0');
+            show('7');
+            show('9');
+            show('a');
+            show('f');
+            show('A');
+            show('C');
+            show('F');
+            println!("FF is {}", hex_value('F') * 16 + hex_value('F'));
+            println!("3e is {}", hex_value('3') * 16 + hex_value('e'));
+        }
+
+        fn show(digit: char) {
+            println!("{digit} is worth {}", hex_value(digit));
+        }
+
+        // the value of one hexadecimal digit: 0 to 9, then a to f or A to F for 10 to 15
+        fn hex_value(digit: char) -> u32 {
+            if digit >= '0' && digit <= '9' {
+                digit as u32 - '0' as u32
+            } else if digit >= 'a' && digit <= 'f' {
+                digit as u32 - 'a' as u32 + 10
+            } else {
+                digit as u32 - 'A' as u32 + 10
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-weather
+      title: Three ways to store data wrong
+      goal: |
+        `~/lab/how-computers-store-data/exam/weather` has three of this module's mistakes: a type that cannot be negative, a total that outgrows its type, and decimals compared with `==`. Fix all three, so that it prints `lowest: -12 degrees`, `visitors: 175` and `rain matches the gauge`, one per line, with no warnings.
+      hints:
+        - "Build it first and read the error: it names the line."
+        - "Seven days of 25 visitors is 175, past an `i8`'s 127."
+        - "Give `rain` the type `f64` and compare `(rain - 0.3).abs() < 1e-9`."
+      folder: /home/learner/lab/how-computers-store-data/exam/weather
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the lowest temperature, the visitors and the rain
+          run: sy-run /home/learner/lab/how-computers-store-data/exam/weather
+          expect: |-
+            lowest: -12 degrees
+            visitors: 175
+            rain matches the gauge
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/how-computers-store-data/exam/weather
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/how-computers-store-data/exam/weather
+        cat > src/main.rs <<'RS'
+        fn main() {
+            // the coldest night this week, in whole degrees
+            let lowest: i8 = -12;
+            println!("lowest: {lowest} degrees");
+
+            // visitors to the weather station: 25 a day for a week
+            let mut visitors: i16 = 0;
+            for _ in 1..=7 {
+                visitors = visitors + 25;
+            }
+            println!("visitors: {visitors}");
+
+            // rain on Monday and Tuesday in mm, against the 0.3 mm the gauge shows
+            let rain: f64 = 0.1 + 0.2;
+            if (rain - 0.3).abs() < 1e-9 {
+                println!("rain matches the gauge");
+            } else {
+                println!("rain does not match the gauge");
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-from-bytes
+      title: Put a number back together
+      goal: |
+        In `~/lab/how-computers-store-data/exam/from_bytes`, finish `from_bytes`: it gets the four bytes of a `u32` in the order memory holds them, lowest first, and returns the number. When it is right, the program prints `E8 03 00 00 is 1000 = 0x000003E8`, `EA 07 00 00 is 2026 = 0x000007EA`, `78 56 34 12 is 305419896 = 0x12345678` and `FF FF FF FF is 4294967295 = 0xFFFFFFFF`, one per line, with no warnings.
+      hints:
+        - "Each byte's place is worth 256 times the one before: 1, 256, 65536 and 16777216."
+      folder: /home/learner/lab/how-computers-store-data/exam/from_bytes
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program puts each number back together
+          run: sy-run /home/learner/lab/how-computers-store-data/exam/from_bytes
+          expect: |-
+            E8 03 00 00 is 1000 = 0x000003E8
+            EA 07 00 00 is 2026 = 0x000007EA
+            78 56 34 12 is 305419896 = 0x12345678
+            FF FF FF FF is 4294967295 = 0xFFFFFFFF
+        - name: The placeholder todo!() is gone
+          run: grep -c 'todo!' /home/learner/lab/how-computers-store-data/exam/from_bytes/src/main.rs
+          expect: "0"
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/how-computers-store-data/exam/from_bytes
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/how-computers-store-data/exam/from_bytes
+        cat > src/main.rs <<'RS'
+        fn main() {
+            show(0xE8, 0x03, 0x00, 0x00);
+            show(0xEA, 0x07, 0x00, 0x00);
+            show(0x78, 0x56, 0x34, 0x12);
+            show(0xFF, 0xFF, 0xFF, 0xFF);
+        }
+
+        fn show(b0: u32, b1: u32, b2: u32, b3: u32) {
+            let number = from_bytes(b0, b1, b2, b3);
+            println!("{b0:02X} {b1:02X} {b2:02X} {b3:02X} is {number} = {number:#010X}");
+        }
+
+        // the u32 whose bytes memory holds as b0 b1 b2 b3, lowest first
+        fn from_bytes(b0: u32, b1: u32, b2: u32, b3: u32) -> u32 {
+            b0 + b1 * 256 + b2 * 65536 + b3 * 16777216
+        }
+        RS
+        cargo run
