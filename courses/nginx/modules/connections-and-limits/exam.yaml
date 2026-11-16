@@ -1,0 +1,412 @@
+id: connections-and-limits-exam
+title: "[[connections-and-limits]] exam: Connections and limits"
+intro: |
+  The practical part asks you to set body limits and buffers for an upload server, guard a port against slow clients and reset the connections it drops, and set keep-alive and header limits that answer with the standard 431.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ka-params
+    question: 'What does `keepalive_timeout 20s 10s;` do?'
+    options:
+      - 'Waits 10 seconds for the next request and tells clients 20'
+      - text: 'Waits 20 seconds for the next request and sends `Keep-Alive: timeout=10`'
+        correct: true
+      - 'Keeps a connection 20 seconds in all, 10 seconds between requests'
+      - 'Turns keep-alive off after 10 requests'
+    explain: 'The second parameter only fills the Keep-Alive header.'
+
+  - id: e-ka-requests
+    question: 'With `keepalive_requests 2;`, how does the second response on a connection end the connection?'
+    options:
+      - 'It is refused'
+      - text: 'It carries `Connection: close`, and nginx closes the connection after it'
+        correct: true
+      - 'nginx closes the connection without sending it'
+      - 'The client must close it'
+    explain: 'The client knows, so it never sends into a closed connection.'
+
+  - id: e-ka-time
+    question: 'What does `keepalive_time 1h;` (the default) limit?'
+    options:
+      - 'The idle time between two requests'
+      - text: 'How long one connection may carry requests: after an hour, the next request is the last'
+        correct: true
+      - 'How long a request may take'
+      - 'The TCP keepalive interval'
+    explain: 'Added in 1.19.10; a busy client otherwise could hold one connection for days.'
+
+  - id: e-ka-min
+    question: 'What does `keepalive_min_timeout` (1.27.4) protect a connection from, in the time it sets after a response?'
+    options:
+      - 'From keepalive_timeout'
+      - 'From keepalive_requests'
+      - text: 'From being closed by a graceful shutdown on reload, or by a worker reusing idle connections'
+        correct: true
+      - 'From client_header_timeout'
+    explain: 'Until the minimum has passed the connection is not marked idle.'
+
+  - id: e-so-keepalive
+    question: 'What does `listen 80 so_keepalive=5m:30s:4;` set?'
+    options:
+      - 'HTTP keep-alive for 5 minutes'
+      - text: 'TCP keepalive probes on accepted connections: after 5 minutes of silence, every 30 seconds, dropping the connection after 4 unanswered'
+        correct: true
+      - 'A limit of 4 requests per connection'
+      - 'The listen backlog'
+    explain: 'keepidle, keepintvl and keepcnt; a kernel dead-peer check, not HTTP keep-alive.'
+
+  - id: e-header-timeout
+    question: 'A client sends a header byte every second. The default server has `client_header_timeout 10s;`. What happens?'
+    options:
+      - 'The connection stays open, since every byte resets the timer'
+      - text: 'nginx closes it about 10 seconds after accepting it'
+        correct: true
+      - 'nginx answers 408 after 10 seconds'
+      - 'nginx answers 400'
+    explain: 'The header timeout covers the whole header; the body and send timeouts count gaps.'
+
+  - id: e-408-sent
+    question: 'What does a client receive when `client_body_timeout` runs out?'
+    options:
+      - 'A 408 page'
+      - 'A 504 page'
+      - text: 'Nothing: nginx closes the connection and writes 408 in the access log'
+        correct: true
+      - 'A 400 page'
+    explain: 'Apache and HAProxy send their 408; nginx only logs it.'
+
+  - id: e-body-gap
+    question: 'Why does `client_body_timeout` not stop a client that uploads one byte every few seconds?'
+    options:
+      - 'It only applies to chunked bodies'
+      - text: 'It counts the time between two reads, and every byte resets it'
+        correct: true
+      - 'It only starts after client_max_body_size is reached'
+      - 'It applies to responses, not requests'
+    explain: 'Limits on connections per client and on body size are the defence; Apache has a minimum rate, nginx does not.'
+
+  - id: e-short-200
+    question: 'The access log shows `200` and 3 MB sent for a 300 MB file, and the error log has `client timed out ... while sending response to client`. What ended the transfer?'
+    options:
+      - 'client_body_timeout'
+      - text: 'send_timeout: the client stopped reading'
+        correct: true
+      - 'keepalive_timeout'
+      - 'The disk'
+    explain: 'The status went out first, so the log keeps 200.'
+
+  - id: e-499
+    question: 'Which is true of status 499?'
+    options:
+      - 'nginx sends it when a request header is too large'
+      - text: 'nginx writes it to the access log when the client closed the connection before the response header was sent'
+        correct: true
+      - 'It is the back end''s timeout'
+      - 'It is RFC 9110''s code for a cancelled request'
+    explain: 'nginx''s own code, never sent; usually a back end slower than the client''s patience.'
+
+  - id: e-413-cl
+    question: 'A location answers with `return 200;` and has `client_max_body_size 1m;`. A client POSTs with `Content-Length: 5000000`. What does it get?'
+    options:
+      - '200, since the location never reads the body'
+      - text: '413, before nginx reads any of the body'
+        correct: true
+      - '400'
+      - '200 after nginx discards 5 MB'
+    explain: 'The Content-Length check runs when the location is chosen.'
+
+  - id: e-413-chunked
+    question: 'Where does `client_max_body_size` stop a chunked request body?'
+    options:
+      - 'Everywhere, before the body is read'
+      - text: 'Only where a handler reads the body, such as proxy_pass; a discarded body is not counted'
+        correct: true
+      - 'Nowhere: chunked bodies have no limit'
+      - 'Only for HTTP/2'
+    explain: 'The chunked limit is checked while nginx reads the chunks.'
+
+  - id: e-expect
+    question: 'An API client sends `Expect: 100-continue` and a body over the location''s limit. What happens?'
+    options:
+      - 'nginx answers 100 Continue, reads the body, then 413'
+      - text: 'nginx answers 413 to the headers, and the client never sends the body'
+        correct: true
+      - 'nginx answers 417 Expectation Failed'
+      - 'nginx ignores the header'
+    explain: 'nginx sends 100 Continue only when it starts reading or discarding a body.'
+
+  - id: e-temp-file
+    question: 'Which error log line shows that request bodies are larger than `client_body_buffer_size`?'
+    options:
+      - text: '`[warn] a client request body is buffered to a temporary file ...`'
+        correct: true
+      - '`[error] client intended to send too large body`'
+      - '`[info] client sent too large request`'
+      - '`[crit] client_body_buffer_size exceeded`'
+    explain: 'The body goes to a file under client_body_temp_path and the file is removed after the request, unless client_body_in_file_only is on.'
+
+  - id: e-file-only
+    question: 'What is the risk of leaving `client_body_in_file_only on;`?'
+    options:
+      - 'Bodies are truncated to the buffer size'
+      - text: 'Every request body stays on disk, and nothing removes the files'
+        correct: true
+      - '$request_body_file is empty'
+      - 'Uploads are refused with 413'
+    explain: 'clean writes every body to a file and removes it after the request.'
+
+  - id: e-chunked-off
+    question: 'What does `chunked_transfer_encoding off;` change for a response of unknown length to an HTTP/1.1 client?'
+    options:
+      - 'nginx buffers it to compute a Content-Length'
+      - text: 'nginx sends it without chunks and closes the connection to mark its end'
+        correct: true
+      - 'nginx refuses chunked request bodies'
+      - 'Nothing'
+    explain: 'The client loses keep-alive on that connection.'
+
+  - id: e-414
+    question: 'With the defaults, which request gets 414?'
+    options:
+      - 'One with a 9 KB cookie'
+      - text: 'One with a 9 KB request line'
+        correct: true
+      - 'One with 1001 header lines'
+      - 'One with a 9 MB body'
+    explain: 'A request line must fit in one large_client_header_buffers buffer, 8k.'
+
+  - id: e-494
+    question: 'What is 494 in nginx?'
+    options:
+      - 'The code nginx sends for a long cookie'
+      - text: 'An internal code for a header that is too large: error_page can catch it, and without one the client and the log get 400'
+        correct: true
+      - 'The code for a client that closed the connection'
+      - 'The HTTP/2 version of 414'
+    explain: 'Its page is titled 400 Request Header Or Cookie Too Large.'
+
+  - id: e-max-headers
+    question: 'Which directive, added in 1.29.8, limits the number of header lines in a request?'
+    options:
+      - '`large_client_header_buffers`'
+      - text: '`max_headers`'
+        correct: true
+      - '`client_header_buffer_size`'
+      - '`request_pool_size`'
+    explain: 'Default 1000; over it, the 400 Request Header Or Cookie Too Large page.'
+
+  - id: e-default-server
+    question: 'Why should `large_client_header_buffers` and `client_header_timeout` be set at `http` level or in the default server?'
+    options:
+      - 'They are not valid in other servers'
+      - text: 'They are used while the header is read, before nginx is sure which server the request is for'
+        correct: true
+      - 'They apply only to the default server''s locations'
+      - 'nginx -t warns otherwise'
+    explain: 'The docs say the value from the default server can be used.'
+
+  - id: e-linger
+    question: 'What does lingering close protect?'
+    options:
+      - 'The server''s memory'
+      - text: 'A response the client has not read yet, from a reset caused by data the client is still sending'
+        correct: true
+      - 'Idle keep-alive connections'
+      - 'The back end''s connection'
+    explain: 'nginx half-closes, then reads and drops for lingering_timeout at a time, lingering_time in all.'
+
+  - id: e-reset
+    question: 'Which connections does `reset_timedout_connection on;` reset?'
+    options:
+      - 'Every connection nginx closes'
+      - 'Idle keep-alive connections at their timeout'
+      - text: 'Requests that timed out, and connections closed with 444'
+        correct: true
+      - 'Connections refused with 413'
+    explain: 'Timed-out keep-alive connections are closed normally.'
+
+  - id: e-multipath
+    question: 'What should you check before adding `multipath` to a `listen` line?'
+    options:
+      - 'That nginx was built with --with-mptcp'
+      - text: 'That the kernel has Multipath TCP enabled, for example `net.mptcp.enabled` is 1'
+        correct: true
+      - 'That reuseport is not set'
+      - 'That HTTP/2 is off'
+    explain: 'Linux 5.6+ only; without it nginx -t fails to create the socket.'
+
+  - id: e-cmd-body
+    kind: command
+    question: 'Write the directive that lets request bodies of up to 20 megabytes through.'
+    accept: ['client_max_body_size 20m;', 'client_max_body_size 20M;']
+    pattern: '^client_max_body_size +20[mM];$'
+    placeholder: 'client_max_body_size …'
+
+  - id: e-cmd-mptcp
+    kind: command
+    question: 'Print whether the kernel allows Multipath TCP sockets, with sysctl.'
+    accept: ['sysctl net.mptcp.enabled']
+    pattern: '^sysctl +net\.mptcp\.enabled$'
+    placeholder: 'sysctl …'
+
+practical:
+  intro: |
+    app1 runs on 127.0.0.1:8081, and `/home/learner/lab/exam/big.bin` is a 64 MB file. Write each configuration under `/etc/nginx/conf.d/`, test it with `sudo nginx -t` and apply it with `sudo nginx -s reload`.
+  setup: |
+    nlab backends 1
+    mkdir -p /home/learner/lab/exam && truncate -s 64M /home/learner/lab/exam/big.bin
+  tasks:
+    - id: p-uploads
+      title: An upload server
+      goal: |
+        Write `/etc/nginx/conf.d/uploads.conf` with a server for `api.example.test` on port 80 that passes every request to app1 (`proxy_pass http://127.0.0.1:8081;`), with these limits:
+
+        - `/upload` accepts bodies up to 5 megabytes, and keeps bodies of up to 64 kilobytes in memory;
+        - everything else accepts bodies up to 16 kilobytes.
+      hints:
+        - '`client_max_body_size 16k;` in the server, `5m` in `location /upload`.'
+        - '`client_body_buffer_size 64k;` in `location /upload` keeps such bodies out of temporary files.'
+      checks:
+        - name: /upload takes 5242880 bytes and refuses 5242881
+          run: for n in 5242880 5242881; do head -c $n /dev/zero | curl -sS -m 10 -o /dev/null -w '%{http_code} ' --data-binary @- http://api.example.test/upload 2>&1; done
+          expect: 200 413
+          within: 30
+        - name: Other paths take 16384 bytes and refuse 16385
+          run: for n in 16384 16385; do head -c $n /dev/zero | curl -sS -m 10 -o /dev/null -w '%{http_code} ' --data-binary @- http://api.example.test/form 2>&1; done
+          expect: 200 413
+        - name: A 50000-byte upload stays in memory
+          run: n=$(grep -c 'temporary file' /var/log/nginx/error.log); head -c 50000 /dev/zero | curl -sS -m 10 -o /dev/null --data-binary @- http://api.example.test/upload 2>&1; m=$(grep -c 'temporary file' /var/log/nginx/error.log); if [ "$m" -eq "$n" ]; then echo memory; else echo "a temporary file was used"; fi
+          expect: memory
+      solution: |
+        sudo tee /etc/nginx/conf.d/uploads.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+            client_max_body_size 16k;
+
+            location / { proxy_pass http://127.0.0.1:8081; }
+            location /upload {
+                client_max_body_size 5m;
+                client_body_buffer_size 64k;
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-slow
+      title: A port that drops slow clients
+      goal: |
+        Write `/etc/nginx/conf.d/slow.conf` with a server on port 8094 (no other server uses it) that serves `/home/learner/lab/exam`, and:
+
+        - closes a connection whose request headers are not complete within 5 seconds;
+        - ends a download whose client takes nothing for 5 seconds;
+        - resets the connections it ends this way, rather than closing them normally.
+      hints:
+        - '`client_header_timeout 5s;` and `send_timeout 5s;`'
+        - '`reset_timedout_connection on;`'
+      checks:
+        - name: The file is served
+          run: curl -sS -m 10 -I -o /dev/null -w '%{http_code} %header{content-length}' http://127.0.0.1:8094/big.bin 2>&1
+          expect: 200 67108864
+          within: 30
+        - name: Unfinished headers are cut off within 10 s
+          run: |
+            python3 -c '
+            import socket, time
+            s = socket.create_connection(("127.0.0.1", 8094), timeout=20)
+            s.sendall(b"GET /big.bin HTTP/1.1\r\nHost: slow.test\r\n")
+            t = time.monotonic()
+            try:
+                d = s.recv(100)
+            except ConnectionResetError:
+                d = b""
+            except OSError:
+                d = b"(no answer and still open)"
+            e = time.monotonic() - t
+            print("cut off" if d == b"" and e < 10 else "not cut off in time: %.0f s %r" % (e, d))
+            ' 2>&1
+          expect: cut off
+        - name: A client that reads nothing is reset, not left in FIN-WAIT-1
+          run: |
+            python3 -c '
+            import socket, subprocess, time
+            s = socket.create_connection(("127.0.0.1", 8094), timeout=10)
+            port = s.getsockname()[1]
+            s.sendall(b"GET /big.bin HTTP/1.1\r\nHost: slow.test\r\n\r\n")
+            def ss(state):
+                f = f"( sport = :8094 and dport = :{port} )"
+                return subprocess.run(["ss", "-tnH", "state", state, f], capture_output=True, text=True).stdout.strip()
+            result = "still sending after 15 s"
+            for _ in range(60):
+                if not ss("established"):
+                    result = "left in FIN-WAIT-1" if ss("fin-wait-1") else "reset"
+                    break
+                time.sleep(0.25)
+            print(result)
+            ' 2>&1
+          expect: reset
+      solution: |
+        sudo tee /etc/nginx/conf.d/slow.conf > /dev/null <<'EOF'
+        server {
+            listen 8094;
+            root /home/learner/lab/exam;
+            client_header_timeout 5s;
+            send_timeout 5s;
+            reset_timedout_connection on;
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-headers
+      title: Keep-alive and header limits
+      goal: |
+        Write `/etc/nginx/conf.d/headers.conf` with a server on port 8097 (no other server uses it) that:
+
+        - answers every request, as `text/plain`, with the number of the request on its connection and a newline;
+        - closes each connection with its third request, and keeps idle connections 15 seconds, telling clients so with `Keep-Alive: timeout=15`;
+        - accepts header lines up to 32 kilobytes and at most 50 header lines;
+        - answers a request whose header is too large, by size or by count, with status 431 and the text `too large` and a newline.
+
+        One `curl` command with several URLs reuses one connection.
+      hints:
+        - '`$connection_requests`, `keepalive_requests 3;` and `keepalive_timeout 15s 15s;`'
+        - '`large_client_header_buffers 4 32k;` and `max_headers 50;`'
+        - 'Both header limits end in nginx''s internal 494: `error_page 494 = @big;` and a named location that returns 431.'
+      checks:
+        - name: Four URLs on one curl count 1 2 3 1
+          run: curl -sS -m 10 http://127.0.0.1:8097/ http://127.0.0.1:8097/ http://127.0.0.1:8097/ http://127.0.0.1:8097/ 2>&1 | tr '\n' ' '
+          expect: 1 2 3 1
+          within: 30
+        - name: The response carries Keep-Alive timeout=15
+          run: curl -sS -m 10 -D - -o /dev/null http://127.0.0.1:8097/ 2>&1 | tr -d '\r' | grep -i '^keep-alive'
+          expect: 'Keep-Alive: timeout=15'
+        - name: A 20000-byte cookie passes and a 40000-byte one gets 431
+          run: |
+            for n in 20000 40000; do curl -sS -m 10 -o /dev/null -w '%{http_code} ' -H "Cookie: c=$(head -c $n /dev/zero | tr '\0' a)" http://127.0.0.1:8097/ 2>&1; done
+          expect: 200 431
+        - name: 50 header lines pass and 51 get 431 with the text
+          run: |
+            set --; for i in $(seq 47); do set -- "$@" -H "X-H-$i: $i"; done; curl -sS -m 10 -o /dev/null -w '%{http_code}\n' "$@" http://127.0.0.1:8097/ 2>&1; set -- "$@" -H "X-H-48: 48"; curl -sS -m 10 -w '%{http_code}\n' "$@" http://127.0.0.1:8097/ 2>&1
+          expect: |
+            200
+            too large
+            431
+      solution: |
+        sudo tee /etc/nginx/conf.d/headers.conf > /dev/null <<'EOF'
+        server {
+            listen 8097;
+            default_type text/plain;
+            keepalive_timeout 15s 15s;
+            keepalive_requests 3;
+            large_client_header_buffers 4 32k;
+            max_headers 50;
+            error_page 494 = @big;
+
+            location / { return 200 "$connection_requests\n"; }
+            location @big { return 431 "too large\n"; }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

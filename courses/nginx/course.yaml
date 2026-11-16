@@ -252,8 +252,27 @@ modules:
         objective: "Close a connection the client is still writing to without destroying its answer, with lingering_close, lingering_time and lingering_timeout, reset timed-out and 444 connections with reset_timedout_connection instead of leaving them in FIN-WAIT-1, accept Multipath TCP with listen ... multipath (1.29.7) after checking net.mptcp.enabled, and compare the limits with Apache, HAProxy, Caddy, Traefik and Envoy."
   - id: headers-and-cors
     part: "HTTP in depth"
-    title: "Headers and cors"
-    lessons: []
+    title: "Headers and CORS"
+    outcome: "Add response headers with add_header and know exactly which responses get them, with always for the errors; predict what every level sends under add_header_inherit on, merge and off (1.29.3); send HSTS, CSP, frame-ancestors, X-Content-Type-Options, Referrer-Policy and Permissions-Policy and say what each makes a browser do; control the Server header with server_tokens; hide, pass and ignore a back end's headers with proxy_hide_header, proxy_pass_header and proxy_ignore_headers; answer CORS requests and preflights the way a browser checks them; send trailers with add_trailer and pass a back end's with proxy_pass_trailers; and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy do the same jobs."
+    lessons:
+      - id: add-header
+        title: "add_header and always"
+        objective: "Add headers with add_header, read which status codes get them and make errors get them too with always, use variables and empty values, and know that add_header adds a line and never replaces one, except for ETag and Last-Modified, how it meets expires, and why Content-Type is not its job."
+      - id: header-inheritance
+        title: "Inheritance in depth"
+        objective: "Follow the add_header list and its rule from http through server to location, see a server with headers of its own drop the site-wide ones, predict merge's order and off's effect on the levels below it (1.29.3), audit every location's headers in one loop, and read the errors and the version limits."
+      - id: security-headers
+        title: "Security headers"
+        objective: "Send Strict-Transport-Security on HTTPS only and redirect plain HTTP without it, write a Content-Security-Policy with frame-ancestors and roll one out with Report-Only, send X-Frame-Options, X-Content-Type-Options, Referrer-Policy and Permissions-Policy, say what a browser does with each, which to leave out, and keep them on every response with a snippet and always."
+      - id: server-tokens-and-upstream-headers
+        title: "server_tokens and the back end's headers"
+        objective: "Choose what the Server header and error pages say with server_tokens and know the NGINX Plus string form; see which back end headers nginx hides by default, hide more with proxy_hide_header, pass one back with proxy_pass_header, stop nginx acting on X-Accel-Redirect with proxy_ignore_headers, and keep one owner for each header between nginx and the application."
+      - id: cors-and-preflight
+        title: "CORS and the preflight"
+        objective: "Explain the same-origin policy and what CORS relaxes, tell a simple request from a preflighted one, answer both from nginx with an allow-list map, credentials, Vary and always, follow each check the browser makes on what curl shows, and avoid the duplicate, wildcard, null and unanchored-regex mistakes."
+      - id: trailers
+        title: "Trailers"
+        objective: "Send trailer fields with add_trailer, see the chunked encoding they need and when they are not sent, change their inheritance with add_trailer_inherit (1.29.3), pass a back end's trailers with proxy_pass_trailers (1.27.2), log them, and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs handle headers, CORS and trailers."
   - id: compression-and-response-filters
     part: "HTTP in depth"
     title: "Compression and response filters"
