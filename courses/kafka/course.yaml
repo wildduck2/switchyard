@@ -839,7 +839,7 @@ modules:
         objective: "Run Kafka's scripts and kcat against both brokers, show that the client's partitioner decides where a key lands, run a group, a kcat transaction and compaction on both, and find what Redpanda lacks with api-versions, kafka-features.sh and the KIP-848 consumer protocol."
       - id: replication-and-durability
         title: "Raft, acks and fsync"
-        objective: "Compare Raft per partition with the ISR, read a partition's Raft group, see min.insync.replicas refused by Kafka and ignored by Redpanda, explain fsync, write caching and development mode with the production steps, and describe Tiered Storage and Cloud Topics."
+        objective: "Compare Raft per partition with the ISR, read a partition's Raft group, see what min.insync.replicas does on one node of each (capped by Kafka, dropped by Redpanda), explain fsync, write caching and development mode with the production steps, and describe Tiered Storage and Cloud Topics."
       - id: the-benchmark-argument
         title: "The benchmark argument, and when to pick which"
         objective: "Read Redpanda's benchmark claims and Jack Vanlightly's rebuttal with their affiliations, list what a fair benchmark holds equal, run the same fixed-rate producer benchmark three times on each broker and say what it cannot show, and say when you would pick Redpanda over Kafka and the reverse."
