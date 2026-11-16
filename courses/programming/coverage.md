@@ -9,15 +9,15 @@ report words them. All SDF topics are CS Core.
 
 | Topic | Lessons |
 | --- | --- |
-| Basic concepts such as variables, primitive data types, expressions, and their evaluation | `values-and-types/*`, `variables-and-state/naming-values`, `expressions-and-operators/*` |
+| Basic concepts such as variables, primitive data types, expressions, and their evaluation | `values-and-types/*`, `how-computers-store-data/*`, `variables-and-state/naming-values`, `expressions-and-operators/*` |
 | How imperative programs work: state and state transitions on execution of statements, flow of control | `variables-and-state/tracing-a-program`, `functions/the-call-stack`, `what-programming-is/what-a-program-is` |
 | Basic constructs such as assignment statements, conditional and iterative statements, basic I/O | `variables-and-state/changing-a-value`, `decisions/*`, `repetition/*`, `values-and-types/printing-values`, `input-and-output/reading-the-keyboard` |
 | Key modularity constructs such as functions (and methods and classes) and related concepts like parameter passing, scope, abstraction, data encapsulation | `functions/*`, `structs/methods`, `structs/associated-functions`, `organizing-code/modules` |
 | Input and output using files and APIs | `input-and-output/*`, `organizing-code/using-a-crate` (an API through a library; web APIs are out of scope, the sandbox has no network for checks) |
-| Structured data types: sequences, associative containers, others (sets, tuples), and when and how to use them | `lists/*`, `maps-and-sets/*`, `structs/tuples`, `maps-and-sets/choosing-a-collection` |
+| Structured data types: sequences, associative containers, others (sets, tuples), and when and how to use them | `lists/*`, `maps-and-sets/*`, `structs/tuples`, `enums-and-options/*`, `maps-and-sets/choosing-a-collection` |
 | Libraries and frameworks provided by the language | `searching-and-sorting/sorting-with-the-standard-library`, `organizing-code/using-a-crate`, `maps-and-sets/looking-up-by-key` |
 | Recursion | `recursion/*` |
-| Dealing with runtime errors in programs | `errors-and-debugging/panics-and-backtraces`, `errors-as-values/*` |
+| Dealing with runtime errors in programs | `errors-and-debugging/panics-and-backtraces`, `enums-and-options/option-instead-of-null`, `errors-as-values/*` |
 | Basic concepts of programming errors, testing, and debugging | `errors-and-debugging/*`, `testing/*` |
 | Documenting/commenting code at the program and module level | `organizing-code/documenting-code`, `functions/defining-functions` |
 | Develop a security mindset | `errors-as-values/validating-input`, `lists/indexing-and-bounds`, `expressions-and-operators/when-a-number-does-not-fit` |
@@ -62,7 +62,7 @@ report words them. All SDF topics are CS Core.
 | Topic | Lessons or exclusion |
 | --- | --- |
 | Abstract Data Type and operations on an ADT; dictionary operations (insert, delete, find) | `maps-and-sets/looking-up-by-key`, `data-structures/stacks` |
-| Arrays; numeric vs non-numeric, character strings; single vs multidimensional | `lists/arrays`, `text/utf-8` |
+| Arrays; numeric vs non-numeric, character strings; single vs multidimensional | `lists/arrays`, `how-computers-store-data/characters-as-numbers`, `text/utf-8` |
 | Records/Structs/Tuples and Objects | `structs/*` |
 | Linked lists; single vs double, linear vs circular | `data-structures/linked-lists` |
 | Stacks | `data-structures/stacks` |

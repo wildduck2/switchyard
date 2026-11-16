@@ -121,7 +121,7 @@ modules:
     lessons:
       - id: arithmetic
         title: Arithmetic and the order of operations
-        objective: Write arithmetic and predict which operator runs first.
+        objective: Write arithmetic, predict which operator runs first, and convert between number types with as.
       - id: division-and-remainder
         title: Division and remainder
         objective: Use integer division and % to split, wrap and test numbers.
@@ -193,7 +193,7 @@ modules:
     lessons:
       - id: defining-functions
         title: Defining and calling a function
-        objective: Name a piece of code and run it from anywhere in the program.
+        objective: Name a piece of code, run it from anywhere in the program, and describe it with comments.
       - id: parameters-and-return-values
         title: Parameters and return values
         objective: Pass values into a function and get one back.
