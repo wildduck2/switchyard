@@ -24,6 +24,7 @@ remove: |
   pkill -x -u redpanda redpanda 2>/dev/null || true
   i=0
   while pgrep -x -u redpanda redpanda >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -x -u redpanda redpanda 2>/dev/null || true
   apt-mark unhold redpanda redpanda-rpk redpanda-tuner >/dev/null 2>&1 || true
   packages remove redpanda redpanda-rpk redpanda-tuner
   rm -f /etc/apt/keyrings/redpanda.asc /etc/apt/sources.list.d/redpanda.sources

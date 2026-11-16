@@ -10,6 +10,12 @@ description: >-
   account and a database of their own name in each. About 1.5 GB on disk.
 files: files/
 install: |
+  # The Kafka course's CDC add-on runs its own settings, role and shop database in the same
+  # PostgreSQL 18 cluster, and this add-on's reset would take them away: one goes on only when the other is off
+  if [ -f /etc/postgresql/18/main/conf.d/kafka-cdc.conf ]; then
+    echo "SQL databases cannot go on while Change data capture for Kafka is on: both use the same PostgreSQL 18 cluster. Turn Change data capture for Kafka off, then start the lesson again." >&2
+    exit 1
+  fi
   # sqlite3 is the command-line shell; the library is already here, under Python. postgresql is
   # Ubuntu's metapackage for the current major, 18, and since 26.04 the contrib modules the course
   # uses -- pg_stat_statements, pg_trgm, hstore, pgcrypto, file_fdw, pgstattuple, auto_explain,

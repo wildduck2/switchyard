@@ -28,6 +28,9 @@ install: |
 remove: |
   rabbitmqctl -q stop >/dev/null 2>&1 || true
   pkill -u rabbitmq 2>/dev/null || true
+  i=0
+  while pgrep -u rabbitmq >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.2; done
+  pkill -9 -u rabbitmq 2>/dev/null || true
   rm -f /usr/local/bin/rabbitmqadmin
   packages remove rabbitmq-server
   rm -rf /var/lib/rabbitmq /var/log/rabbitmq /usr/local/share/sandbox/rabbitmq

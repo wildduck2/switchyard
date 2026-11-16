@@ -52,10 +52,10 @@ install: |
   /usr/local/lib/sandbox/start.d/kafka
 remove: |
   # klab is gone by now (the runner deletes the add-on's files first), so the JVMs end by name
-  pkill -f 'kafka\.Kafka|ConnectStandalone|ConnectDistributed|MirrorMaker' 2>/dev/null || true
+  pkill -f '[k]afka\.Kafka|[C]onnectStandalone|[C]onnectDistributed|[M]irrorMaker' 2>/dev/null || true
   i=0
-  while pgrep -f 'kafka\.Kafka' >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
-  pkill -9 -f 'kafka\.Kafka|ConnectStandalone|ConnectDistributed|MirrorMaker' 2>/dev/null || true
+  while pgrep -f '[k]afka\.Kafka' >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -f '[k]afka\.Kafka|[C]onnectStandalone|[C]onnectDistributed|[M]irrorMaker' 2>/dev/null || true
   for f in /opt/kafka/bin/*.sh; do rm -f "/usr/local/bin/${f##*/}"; done
   rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
   packages remove openjdk-25-jre-headless kcat
@@ -67,10 +67,10 @@ reset: |
   # stops, then the course's node, and its configuration and data go back to the copy the install
   # kept. It is not started here: the base's reset runs after this one and starts start.d
   klab stop --all 2>/dev/null || true
-  pkill -f 'kafka\.Kafka|ConnectStandalone|ConnectDistributed|MirrorMaker|kafka-console|kafka-share' 2>/dev/null || true
+  pkill -f '[k]afka\.Kafka|[C]onnectStandalone|[C]onnectDistributed|[M]irrorMaker|[k]afka-console|[k]afka-share' 2>/dev/null || true
   i=0
-  while pgrep -f 'kafka\.Kafka' >/dev/null && [ $i -lt 200 ]; do i=$((i + 1)); sleep 0.1; done
-  pkill -9 -f 'kafka\.Kafka|ConnectStandalone|ConnectDistributed|MirrorMaker' 2>/dev/null || true
+  while pgrep -f '[k]afka\.Kafka' >/dev/null && [ $i -lt 200 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -f '[k]afka\.Kafka|[C]onnectStandalone|[C]onnectDistributed|[M]irrorMaker' 2>/dev/null || true
   k=/usr/local/share/sandbox/kafka
   if [ -d $k/data ]; then
     rm -rf /etc/kafka /var/lib/kafka/data

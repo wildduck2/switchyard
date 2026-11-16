@@ -8,6 +8,13 @@ description: >-
   slots. About 60 MB on disk.
 files: files/
 install: |
+  # The SQL add-on keeps its own copy of the one PostgreSQL 18 cluster and puts it back at every
+  # reset, which takes away this add-on's settings, role and database; both courses also make a
+  # database called shop. The two cannot share the cluster, so one goes on only when the other is off
+  if [ -d /usr/local/share/sandbox/sql ]; then
+    echo "Change data capture for Kafka cannot go on while SQL databases is on: both use the same PostgreSQL 18 cluster. Turn SQL databases off, then start the lesson again." >&2
+    exit 1
+  fi
   echo "Installing PostgreSQL 18"
   packages install postgresql-18
   pg_ctlcluster 18 main stop --force 2>/dev/null || true
@@ -40,5 +47,9 @@ reset: |
   # a lesson's tables, slots and publications live in the database, outside ~/lab. klab's Connect
   # worker has stopped by now (the kafka add-on's reset runs first), so no slot is in use
   /usr/local/lib/sandbox/start.d/kafka-cdc
+  # a walsender can outlive its Connect worker by a moment, and DROP DATABASE refuses an active slot
+  runuser -u postgres -- psql -Atq -c "select pg_terminate_backend(active_pid) from pg_replication_slots where active" >/dev/null 2>&1 || true
+  i=0
+  until [ "$(runuser -u postgres -- psql -Atqc 'select count(*) from pg_replication_slots where active' 2>/dev/null)" = 0 ] || [ $i -ge 50 ]; do i=$((i + 1)); sleep 0.2; done
   runuser -u postgres -- psql -Atq -c "select pg_drop_replication_slot(slot_name) from pg_replication_slots where not active" >/dev/null 2>&1 || true
   runuser -u postgres -- psql -q -c "drop database if exists shop with (force)" -c "create database shop owner learner" >/dev/null

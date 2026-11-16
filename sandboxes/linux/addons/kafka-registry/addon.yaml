@@ -13,12 +13,16 @@ install: |
   mkdir -p /opt/apicurio-registry
   tar -xzf "$(get https://github.com/Apicurio/apicurio-registry/releases/download/3.3.4/apicurio-registry-app-3.3.4-all.tar.gz ba9f13d1b8f3a2a091effec29e03ed18cb54d9aeacd2d25f4318a61781156a36 apicurio-registry-3.3.4.tgz)" -C /opt/apicurio-registry
 remove: |
-  pkill -f /opt/apicurio-registry 2>/dev/null || true
+  # the bracket keeps the pattern from matching this script's own sh -c text
+  pkill -f '/opt/apicurio-registry/[q]uarkus-run[.]jar' 2>/dev/null || true
+  i=0
+  while pgrep -f '/opt/apicurio-registry/[q]uarkus-run[.]jar' >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.2; done
+  pkill -9 -f '/opt/apicurio-registry/[q]uarkus-run[.]jar' 2>/dev/null || true
   rm -rf /opt/apicurio-registry
 ready: { run: "test -f /opt/apicurio-registry/quarkus-run.jar && echo 3.3.4", timeout: 30 }
 reset: |
   # Quarkus takes a few seconds to exit after the signal; the next lesson must not find it
-  pkill -f /opt/apicurio-registry/quarkus-run.jar 2>/dev/null || true
+  pkill -f '/opt/apicurio-registry/[q]uarkus-run[.]jar' 2>/dev/null || true
   i=0
-  while pgrep -f /opt/apicurio-registry/quarkus-run.jar >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.2; done
-  pkill -9 -f /opt/apicurio-registry/quarkus-run.jar 2>/dev/null || true
+  while pgrep -f '/opt/apicurio-registry/[q]uarkus-run[.]jar' >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.2; done
+  pkill -9 -f '/opt/apicurio-registry/[q]uarkus-run[.]jar' 2>/dev/null || true
