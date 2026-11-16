@@ -217,7 +217,7 @@ These work as their `proxy_ssl_` twins do, which [[mutual-tls-and-upstream-tls]]
 
 | Directive | Default | Does |
 | --- | --- | --- |
-| `grpc_ssl_verify_depth number;` | `1` | "Sets the verification depth in the gRPC SSL server certificates chain." 1 allows a certificate signed straight by a trusted CA, as here; a chain through one intermediate CA needs 2 |
+| `grpc_ssl_verify_depth number;` | `1` | "Sets the verification depth in the gRPC SSL server certificates chain." Since OpenSSL 1.1.0 it counts the certificates between the back end's own and the trusted CA, so 1 already allows one intermediate CA, sent by the back end with its certificate; 0 allows none ([[mutual-tls-and-upstream-tls]] shows the count) |
 | `grpc_ssl_crl file;` | none | "Specifies a file with revoked certificates (CRL) in the PEM format used to verify the certificate of the gRPC SSL server. When using intermediate certificates, their CRLs should be specified in the same file." |
 | `grpc_ssl_protocols ...;` | `TLSv1.2 TLSv1.3` | The protocols offered to the back end; "The TLSv1.3 parameter is used by default since 1.23.4." |
 | `grpc_ssl_ciphers ciphers;` | `DEFAULT` | "Specifies the enabled ciphers for requests to a gRPC SSL server", in OpenSSL's format; the list is `openssl ciphers` |
@@ -276,7 +276,7 @@ $ sudo rm /etc/nginx/conf.d/grpc.conf; sudo nginx -s reload
 - **Trusting the system bundle for a private service.** Any public CA's certificate for the name passes; trust your own CA.
 - **Verifying through an upstream group without `grpc_ssl_name`.** The name checked is the group's; every call is a 502.
 - **Expecting SNI by default.** `grpc_ssl_server_name` is off; a back end with several certificates on one address needs it.
-- **An intermediate CA with the default depth of 1.** Raise `grpc_ssl_verify_depth` to 2.
+- **Raising `grpc_ssl_verify_depth` for one intermediate CA.** Since OpenSSL 1.1.0 the default of 1 already allows one. A chain that fails usually lacks the intermediate: the back end must send it with its certificate, or the trusted file must hold it.
 - **`grpc://` to a TLS back end, or `grpcs://` to a cleartext one.** It looks like a dead server; read the error log line.
 ```
 
@@ -344,14 +344,14 @@ explain: "Checking is grpc_ssl_verify's; the :authority is grpc_set_header Host'
 
 ```quiz
 id: tl-depth
-question: "The back end's certificate is signed by an intermediate CA, which is signed by your root, and `grpc_ssl_trusted_certificate` holds the root. Verification fails with the defaults. What is the likely fix?"
+question: "The back end's certificate is signed by an intermediate CA, which your root signed. `grpc_ssl_trusted_certificate` holds the root, and the back end sends only its own certificate. Verification fails. What is the fix?"
 options:
-  - "grpc_ssl_session_reuse off"
-  - text: "grpc_ssl_verify_depth 2"
+  - "grpc_ssl_verify_depth 2"
+  - text: "Have the back end send the intermediate with its certificate, or add the intermediate to the trusted file"
     correct: true
-  - "grpc_ssl_protocols TLSv1.3"
+  - "grpc_ssl_session_reuse off"
   - "grpc_ssl_server_name on"
-explain: "The default depth of 1 allows only a certificate signed straight by a trusted CA."
+explain: "Since OpenSSL 1.1.0 the default depth of 1 already allows one intermediate CA; what is missing is the intermediate itself, without which no chain to the root can be built."
 ```
 
 ```quiz
