@@ -545,16 +545,70 @@ modules:
         objective: "Check a server's chain, names, expiry, protocols and resumption with openssl s_client and x509, run testssl.sh against the lab with the lab CA and read its JSON with jq, write a baseline TLS configuration, know what NGINX Plus's ssl_key_log does and the client-side way to the same keys, and compare TLS configuration in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: certificates-and-acme
     part: "TLS and security"
-    title: "Certificates and acme"
-    lessons: []
+    title: "Certificates and ACME"
+    outcome: "Know what a certificate authority vouches for and how a machine decides whom to trust, sign a request as a CA would and lay out the cert, chain, fullchain and privkey files; follow ACME from directory to certificate against Pebble, the lab's test CA, with its untrusted API root and its issuing root that changes at every start; get and renew certificates inside nginx with the ACME module (nginx-module-acme 0.4, acme_issuer, acme_shared_zone, acme_certificate, $acme_certificate), over http-01 or tls-alpn-01, with profiles, ARI and its state directory, and know why it has no DNS-01 and no wildcards; run certbot and acme.sh against Pebble in webroot and nginx modes with a reload hook and say when to pick them over the module; plan renewal, watch expiry and react to failures; know Let's Encrypt's changes (OCSP off since August 2025, 45-day certificates, profiles, no client-auth certificates in 2026) and what is left of OCSP stapling; and compare with Apache httpd's mod_md, HAProxy's acme section, Caddy, Traefik, Envoy, Angie and the CDNs."
+    lessons:
+      - id: certificate-authorities
+        title: "Certificate authorities and the lab CA"
+        objective: "Say what a public CA checks before it signs and how root programs and private CAs differ, read the lab's root and the machine's trust store and add a CA with update-ca-certificates, make a key and a request and sign it as a CA with the extensions a server certificate carries, split a full chain into the cert.pem, chain.pem, fullchain.pem and privkey.pem files clients write and serve the right one, and read a certificate's CRL and OCSP pointers."
+      - id: acme-and-pebble
+        title: "ACME, and Pebble as the lab's CA"
+        objective: "Follow RFC 8555 from the directory through nonces, accounts, orders, authorizations and challenges to finalize and download, compare http-01, dns-01 and tls-alpn-01 and see why wildcards need DNS, start Pebble with nlab acme and trust its API root with --cacert, read its directory, nonces, problem documents, profiles and renewalInfo with curl and jq, and fetch the issuing root that changes at every start."
+      - id: acme-module-first-certificate
+        title: "nginx's ACME module: a first certificate"
+        objective: "Load ngx_http_acme_module, give it a resolver, define a Pebble issuer with uri, ssl_trusted_certificate, contact and accept_terms_of_service, ask for a certificate with acme_certificate and serve it through $acme_certificate and $acme_certificate_key with ssl_certificate_cache, watch the challenge and the issuance in the logs, and know which worker runs the client, what the variables hold and where the state directory is."
+      - id: acme-module-in-depth
+        title: "The ACME module in depth"
+        objective: "Switch to tls-alpn-01 with challenge, pick key types with key= and account keys with account_key, request profiles with profile and require, keep or drop state with state_path, size acme_shared_zone, know external_account_key, preferred_chain, common_name_in_csr and ssl_verify, and read the module's failures: a refused name, an unreachable challenge, a missing resolver, wildcards and DNS-01 it does not do."
+      - id: certbot-and-acme-sh
+        title: "certbot and acme.sh"
+        objective: "Serve the http-01 challenge from a webroot beside a redirect to HTTPS, get a certificate from Pebble with certbot's webroot and nginx modes and with acme.sh, reload nginx from a deploy hook, read the files and renewal settings each tool keeps, know the timers and versions on Ubuntu 26.04, and choose between them and the module."
+      - id: renewal-and-lets-encrypt-changes
+        title: "Renewal, monitoring and Let's Encrypt's changes"
+        objective: "Say when the module, certbot and acme.sh renew and how they back off, make Pebble move a certificate's ARI window and watch nginx renew at once, monitor expiry from the served certificate, know Let's Encrypt's changes (OCSP ended, 45-day certificates by 2028, profiles, no client-auth certificates) and use ssl_stapling, ssl_stapling_file, ssl_stapling_responder and ssl_stapling_verify where OCSP still exists, and compare certificate automation in Apache httpd, HAProxy, Caddy, Traefik, Envoy, Angie and the CDNs."
   - id: mutual-tls-and-upstream-tls
     part: "TLS and security"
-    title: "Mutual tls and upstream tls"
-    lessons: []
+    title: "Mutual TLS and TLS to back ends"
+    outcome: "Ask clients for certificates with ssl_verify_client and its four modes, trust a CA with ssl_client_certificate or ssl_trusted_certificate, answer the 495 and 496 errors with error_page, and handle intermediate CAs with ssl_verify_depth; read who the client is from the $ssl_client_ variables and pass it to a back end in headers a client cannot forge; verify back ends with proxy_ssl_verify, proxy_ssl_trusted_certificate and the right proxy_ssl_name, by IP address since 1.31.7, and know the rest of the proxy_ssl_, uwsgi_ssl_ and stream families; present nginx's own client certificate to a back end, with an encrypted key or one chosen per request; revoke certificates with a CRL and check them with OCSP and stapling against a lab responder; know what Encrypted ClientHello (1.29.4) hides and why the node cannot use it; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: client-certificates
+        title: "Client certificates with ssl_verify_client"
+        objective: "Require a client certificate with ssl_verify_client on and a CA in ssl_client_certificate or ssl_trusted_certificate, test with curl --cert and --key, read the 400 answers and their info-level log lines, replace them with error_page 495 and 496, see why a server certificate is refused as a client one, follow a chain through an intermediate CA with ssl_verify_depth as OpenSSL 3 counts it, and know the same directives in stream and mail."
+      - id: client-identity
+        title: "Who the client is: variables, headers and optional checks"
+        objective: "Read every $ssl_client_ variable and match it to openssl's view of the certificate, pass the identity to a back end with proxy_set_header so a client cannot forge it, make certificates optional with ssl_verify_client optional and enforce them per location, authorise by name with a map, hand verification to someone else with optional_no_ca, and know the 421 answer and CVE-2025-23419."
+      - id: tls-to-back-ends
+        title: "TLS to back ends: verifying the server"
+        objective: "Proxy to https:// back ends, see that proxy_ssl_verify is off by default and an impostor passes, verify with proxy_ssl_verify and proxy_ssl_trusted_certificate, get the name right with proxy_ssl_name and proxy_ssl_server_name for addresses (verified by IP since 1.31.7) and upstream groups, read each failure in the error log, and know proxy_ssl_verify_depth, proxy_ssl_protocols, proxy_ssl_ciphers, proxy_ssl_conf_command, proxy_ssl_session_reuse, the stream proxy_ssl family and the uwsgi_ssl_ and grpc_ssl_ twins."
+      - id: mtls-to-back-ends
+        title: "Mutual TLS to back ends"
+        objective: "Run a private nginx that demands client certificates, present nginx's own with proxy_ssl_certificate and proxy_ssl_certificate_key, load an encrypted key with proxy_ssl_password_file, choose the certificate per request with variables and proxy_ssl_certificate_cache (1.27.4), make the back end authorise its caller and not only verify it, and know the NGINX Plus-only proxy_ssl_key_log and the open-source way to the same keys."
+      - id: revocation-ocsp-and-ech
+        title: "Revocation, OCSP and Encrypted ClientHello"
+        objective: "Revoke a client certificate with a lab-CA CRL in ssl_crl and proxy_ssl_crl, check certificates live with ssl_ocsp, ssl_ocsp_responder and ssl_ocsp_cache against an openssl ocsp responder, staple the server's own status with ssl_stapling, know why Let's Encrypt ended OCSP in 2025, see what Encrypted ClientHello (ssl_ech_file, 1.29.4) hides and that the node's OpenSSL 3.5 cannot do it, and compare mutual and upstream TLS in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: access-control-and-auth
     part: "TLS and security"
-    title: "Access control and auth"
-    lessons: []
+    title: "Access control and authentication"
+    outcome: "Decide who reaches what: allow and deny rules by address, network, IPv6 and UNIX socket, checked in order in the access phase after rewrites (so return walks past them), with realip trusted only for your own proxies; passwords with auth_basic and htpasswd or openssl files in every format nginx reads (apr1, SHA, SSHA, PLAIN, and bcrypt through the system's crypt(3)), only over TLS, slowed with auth_delay; checks combined with satisfy any and all and limited to methods with limit_except; decisions handed to a service with auth_request, its headers passed on safely with auth_request_set, 401s sent to a login page and answers cached; links signed with secure_link and checked with no call back; valid_referers and why it is weak; the NGINX Plus auth_jwt, auth_require and OIDC modules and their open-source equivalents such as oauth2-proxy; and a comparison with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: allow-and-deny
+        title: "Allow and deny by address"
+        objective: "Write allow and deny rules for addresses, CIDR networks, IPv6 and unix:, predict the answer from their order and inheritance, add the deny all an allow list needs, see that the access phase runs after rewrites so return bypasses it, use the same rules in stream, and keep them honest behind a load balancer with realip and a strict set_real_ip_from."
+      - id: basic-auth
+        title: "Passwords with auth_basic"
+        objective: "Build password files with htpasswd and openssl in the apr1, SHA, SSHA, PLAIN and crypt formats, know which ones nginx checks itself and which go to the system's crypt(3), protect a server with auth_basic and auth_basic_user_file, read the 401, the error log and $remote_user, give the file the right owner and mode, serve the login only over TLS, and slow guessing with auth_delay."
+      - id: satisfy-and-limit-except
+        title: "Combining checks: satisfy and limit_except"
+        objective: "Combine address rules and passwords with satisfy any and satisfy all, explain every 200, 401 and 403 from the order of the access phase, know what $remote_user proves under satisfy any, and put rules only on writing methods with limit_except, knowing that it allows HEAD with GET, refuses unknown methods and cannot hold auth_request."
+      - id: auth-request
+        title: "Asking a service: auth_request"
+        objective: "Protect a location with auth_request and an internal auth location, pass the service's user on with auth_request_set without letting clients forge it, drop the body and Content-Length from the subrequest, map every answer from 2xx to a dead service onto what the client gets, send browsers to a login page with error_page 401, and cache the service's answers with a key that holds every credential."
+      - id: signed-links-and-referers
+        title: "Signed links and referer checks"
+        objective: "Sign links with openssl md5 and base64url for secure_link and secure_link_md5, tie them to an expiry and a client address, tell 403 from 410 by $secure_link, use the older secure_link_secret mode, and see what valid_referers, $invalid_referer and the referer hash sizes do and why a Referer check stops only casual hotlinking."
+      - id: jwt-oidc-and-the-others
+        title: "Tokens, single sign-on and the others"
+        objective: "Read a JWT's parts and know what NGINX Plus's auth_jwt, auth_jwt_require, auth_require and OIDC module check and configure, build the open-source equivalent with auth_request and oauth2-proxy, combine an office network with a single sign-on session, and compare access control in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: rate-and-connection-limits
     part: "TLS and security"
     title: "Rate and connection limits"
