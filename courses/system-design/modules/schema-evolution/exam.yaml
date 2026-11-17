@@ -1,0 +1,532 @@
+id: schema-evolution-exam
+title: "[[schema-evolution]] exam: Schema evolution"
+intro: |
+  This module turns schema change into two moves with one rule each: add a field only as optional, and
+  remove one only once readers no longer require it, with the rename exposed as a remove plus an add. The
+  practical part replays the module's JSON labs on the node -- a record moved both ways across a version
+  gap, an optional add beside a required break, and a rename that loses data where a tag survives it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-define-directions
+    question: 'Anchored on the reader, what is the difference between backward and forward compatibility?'
+    options:
+      - text: 'Backward: new code can read data old code wrote. Forward: old code can read data new code wrote'
+        correct: true
+      - 'Backward: old code can read new data. Forward: new code can read old data'
+      - 'Backward is about reading and forward is about writing; they are two names for one guarantee'
+      - 'Backward applies to databases and forward applies to network messages'
+    explain: 'Backward compatibility is the new reader reaching back to data an old writer produced; forward compatibility is an old reader tolerating data from its future. They are different properties with different failure modes, and a rolling deploy needs both because either version can be the writer and either the reader.'
+
+  - id: e-rolling-both
+    question: 'During a rolling deploy from v1 to v2, why must backward and forward compatibility hold at the same time?'
+    options:
+      - text: 'Both versions run at once, so a v1 machine may read what a v2 machine wrote and a v2 machine may read what a v1 machine wrote'
+        correct: true
+      - 'Because the deploy tool reads the schema twice, once in each direction'
+      - 'They never both hold; you only need backward, since new code is always the reader'
+      - 'Forward compatibility is only needed after the deploy finishes, not during it'
+    explain: 'A deploy rolls out node by node, so for a window both versions are live and both read and write the same data. If backward fails the upgraded machines die on old data; if forward fails the not-yet-upgraded machines die on new data. One broken direction is one broken deploy.'
+
+  - id: e-added-forward-free
+    question: 'New code adds an email field to a JSON record. An old reader that knows only id and name reads it. What happens, and what does it show?'
+    options:
+      - text: 'The old reader ignores the unknown email key and works; adding a field is forward compatible by default'
+        correct: true
+      - 'The old reader throws because the record has a field it did not expect'
+      - 'The old reader silently overwrites email with a default value'
+      - 'The old reader works only if it is recompiled against the new schema first'
+    explain: 'A JSON parser returns a dictionary and the old reader pulls only the keys it cares about, so extra keys are never touched. That is why you can deploy a writer of a new field before every reader understands it.'
+
+  - id: e-new-reader-default
+    question: 'New code expects an email field and reads a record written before that field existed, using rec["email"]. How do you keep it backward compatible?'
+    options:
+      - text: 'Give the field a default for the absent case, for example rec.get("email", <default>), so missing is handled rather than a crash'
+        correct: true
+      - 'Rewrite all old records to add an empty email before deploying'
+      - 'Make email required so the parser fills it in automatically'
+      - 'Nothing is needed; JSON always returns an empty string for a missing key'
+    explain: 'Old data genuinely lacks the field, so the new reader has to decide what absence means -- a default. In a schema system that is a declared default or an optional type; in hand code it is get-with-default and the discipline never to assume a field you added is present in old data.'
+
+  - id: e-type-change-forward
+    question: 'New code changes the name field from a string to an object. Which direction does this threaten, and why is that the dangerous one?'
+    options:
+      - text: 'Forward compatibility -- the old reader meets a field with the right name and the wrong shape; and it is dangerous because you cannot fix the already-deployed old code'
+        correct: true
+      - 'Backward compatibility, because the new reader cannot read the old string'
+      - 'Neither; retyping is always safe since the field name is unchanged'
+      - 'Both equally, so it makes no difference which you fix first'
+    explain: 'An in-place type change breaks forward compatibility: the old reader still believes name is a string and either throws or mishandles the object. That is the direction you cannot patch, because the old code is already running and is where a rollback deploys to. The safe path is additive.'
+
+  - id: e-which-direction
+    question: 'Before shipping a change you ask: will a new reader meet old data that lacks something it now expects? Which promise is at stake, and what is the fix?'
+    options:
+      - text: 'Backward compatibility is at stake, and the fix is a default for the absent field'
+        correct: true
+      - 'Forward compatibility is at stake, and the fix is to make the field required'
+      - 'Neither, because a new reader never meets old data'
+      - 'Both at once, and the fix is to coordinate the deploy so no old data remains'
+    explain: 'A new reader reaching old data that lacks a field is the backward direction, and the fix is to make the field absent-case behave -- a default. The mirror question, an old reader meeting new-shaped data, is the forward direction, fixed by staying additive.'
+
+  - id: e-forward-harder
+    question: 'Why is forward compatibility the harder of the two directions to achieve?'
+    options:
+      - text: 'The old code was written before the new format existed, so it has to do something sensible with fields and shapes it was never told about'
+        correct: true
+      - 'Forward compatibility requires rewriting every old record in storage'
+      - 'Forward compatibility needs the clocks on both machines to be synchronized'
+      - 'It is not harder; both directions are the same amount of work'
+    explain: 'When you write new code you can see exactly what old data looks like and handle it deliberately, which makes backward the easy direction. Forward asks old code to tolerate a future it was not built for, and the only way to get it is a format and a discipline that make unknown data survivable.'
+
+  - id: e-cannot-patch-forward
+    question: 'Why can a forward-compatibility break not be fixed the way a backward-compatibility break can?'
+    options:
+      - text: 'The old code is already deployed and, in a rollback, is what you deploy to, so you cannot edit your way out of a reader that is already out in the field'
+        correct: true
+      - 'Forward breaks corrupt the database, which cannot be repaired'
+      - 'Forward breaks only appear after the deploy finishes, when it is too late'
+      - 'They can be fixed identically; the direction makes no difference to the fix'
+    explain: 'A backward break lives in the new code you are about to ship, so you fix it before it ships. A forward break lives in old code that is already running and is also the rollback target, so no edit reaches it -- which is why you keep the change additive and leave the old shape in place.'
+
+  - id: e-caveat-rewrite
+    question: 'An old reader ignoring an unknown field is "free" only in one case. When is it not free?'
+    options:
+      - text: 'When the old reader reads a record and writes it back, it can drop the unknown field it never parsed, silently losing data a newer writer put there'
+        correct: true
+      - 'When the unknown field is a number rather than a string, which the parser cannot skip'
+      - 'When there is more than one unknown field, because the parser can skip only one'
+      - 'When the record is read over a network rather than from a file'
+    explain: 'Ignoring an unknown field is free for a reader that only reads. A reader that does a read-modify-write and re-encodes only the fields it knows erases the field it never parsed, which is the read-modify-write hazard the next module builds an encoding to prevent.'
+
+  - id: e-additive-safe
+    question: 'Which family of schema changes tends to be safe in both directions, and which family breaks one direction or the other?'
+    options:
+      - text: 'Additive changes -- new optional fields -- tend to be safe both ways; remove, rename, retype, and make-required are the ones that break a direction'
+        correct: true
+      - 'Only removals are safe; every addition breaks something'
+      - 'Only type changes are safe, because the field name stays put'
+      - 'All changes are equally safe as long as the version number is bumped'
+    explain: 'A new optional field slides through forward (old readers ignore it) and backward (new readers default it). Removing, renaming, retyping, or making a field required each breaks forward or backward, which is why "additive only" is the first rule of a careful schema change.'
+
+  - id: e-add-required
+    question: 'Why can you never add a required field to an existing schema?'
+    options:
+      - text: 'Old data was written without it and old writers keep omitting it, so a reader that requires the field breaks on both'
+        correct: true
+      - 'Required fields are slower to parse than optional ones'
+      - 'You can, as long as you also bump the version number'
+      - 'Required fields are not allowed in JSON at all'
+    explain: 'A required field must be present on every record, but every record written before the change lacks it, and old writers still running during the deploy keep producing records without it. The only safe add is an optional field with a default, so its absence is a legal, handled case.'
+
+  - id: e-remove-rule
+    question: 'What is the rule for removing a field, and how does it relate to adding one?'
+    options:
+      - text: 'You may remove only a field readers treat as optional; it is the mirror of adding -- change the promise, so readers tolerate absence, before you change the data'
+        correct: true
+      - 'You may remove any field at any time, since removing never adds data'
+      - 'You may remove a field only if you also add a replacement in the same deploy'
+      - 'Removing is always safe for readers but never for writers'
+    explain: 'Removing a field is adding one run backwards. If old readers require it, new data with it gone breaks forward compatibility, and old readers are what you cannot patch mid-deploy. So you ship readers that treat the field as optional, wait for the fleet, and only then stop writing it.'
+
+  - id: e-identity
+    question: 'What is a field''s identity, and why does it matter for evolution?'
+    options:
+      - text: 'The thing the encoding matches on -- the key name in JSON, the tag number in Protobuf or Thrift -- and compatibility is defined entirely in terms of it'
+        correct: true
+      - 'The data type of the field, which determines how many bytes it takes'
+      - 'The position of the field in the source file'
+      - 'The default value the field falls back to when absent'
+    explain: 'A reader pulls a field out by matching on something: the string key in JSON, the integer tag on the wire. That matched-on thing is the identity, and add, remove, and rename are all defined by what happens to it -- introduce one, retire one, change one.'
+
+  - id: e-rename-json
+    question: 'You rename a JSON field from name to full_name. What happens across a version gap, and why is the failure mode especially bad?'
+    options:
+      - text: 'Both directions lose the value -- new readers miss it in old data, old readers miss it in new data -- and it fails silently as an empty field, not a crash'
+        correct: true
+      - 'Only new readers break; old readers are unaffected because they wrote the data'
+      - 'Nothing breaks, because the value is still in the record under a different key'
+      - 'The parser raises an error immediately, so you catch it in testing'
+    explain: 'A rename is a remove of the old identity plus an add of a new one, so each reader matches on a key the other side did not use and walks past the value sitting under the other name. The result is a silently empty field in both directions.'
+
+  - id: e-silent-worse
+    question: 'Why is the silent empty field a rename produces worse than a crash would be?'
+    options:
+      - text: 'A crash is noticed in staging; a silently empty field is noticed only when a customer asks why their data is gone, long after the change shipped'
+        correct: true
+      - 'A silent failure corrupts the database file, while a crash does not'
+      - 'A crash can be retried automatically, but a silent failure cannot'
+      - 'They are equally bad, so the distinction does not matter'
+    explain: 'Nothing fails loudly on a rename, so the broken field flows through to production undetected. You find out when the data is already wrong in front of a user, which is far more expensive than a failure caught at the first run in a test environment.'
+
+  - id: e-rename-safe
+    question: 'What is the safe way to rename a JSON field across versions?'
+    options:
+      - text: 'Keep the old key, add the new key, dual-write both during the transition, then stop writing the old key and later stop reading it -- a safe add followed by a later safe remove'
+        correct: true
+      - 'Rename it in place but bump the schema version so readers know to look for the new key'
+      - 'Rename it only on the writers first, then rename it on the readers a day later'
+      - 'Rename it inside a single atomic deploy so no version gap ever exists'
+    explain: 'The fix is to refuse to rename in place. Writers populate both keys, readers prefer the new and fall back to the old, and once every writer emits the new key and every reader reads it you retire the old one. The dangerous rename decomposes into the only two moves that are ever safe.'
+
+  - id: e-tag-reuse
+    question: 'In a tag-based format like Protobuf you may rename a field''s name freely. What must you never do, and why?'
+    options:
+      - text: 'Never change a field''s tag or reuse a retired tag for a new field, because old records on the wire still carry the old meaning under that tag'
+        correct: true
+      - 'Never add a new field, because tags are fixed at schema creation'
+      - 'Never use the same field name in two different messages'
+      - 'Never give a field a default value, since tags already imply one'
+    explain: 'The tag is the identity, so renaming the label is free -- it never travels on the wire. But recycling tag 1 from an old int64 to a new string means an old record still carries a number under tag 1 and the new reader reads it as a string. The identity was reused under a new meaning.'
+
+  - id: e-tag-reuse-killer
+    question: 'Why does Protobuf let you mark a retired tag reserved, and what does that protect against?'
+    options:
+      - text: 'It is a tombstone that stops anyone ever reusing the number, because old records still in queues and rows carry the old meaning under that tag'
+        correct: true
+      - 'It reserves the number so the field can be renamed later without recompiling'
+      - 'It speeds up parsing by telling the reader that the tag is unused'
+      - 'It marks the field as required so no record can omit it'
+    explain: 'Reuse is the quiet killer: a message written years ago under tag 1 is still out there, and a new field claiming tag 1 makes the new reader misinterpret those bytes. Marking the tag reserved fences the number off so no future field can claim it.'
+
+  - id: e-tag-not-on-wire
+    question: 'In a tag-based format, what role does the field''s human-readable name play?'
+    options:
+      - text: 'It is documentation in the schema that never travels with the data, so it can change freely; the tag number is the contract'
+        correct: true
+      - 'It travels on the wire alongside the tag, so both must stay stable'
+      - 'It is hashed into the tag number, so changing the name changes the tag'
+      - 'It is required for the reader to match fields, so renaming breaks the wire'
+    explain: 'The name lives only in the compiled schema on each side and is never encoded, so you may rename for clarity whenever you like. What travels and must stay stable is the tag number -- the identity the reader actually matches on.'
+
+  - id: e-remove-sequence
+    question: 'What is the correct order of steps to remove a field that some readers still require?'
+    options:
+      - text: 'Ship readers that treat the field as optional, wait until every reader in the fleet is that version, then let writers stop producing it'
+        correct: true
+      - 'Stop writing the field immediately, then upgrade readers to tolerate its absence'
+      - 'Delete the field from writers and readers in the same atomic deploy'
+      - 'Make the field required first, then remove it once every record has a value'
+    explain: 'You take the requirement off before you take the field away. Readers tolerate absence first; only once the whole fleet does can writers safely stop producing it. Dropping it from writers first breaks any reader still requiring it.'
+
+  - id: e-schema-enforces
+    question: 'How do Protobuf and Avro enforce the add-only-as-optional rule for you?'
+    options:
+      - text: 'Protobuf makes every field optional with a known default, and Avro requires a default on any field you add, so a new field''s absence is always a legal case'
+        correct: true
+      - 'Both reject any schema that adds a field without a version bump'
+      - 'Both store the old value of a removed field so it can be restored'
+      - 'Neither enforces anything; the rule is only a convention a reviewer checks'
+    explain: 'The rule is the same whether a compiler holds you to it or you hold yourself. Protobuf gives every field a default and proto3 made all fields optional on the wire; Avro requires a default on any added field so resolution can fill it for old records.'
+
+  - id: e-not-valid-analogy
+    question: 'Removing a field is described as the same shape as a database NOT VALID constraint change. What is that shared shape?'
+    options:
+      - text: 'Change the promise first and change the data second, so the old and new worlds overlap safely during the transition'
+        correct: true
+      - 'Lock the table while the migration runs so no reader sees a half state'
+      - 'Validate every existing row before accepting any new write'
+      - 'Apply both the schema and the data change in one atomic step'
+    explain: 'A NOT VALID constraint is added as a promise first and enforced on existing data later; removing a field takes the requirement off readers first and stops writing the field later. Both move the promise before the data so the overlapping old and new worlds stay safe.'
+
+  - id: e-outlives-queue
+    question: 'Why does an added field need a default even when you plan to upgrade everything quickly?'
+    options:
+      - text: 'Data written before the field existed keeps flowing for a long time -- queued messages, year-old rows -- so a new reader doing rec["field"] without a default will crash on it'
+        correct: true
+      - 'Because the default makes the field smaller on disk'
+      - 'Because without a default the field cannot be indexed'
+      - 'It does not; a field added after a fast upgrade never meets old data'
+    explain: 'Old data outlives the code that wrote it: a message sits in a queue through a deploy, a row was written last year. A new reader meets that data and must treat the missing field as a known, handled case, which is exactly what a default provides.'
+
+  - id: e-old-writer-break
+    question: 'A new required field would break even on fresh data, not just on old stored data. Why?'
+    options:
+      - text: 'Old writers still running during the deploy keep producing records without the field, so a new reader that requires it breaks on brand-new records too'
+        correct: true
+      - 'Fresh data is always written twice, and the second write omits the field'
+      - 'The database strips required fields it does not recognise'
+      - 'It would not break on fresh data; only stored old data is a problem'
+    explain: 'During a rolling deploy the old writers are live and keep emitting records in the old shape. A reader insisting on the new field therefore meets records that lack it even among fresh writes, which is a second reason a required add can never be compatible.'
+
+  - id: e-cmd-default-read
+    kind: command
+    question: 'Write the Python expression that reads key email from dict rec, returning the string <none> when the key is absent (the backward-compatible read).'
+    accept:
+      - "rec.get('email', '<none>')"
+      - "rec.get(\"email\", \"<none>\")"
+    pattern: '^rec\.get\([''"]email[''"], ?[''"]<none>[''"]\)$'
+    explain: 'get-with-default turns a missing field into a known value instead of a KeyError, which is exactly what a new reader needs to stay backward compatible with data written before the field existed.'
+
+  - id: e-cmd-bracket-raise
+    kind: command
+    question: 'Write the Python expression that reads key email from dict rec and raises KeyError when the key is absent -- the read that breaks a new reader on old data.'
+    accept:
+      - "rec['email']"
+      - "rec[\"email\"]"
+    pattern: '^rec\[[''"]email[''"]\]$'
+    explain: 'Bracket access raises when the key is missing, which is the backward-compatibility break the lesson reproduced; the fix is get-with-default.'
+
+  - id: e-cmd-keyerror
+    kind: command
+    question: 'A new reader does rec["email"] on a record written before email existed. Name the exception type Python raises.'
+    accept:
+      - KeyError
+    pattern: '^KeyError$'
+    explain: 'A missing dictionary key raises KeyError, the bare type name the task writes with type(e).__name__; it is the loud form of the backward-compatibility break, before a default softens it.'
+
+  - id: e-cmd-isinstance
+    kind: command
+    question: 'Write the Python expression that is True only when rec["name"] is a string, the guard that catches the type-change break.'
+    accept:
+      - "isinstance(rec['name'], str)"
+      - "isinstance(rec[\"name\"], str)"
+    pattern: '^isinstance\(rec\[[''"]name[''"]\], ?str\)$'
+    explain: 'When new code retypes name from a string to an object, an old reader can test isinstance(rec["name"], str) to see the wrong shape rather than blindly calling a string method on it.'
+
+  - id: e-cmd-mkdir
+    kind: command
+    question: 'Create the working directory ~/lab/evolution/fields and any parent, the way the lesson sets up the field lab.'
+    accept:
+      - mkdir -p ~/lab/evolution/fields
+    pattern: '^mkdir -p ~/lab/evolution/fields$'
+    explain: 'The -p flag makes the parent directories as needed and does not error if the directory already exists, so the setup step is idempotent.'
+
+  - id: e-cmd-forward-name
+    kind: command
+    question: 'What is the name for the property that lets old code read data written by new code?'
+    accept:
+      - forward compatibility
+      - forward
+      - forwards compatibility
+    pattern: '^(forward compatibility|forward|forwards compatibility)$'
+    explain: 'Forward compatibility is old code reading new data, the hard direction, because the old code was written before the new format existed and must tolerate fields it has never heard of.'
+
+  - id: e-cmd-backward-name
+    kind: command
+    question: 'What is the name for the property that lets new code read data written by old code?'
+    accept:
+      - backward compatibility
+      - backward
+      - backwards compatibility
+    pattern: '^(backward compatibility|backward|backwards compatibility)$'
+    explain: 'Backward compatibility is new code reading old data, the easier direction, because when you write the new code you can see exactly what the old data looks like and handle it.'
+
+  - id: e-cmd-reserved
+    kind: command
+    question: 'What Protobuf keyword fences off a retired tag number so no future field can reuse it?'
+    accept:
+      - reserved
+    pattern: '^reserved$'
+    explain: 'Marking a deleted tag reserved is a tombstone that stops anyone ever reusing the number, which protects old records that still carry the old meaning under that tag.'
+
+  - id: e-cmd-tag-read
+    kind: command
+    question: 'A tag-based record is stored as JSON with string keys, for example {"1": "Ada"}. Write the Python expression that reads the value stored under tag 1 from dict r.'
+    accept:
+      - "r['1']"
+      - "r[\"1\"]"
+    pattern: '^r\[[''"]1[''"]\]$'
+    explain: 'JSON keys are strings, so the tag-based record uses the string key "1"; reading r["1"] gets the value whose identity is the number, which survives a rename of the label in code.'
+
+  - id: e-cmd-rename-lost
+    kind: command
+    question: 'After a rename to full_name, a new reader looks for full_name in old data held in dict old. Write the Python expression that returns the string <lost> when the key is absent.'
+    accept:
+      - "old.get('full_name', '<lost>')"
+      - "old.get(\"full_name\", \"<lost>\")"
+    pattern: '^old\.get\([''"]full_name[''"], ?[''"]<lost>[''"]\)$'
+    explain: 'The new reader matches on full_name, which old data never used, so get-with-default returns <lost> -- the silent empty field that is the new side of the rename break.'
+
+practical:
+  intro: |
+    Each task rebuilds a JSON lab from the module on the node and lets a short Python program play the
+    readers and writers, so the checks read files the program left behind rather than any value that
+    varies with the machine.
+  tasks:
+    - id: p-compat-both-ways
+      title: "Move a record both ways and break each direction"
+      goal: |
+        Work in `/home/learner/lab/exam-compat`. The setup has written three JSON records:
+
+        - `v1.json` -- `{"id": 7, "name": "Ada"}`, what the old code writes.
+        - `v2.json` -- the same plus `"email": "ada@example.com"`, what the new code writes.
+        - `v3.json` -- `{"id": 7, "name": {"first": "Ada", "last": "Lovelace"}}`, where new code changed
+          `name` from a string to an object.
+
+        Write a short Python program (a `python3` heredoc is fine) that plays the readers and leaves four
+        files behind, each one line:
+
+        1. `forward.txt`: the old reader (knows only `id` and `name`) reading the NEW record `v2.json`.
+           Write exactly `id=7 name=Ada`, proving the unknown `email` key was ignored -- forward compatibility.
+        2. `missing.txt`: the new reader reading the OLD record `v1.json` with `rec["email"]` and no default.
+           Catch the exception and write its type name, which will be `KeyError` -- the backward-compat break.
+        3. `default.txt`: the new reader reading `v1.json` again with a default of `<none>`. Write exactly
+           `email=<none>` -- the backward-compat fix.
+        4. `typebreak.txt`: the old reader (expects `name` to be a string) reading `v3.json`. Write exactly
+           `not-a-string` when the value is not a string -- the forward-compat break from a type change.
+
+        Let the program write every file; record nothing by hand.
+      folder: /home/learner/lab/exam-compat
+      hints:
+        - "The old reader pulls rec['id'] and rec['name'] and never looks at 'email', which is the whole point of forward compatibility."
+        - "For missing.txt use rec['email'] inside try/except and write type(e).__name__, which gives the bare name KeyError."
+        - "For typebreak.txt test isinstance(rec['name'], str) and write not-a-string when it is False."
+      setup: |
+        mkdir -p /home/learner/lab/exam-compat
+        rm -f /home/learner/lab/exam-compat/*.txt
+        printf '%s' '{"id": 7, "name": "Ada"}' > /home/learner/lab/exam-compat/v1.json
+        printf '%s' '{"id": 7, "name": "Ada", "email": "ada@example.com"}' > /home/learner/lab/exam-compat/v2.json
+        printf '%s' '{"id": 7, "name": {"first": "Ada", "last": "Lovelace"}}' > /home/learner/lab/exam-compat/v3.json
+      checks:
+        - name: "Old reader ignored the new field (forward compatible)"
+          run: cd /home/learner/lab/exam-compat && test -s forward.txt && cat forward.txt
+          expect: "id=7 name=Ada"
+        - name: "New reader without a default broke on old data"
+          run: cd /home/learner/lab/exam-compat && test -s missing.txt && cat missing.txt
+          expect: "KeyError"
+        - name: "A default made the new reader backward compatible"
+          run: cd /home/learner/lab/exam-compat && test -s default.txt && cat default.txt
+          expect: "email=<none>"
+        - name: "A type change broke the old reader (forward incompatible)"
+          run: cd /home/learner/lab/exam-compat && test -s typebreak.txt && cat typebreak.txt
+          expect: "not-a-string"
+      solution: |
+        cd /home/learner/lab/exam-compat
+        python3 - <<'PY'
+        import json
+        rec = json.load(open("v2.json"))
+        open("forward.txt", "w").write("id=%s name=%s\n" % (rec["id"], rec["name"]))
+        rec = json.load(open("v1.json"))
+        try:
+            rec["email"]
+            open("missing.txt", "w").write("ok\n")
+        except Exception as e:
+            open("missing.txt", "w").write(type(e).__name__ + "\n")
+        open("default.txt", "w").write("email=%s\n" % rec.get("email", "<none>"))
+        rec = json.load(open("v3.json"))
+        val = rec["name"]
+        open("typebreak.txt", "w").write(("name" if isinstance(val, str) else "not-a-string") + "\n")
+        PY
+
+    - id: p-optional-vs-required
+      title: "An optional add is safe, a required one is not"
+      goal: |
+        Work in `/home/learner/lab/exam-addfield`. The setup has written two JSON records:
+
+        - `old.json` -- `{"id": 7, "name": "Ada"}`, written before the new `nickname` field existed.
+        - `new.json` -- `{"id": 7, "name": "Ada", "nickname": "Addie"}`, written by new code.
+
+        Write a short Python program (a `python3` heredoc is fine) that plays the readers and leaves three
+        files behind, each one line:
+
+        1. `old_nick.txt`: a tolerant reader reads `old.json` and defaults `nickname` to `<no nickname>`
+           when absent. Write exactly `<no nickname>` -- adding the field optionally is safe on old data.
+        2. `new_nick.txt`: the same reader reads `new.json`. Write exactly `Addie` -- the new value comes
+           through unchanged.
+        3. `required_break.txt`: a reader that treats the new field as required reads `old.json` with
+           `rec["nickname"]`. Catch the exception and write its type name, which will be `KeyError` --
+           why a new field can never be required.
+
+        Let the program write every file; record nothing by hand.
+      folder: /home/learner/lab/exam-addfield
+      hints:
+        - "rec.get('nickname', '<no nickname>') returns the default string when the key is absent."
+        - "For required_break.txt use rec['nickname'] inside try/except and write type(e).__name__."
+        - "Each output file is one line; a trailing newline is fine."
+      setup: |
+        mkdir -p /home/learner/lab/exam-addfield
+        rm -f /home/learner/lab/exam-addfield/*.txt
+        printf '%s' '{"id": 7, "name": "Ada"}' > /home/learner/lab/exam-addfield/old.json
+        printf '%s' '{"id": 7, "name": "Ada", "nickname": "Addie"}' > /home/learner/lab/exam-addfield/new.json
+      checks:
+        - name: "The optional field defaulted cleanly on old data"
+          run: cd /home/learner/lab/exam-addfield && test -s old_nick.txt && cat old_nick.txt
+          expect: "<no nickname>"
+        - name: "The new value came through on new data"
+          run: cd /home/learner/lab/exam-addfield && test -s new_nick.txt && cat new_nick.txt
+          expect: "Addie"
+        - name: "Requiring the new field broke the reader on old data"
+          run: cd /home/learner/lab/exam-addfield && test -s required_break.txt && cat required_break.txt
+          expect: "KeyError"
+      solution: |
+        cd /home/learner/lab/exam-addfield
+        python3 - <<'PY'
+        import json
+        old = json.load(open("old.json"))
+        new = json.load(open("new.json"))
+        open("old_nick.txt", "w").write(old.get("nickname", "<no nickname>") + "\n")
+        open("new_nick.txt", "w").write(new.get("nickname", "<no nickname>") + "\n")
+        try:
+            old["nickname"]
+            open("required_break.txt", "w").write("ok\n")
+        except Exception as e:
+            open("required_break.txt", "w").write(type(e).__name__ + "\n")
+        PY
+
+    - id: p-rename-trap
+      title: "Lose data to a rename, keep it with a tag"
+      goal: |
+        Work in `/home/learner/lab/exam-rename`. The setup has written four JSON records:
+
+        - `old.json` -- `{"id": 7, "name": "Ada"}`, written by old code (identity `name`).
+        - `renamed.json` -- `{"id": 7, "full_name": "Ada"}`, written by new code after a rename.
+        - `tagged.json` -- `{"1": "Ada"}`, a tag-based record whose identity is the number `1`.
+        - `dropped.json` -- `{"id": 7}`, written by new code after `name` was removed.
+
+        Write a short Python program (a `python3` heredoc is fine) that plays the readers and leaves four
+        files behind, each one line:
+
+        1. `new_reads_old.txt`: the new reader looks for `full_name` in `old.json`. Write exactly `<lost>`
+           when it is absent -- the new side of the rename break.
+        2. `old_reads_new.txt`: the old reader looks for `name` in `renamed.json`. Write exactly `<lost>`
+           when it is absent -- the old side of the rename break.
+        3. `tag_stable.txt`: read `tagged.json` and write the value stored under tag `1`, which is `Ada` --
+           the identity survived because the name never travelled.
+        4. `removed.txt`: the old reader requires `name` in `dropped.json` with `rec["name"]`. Catch the
+           exception and write its type name, which will be `KeyError`.
+
+        Let the program write every file; record nothing by hand.
+      folder: /home/learner/lab/exam-rename
+      hints:
+        - "rec.get('full_name', '<lost>') returns the default when the renamed key is absent."
+        - "JSON keys are strings, so read the tag-based value with rec['1']."
+        - "For removed.txt use rec['name'] inside try/except and write type(e).__name__, which gives KeyError."
+      setup: |
+        mkdir -p /home/learner/lab/exam-rename
+        rm -f /home/learner/lab/exam-rename/*.txt
+        printf '%s' '{"id": 7, "name": "Ada"}' > /home/learner/lab/exam-rename/old.json
+        printf '%s' '{"id": 7, "full_name": "Ada"}' > /home/learner/lab/exam-rename/renamed.json
+        printf '%s' '{"1": "Ada"}' > /home/learner/lab/exam-rename/tagged.json
+        printf '%s' '{"id": 7}' > /home/learner/lab/exam-rename/dropped.json
+      checks:
+        - name: "New reader lost the value in old data after the rename"
+          run: cd /home/learner/lab/exam-rename && test -s new_reads_old.txt && cat new_reads_old.txt
+          expect: "<lost>"
+        - name: "Old reader lost the value in new data after the rename"
+          run: cd /home/learner/lab/exam-rename && test -s old_reads_new.txt && cat old_reads_new.txt
+          expect: "<lost>"
+        - name: "The tag-based identity survived the rename"
+          run: cd /home/learner/lab/exam-rename && test -s tag_stable.txt && cat tag_stable.txt
+          expect: "Ada"
+        - name: "Removing a still-required field broke the old reader"
+          run: cd /home/learner/lab/exam-rename && test -s removed.txt && cat removed.txt
+          expect: "KeyError"
+      solution: |
+        cd /home/learner/lab/exam-rename
+        python3 - <<'PY'
+        import json
+        old = json.load(open("old.json"))
+        renamed = json.load(open("renamed.json"))
+        open("new_reads_old.txt", "w").write(old.get("full_name", "<lost>") + "\n")
+        open("old_reads_new.txt", "w").write(renamed.get("name", "<lost>") + "\n")
+        tagged = json.load(open("tagged.json"))
+        open("tag_stable.txt", "w").write(tagged["1"] + "\n")
+        dropped = json.load(open("dropped.json"))
+        try:
+            dropped["name"]
+            open("removed.txt", "w").write("ok\n")
+        except Exception as e:
+            open("removed.txt", "w").write(type(e).__name__ + "\n")
+        PY

@@ -19,6 +19,7 @@ const ICONS = {
   postgresql: true,
   redis: true,
   rust: true,
+  "system-design": true,
   typescript: true,
 } satisfies Record<CourseIcon, true>
 

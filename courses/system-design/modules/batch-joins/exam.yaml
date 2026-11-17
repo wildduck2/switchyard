@@ -1,0 +1,486 @@
+id: batch-joins-exam
+title: "[[batch-joins]] exam: Batch joins"
+intro: |
+  This module's lessons join large datasets three ways: a sort-merge join that sorts both sides and walks
+  them together, a broadcast hash join that loads a small side into memory and streams the big side
+  through it, and salting to spread a hot key that would otherwise swamp one reducer. The practical part
+  rebuilds each of those labs with the Unix tools the lessons use.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-join-question
+    question: 'What does a join ask for, in one sentence?'
+    options:
+      - text: 'For every record on one side, find the records on the other side that share a key, and put them together'
+        correct: true
+      - 'For every record on one side, discard the records on the other side that share a key'
+      - 'Sort both datasets and return whichever one is smaller'
+      - 'Count how many distinct keys appear across the two datasets'
+    explain: 'A join is a question about two datasets at once -- attach each user''s profile to each of their events, attach each order''s line items -- matching records across the two sides on a shared key. The whole module is about how to answer that question at batch scale without the naive per-record lookup.'
+
+  - id: e-why-not-lookup
+    question: 'Why is a per-record lookup join -- walk one dataset and fetch each match from the other side as you go -- a disaster at batch scale?'
+    options:
+      - text: 'Every record becomes a random seek on disk or a remote round trip, and billions of them are dominated by the cost of going to find each match one at a time -- and it hammers the system being queried'
+        correct: true
+      - 'It produces the wrong answer, because lookups can miss records that arrive late'
+      - 'It uses too much memory, since every match must be cached'
+      - 'It cannot express an outer join, only an inner join'
+    explain: 'The lookup is correct but ruinously slow and destructive. Each of a billion lookups is a random seek -- a disk that streams a gigabyte a second manages only a few hundred seeks a second -- or a remote round trip that adds a millisecond and loads the production database. The cost is dominated by going to find each match individually. Sort-merge replaces it with a sequential scan, the access pattern that goes fast.'
+
+  - id: e-smj-sort-half
+    question: 'The Unix join command requires both inputs sorted on the join field. What is the real reason, and what does join do with unsorted input?'
+    options:
+      - text: 'The sort is half the algorithm: a merge is correct only over ordered inputs. Given unsorted input, join walks each file once, warns on standard error, and quietly emits a partial, wrong result'
+        correct: true
+      - 'The sort is a performance hint; join still returns the full correct result on unsorted input, just slower'
+      - 'join refuses to run on unsorted input and exits with an error before producing anything'
+      - 'The sort is only needed for outer joins; inner joins work on unsorted input'
+    explain: 'join makes a single forward pass over each file and uses key order to know when it is done with a key -- once the key moves past, a sorted file guarantees no more matches below. On unsorted input that guarantee is false, so join marches past matches it never returns for, prints a not-sorted warning, and emits a fraction of the join. Producing the order is the work; the merge is the cheap part that falls out of it.'
+
+  - id: e-smj-memory
+    question: 'A sort-merge join holds how much data in memory while it merges, and why does that matter?'
+    options:
+      - text: 'Only the records for the single key it is currently on, because both sides are in key order -- which is why it still works when both datasets are far larger than memory'
+        correct: true
+      - 'The entire smaller of the two datasets, loaded into a hash table before the merge begins'
+      - 'Both datasets in full, which is why it needs machines with a lot of RAM'
+      - 'Nothing at all; the merge runs entirely on disk with no memory'
+    explain: 'Because both inputs arrive in key order, the merge needs only the records for the key it is currently matching; when the key advances it forgets everything behind it and never seeks back. That bounded footprint is the point. A broadcast hash join needs one whole side resident, so it is unavailable when both sides are too big; sort-merge streams both and spills the sort to disk.'
+
+  - id: e-smj-reduce-side
+    question: 'How does the one-machine pipeline (sort both sides, then merge) map onto a reduce-side join across a cluster?'
+    options:
+      - text: 'Mappers emit the join key tagged with which dataset each record came from; the shuffle groups and sorts every record for a key onto one reducer (that is the sort), and the reducer merges the two tagged streams'
+        correct: true
+      - 'Each mapper performs the whole join locally on its split, and the reducer concatenates the results'
+      - 'The reducer sorts the data; the mappers only read the input splits unchanged'
+      - 'There is no reducer; a sort-merge join is always a map-side operation'
+    explain: 'The shuffle is the distributed sort. Each mapper emits records keyed by the join key and tagged with their source; the shuffle gathers every record for a key -- from both datasets -- onto one reducer in key order. A secondary sort delivers the profile before its events, so the reducer holds the one profile and attaches it to each event. The Unix sort you ran by hand is this shuffle.'
+
+  - id: e-smj-sequential
+    question: 'What access pattern does a sort-merge join replace a lookup join with, and why does that make it fast at scale?'
+    options:
+      - text: 'It turns a flood of random seeks and round trips into a sequential scan over sorted data, which is the only access pattern that goes fast at scale'
+        correct: true
+      - 'It turns sequential scans into random seeks, which modern SSDs handle better'
+      - 'It caches every match so later lookups are served from memory'
+      - 'It parallelizes the lookups so the round trips happen concurrently'
+    explain: 'A lookup join is dominated by going to find each match one at a time -- random seeks or remote round trips. Sort-merge sorts both sides so matches are adjacent, then reads each side front to back exactly once. That converts random access into a sequential scan, and sequential throughput is orders of magnitude higher than random-access throughput, which is the whole speedup.'
+
+  - id: e-secondary-sort
+    question: 'In a reduce-side sort-merge join, what does the secondary sort buy you?'
+    options:
+      - text: 'It arranges for the profile record to arrive just before its events, so the reducer holds the one profile in a variable and attaches it to each event, then drops it when the key changes'
+        correct: true
+      - 'It sorts the output a second time to guarantee a stable final order'
+      - 'It sorts the keys a second time in case the shuffle delivered them out of order'
+      - 'It lets two reducers share a key by splitting its records between them'
+    explain: 'The shuffle delivers all of a key''s records to one reducer in key order; the secondary sort further orders the records within a key so the single profile row comes before the many event rows. The reducer then keeps the profile in one variable and emits a joined line for each following event, forgetting the profile when the key advances -- which keeps its memory to one key''s worth.'
+
+  - id: e-bhj-no-shuffle
+    question: 'What is the defining advantage of a broadcast hash join over a sort-merge join on a cluster?'
+    options:
+      - text: 'It has no shuffle: every machine already holds the whole small side, so it finishes the join for its slice of the big side locally, with no all-to-all data movement and no reduce phase'
+        correct: true
+      - 'It produces a sorted output, which the sort-merge join cannot'
+      - 'It uses less memory, because neither side is held in memory'
+      - 'It is the only join that can express an outer join'
+    explain: 'The expensive part of a sort-merge join on a cluster is the shuffle -- moving data so each key lands on one reducer. A broadcast join eliminates it: the small side is copied to every machine, so each machine has everything it needs to join its slice of the big side without reading from another machine. That makes it a map-side join with no reduce phase. The trade is that every machine must hold the whole small side.'
+
+  - id: e-bhj-memory
+    question: 'In a broadcast hash join, how does memory usage depend on the size of the two sides?'
+    options:
+      - text: 'Memory is the size of the build (small) side, held whole in the hash table; the probe (big) side streams through in constant memory regardless of how large it is'
+        correct: true
+      - 'Memory is the size of the larger side, since the big side must be hashed too'
+      - 'Memory is the sum of both sides, because both are loaded before the join starts'
+      - 'Memory is constant and independent of both sides'
+    explain: 'Every record of the build side lives in the hash table for the whole join, so the footprint is the size of the small side. The probe side is never held: each record arrives, looks up its key, emits its output, and is forgotten, so the big side streams in constant memory no matter how many rows it has. That asymmetry is why you can join a billion-row side cheaply.'
+
+  - id: e-bhj-precondition
+    question: 'What is the single precondition that decides whether a broadcast hash join is available at all?'
+    options:
+      - text: 'The build (small) side must fit in the memory of a single machine, because every machine builds the whole hash table'
+        correct: true
+      - 'Both sides must be sorted on the join key before the join begins'
+      - 'The big side must fit in memory, since it is the one that is probed'
+      - 'The two sides must have the same number of rows'
+    explain: 'Everything good about the join -- no sort, no shuffle, a lookup per record -- rests on the small side''s hash table being in RAM on every machine. So the question that decides availability is whether the build side fits in one machine''s memory. The probe side''s size never enters the budget; only the build side''s does.'
+
+  - id: e-bhj-grows
+    question: 'A dimension table that was 10,000 rows is now 50 million rows. Why might a join that used to be a broadcast join now fail or change plan?'
+    options:
+      - text: 'Every machine must hold the whole build side in memory; once it no longer fits, the job either runs out of memory or falls back to a shuffle-based sort-merge join'
+        correct: true
+      - 'The hash table''s lookups become slower than linear once it holds millions of rows'
+      - 'Broadcast joins only support build sides under a fixed row count, unrelated to memory'
+      - 'The probe side also grew, so it no longer fits in memory either'
+    explain: 'The broadcast join''s one precondition is that the build side fits in one machine''s memory, because every machine builds the whole hash table. Fifty million rows at a hundred bytes is five gigabytes per mapper, which may not fit alongside everything else. Then the job dies with an out-of-memory error or the planner switches to a sort-merge join, paying the shuffle you were avoiding.'
+
+  - id: e-bhj-threshold
+    question: 'Spark decides automatically whether to broadcast a side. What governs that choice, and why is it a dial rather than a fixed rule?'
+    options:
+      - text: 'It broadcasts only when the side''s estimated size is below spark.sql.autoBroadcastJoinThreshold, default 10 MB; above that it plans a shuffle join -- a dial because whether a side is small enough is its build size against one machine''s memory, which has no universal answer'
+        correct: true
+      - 'It broadcasts any side under one million rows; the threshold is a fixed row count'
+      - 'It always broadcasts the first side named in the query and shuffles the second'
+      - 'It broadcasts only when both sides are below the threshold, so neither needs a shuffle'
+    explain: 'Spark broadcasts a side only if its estimated size is under autoBroadcastJoinThreshold (10 MB by default) and otherwise plans a shuffle-based join. It is a dial you can raise when you have the memory and know the side is bounded, or override with a hint when the estimate is wrong, because "small enough" is the build size against one machine''s RAM, not a universal number.'
+
+  - id: e-bhj-build-probe
+    question: 'In the awk idiom NR==FNR{build; next} {probe}, how does awk know when to build the hash and when to probe it?'
+    options:
+      - text: 'NR==FNR is true only while awk is reading its first file, so the first file fills the hash and next skips the rest; once awk moves to the second file the condition is false, so each record probes the hash'
+        correct: true
+      - 'awk builds the hash on every line and probes it only on lines that start with a digit'
+      - 'NR==FNR is true on the last file, so the hash is built from the big side and probed with the small side'
+      - 'awk reads both files at once and the condition picks which one to build from at random'
+    explain: 'NR is the overall record number and FNR resets to 1 for each new file, so NR==FNR holds only on the first file. You pass the small side first: while reading it the program fills the associative array and next skips to the following line, printing nothing. On the second file the condition fails, so each big-side record looks up its key in the already-built hash and emits the joined line.'
+
+  - id: e-bhj-probe-indifferent
+    question: 'You join a 100,000-row events file against the same four-row users file. What does that show about a broadcast hash join?'
+    options:
+      - text: 'The big side''s size does not enter the memory budget: the hash table is still four entries and the join runs in a single pass, so the probe side''s size is irrelevant to memory'
+        correct: true
+      - 'The join gets slower in proportion to the big side, because the hash table grows with it'
+      - 'The join needs more memory because both sides are now loaded'
+      - 'The join must fall back to sort-merge once the big side passes ten thousand rows'
+    explain: 'Blowing the events file up to a hundred thousand rows against a four-row users file produces a hundred thousand joined rows while the hash table stays four entries. The probe side merely streams past the resident table, so its size never enters the memory budget -- which is exactly the property that lets a broadcast join handle an enormous fact side cheaply.'
+
+  - id: e-choose
+    question: 'How do you choose between a broadcast hash join and a sort-merge join?'
+    options:
+      - text: 'If one side fits in a single machine''s memory, broadcast it and hash-join (no sort, no shuffle); if neither side fits, use sort-merge, which streams both and spills the sort to disk'
+        correct: true
+      - 'Always broadcast, because it is faster; sort-merge is only for outer joins'
+      - 'Choose by row count alone: fewer than a million rows broadcasts, more sort-merges'
+      - 'Always sort-merge, because broadcasting risks running out of memory'
+    explain: 'The decision is about memory, not abstract row counts: can the smaller side fit in one machine''s RAM? If yes, broadcast it and skip both the sort and the shuffle -- the join is one pass over the big side. If neither side fits, you cannot build a hash table of either, so sort-merge is the one that still works by spilling its sort to disk. Between those extremes sits the partitioned hash join.'
+
+  - id: e-partitioned-hash
+    question: 'What is the partitioned hash join, the middle ground between broadcast and sort-merge?'
+    options:
+      - text: 'When the small side is too big to broadcast whole but both sides can be hashed into the same buckets on the join key, each machine broadcasts and hash-joins one matching pair of buckets at a time -- a shuffle into buckets followed by a per-bucket broadcast join'
+        correct: true
+      - 'A join that sorts one side and broadcasts the other, avoiding the shuffle on the sorted side'
+      - 'A join that broadcasts both sides to every machine and lets each machine pick the matches'
+      - 'A join that skips both the sort and the shuffle by partitioning the output instead of the input'
+    explain: 'When neither broadcasting the small side whole nor a full sort-merge is ideal, you hash both sides into the same number of buckets on the join key -- that is a shuffle -- and then do a broadcast hash join one matching bucket pair at a time. It is how real engines hash-join two large tables rather than merging them, but the clean case you reach for first is still the plain broadcast join.'
+
+  - id: e-skew-straggler
+    question: 'Why does one hot key create a single straggler reducer that scaling out cannot fix?'
+    options:
+      - text: 'A join sends all records for a key to one reducer, so all of the hot key''s records land on one reducer no matter how many reducers exist -- the key is the unit that does not divide'
+        correct: true
+      - 'Hot keys hash poorly, so adding reducers eventually spreads them if you add enough'
+      - 'The reducer for the hot key runs on slower hardware than the others'
+      - 'The hot key''s records are larger in bytes, not more numerous, so compression would fix it'
+    explain: 'The join''s defining rule is that every record for a key goes to the same reducer. A hot key is a single key, so it hashes to a single reducer, and that reducer owns every one of its records while the others finish early and idle. Adding reducers gives the extra machines nothing to do, because the thing that will not divide is the key itself -- so the job''s running time becomes the hot reducer''s time.'
+
+  - id: e-skew-hotkeys
+    question: 'Which kind of hot key is the worst offender in a join, and why?'
+    options:
+      - text: 'The null or empty key, because it is not one entity at all but every record that was missing a value, all collapsed onto a single key that one reducer must process'
+        correct: true
+      - 'A key with a very long string value, because the reducer spends its time parsing it'
+      - 'A key that appears exactly once, because the reducer cannot batch it with others'
+      - 'A numeric key, because numbers hash to fewer reducers than strings do'
+    explain: 'DDIA calls dominating keys hot keys or linchpin objects -- a celebrity user, a default account, a product in half the orders. The worst is the null or empty key, which is not a single real entity but every record that lacked a value, all stamped with the same key and all sent to one reducer. It gathers the most records for the least reason.'
+
+  - id: e-skew-salting
+    question: 'What does salting a hot key do, and what does it buy you?'
+    options:
+      - text: 'It appends a small number to the hot key so one giant key becomes several medium sub-keys that hash to different reducers, spreading the work the single key could not divide'
+        correct: true
+      - 'It encrypts the key so an attacker cannot tell which key is hot'
+      - 'It removes the hot key''s records from the join to keep the job fast'
+      - 'It sorts the hot key''s records so the reducer processes them faster'
+    explain: 'Salting splits the hot key: appending a salt of 0..R-1 turns u1 into u1#0 through u1#(R-1), which hash to R different reducers, so the work that swamped one reducer now spreads across R of them. It converts a problem scaling could not touch -- a single indivisible key -- into one it can. The cost is paid on the other side of the join.'
+
+  - id: e-skew-replicate
+    question: 'After you salt the hot key on the events side, why must you replicate the matching row on the profiles side across all salt values?'
+    options:
+      - text: 'The events are now spread across u1#0..u1#(R-1) on different reducers, but the single plain-keyed profile hashes to only one; without a copy on each salt value, events on the other reducers find no match and are silently lost'
+        correct: true
+      - 'Replication is only a performance optimization; the join is correct without it, just slower'
+      - 'To make the profiles side the same size as the events side so the shuffle is balanced'
+      - 'Because the profile row must be sorted to match the salted events'
+    explain: 'Correctness depends on matching records meeting on the same reducer. Salting scatters the hot key''s events across R reducers, but the one profile row still carries the plain key and reaches only one of them, so events on the other R-1 reducers would find no profile and drop out. Replicating the profile as u1#0..u1#(R-1) puts a copy on every reducer a salted event could land on.'
+
+  - id: e-skew-replicate-cost
+    question: 'Salting makes the small side carry R copies of each hot key''s row. Why is that an acceptable cost?'
+    options:
+      - text: 'There are only a few hot keys and the small side is small, so replicating a handful of rows R times is cheap compared with the parallelism the salt buys back'
+        correct: true
+      - 'The copies are deduplicated by the shuffle, so no extra storage is actually used'
+      - 'The big side shrinks by the same amount, so the total data is unchanged'
+      - 'R is always 2, so it at most doubles a side that was already tiny'
+    explain: 'You salt only the hot keys -- the few that dominate -- and the side you replicate is the small one. So the extra storage is a few rows times R, which is negligible next to the stalled reducer it fixes. This is exactly the trade Crunch''s sharded join and Pig''s skewed join make: a little duplicated work on the small side to buy back the parallelism the hot key stole.'
+
+  - id: e-skew-signature
+    question: 'You see a batch job where one task has run for hours while every other task finished quickly and the stage is stuck at 99 percent. What is the most likely cause?'
+    options:
+      - text: 'Data skew from a hot key: one key''s records all went to one task, which now has far more work than its peers, and the job cannot finish until it does'
+        correct: true
+      - 'The cluster is out of memory, since a slow task always means an out-of-memory condition'
+      - 'The input was not sorted, so the join produced a partial result'
+      - 'Network congestion between the mappers and reducers, which slows all tasks equally'
+    explain: 'One task running many times longer than its peers, a stage stuck near complete, a reducer whose input dwarfs the others -- that signature is a hot key, every time. All of that key''s records landed on one task, which has orders of magnitude more work, and the job waits on it while the others idle. The fix is salting: split the hot key so its work spreads, replicating the other side to stay correct.'
+
+  - id: e-skew-engines
+    question: 'How do engines like Spark and Hive handle a hot key, and how does it relate to salting by hand?'
+    options:
+      - text: 'Spark''s adaptive query execution detects a partition far larger than the median and splits it into sub-partitions at runtime, and Hive has a skew-join setting -- both are salting performed by the engine: split the hot key, replicate the other side'
+        correct: true
+      - 'They drop the hot key''s records automatically to keep the job from stalling'
+      - 'They move the hot reducer to a bigger machine with more memory'
+      - 'They disable the shuffle for the hot key and join it with a lookup instead'
+    explain: 'Modern engines fight skew for you: Spark''s adaptive execution splits an over-large partition at runtime, and Hive pulls known hot keys into a separate map-side join. The mechanism underneath both is the one you built by hand -- split the hot key so its work spreads, replicate the other side so the join stays correct -- which is why recognizing the signature lets you intervene when the automatic handling is not enough.'
+
+  - id: e-cmd-sort-users
+    kind: command
+    question: 'Sort the users file by its first field (comma-separated), so it is ready for a merge join.'
+    accept:
+      - sort -t, -k1,1 users.csv
+    pattern: '^sort -t, -k1,1 users\.csv$'
+    explain: '-t, makes the comma the field separator and -k1,1 sorts on the first field only, which is the join key; join requires both inputs sorted this way.'
+
+  - id: e-cmd-sort-events
+    kind: command
+    question: 'Sort the events file by its first field (comma-separated), the other side of the join.'
+    accept:
+      - sort -t, -k1,1 events.csv
+    pattern: '^sort -t, -k1,1 events\.csv$'
+    explain: 'The merge is correct only when both sides are in key order, so each side is sorted on the first field before join walks them together in one pass.'
+
+  - id: e-cmd-join
+    kind: command
+    question: 'Merge the two already-sorted files on their shared first field, so each output line pairs a user with an event.'
+    accept:
+      - join -t, -1 1 -2 1 users_sorted.csv events_sorted.csv
+    pattern: '^join -t, -1 1 -2 1 users_sorted\.csv events_sorted\.csv$'
+    explain: '-1 1 and -2 1 say the join key is field one of each file; join prints the key once followed by the remaining fields from both sides, reading each file front to back once.'
+
+  - id: e-cmd-bhj
+    kind: command
+    question: 'Do a broadcast hash join with awk: build a name table from users.csv, then for each line of events.csv print the id, the looked-up name, and the action as id,name,action.'
+    accept:
+      - awk -F, 'NR==FNR{name[$1]=$2; next} {print $1","name[$1]","$2}' users.csv events.csv
+    pattern: '^awk -F, ''NR==FNR\{name\[\$1\]=\$2; next\} \{print \$1","name\[\$1\]","\$2\}'' users\.csv events\.csv$'
+    explain: 'NR==FNR builds the hash from the first file (the small build side) and next skips to the next line; on the second file each record probes the table and prints the joined line, with no sort and no shuffle.'
+
+  - id: e-cmd-count-keys
+    kind: command
+    question: 'Count how many records each key has in events.csv with awk, to reveal a hot key.'
+    accept:
+      - awk -F, '{c[$1]++} END{for(k in c) print k, c[k]}' events.csv
+    pattern: '^awk -F, ''\{c\[\$1\]\+\+\} END\{for\(k in c\) print k, c\[k\]\}'' events\.csv$'
+    explain: 'The associative array c counts occurrences of each first field, and the END block prints each key with its count; a key whose count dwarfs the others is the hot key that will swamp one reducer.'
+
+  - id: e-cmd-grep-hot
+    kind: command
+    question: 'After salting, count how many lines still carry the bare hot key u1 at the start of salted.csv (it should be zero).'
+    accept:
+      - grep -c '^u1,' salted.csv
+    pattern: '^grep -c ''\^u1,'' salted\.csv$'
+    explain: 'The anchored pattern ^u1, matches only the unsalted hot key; after salting, every hot-key line became u1#0..u1#3, so the count of bare u1 lines should be zero.'
+
+  - id: e-cmd-cut-shards
+    kind: command
+    question: 'Extract just the key field (first comma-separated field) from salted.csv, so you can see the salted shards.'
+    accept:
+      - cut -d, -f1 salted.csv
+    pattern: '^cut -d, -f1 salted\.csv$'
+    explain: 'cut -d, -f1 prints the first field of each line; over the salted file it shows u1#0 through u1#3 in place of the single u1, which is the hot key spread across four shards.'
+
+  - id: e-cmd-buildmem
+    kind: command
+    question: 'Measure the memory a 100,000-row build side costs by running the build-side memory script with that row count.'
+    accept:
+      - python3 buildmem.py 100000
+    pattern: '^python3 buildmem\.py 100000$'
+    explain: 'The script loads that many rows into a dict -- the same hash table a broadcast join builds -- and reports the peak resident memory, showing that the build side''s cost grows in lockstep with its row count.'
+
+  - id: e-cmd-sorted-join
+    kind: command
+    question: 'Verify that joined.csv is in sorted order, using sort''s check mode (silent, exits zero when sorted).'
+    accept:
+      - sort -c joined.csv
+    pattern: '^sort -c joined\.csv$'
+    explain: 'sort -c checks order instead of sorting, so it confirms the joined output came out in key order, which is what a sort-merge join produces.'
+
+  - id: e-cmd-wc-joined
+    kind: command
+    question: 'Count the number of joined output lines in joined.csv.'
+    accept:
+      - wc -l joined.csv
+    pattern: '^wc -l joined\.csv$'
+    explain: 'Each matching pair produces one joined line, so the line count is the number of matches -- a user with two events contributes two lines, and every event that found its user is counted once.'
+
+practical:
+  intro: |
+    Each task rebuilds one of this module's join labs on the node with the Unix tools the lessons use --
+    sort and join for the merge, awk for the broadcast hash join and the salting. Build the datasets the
+    task describes and let the checks assert the join is complete and correct.
+  tasks:
+    - id: p-sort-merge
+      title: "Sort-merge join two unsorted datasets"
+      goal: |
+        Work in `/home/learner/lab/exam-joins-smj`. The setup has written two unsorted files: `users.csv`
+        with lines `user_id,name`, and `events.csv` with lines `user_id,action`. Every event belongs to a
+        user that exists in `users.csv`.
+
+        Do a sort-merge join on `user_id` and save the result:
+
+        1. Sort each file by the first field into `users_sorted.csv` and `events_sorted.csv`.
+        2. Join the two sorted files on the first field, so each output line is `user_id,name,action`.
+        3. Sort that joined output and save it to `joined.csv`.
+
+        Do not look anything up per record and do not join the unsorted files -- the merge is correct only
+        over inputs already in key order.
+      folder: /home/learner/lab/exam-joins-smj
+      hints:
+        - "sort -t, -k1,1 FILE sorts on the first comma-separated field, which is all join needs."
+        - "join -t, -1 1 -2 1 users_sorted.csv events_sorted.csv prints user_id, then the name, then the action, one line per matching pair."
+        - "Pipe the join output through sort once more before saving, so joined.csv is in a stable order for the checks."
+      setup: |
+        mkdir -p /home/learner/lab/exam-joins-smj
+        rm -f /home/learner/lab/exam-joins-smj/*.csv
+        cat > /home/learner/lab/exam-joins-smj/users.csv <<'CSV'
+        30,Cy
+        10,Ada
+        40,Dot
+        20,Bri
+        CSV
+        cat > /home/learner/lab/exam-joins-smj/events.csv <<'CSV'
+        10,login
+        30,search
+        10,logout
+        20,login
+        40,purchase
+        30,login
+        20,logout
+        CSV
+      checks:
+        - name: "every event found its user: seven joined lines"
+          run: cd /home/learner/lab/exam-joins-smj && test -s joined.csv && wc -l < joined.csv
+          expect: "7"
+        - name: "the joined output is sorted by key"
+          run: cd /home/learner/lab/exam-joins-smj && sort -c joined.csv && echo SORTED
+          expect: "SORTED"
+        - name: "user 10 (Ada) is paired with both of her events"
+          run: cd /home/learner/lab/exam-joins-smj && grep -c '^10,Ada,' joined.csv
+          expect: "2"
+        - name: "the purchase is attached to Dot"
+          run: cd /home/learner/lab/exam-joins-smj && grep '^40,' joined.csv
+          expect: "40,Dot,purchase"
+      solution: |
+        cd /home/learner/lab/exam-joins-smj
+        sort -t, -k1,1 users.csv > users_sorted.csv
+        sort -t, -k1,1 events.csv > events_sorted.csv
+        join -t, -1 1 -2 1 users_sorted.csv events_sorted.csv | sort > joined.csv
+
+    - id: p-broadcast
+      title: "Broadcast a small side and probe a big one"
+      goal: |
+        Work in `/home/learner/lab/exam-joins-bhj`. The setup has written a small `products.csv` with
+        lines `sku,label` (four products) and a larger `sales.csv` with lines `sku,qty` (many rows).
+
+        Do a broadcast hash join on `sku` without sorting anything:
+
+        1. Build a hash table from the small side, `products.csv`, mapping each sku to its label.
+        2. Stream `sales.csv` through it, and for each sale print `sku,label,qty`. Save the result to
+           `joined.csv`.
+
+        The small side is the build side and must be read first; the big side only ever streams past and
+        probes the table. Do not sort either file.
+      folder: /home/learner/lab/exam-joins-bhj
+      hints:
+        - "awk -F, 'NR==FNR{build; next} {probe}' products.csv sales.csv reads the small file first and the big file second."
+        - "In the build phase store label[$1]=$2; in the probe phase print $1, a comma, label[$1], a comma, and $2."
+        - "Redirect the awk output to joined.csv; no sort is needed anywhere."
+      setup: |
+        mkdir -p /home/learner/lab/exam-joins-bhj
+        rm -f /home/learner/lab/exam-joins-bhj/*.csv
+        cat > /home/learner/lab/exam-joins-bhj/products.csv <<'CSV'
+        A1,Widget
+        B2,Gadget
+        C3,Gizmo
+        D4,Doohickey
+        CSV
+        : > /home/learner/lab/exam-joins-bhj/sales.csv
+        for i in $(seq 1 2000); do
+          echo "A1,1" >> /home/learner/lab/exam-joins-bhj/sales.csv
+          echo "B2,2" >> /home/learner/lab/exam-joins-bhj/sales.csv
+          echo "C3,3" >> /home/learner/lab/exam-joins-bhj/sales.csv
+        done
+      checks:
+        - name: "every sale was joined: 6000 output lines"
+          run: cd /home/learner/lab/exam-joins-bhj && test -s joined.csv && wc -l < joined.csv
+          expect: "6000"
+        - name: "A1 sales carry the Widget label"
+          run: cd /home/learner/lab/exam-joins-bhj && grep -m1 '^A1,' joined.csv
+          expect: "A1,Widget,1"
+        - name: "the label for C3 was looked up from the small side"
+          run: cd /home/learner/lab/exam-joins-bhj && grep -c '^C3,Gizmo,3$' joined.csv
+          expect: "2000"
+        - name: "nothing was sorted: sales.csv is still in its original order"
+          run: cd /home/learner/lab/exam-joins-bhj && head -n 3 joined.csv
+          expect: |
+            A1,Widget,1
+            B2,Gadget,2
+            C3,Gizmo,3
+      solution: |
+        cd /home/learner/lab/exam-joins-bhj
+        awk -F, 'NR==FNR{label[$1]=$2; next} {print $1","label[$1]","$2}' products.csv sales.csv > joined.csv
+
+    - id: p-salt-hot-key
+      title: "Measure a hot key, then salt it flat"
+      goal: |
+        Work in `/home/learner/lab/exam-joins-skew`. The setup has written `events.csv` with lines
+        `key,payload`, where one key is hot and dominates the dataset.
+
+        Measure the skew, then spread it:
+
+        1. Write `before.txt` with one line per key as `key count`, sorted by count descending (highest
+           first). This shows the hot key dominating.
+        2. Salt only the hot key into 4 shards using a round-robin counter, turning `<hot>` into
+           `<hot>#0`, `<hot>#1`, `<hot>#2`, `<hot>#3`. Write the salted stream (`saltedkey,payload`) to
+           `salted.csv`.
+        3. Write `after.txt` with one line per key as `key count` over `salted.csv`, sorted by count
+           descending.
+
+        The hot key is `u1`. Spread its records as evenly as you can, so that after salting no single key
+        is larger than one quarter of the hot key's original count.
+      folder: /home/learner/lab/exam-joins-skew
+      hints:
+        - "Count keys with awk -F, '{c[$1]++} END{for(k in c) print k, c[k]}' and sort with sort -k2,2nr."
+        - "Salt in awk: when $1 is u1, build the key as $1 \"#\" (n%4) and increment n; otherwise keep $1. Print the key, a comma, then $2."
+        - "The round-robin counter n starts at 0 and increments only on hot-key rows, so the 120 rows split 30 per shard."
+      setup: |
+        mkdir -p /home/learner/lab/exam-joins-skew
+        rm -f /home/learner/lab/exam-joins-skew/*.txt /home/learner/lab/exam-joins-skew/salted.csv
+        ( for i in $(seq 1 120); do echo "u1,click$i"; done
+          for u in u2 u3 u4 u5 u6; do for i in $(seq 1 6); do echo "$u,click$i"; done; done
+        ) > /home/learner/lab/exam-joins-skew/events.csv
+      checks:
+        - name: "before.txt shows u1 as the hot key with 120 records"
+          run: cd /home/learner/lab/exam-joins-skew && test -s before.txt && head -n1 before.txt
+          expect: "u1 120"
+        - name: "salted.csv no longer contains the bare hot key u1"
+          run: cd /home/learner/lab/exam-joins-skew && grep -c '^u1,' salted.csv
+          expect: "0"
+        - name: "the hot key was split into exactly four salted shards"
+          run: cd /home/learner/lab/exam-joins-skew && cut -d, -f1 salted.csv | grep '^u1#' | sort -u | wc -l | tr -d ' '
+          expect: "4"
+        - name: "after salting, the largest key is 30 -- a quarter of the original hot key"
+          run: cd /home/learner/lab/exam-joins-skew && test -s after.txt && sort -k2,2nr after.txt | head -n1 | awk '{print $2}'
+          expect: "30"
+      solution: |
+        cd /home/learner/lab/exam-joins-skew
+        awk -F, '{c[$1]++} END{for(k in c) print k, c[k]}' events.csv | sort -k2,2nr > before.txt
+        awk -F, -v R=4 '{ if ($1=="u1"){k=$1"#"(n%R); n++} else k=$1; print k","$2 }' events.csv > salted.csv
+        awk -F, '{c[$1]++} END{for(k in c) print k, c[k]}' salted.csv | sort -k2,2nr > after.txt

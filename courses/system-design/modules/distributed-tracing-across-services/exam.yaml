@@ -1,0 +1,527 @@
+id: distributed-tracing-across-services-exam
+title: "[[distributed-tracing-across-services]] exam: Distributed tracing"
+intro: |
+  This module's lessons follow one request as a tree of spans across three services, read the latency
+  breakdown to blame the slow hop rather than the busy service, route the telemetry through one
+  OpenTelemetry Collector, and cross from a slow histogram bucket to the exact trace with an exemplar.
+  The practical part rebuilds the three-service trace lab under a shaped hop, sends a span through a
+  real Collector, and pulls the trace id off a tail bucket.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-span-tree
+    question: 'A trace is a tree of spans. Which three fields on a span do the structural work that turns a pile of independent records into that tree?'
+    options:
+      - text: 'A trace id shared by every span in the request, a span id unique to this span, and a parent span id pointing at the span that caused this one'
+        correct: true
+      - 'The service name, the start time and the end time, since those place each span in order'
+      - 'The request URL, the HTTP method and the status code, which identify the operation'
+      - 'A trace id, the host IP and the thread id, which locate the span on a machine'
+    explain: 'The trace id is the join key -- it is the same on every span in the request. The span id names this span, and the parent span id points at the work that caused it. Those parent pointers are the tree''s edges, so grouping by trace id and following the parents rebuilds the whole path with no service ever knowing its shape.'
+
+  - id: e-self-time
+    question: 'A span for the `order` service lasts 900ms but contains a child span to `inventory` that took 870ms. Which service do you look at next, and why?'
+    options:
+      - text: 'inventory: the order span''s self-time is only about 30ms, so the 870ms was spent waiting on inventory, which is where the time actually went'
+        correct: true
+      - 'order, because its span is the longest at 900ms'
+      - 'neither, because a parent and child span''s durations are unrelated'
+      - 'inventory, because its span is shorter, which means it finished first'
+    explain: 'A span''s duration contains its children''s durations, the way a function''s running time contains everything it calls. The number that accuses a service is its self-time -- total minus the time inside its children -- not its total. Here order''s self-time is about 30ms; chasing the 900ms total would send you to profile a service that is barely doing anything.'
+
+  - id: e-traceparent
+    question: 'How does the trace id get from the frontend''s span to the database''s span when they run in different processes on different machines?'
+    options:
+      - text: 'Each service reads the incoming traceparent header, starts its span with that trace id and the header''s span id as parent, and sends a new traceparent (same trace id, its own span id) on the call it makes next'
+        correct: true
+      - 'A central tracing server assigns ids and every service queries it before handling a request'
+      - 'The id is derived from the request URL, so every service computes the same one independently'
+      - 'The database reads the frontend''s logs to find the trace id'
+    explain: 'Propagation is entirely local and carried in one header. The trace id is constant all the way down; only the parent pointer shifts per hop. That is why a proxy or a queue in a language nobody knows can still participate -- forward one header, optionally start a span, done. The URL has nothing to do with it: two requests to the same URL get different trace ids.'
+
+  - id: e-breakdown-blames-hop
+    question: 'With a 150ms delay injected on the frontend-to-api link, the frontend span grows by about 300ms while the api and db spans are unchanged. What does that pattern tell you?'
+    options:
+      - text: 'The time is in the frontend-to-api network hop, not in any service''s own work: db''s self-time is still the real 50ms and api is just waiting, while the frontend''s self-time jumped by the round trip across the delayed link'
+        correct: true
+      - 'The frontend service itself got slower and should be profiled'
+      - 'The database is the bottleneck because it is at the bottom of the tree'
+      - 'All three services degraded equally, so the whole deployment is slow'
+    explain: 'Read it as self-time. The db span''s self-time is unchanged because the real work did not slow down, and api is just waiting on db. Only the frontend''s self-time -- its total minus the api total it contains -- rose, by the round trip across the shaped link. The breakdown points at the network hop and exonerates every service''s actual work.'
+
+  - id: e-assert-invariant
+    question: 'Why does the task capture each span and then assert `frontend_ms - api_ms >= 150` rather than asserting the frontend span took, say, 355ms?'
+    options:
+      - text: 'The absolute millisecond counts drift run to run with scheduling and load, but the relationship -- the delayed hop adds its round trip to the frontend''s self-time -- holds every time, so the invariant is stable while the value is not'
+        correct: true
+      - 'assert-evidence cannot compare numbers, only check for a fixed string'
+      - 'The frontend span is always exactly 300ms, so 355 would be wrong'
+      - 'Capturing is needed only because the network might heal before the check runs'
+    explain: 'A check that hard-coded 355ms would fail the first time the box was busy and the span took 340 or 380. What is true on every run is structural: a 150ms delay on one link means the frontend''s time must exceed the api''s by at least that hop''s cost. Capturing each span makes a stable record, and asserting the inequality grades the invariant, not a value that wobbles.'
+
+  - id: e-why-query-param
+    question: 'In the three-service lab the trace id rides as a query parameter and every tier echoes the id it saw. Why is that enough to prove propagation?'
+    options:
+      - text: 'It is a robust stand-in for the traceparent header: if every tier prints the same id it received, the id travelled the whole chain, which is exactly what propagation means'
+        correct: true
+      - 'A query parameter is faster than a header, so the lab uses it for performance'
+      - 'The query parameter is what real tracing systems use instead of a header'
+      - 'Only a query parameter survives a network delay; a header would be stripped'
+    explain: 'The query parameter stands in for the W3C traceparent header so the lab stays simple and robust. The point of the design is unchanged: one value carried from service to service. Each tier echoing the id it saw lets you confirm the same trace id reached all three, which is propagation made visible.'
+
+  - id: e-net-admin
+    question: 'The `frontend` and `api` containers launch with `--cap-add NET_ADMIN` and install `iproute2` and `iptables`, but `db` and `client` do not. Why that split?'
+    options:
+      - text: 'netsim shapes the link between frontend and api, and shaping needs tc and iptables with NET_ADMIN on the containers being shaped; db and client are not on a shaped link, so they do not need it'
+        correct: true
+      - 'NET_ADMIN is what lets a container run a CGI script, which only frontend and api do'
+      - 'db and client run a different image that already includes the capability'
+      - 'The capability is a security risk, so it is granted only to the two slowest services'
+    explain: 'netsim puts the delay on the frontend-to-api hop, and tc/iptables under NET_ADMIN are what apply the qdisc. Only the pair on the shaped link need those tools and that capability. db does its work with a plain sleep and client only drives requests, so neither is shaped and neither needs NET_ADMIN.'
+
+  - id: e-netsim-oneway
+    question: 'netsim link frontend api --delay 150 reports a one-way delay. How does that show up in the frontend''s measured call to api?'
+    options:
+      - text: 'As roughly 300ms of extra time -- the delay is paid once each way, so a round trip across the shaped link adds about twice the one-way figure to the frontend''s self-time'
+        correct: true
+      - 'As exactly 150ms, since the delay applies to the request only and the reply is free'
+      - 'As 0ms, because a one-way delay cancels out over a round trip'
+      - 'As 150ms on db, since the delay propagates to the leaf of the tree'
+    explain: 'A one-way delay is charged on each direction of the traffic, so the request out and the reply back each pay it. The frontend times the whole call to api, which crosses the shaped link both ways, so its measured time grows by about twice the one-way delay -- the ~300ms the lesson sees from a 150ms setting.'
+
+  - id: e-otel-three-parts
+    question: 'What is the division of labor between the OpenTelemetry API/SDK, OTLP, and the Collector?'
+    options:
+      - text: 'The API/SDK produces telemetry inside the service, OTLP is the wire format that carries traces, metrics and logs, and the Collector is a separate process that receives OTLP and routes it to storage'
+        correct: true
+      - 'The API defines the storage schema, OTLP is the query language, and the Collector is the dashboard'
+      - 'They are three names for the same library linked into every service'
+      - 'The SDK stores the data, OTLP compresses it, and the Collector visualizes it'
+    explain: 'The API is the in-code calls (start span, set attribute) that libraries can make unconditionally; the SDK samples, batches and exports; OTLP is the single over-the-wire protocol that carries all three signals so cross-language fleets interoperate; and the Collector receives OTLP and fans it out. None of them store or visualize -- that is the backend the Collector exports to.'
+
+  - id: e-why-collector
+    question: 'A service could export telemetry straight to a backend. What do you gain by sending it to a Collector first?'
+    options:
+      - text: 'Backend address, credentials, sampling, batching, attribute scrubbing and buffering move out of every service into one config, so you can switch or add backends without redeploying the fleet'
+        correct: true
+      - 'The Collector makes traces more accurate by re-timing the spans'
+      - 'Nothing operationally; the Collector is only there for very large systems'
+      - 'It is required because SDKs cannot send OTLP directly'
+    explain: 'Exporting straight to a backend bakes that backend''s address, auth, retry, sampling and format into every service, so any change means a fleet-wide redeploy. A Collector pulls all of it into one process: services know one address, and routing, scrubbing, a single sampling policy, batching and buffering during a backend outage live in one config file you edit without touching the services.'
+
+  - id: e-pipeline-shape
+    question: 'A Collector config has a `traces`, a `metrics` and a `logs` pipeline. What do they have in common?'
+    options:
+      - text: 'Each is the same three stages -- receivers take data in, processors transform it in order, exporters send it out -- so one collector carries all three signals with one structure'
+        correct: true
+      - 'They must all use exactly the same receivers, processors and exporters'
+      - 'Only the traces pipeline has processors; metrics and logs skip straight to exporters'
+      - 'They run one after another, so logs cannot be processed until traces finish'
+    explain: 'Every pipeline is receivers -> processors -> exporters, and the three signals each get their own pipeline of that shape, running side by side. They can share components or use different ones, but the structure is identical, which is what "one collector, three signals" means. The pipelines are independent and concurrent, not sequential.'
+
+  - id: e-debug-exporter
+    question: 'In the lab the `debug` exporter prints spans to the Collector''s log. What is it standing in for, and how would production differ?'
+    options:
+      - text: 'It stands in for a real exporter to a trace store; in production you replace or add exporters in the config, and the services -- which only know the Collector''s address -- do not change at all'
+        correct: true
+      - 'It is the permanent way to store traces; production just keeps more log files'
+      - 'It changes the OTLP format, so production services must be reconfigured to match'
+      - 'It is a load generator that creates fake spans for testing'
+    explain: 'The debug exporter writes what it exports to the Collector''s own log, which is how you watch a span arrive with no storage backend. In production you swap it for an exporter to your trace store or Prometheus -- an edit to the exporters section. Because the services only send OTLP to the Collector, none of them change when you do, which is the whole point of routing through it.'
+
+  - id: e-distroless-collector
+    question: 'The Collector image is distroless, so the lab drives it from a neighbouring `sender` container rather than with `docker exec` into the Collector. Why?'
+    options:
+      - text: 'A distroless image has no shell inside it, so you cannot exec a command in the Collector; you post OTLP to it over the network from a container that does have a shell and tools'
+        correct: true
+      - 'docker exec is blocked on any container that listens on a port'
+      - 'The Collector refuses connections from inside its own container for security'
+      - 'The sender is faster, so it is used for performance, not necessity'
+    explain: 'Distroless means no shell and no userland tools in the image, so there is nothing to exec into. The Collector speaks OTLP over the network, so you send to it from a neighbour on the same network -- the alpine sender that carries wget and nc -- exactly as a real service would.'
+
+  - id: e-otlp-ports
+    question: 'The lab''s Collector config gives the otlp receiver an HTTP endpoint on 4318 and a gRPC endpoint on 4317. Which does the lab post its JSON span to, and to what path?'
+    options:
+      - text: 'OTLP/HTTP on 4318, to the path /v1/traces'
+        correct: true
+      - 'OTLP/gRPC on 4317, to the path /v1/traces'
+      - 'OTLP/HTTP on 4318, to the path /metrics'
+      - 'Either port works for JSON, since OTLP is one protocol'
+    explain: 'The receiver listens for OTLP over gRPC on 4317 and HTTP on 4318. The lab sends OTLP/HTTP JSON, so it posts to the HTTP port 4318 at /v1/traces. The same receiver also serves /v1/metrics and /v1/logs for the other two signals; gRPC is the binary alternative the JSON lab does not use.'
+
+  - id: e-service-name
+    question: 'In the OTLP JSON the span carries `service.name=checkout`. Where does that attribute belong in the payload, and what is it for?'
+    options:
+      - text: 'In the resource attributes -- it names which service produced the span, which is how the backend groups a trace''s spans by the service that emitted each one'
+        correct: true
+      - 'In the span''s own attributes, as a tag on that one span only'
+      - 'In the scope, since it describes the instrumentation library'
+      - 'In the traceparent header, replacing the trace id'
+    explain: 'service.name is a resource attribute: the resource says which service, host or process the telemetry came from, and every span under that resource inherits it. That is how a backend can say "these spans are the checkout service''s." Putting it on the resource rather than each span is why one declaration covers the whole batch.'
+
+  - id: e-exemplar-gap
+    question: 'Your dashboard shows the checkout p99 spiked to 1.4s. Why can the histogram behind that number not, by itself, hand you a slow request to inspect?'
+    options:
+      - text: 'A histogram is an aggregate -- counts per bucket -- with no memory of which individual requests produced the counts, so it can say a slow request exists but cannot point to one'
+        correct: true
+      - 'The histogram stores every request, but the dashboard hides them for performance'
+      - 'p99 is computed from averages, which discard the slow requests entirely'
+      - 'Histograms store only the maximum, so there is one request and it is already shown'
+    explain: 'A histogram is buckets of counts and that is all it keeps. Computing a quantile tells you the shape, including that there is a tail, but the counts have no attached identity, so there is no request to click through to. That missing link between the aggregate and a concrete example is what an exemplar fills.'
+
+  - id: e-exemplar-format
+    question: 'On the line `http_request_duration_seconds_bucket{le="1.0"} 1000 # {trace_id="e51d7c..."} 0.934 1700000000.7`, what is everything after the `#`?'
+    options:
+      - text: 'An exemplar: a label set pointing at one request (its trace id), the value that request measured (0.934s), and when it happened -- a concrete example attached to the bucket'
+        correct: true
+      - 'A comment the scraper ignores, left in by the developer'
+      - 'A second metric sample that happens to share the line'
+      - 'The bucket''s error bars, giving the uncertainty of the count 1000'
+    explain: 'In OpenMetrics the `#` on a sample line introduces an exemplar, not a comment: a label set (here a trace_id), the actual measured value for that example, and an optional timestamp. It rides alongside the ordinary count without changing it, and a UI draws these as dots so the exemplar on the spiking bucket is one click from the trace.'
+
+  - id: e-exemplar-tail-bucket
+    question: 'The slow requests landed in the `le="1.0"` bucket. Why does the task pull the trace id from that bucket''s exemplar specifically, and compare it to the grep-derived id rather than a fixed string?'
+    options:
+      - text: 'The tail bucket is where the slow requests fall, so its exemplar is a real slow trace; the ids are randomized per run, so the grader re-extracts the same bucket''s exemplar and compares, asserting you read the right bucket rather than memorized a value'
+        correct: true
+      - 'Any bucket''s exemplar would do; the le="1.0" bucket is chosen at random'
+      - 'The fixed string is secret, so the grader cannot hard-code it'
+      - 'The fast bucket has no exemplar, so the tail bucket is the only option'
+    explain: 'Acting like the backend when you click the dot on the spike means reading the exemplar on the bucket the slow requests fell into -- the tail bucket. The setup randomizes the ids, so the check extracts the tail bucket''s exemplar the same way and compares, which grades that you selected the correct bucket, not that you remembered a particular id.'
+
+  - id: e-ebpf-what-it-sees
+    question: 'What does eBPF-based tracing give you that code instrumentation does not, and what does it miss?'
+    options:
+      - text: 'It observes syscalls, network and function latency for any process with no code change, so it sees what the system did; it misses application meaning -- which business operation, which customer -- because the kernel cannot see that'
+        correct: true
+      - 'It gives higher-resolution timestamps on the same spans your SDK already emits'
+      - 'It replaces OpenTelemetry entirely, since it sees everything with more detail'
+      - 'It can only run if the application is already instrumented with OpenTelemetry'
+    explain: 'eBPF attaches to kernel events, so it sees real system behaviour for any program in any language with no recompile. What it cannot see is semantics: at the kernel boundary a charge and a refund are both a socket write. Instrumentation carries that meaning. They complement -- eBPF for broad zero-code coverage, OTel for business-level depth.'
+
+  - id: e-ebpf-sandbox
+    question: 'Why does the module study eBPF rather than running a program like `bpftrace` in the sandbox?'
+    options:
+      - text: 'eBPF programs run in the kernel, and the sandbox shares its kernel with the Docker VM, so a kernel-level experiment can take the whole virtual machine down rather than staying contained'
+        correct: true
+      - 'bpftrace is not available for Linux'
+      - 'eBPF requires a cloud account the sandbox does not have'
+      - 'Running eBPF would change the application''s code, which the course forbids'
+    explain: 'An eBPF program loads into and runs in the kernel, and this sandbox''s kernel and disk are shared with the Docker VM, so a kernel-level experiment is not confined to a container and can crash the VM. That constraint is also the lesson: eBPF belongs on a host you own and can afford to perturb, driven by tooling built to attach safely.'
+
+  - id: e-metrics-traces-exemplar
+    question: 'The module summarizes the relationship as "metrics for breadth, traces for depth, exemplars for the bridge." What does keeping traces sampled while keeping metrics on everything buy you?'
+    options:
+      - text: 'You pay the full cost of tracing only on a sampled subset while every request still feeds the cheap always-on metrics, and the exemplar links the aggregate to a trace the sampler kept, so the one slow request you need is exactly the kind worth keeping'
+        correct: true
+      - 'Sampling traces makes the metrics more accurate by removing outliers'
+      - 'It removes the need for metrics entirely, since sampled traces cover the same ground'
+      - 'It guarantees every slow request has a full trace, because slow requests are never sampled out'
+    explain: 'Tracing every request is expensive and most requests are boring, so you sample traces and keep full metrics on everything. The exemplar links the always-on aggregate to the sometimes-on detail. It does not guarantee a trace for every slow request -- it points you to the ones the sampler did keep, which is enough to investigate a tail.'
+
+  - id: e-tree-from-ids
+    question: 'A backend receives thousands of spans from a dozen services, each a separate record. What lets it rebuild the tree for one request?'
+    options:
+      - text: 'The shared trace id groups the spans for one request, and the parent span id on each links it to the work that caused it, so the tree falls out'
+        correct: true
+      - 'The wall-clock start times, sorted, reconstruct the call order'
+      - 'The service names, since each service appears once per request'
+      - 'The backend asks each service for its view of the request and merges them'
+    explain: 'Grouping by trace id collects one request''s spans; within that group the parent span id on each points at the span that caused it, and those pointers are the tree''s edges. No service knows the whole path''s shape. Start times cannot do this -- two services can start at the same instant -- and a service can appear many times in one request.'
+
+  - id: e-root-span
+    question: 'A client posts to the frontend with no traceparent. What does the frontend do, and what is special about the span it starts?'
+    options:
+      - text: 'It generates a new trace id and starts the root span -- the one with no parent -- which represents the whole request as the first service saw it'
+        correct: true
+      - 'It rejects the request, because a traceparent is required to trace it'
+      - 'It reuses the previous request''s trace id so the two are grouped together'
+      - 'It waits for the database to assign a trace id and adopts that one'
+    explain: 'When no trace context arrives, the first service mints the trace id and starts the root span, which has no parent. Every downstream span inherits that trace id and chains its parent pointer back toward the root. That is why the design is entirely local: generate if absent, forward always, and the global picture falls out.'
+
+  - id: e-cmd-net-mesh
+    kind: command
+    question: 'Create the Docker network `mesh` that the three tiered services and the client share.'
+    accept:
+      - docker network create mesh
+    pattern: '^docker network create mesh$'
+    explain: 'The lab puts frontend, api, db and client on one user-defined network so each can reach the next by name, which is what lets the trace id flow frontend to api to db.'
+
+  - id: e-cmd-run-client
+    kind: command
+    question: 'Start the `client` container that drives requests, detached, on the `mesh` network, from the `alpine:3.21` image, idle via `tail -f /dev/null`.'
+    accept:
+      - docker run -d --name client --network mesh alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name client --network mesh alpine:3\.21 tail -f /dev/null$'
+    explain: 'The client is a plain alpine kept alive with tail -f /dev/null so you can docker exec wget from it; it is not on a shaped link, so it needs no NET_ADMIN.'
+
+  - id: e-cmd-request
+    kind: command
+    question: 'From `client`, send one request to the frontend''s `f` CGI with the trace id in `$TRACE`, discarding progress output and printing the body.'
+    accept:
+      - 'docker exec client wget -q -O- "http://frontend/cgi-bin/f?trace=$TRACE"'
+    pattern: '^docker exec client wget -q -O- "http://frontend/cgi-bin/f\?trace=\$TRACE"$'
+    explain: 'wget -q -O- prints the response to stdout; the frontend answers with one line per tier, each echoing the trace id it saw, which is how you read the breakdown and confirm propagation.'
+
+  - id: e-cmd-netsim-link
+    kind: command
+    question: 'Put a one-way 150ms delay on the link between `frontend` and `api` with netsim.'
+    accept:
+      - netsim link frontend api --delay 150
+    pattern: '^netsim link frontend api --delay 150$'
+    explain: 'netsim link shapes the traffic between the two named containers; a 150ms delay on this one hop is the latency you then localize in the trace breakdown.'
+
+  - id: e-cmd-netsim-show
+    kind: command
+    question: 'Show the netsim shaping currently in place on each container.'
+    accept:
+      - netsim show
+    pattern: '^netsim show$'
+    explain: 'netsim show prints each container''s qdisc, so you can confirm the netem delay landed on frontend and api before you drive the traced request.'
+
+  - id: e-cmd-netsim-reset
+    kind: command
+    question: 'Remove all netsim shaping to return the network to normal.'
+    accept:
+      - netsim reset
+    pattern: '^netsim reset$'
+    explain: 'netsim reset clears every qdisc the lab added, so the next run starts from an unshaped network -- the cleanup the lesson does before tearing the lab down.'
+
+  - id: e-cmd-net-otel
+    kind: command
+    question: 'Create the Docker network `otel` for the Collector and the sender.'
+    accept:
+      - docker network create otel
+    pattern: '^docker network create otel$'
+    explain: 'The Collector and the sender share a user-defined network so the sender can reach the Collector by the name `otelcol` when it posts OTLP.'
+
+  - id: e-cmd-run-sender
+    kind: command
+    question: 'Start the `sender` container that posts OTLP, detached, on the `otel` network, from `alpine:3.21`, idle via `tail -f /dev/null`.'
+    accept:
+      - docker run -d --name sender --network otel alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name sender --network otel alpine:3\.21 tail -f /dev/null$'
+    explain: 'The Collector image is distroless with no shell, so you drive it from this alpine neighbour, which carries the wget and nc the lab needs.'
+
+  - id: e-cmd-wait-otlp
+    kind: command
+    question: 'Before sending, wait up to 40 seconds for the Collector''s OTLP HTTP port 4318 to accept a connection from `sender`, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec sender nc -z otelcol 4318" --timeout 40'
+    pattern: '^wait-for "docker exec sender nc -z otelcol 4318" --timeout 40$'
+    explain: 'nc -z scans the port without sending data; wrapping it in wait-for polls until the port is open and gives up loudly after 40 seconds instead of racing a fixed sleep.'
+
+  - id: e-cmd-exemplar
+    kind: command
+    question: 'Pull the trace id off the `le="1.0"` tail bucket''s exemplar in `~/exemplars.txt`, the way a backend does when you click the exemplar dot.'
+    accept:
+      - 'grep ''le="1.0"'' ~/exemplars.txt | sed -n ''s/.*trace_id="\([^"]*\)".*/\1/p'''
+    pattern: '^grep .+ ~/exemplars\.txt \| sed -n .+$'
+    explain: 'grep selects the tail bucket''s line and the sed substitution captures the quoted value after trace_id=, which is the real slow trace the exemplar points at.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab the lessons use -- the three tiered services under a shaped hop, a real
+    OpenTelemetry Collector, and an exemplar exposition -- and asserts an invariant over captured
+    evidence or a file rather than racing the transient timing.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-localize-the-hop
+      title: "Follow a request and localize the slow hop"
+      goal: |
+        The setup has built a network `mesh` with three tiered services -- `frontend` calls `api` calls
+        `db` -- and a `client` to drive requests from. Each service measures the time it spends calling
+        the next and reports it as one line: `<service> trace=<id> <ms>`. A `netsim` delay of 150ms is
+        already on the link between `frontend` and `api`.
+
+        Send one traced request and prove, from captured evidence, that the breakdown points at that hop.
+
+        1. Generate a trace id (16 random bytes as 32 hex characters is the convention; any unique token
+           works for the grader).
+        2. From `client`, request `http://frontend/cgi-bin/f?trace=<id>`. Three lines come back, one per
+           tier, each carrying the trace id it saw.
+        3. Capture each line as the event `span` with fields `service`, `trace` and `dur_ms`, using `cap`.
+
+        The timings are transient, so capture them rather than leaving the checks to race the request.
+      hints:
+        - "`TRACE=$(head -c16 /dev/urandom | od -An -tx1 | tr -d ' \\n')` gives you 32 hex characters."
+        - "Pipe the response into a `while read svc tp dur` loop and call `cap span service=\"$svc\" trace=\"${tp#trace=}\" dur_ms=\"$dur\"` for each line."
+        - "`cap` writes numbers unquoted, so `dur_ms` stays a number you can compare with shell arithmetic in the checks."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f frontend api db client >/dev/null 2>&1
+        docker network rm mesh >/dev/null 2>&1
+        netsim reset >/dev/null 2>&1
+        mkdir -p /home/learner/lab/exam-trace/cgi-bin
+        cat > /home/learner/lab/exam-trace/cgi-bin/f <<'SH'
+        #!/bin/sh
+        printf 'Content-Type: text/plain\r\n\r\n'
+        now(){ awk '{printf "%d", $1*1000}' /proc/uptime; }
+        s=$(now); child=$(wget -q -O- "http://api/cgi-bin/a?$QUERY_STRING"); e=$(now)
+        echo "frontend $QUERY_STRING $((e-s))"
+        echo "$child"
+        SH
+        cat > /home/learner/lab/exam-trace/cgi-bin/a <<'SH'
+        #!/bin/sh
+        printf 'Content-Type: text/plain\r\n\r\n'
+        now(){ awk '{printf "%d", $1*1000}' /proc/uptime; }
+        s=$(now); child=$(wget -q -O- "http://db/cgi-bin/w?$QUERY_STRING"); e=$(now)
+        echo "api $QUERY_STRING $((e-s))"
+        echo "$child"
+        SH
+        cat > /home/learner/lab/exam-trace/cgi-bin/w <<'SH'
+        #!/bin/sh
+        printf 'Content-Type: text/plain\r\n\r\n'
+        now(){ awk '{printf "%d", $1*1000}' /proc/uptime; }
+        s=$(now); sleep 0.05; e=$(now)
+        echo "db $QUERY_STRING $((e-s))"
+        SH
+        chmod +x /home/learner/lab/exam-trace/cgi-bin/*
+        docker network create mesh >/dev/null
+        docker run -d --name db --network mesh -v /home/learner/lab/exam-trace:/www alpine:3.21 \
+          sh -c 'apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name api --network mesh --cap-add NET_ADMIN -v /home/learner/lab/exam-trace:/www alpine:3.21 \
+          sh -c 'apk add --no-cache iproute2 iptables >/dev/null 2>&1; apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name frontend --network mesh --cap-add NET_ADMIN -v /home/learner/lab/exam-trace:/www alpine:3.21 \
+          sh -c 'apk add --no-cache iproute2 iptables >/dev/null 2>&1; apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name client --network mesh alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec client sh -c 'wget -q -T 3 -O- http://frontend/cgi-bin/f?trace=warmup | grep -q \"^db \"'" --timeout 60
+        netsim link frontend api --delay 150
+      checks:
+        - name: "three spans were captured"
+          run: assert-evidence span --min 3 >/dev/null && echo OK
+          expect: OK
+        - name: "every span carries the same trace id"
+          run: test "$(grep -o '\"trace\":\"[^\"]*\"' /tmp/evidence.jsonl | sort -u | wc -l)" -eq 1 && echo OK
+          expect: OK
+        - name: "the breakdown blames the frontend-to-api hop"
+          run: f=$(grep '"service":"frontend"' /tmp/evidence.jsonl | grep -oE '"dur_ms":[0-9]+' | grep -oE '[0-9]+'); a=$(grep '"service":"api"' /tmp/evidence.jsonl | grep -oE '"dur_ms":[0-9]+' | grep -oE '[0-9]+'); test $((f-a)) -ge 150 && echo OK
+          expect: OK
+      solution: |
+        TRACE=$(head -c16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+        docker exec client wget -q -O- "http://frontend/cgi-bin/f?trace=$TRACE" | \
+          while read svc tp dur; do cap span service="$svc" trace="${tp#trace=}" dur_ms="$dur"; done
+
+    - id: p-span-through-collector
+      title: "Send a span through the Collector"
+      goal: |
+        The setup has started an OpenTelemetry Collector named `otelcol` with an `otlp` receiver, a
+        `batch` processor and a `debug` exporter, and a `sender` container on the same network. The
+        Collector's OTLP/HTTP endpoint is ready on port 4318.
+
+        Send one span to the Collector so that it receives it and the `debug` exporter prints it. The span
+        must:
+
+        1. Have the name `POST /checkout`.
+        2. Carry the resource attribute `service.name` set to `checkout`.
+
+        Post it as OTLP/HTTP JSON to `http://otelcol:4318/v1/traces` from the `sender` container. The
+        grader reads the Collector's log to confirm the span was exported -- it asserts the span arrived,
+        not any particular id or timestamp.
+      hints:
+        - "The OTLP JSON shape is `{\"resourceSpans\":[{\"resource\":{\"attributes\":[...]},\"scopeSpans\":[{\"spans\":[{...}]}]}]}`."
+        - "`service.name` goes in the resource attributes as `{\"key\":\"service.name\",\"value\":{\"stringValue\":\"checkout\"}}`."
+        - "busybox `wget` posts a body with `--post-data` and sets the content type with `--header \"Content-Type: application/json\"`."
+      setup: |
+        docker rm -f otelcol sender >/dev/null 2>&1
+        docker network rm otel >/dev/null 2>&1
+        mkdir -p /home/learner/lab/exam-otel
+        cat > /home/learner/lab/exam-otel/config.yaml <<'YAML'
+        receivers:
+          otlp:
+            protocols:
+              http:
+                endpoint: 0.0.0.0:4318
+              grpc:
+                endpoint: 0.0.0.0:4317
+        processors:
+          batch: {}
+        exporters:
+          debug:
+            verbosity: detailed
+        service:
+          pipelines:
+            traces:
+              receivers: [otlp]
+              processors: [batch]
+              exporters: [debug]
+            metrics:
+              receivers: [otlp]
+              processors: [batch]
+              exporters: [debug]
+            logs:
+              receivers: [otlp]
+              processors: [batch]
+              exporters: [debug]
+        YAML
+        docker network create otel >/dev/null
+        docker run -d --name otelcol --network otel \
+          -v /home/learner/lab/exam-otel/config.yaml:/etc/otelcol/config.yaml \
+          otel/opentelemetry-collector:0.119.0 >/dev/null
+        docker run -d --name sender --network otel alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec sender nc -z otelcol 4318" --timeout 40
+      checks:
+        - name: "the Collector is running"
+          run: docker ps --filter name=otelcol --filter status=running --format '{{.Names}}'
+          expect: otelcol
+        - name: "the span reached the Collector and was exported"
+          run: docker logs otelcol 2>&1 | grep -q 'POST /checkout' && echo OK
+          expect: OK
+          within: 20
+        - name: "the span carried service.name=checkout"
+          run: docker logs otelcol 2>&1 | grep -q 'checkout' && echo OK
+          expect: OK
+          within: 20
+      solution: |
+        docker exec sender sh -c '
+        TRACE=$(head -c16 /dev/urandom | od -An -tx1 | tr -d " \n")
+        SPAN=$(head -c8 /dev/urandom | od -An -tx1 | tr -d " \n")
+        JSON="{\"resourceSpans\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"checkout\"}}]},\"scopeSpans\":[{\"spans\":[{\"traceId\":\"$TRACE\",\"spanId\":\"$SPAN\",\"name\":\"POST /checkout\",\"kind\":2,\"startTimeUnixNano\":\"1700000000000000000\",\"endTimeUnixNano\":\"1700000000420000000\"}]}]}]}"
+        wget -q -O- --header "Content-Type: application/json" --post-data "$JSON" http://otelcol:4318/v1/traces'
+
+    - id: p-exemplar-off-the-tail
+      title: "Jump from the spike to the trace"
+      goal: |
+        The setup has written a metric exposition to `/home/learner/lab/exam-exemplar/metrics.txt` for
+        the histogram `http_request_duration_seconds`. The 99th percentile just spiked, and the slow
+        requests landed in the `le="1.0"` bucket, whose sample line carries an exemplar.
+
+        Act like the backend does when you click the exemplar dot on the spike: pull the `trace_id` out of
+        the exemplar attached to the `le="1.0"` bucket and write just that id, on one line, to
+        `/home/learner/lab/exam-exemplar/answer.txt`.
+
+        The grader extracts the exemplar the same way and compares, so it asserts you read the right
+        bucket's exemplar rather than checking a fixed string.
+      hints:
+        - "An exemplar follows a `#` on the sample line: `... } 1000 # {trace_id=\"...\"} 0.934 <ts>`."
+        - "`grep 'le=\"1.0\"'` selects the tail bucket's line; a `sed` substitution pulls out the quoted trace_id."
+        - "`sed -n 's/.*trace_id=\"\\([^\"]*\\)\".*/\\1/p'` captures everything between the quotes after `trace_id=`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-exemplar
+        rm -f /home/learner/lab/exam-exemplar/*.txt
+        SLOW=$(head -c8 /dev/urandom | od -An -tx1 | tr -d ' \n')
+        FAST=$(head -c8 /dev/urandom | od -An -tx1 | tr -d ' \n')
+        MID=$(head -c8 /dev/urandom | od -An -tx1 | tr -d ' \n')
+        {
+          echo '# HELP http_request_duration_seconds Request latency'
+          echo '# TYPE http_request_duration_seconds histogram'
+          echo "http_request_duration_seconds_bucket{le=\"0.1\"} 980 # {trace_id=\"$FAST\"} 0.087 1700000000.1"
+          echo "http_request_duration_seconds_bucket{le=\"0.5\"} 998 # {trace_id=\"$MID\"} 0.342 1700000000.4"
+          echo "http_request_duration_seconds_bucket{le=\"1.0\"} 1000 # {trace_id=\"$SLOW\"} 0.934 1700000000.7"
+          echo 'http_request_duration_seconds_bucket{le="+Inf"} 1000'
+          echo 'http_request_duration_seconds_count 1000'
+          echo 'http_request_duration_seconds_sum 118.4'
+        } > /home/learner/lab/exam-exemplar/metrics.txt
+      checks:
+        - name: "answer.txt holds the tail bucket's exemplar trace id"
+          run: cd /home/learner/lab/exam-exemplar && test -s answer.txt && test "$(cat answer.txt)" = "$(grep 'le="1.0"' metrics.txt | sed -n 's/.*trace_id="\([^"]*\)".*/\1/p')" && echo OK
+          expect: OK
+        - name: "it is not the fast bucket's exemplar"
+          run: cd /home/learner/lab/exam-exemplar && test "$(cat answer.txt)" != "$(grep 'le="0.1"' metrics.txt | sed -n 's/.*trace_id="\([^"]*\)".*/\1/p')" && echo OK
+          expect: OK
+      solution: |
+        cd /home/learner/lab/exam-exemplar
+        grep 'le="1.0"' metrics.txt | sed -n 's/.*trace_id="\([^"]*\)".*/\1/p' > answer.txt

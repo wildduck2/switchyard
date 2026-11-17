@@ -1,0 +1,726 @@
+id: dataflow-and-a-schema-evolving-service-exam
+title: "[[dataflow-and-a-schema-evolving-service]] exam: Dataflow and a schema-evolving service"
+intro: |
+  Encoded data crosses from writer to reader through a database, a service call, or a message broker, and
+  in every one the two sides run different versions of the code at some point, so compatibility is the
+  normal condition. The practical part rebuilds the module''s own labs on the node -- the read-modify-write
+  that drops a field and the fix that keeps it, a service that serves two schema versions at once, and a
+  registry that rejects an incompatible change before it ships.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-three-modes
+    question: 'What are the three modes by which encoded data flows from one program to another?'
+    options:
+      - text: 'Through a database (separated by time), through a service call (request and reply), and through a message broker (time and a hop)'
+        correct: true
+      - 'Through TCP, through UDP, and through shared memory'
+      - 'Through JSON, through Protobuf, and through Avro'
+      - 'Through the network layer, the transport layer, and the application layer'
+    explain: 'The three modes are the relationships between writer and reader, not the transport or the encoding. A database separates them in time, a service by a request and a reply, a broker by both time and a hop. Every system is a wiring of these three.'
+
+  - id: e-db-both-directions
+    question: 'During a rolling upgrade, why does a database test both backward and forward compatibility at once?'
+    options:
+      - text: 'Both old and new code run at the same time, so new code reads rows old code wrote (backward) and old code reads rows new code wrote (forward)'
+        correct: true
+      - 'The database engine upgrades itself halfway through, changing the on-disk format'
+      - 'Backward and forward compatibility are the same thing for a database'
+      - 'Because the schema migration runs twice, once in each direction'
+    explain: 'A deploy rolls out node by node, so for a window both versions read and write the same table. New code reading an old row needs backward compatibility; old code reading a new row needs forward. Both must hold or one running version gets a row it cannot understand.'
+
+  - id: e-rmw-trap
+    question: 'New code adds an email field. Old code reads a record, edits the name, and writes it back. What goes wrong, and what is the fix?'
+    options:
+      - text: 'If old code re-encodes only the fields it knows, it silently drops email; the fix is for old code to preserve unknown fields and write them back untouched'
+        correct: true
+      - 'Old code crashes on the unknown field; the fix is to wrap the decode in a try/catch'
+      - 'Nothing goes wrong, because the database remembers the old value of email on its own'
+      - 'The write is rejected by the database; the fix is to add a default for email'
+    explain: 'The naive read-modify-write decodes into a struct with no email, edits the name, and re-encodes that struct, so email is gone. The database stores whatever the last writer sent. The fix is the forward-compatibility discipline: keep unknown fields aside and write them back.'
+
+  - id: e-service-directions
+    question: 'For a service, which direction of compatibility does each end need?'
+    options:
+      - text: 'The server needs backward compatibility to read an old client''s request; the client needs forward compatibility to read a new server''s reply'
+        correct: true
+      - 'The server needs forward compatibility; the client needs backward compatibility'
+      - 'Both ends need only backward compatibility, since requests always come before replies'
+      - 'Neither end needs compatibility, because a service call is synchronous'
+    explain: 'Clients and servers deploy on independent schedules. A new server reading an old request fills defaults for missing fields (backward); an old client reading a new reply ignores fields it has never heard of (forward). This is why additive changes are the safe ones and a break here is loud at the specific call.'
+
+  - id: e-data-outlives-code
+    question: 'DDIA sums up why a database is the trickiest dataflow mode in three words. What is the idea?'
+    options:
+      - text: 'Data outlives code -- a value written years ago in an old format is still in the table, and today''s code has to read it'
+        correct: true
+      - 'Code outlives data -- the program is always newer than the rows it reads'
+      - 'Data equals code -- the schema and the program are the same artifact'
+      - 'Data precedes code -- rows are always written before any program exists'
+    explain: 'A database separates writer and reader in time, and the data routinely outlives the program that wrote it: a five-year-old row in a five-versions-old format still sits in the table, and current code must read it, which is why the database tests both compatibility directions.'
+
+  - id: e-broker-quietest
+    question: 'Why is a compatibility break through a message broker the quietest of the three modes?'
+    options:
+      - text: 'There is usually no reply, so nothing tells the producer its message was misread; a consumer that drops or chokes on an unknown field does so silently from the producer''s side'
+        correct: true
+      - 'The broker encrypts messages, so errors are hidden'
+      - 'Brokers validate every message, so breaks never reach a consumer'
+      - 'Messages are delivered instantly, so there is no time for a break to occur'
+    explain: 'The decoupling that is a broker''s point removes the reply, the one signal that would catch a misread. That is why brokers need a schema registry: if no reply can catch an incompatible message, you catch it before it is ever published.'
+
+  - id: e-where-breaks-surface
+    question: 'Where does a compatibility break first show up in each of the three modes?'
+    options:
+      - text: 'In a database it hides in a row until something reads it; in a service it is loud at the one call; in a broker it is silent until a consumer trips'
+        correct: true
+      - 'All three surface immediately at deploy time with a clear error'
+      - 'All three hide until the next full redeploy of the system'
+      - 'A database is loud, a service is hidden, and a broker is immediate'
+    explain: 'The mode decides visibility: a database break waits in storage, a service break errors at the specific request or reply and is easy to attribute, and a broker break is invisible to the producer until a consumer fails on the message. Knowing where tells you where to test.'
+
+  - id: e-rolling-normal
+    question: 'Why is compatibility the normal operating condition rather than an edge case?'
+    options:
+      - text: 'You almost never upgrade every program at once, so for a window old and new versions both run, both writing and reading the same data'
+        correct: true
+      - 'Because every record is written twice, once by each version'
+      - 'Because the schema changes on every request'
+      - 'Because databases always keep two copies of every row'
+    explain: 'A deploy rolls out node by node, a mobile client can be a year behind the server, and a message encoded this morning is read this afternoon by code deployed at lunch. The writer and reader are routinely different versions, so the encoding must let them disagree about the version and still understand each other.'
+
+  - id: e-open-map
+    question: 'Why does the versioned service represent a record as an open map of fields rather than a struct with one field per column?'
+    options:
+      - text: 'A struct can only hold the fields its version knows, so decoding into it discards any field that version has not heard of; an open map keeps every field so a round trip is lossless'
+        correct: true
+      - 'A map is faster to serialize than a struct'
+      - 'Structs cannot be cloned, so they cannot be stored'
+      - 'An open map uses less memory than a struct with the same fields'
+    explain: 'The design turns on forward compatibility: old code must preserve fields it does not understand. A per-version struct names a fixed set, so decoding a newer record into it drops everything else. An open map keeps fields by name, so decode is total and a round trip loses nothing.'
+
+  - id: e-put-v1-preserve
+    question: 'A v1 client calls put_v1(id, name) on a record a v2 client gave an email. Why does put_v1 read the existing record first instead of writing a fresh one?'
+    options:
+      - text: 'So it preserves the email it does not know about; a fresh record would contain only id and name and would erase the email on write'
+        correct: true
+      - 'To check that the id exists before allowing the write'
+      - 'Because inserting fails if the key is already present'
+      - 'To lock the record against concurrent v2 writes'
+    explain: 'put_v1 is a read-modify-write done safely: it reads the whole record, changes only the two fields v1 owns, and writes it all back. A fresh record built from just id and name would have no email, so the write would erase the email a v2 client set.'
+
+  - id: e-get-v1-project
+    question: 'Why does get_v1 project the record onto id and name before returning it?'
+    options:
+      - text: 'So a v1 client is never handed a field it cannot interpret; projecting the reply is how an old client keeps working as records grow new fields'
+        correct: true
+      - 'To hide the email for privacy reasons'
+      - 'Because encode cannot serialize a record with more than two fields'
+      - 'To make the reply smaller and save bandwidth'
+    explain: 'A v1 client predates email and may not tolerate it, so projecting the reply onto the fields v1 knows guarantees it only receives id and name. The record in the store still holds email -- projection changes the view, not the stored data -- so a v2 read still sees it.'
+
+  - id: e-record-not-schema
+    question: 'The versioned service''s lesson distills to one rule about the record type. What is it?'
+    options:
+      - text: 'The record is not the schema: decode every field whether or not this version knows it, and let the set of fields a version reads and writes -- not the struct shape -- define its knowledge'
+        correct: true
+      - 'The record must carry its own version number in a header field'
+      - 'The record must be immutable so no write can change it'
+      - 'The record must be re-validated against the schema on every read'
+    explain: 'The moment you decode into a fixed per-version struct you throw away every field it does not name, and nothing downstream gets it back. Keeping the record an open map, with projection deciding the view, is the whole forward-compatibility story in three methods.'
+
+  - id: e-open-map-handbuilt
+    question: 'The hand-built open map is a stand-in for what a real encoding does automatically. For which formats?'
+    options:
+      - text: 'Protobuf retains an unknown field number and re-serializes it, and Avro resolves the writer''s schema against the reader''s and ignores fields it lacks'
+        correct: true
+      - 'JSON and CSV, which both validate against a schema on write'
+      - 'Only Thrift, which is the only format that preserves unknown fields'
+      - 'No real format does this; the open map is the only way to get it'
+    explain: 'Protobuf keeps unknown fields in an unknown-fields set and writes them back; Avro''s schema resolution carries writer-only fields through the decode and drops only what the reader cannot place. The open map is the mechanism shown with nothing hidden.'
+
+  - id: e-convention-not-contract
+    question: 'The toy service follows the compatibility discipline, yet the lesson calls it unsafe. Why?'
+    options:
+      - text: 'The field discipline is a convention the code follows, not a contract anything checks, so nothing stops a careless put_v1 from clobbering email -- which is why the next step is a registry'
+        correct: true
+      - 'The service stores data in memory, which is lost on restart'
+      - 'The semicolon wire format cannot represent nested records'
+      - 'The service has no authentication on its handlers'
+    explain: 'Nothing in the service enforces preserve-and-project; a developer could write a put_v1 that rebuilds the record from scratch and reintroduce the data-loss bug. The gap is closed by a schema registry that rejects an incompatible change before it ships.'
+
+  - id: e-fixed-struct-loses
+    question: 'What exactly is lost when old code decodes a newer record into a fixed per-version struct?'
+    options:
+      - text: 'Every field the struct does not name is dropped at decode, and re-encoding the struct cannot restore a field it never held'
+        correct: true
+      - 'Only the field types are lost; the names and values survive'
+      - 'Nothing is lost; the struct silently grows new fields as needed'
+      - 'Only numeric fields are lost; string fields always survive'
+    explain: 'A struct holds exactly the fields its version declares. Decoding a record that has more fields discards the extras immediately, and since the struct never held them, writing it back cannot bring them back -- the silent data-loss of a naive read-modify-write.'
+
+  - id: e-put-v1-reads-first
+    question: 'In the safe put_v1, what is the sequence of operations that keeps an unknown field alive?'
+    options:
+      - text: 'Read the existing record (or an empty one), set only id and name on it, and write the whole record back, so any email already in it rides back untouched'
+        correct: true
+      - 'Delete the record, then insert a fresh one with id and name'
+      - 'Write id and name to a separate table and leave the original record alone'
+      - 'Overwrite the record with id and name, then copy the email back from a backup'
+    explain: 'The read-modify-write holds the whole decoded record, including fields this version does not understand, mutates only what it owns, and stores it all. The email sits in the cloned record the entire time and is never touched.'
+
+  - id: e-why-registry
+    question: 'What does a schema registry give you that a careful code review of each schema change does not?'
+    options:
+      - text: 'It mechanically rejects an incompatible change at registration time, so the break is a failed registration before the code ships rather than a consumer failing in production later'
+        correct: true
+      - 'It makes schema changes unnecessary by versioning the data automatically'
+      - 'It converts old data into the new schema so consumers never see old formats'
+      - 'It encrypts the schema so only authorised services can read it'
+    explain: 'A review is a human remembering a rule under deadline; a registry enforces it every time, with a reason when it says no. The value is shifting the failure left: an incompatible change becomes a red registration instead of code that ships and breaks a consumer at runtime.'
+
+  - id: e-backward-rule
+    question: 'Under the BACKWARD rule, which change is rejected?'
+    options:
+      - text: 'Adding a new required field with no default, because old data has no value for it and the new reader cannot fill one'
+        correct: true
+      - 'Removing a field, because old consumers still expect it'
+      - 'Adding a new optional field with a default'
+      - 'Renaming the subject'
+    explain: 'BACKWARD means a reader on the new schema must read data written with the old schema. A new required field has no value in old data and no default to fall back on, so the new reader cannot build a complete record. Adding an optional field and removing a field are both fine.'
+
+  - id: e-register-order
+    question: 'Why does register() run the compatibility check before it appends to the history, rather than after?'
+    options:
+      - text: 'So a rejected schema leaves the version history exactly as it was; checking after would store the bad schema before discovering it is incompatible'
+        correct: true
+      - 'Because appending first would be slower'
+      - 'Because the check needs the schema to already be in the history to compare against itself'
+      - 'It makes no difference; the order is arbitrary'
+    explain: 'The check compares the proposed schema against the latest, and on failure the error returns straight to the caller so the append never runs. Appending first would make a rejected schema the latest version, corrupting the history and the next check. The order is a correctness requirement.'
+
+  - id: e-full-rule
+    question: 'A Kafka topic is read and written by many independent teams who deploy in no fixed order. Which compatibility rule fits best, and why?'
+    options:
+      - text: 'FULL, because it requires every change to be both backward and forward compatible, so neither producers nor consumers need to upgrade in a particular order'
+        correct: true
+      - 'BACKWARD, because it is the registry default'
+      - 'FORWARD, because producers are more important than consumers'
+      - 'No rule, because independent teams cannot coordinate on compatibility'
+    explain: 'BACKWARD assumes consumers upgrade first and FORWARD assumes producers first; both need a deploy order you do not have. FULL demands both directions at once -- in practice, adding and removing only optional fields -- so any producer and any consumer on adjacent versions interoperate regardless of who deployed when.'
+
+  - id: e-rules-deploy-order
+    question: 'How do BACKWARD, FORWARD and FULL map onto the order you upgrade producers and consumers?'
+    options:
+      - text: 'BACKWARD lets you upgrade consumers first, FORWARD lets you upgrade producers first, and FULL assumes no fixed order'
+        correct: true
+      - 'All three require producers to upgrade first'
+      - 'BACKWARD upgrades producers first and FORWARD upgrades consumers first'
+      - 'The rule has nothing to do with deploy order'
+    explain: 'BACKWARD protects a new reader against old data, so consumers go first; FORWARD protects an old reader against new data, so producers go first; FULL demands both, so order does not matter. Choosing the rule is a one-time decision about deploy order that the registry then enforces.'
+
+  - id: e-shift-left
+    question: 'The schema registry is described as a "shift-left" move. What does that mean here?'
+    options:
+      - text: 'It moves the failure from runtime -- a page at 3am and a consumer in a crash loop -- to registration time, where it is a red build and a one-line error a developer reads before lunch'
+        correct: true
+      - 'It shifts the schema fields one position to the left to save space'
+      - 'It moves the registry to the left side of the network for lower latency'
+      - 'It defers the compatibility check until after the code has shipped'
+    explain: 'Shift-left is moving a failure earlier, from production to registration. The break is real the instant incompatible code runs; the registry catches it at registration instead, so you learn from a failed build rather than from a consumer failing far from the change that caused it.'
+
+  - id: e-reject-with-reason
+    question: 'Why does the registry''s compatibility check return a reason when it rejects, not just a pass or fail?'
+    options:
+      - text: 'A registry that rejects without a reason is one nobody can use; the reason names the offending field and the rule it broke so a developer can fix it'
+        correct: true
+      - 'The reason is required to encrypt the rejected schema'
+      - 'The reason is the new version number assigned to the rejected schema'
+      - 'There is no reason; the check only ever returns true or false'
+    explain: 'The check returns the specific problem -- an added required field, or a field that changed type -- so the developer reads exactly what to change. A bare rejection leaves them guessing, which defeats the point of moving the failure to a fast, local build.'
+
+  - id: e-forward-mirror
+    question: 'FORWARD compatibility flips which changes are safe compared with BACKWARD. What does FORWARD allow?'
+    options:
+      - text: 'Adding fields (an old reader ignores them) and removing optional fields -- the mirror image of BACKWARD''s add-optional, remove-anything'
+        correct: true
+      - 'Only renaming fields, since the name is all that matters'
+      - 'Adding required fields, which BACKWARD forbids'
+      - 'Nothing; FORWARD rejects every change'
+    explain: 'FORWARD protects an old reader meeting new data, so it is safe to add fields the old reader will ignore and to remove optional fields it can do without. That is the mirror of BACKWARD, which lets you add optional fields and remove any field. FULL is the intersection of the two.'
+
+  - id: e-cmd-forward
+    kind: command
+    question: 'What is the name for the property that lets old code read data written by new code?'
+    accept:
+      - forward compatibility
+      - forward
+      - forwards compatibility
+    pattern: '^(forward compatibility|forward|forwards compatibility)$'
+    explain: 'Forward compatibility is old code reading new data, the hard direction, because the old code predates the new format and must tolerate fields it has never heard of. A database and a broker both test it, which is why the preserve-unknown-fields discipline matters most there.'
+
+  - id: e-cmd-backward
+    kind: command
+    question: 'What is the name for the property that lets new code read data written by old code?'
+    accept:
+      - backward compatibility
+      - backward
+      - backwards compatibility
+    pattern: '^(backward compatibility|backward|backwards compatibility)$'
+    explain: 'Backward compatibility is new code reading old data, the easier direction, because when you write the new code you can see the old format and handle it. It is also the direction the BACKWARD registry rule protects.'
+
+  - id: e-cmd-broker
+    kind: command
+    question: 'Which dataflow mode separates the writer from the reader by both time and a hop, usually with no reply?'
+    accept:
+      - message broker
+      - broker
+      - a message broker
+      - a broker
+    pattern: '^(a )?(message )?broker$'
+    explain: 'A message broker (Kafka, RabbitMQ, SQS, any queue) decouples producer and consumer by time and a hop and gives no reply, which makes a compatibility break there the quietest of the three and is why registries grew up around message systems first.'
+
+  - id: e-cmd-cargo-run
+    kind: command
+    question: 'Run the versioned-service crate once, quietly, the way the lesson exercises its main.'
+    accept:
+      - cargo run -q
+      - cargo run --quiet
+    pattern: '^cargo run (-q|--quiet)$'
+    explain: 'cargo run -q builds and runs the crate''s binary with cargo''s own output suppressed, so you see only the program''s println output -- the rolling-upgrade trace the lesson reads line by line.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the crate''s unit tests, the command the practice task ends on.'
+    accept:
+      - cargo test
+      - cargo test -q
+      - cargo test --quiet
+    pattern: '^cargo test( -q| --quiet)?$'
+    explain: 'cargo test compiles the crate with its tests and runs them; the task passes when the tests that replay the rolling upgrade and check the email survived all pass.'
+
+  - id: e-cmd-default-rule
+    kind: command
+    question: 'Name the compatibility rule that is the default in Confluent''s schema registry and the one the lesson builds.'
+    accept:
+      - BACKWARD
+      - backward
+    pattern: '^(BACKWARD|backward)$'
+    explain: 'BACKWARD -- a reader on the new schema must read data written with the old schema -- is the registry default. It lets you add optional fields and remove fields, but never add a required one.'
+
+  - id: e-cmd-full-rule
+    kind: command
+    question: 'Name the compatibility rule that demands both backward and forward compatibility at once, for a topic many independent teams share.'
+    accept:
+      - FULL
+      - full
+    pattern: '^(FULL|full)$'
+    explain: 'FULL is the intersection of BACKWARD and FORWARD, so only adding and removing optional fields passes. It is the right default when teams deploy in no fixed order, because any two adjacent versions interoperate regardless of upgrade order.'
+
+  - id: e-cmd-safe-rmw
+    kind: command
+    question: 'In the safe read-modify-write, old code mutates the loaded dict in place. Write the Python statement that changes the name on dict row to Grace.'
+    accept:
+      - "row['name'] = 'Grace'"
+      - "row[\"name\"] = \"Grace\""
+    pattern: '^row\[[''"]name[''"]\] ?= ?[''"]Grace[''"]$'
+    explain: 'Editing the loaded dict in place and dumping that same dict keeps every other key, including a field this version never heard of, so the unknown field rides back to storage untouched.'
+
+  - id: e-cmd-project-encode
+    kind: command
+    question: 'Write the Rust fragment that get_v1 uses to return a record r as the v1 view: project it onto the id and name fields and encode it.'
+    accept:
+      - "r.project(&[\"id\", \"name\"]).encode()"
+    pattern: '^r\.project\(&\[[''"]id[''"], ?[''"]name[''"]\]\)\.encode\(\)$'
+    explain: 'project builds a view with only the listed fields, dropping any the v1 client cannot interpret, and encode serializes that view -- so an old client is never handed a field like email even as the stored record grows.'
+
+  - id: e-cmd-outlives
+    kind: command
+    question: 'DDIA sums up why a database separates writer and reader in time: data ____ code. Fill in the one word.'
+    accept:
+      - outlives
+    pattern: '^outlives$'
+    explain: 'Data outlives code -- a row written years ago in an old format is still in the table and today''s code must read it -- which is why a database tests both compatibility directions during every rolling upgrade.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s labs on the node in Python: the read-modify-write that loses a
+    field and the fix that keeps it, a service that serves a v1 and a v2 client from one store, and a
+    registry that rejects an incompatible change. The checks read files the programs leave behind.
+  tasks:
+    - id: p-rmw
+      title: "Lose a field, then keep it"
+      goal: |
+        Work in `/home/learner/lab/exam-rmw`. The setup writes `record.json`, a record a newer version of
+        the code produced, carrying three fields: `id`, `name` and a newer `email`.
+
+        You are the older version of the code. It knows only `id` and `name`; it has never heard of `email`.
+        The user wants the name changed to `Grace`. Do the read-modify-write twice and leave two files
+        behind:
+
+        1. `naive.json`: read `record.json`, build a record from only the fields old code knows (`id` and
+           `name`), set the name to `Grace`, and write that out. This is the trap -- `email` will be gone.
+        2. `safe.json`: read `record.json` again, change only `name` to `Grace`, and write the whole record
+           back with every other field untouched, so `email` survives.
+
+        Do not hand-write the JSON; let a program (a `python3` heredoc is fine) read, edit and write each
+        file, so the difference is purely in which fields the code carries through.
+      folder: /home/learner/lab/exam-rmw
+      hints:
+        - "json.load(open('record.json')) gives you a dict; the naive version copies only the keys old code knows into a fresh dict."
+        - "The safe version mutates the dict you loaded -- row['name'] = 'Grace' -- and dumps the same dict, so unknown keys ride along."
+        - "A missing-key check: 'email' in json.load(open('safe.json')) should be True, and in naive.json it should be False."
+      setup: |
+        mkdir -p /home/learner/lab/exam-rmw
+        rm -f /home/learner/lab/exam-rmw/naive.json /home/learner/lab/exam-rmw/safe.json
+        cat > /home/learner/lab/exam-rmw/record.json <<'JSON'
+        {"id": 7, "name": "Ada", "email": "ada@example.com"}
+        JSON
+      checks:
+        - name: "The naive write kept the new name"
+          run: cd /home/learner/lab/exam-rmw && test -s naive.json && python3 -c "import json;print(json.load(open('naive.json'))['name'])"
+          expect: "Grace"
+        - name: "The naive write dropped the field old code did not know"
+          run: cd /home/learner/lab/exam-rmw && test -s naive.json && python3 -c "import json;print('email' in json.load(open('naive.json')))"
+          expect: "False"
+        - name: "The safe write kept the new name too"
+          run: cd /home/learner/lab/exam-rmw && test -s safe.json && python3 -c "import json;print(json.load(open('safe.json'))['name'])"
+          expect: "Grace"
+        - name: "The safe write preserved the unknown field"
+          run: cd /home/learner/lab/exam-rmw && test -s safe.json && python3 -c "import json;print(json.load(open('safe.json'))['email'])"
+          expect: "ada@example.com"
+      solution: |
+        cd /home/learner/lab/exam-rmw
+        python3 - <<'PY'
+        import json
+        row = json.load(open("record.json"))
+        naive = {"id": row["id"], "name": row["name"]}
+        naive["name"] = "Grace"
+        json.dump(naive, open("naive.json", "w"))
+        row = json.load(open("record.json"))
+        row["name"] = "Grace"
+        json.dump(row, open("safe.json", "w"))
+        PY
+
+    - id: p-versioned-service
+      title: "Keep both clients working"
+      goal: |
+        Work in `/home/learner/lab/exam-verservice`. The setup has written `svc.py`, an open-map profile
+        store, and `drive.py`, which replays a rolling upgrade and writes three view files. In `svc.py` two
+        methods are implemented the naive, wrong way:
+
+        - `put_v1(id, name)` rebuilds a fresh record from only `id` and `name`, which ERASES any field it
+          does not know, such as `email`.
+        - `get_v1(id)` returns the whole stored record, which LEAKS `email` to a v1 client.
+
+        Fix both so the service serves a v1 client and a v2 client at the same time: `put_v1` must read the
+        existing record (or an empty one), set only `id` and `name`, and write the whole record back so an
+        email a v2 client set survives; `get_v1` must return the record projected onto `id` and `name` only.
+        Then run `python3 drive.py` to produce the view files:
+
+        - `v2view.txt` -- `get_v2(7)` after a v2 create and a v1 rename. Must still carry `email` and show
+          the new name.
+        - `v1view.txt` -- `get_v1(7)`. Must carry the new name and NOT carry `email`.
+        - `v2of8.txt` -- `get_v2(8)` for a v1-only record. Has no `email` at all.
+
+        Keep the record an open map; do not change `drive.py`.
+      folder: /home/learner/lab/exam-verservice
+      hints:
+        - "put_v1 mirrors put_v2 but sets only id and name: rec = self.store.get(id) or Record(); rec.set('id', str(id)); rec.set('name', name); self.store[id] = rec."
+        - "get_v1 is get_v2 with a shorter field list: rec.project(['id', 'name']).encode()."
+        - "Overwrite svc.py with a cat heredoc, then run python3 drive.py; the checks read the view files."
+      setup: |
+        mkdir -p /home/learner/lab/exam-verservice
+        rm -f /home/learner/lab/exam-verservice/*.txt
+        cat > /home/learner/lab/exam-verservice/svc.py <<'PY'
+        class Record:
+            def __init__(self):
+                self.fields = {}
+
+            @staticmethod
+            def decode(wire):
+                r = Record()
+                for pair in wire.split(";"):
+                    if not pair:
+                        continue
+                    k, _, v = pair.partition("=")
+                    r.fields[k] = v
+                return r
+
+            def encode(self):
+                return ";".join("%s=%s" % (k, self.fields[k]) for k in sorted(self.fields))
+
+            def get(self, key):
+                return self.fields.get(key)
+
+            def set(self, key, value):
+                self.fields[key] = value
+
+            def project(self, keys):
+                r = Record()
+                for k in keys:
+                    if k in self.fields:
+                        r.fields[k] = self.fields[k]
+                return r
+
+
+        class ProfileService:
+            def __init__(self):
+                self.store = {}
+
+            def put_v1(self, id, name):
+                # NAIVE AND WRONG: a fresh record erases any field this version does not know (email).
+                rec = Record()
+                rec.set("id", str(id))
+                rec.set("name", name)
+                self.store[id] = rec
+
+            def put_v2(self, id, name, email):
+                rec = self.store.get(id)
+                rec = rec if rec is not None else Record()
+                rec.set("id", str(id))
+                rec.set("name", name)
+                rec.set("email", email)
+                self.store[id] = rec
+
+            def get_v1(self, id):
+                # NAIVE AND WRONG: returns the whole record, leaking email to a v1 client.
+                rec = self.store.get(id)
+                return rec.encode() if rec is not None else None
+
+            def get_v2(self, id):
+                rec = self.store.get(id)
+                return rec.project(["id", "name", "email"]).encode() if rec is not None else None
+        PY
+        cat > /home/learner/lab/exam-verservice/drive.py <<'PY'
+        from svc import ProfileService
+
+        svc = ProfileService()
+        svc.put_v2(7, "Ada", "ada@example.com")
+        svc.put_v1(7, "Ada L.")
+        open("v2view.txt", "w").write((svc.get_v2(7) or "") + "\n")
+        open("v1view.txt", "w").write((svc.get_v1(7) or "") + "\n")
+        svc.put_v1(8, "Linus")
+        open("v2of8.txt", "w").write((svc.get_v2(8) or "") + "\n")
+        PY
+      checks:
+        - name: "the v1 rename applied and the v2 email survived it"
+          run: cd /home/learner/lab/exam-verservice && test -s v2view.txt && grep -q 'name=Ada L.' v2view.txt && grep -q 'email=ada@example.com' v2view.txt && echo PRESERVED
+          expect: PRESERVED
+        - name: "the v1 view carries the name but never the unknown email field"
+          run: cd /home/learner/lab/exam-verservice && test -s v1view.txt && grep -q 'name=Ada L.' v1view.txt && ! grep -q 'email' v1view.txt && echo PROJECTED
+          expect: PROJECTED
+        - name: "a v1-only record has no email at all"
+          run: cd /home/learner/lab/exam-verservice && test -s v2of8.txt && grep -q 'name=Linus' v2of8.txt && ! grep -q 'email' v2of8.txt && echo NONE
+          expect: NONE
+      solution: |
+        cd /home/learner/lab/exam-verservice
+        cat > svc.py <<'PY'
+        class Record:
+            def __init__(self):
+                self.fields = {}
+
+            @staticmethod
+            def decode(wire):
+                r = Record()
+                for pair in wire.split(";"):
+                    if not pair:
+                        continue
+                    k, _, v = pair.partition("=")
+                    r.fields[k] = v
+                return r
+
+            def encode(self):
+                return ";".join("%s=%s" % (k, self.fields[k]) for k in sorted(self.fields))
+
+            def get(self, key):
+                return self.fields.get(key)
+
+            def set(self, key, value):
+                self.fields[key] = value
+
+            def project(self, keys):
+                r = Record()
+                for k in keys:
+                    if k in self.fields:
+                        r.fields[k] = self.fields[k]
+                return r
+
+
+        class ProfileService:
+            def __init__(self):
+                self.store = {}
+
+            def put_v1(self, id, name):
+                rec = self.store.get(id)
+                rec = rec if rec is not None else Record()
+                rec.set("id", str(id))
+                rec.set("name", name)
+                self.store[id] = rec
+
+            def put_v2(self, id, name, email):
+                rec = self.store.get(id)
+                rec = rec if rec is not None else Record()
+                rec.set("id", str(id))
+                rec.set("name", name)
+                rec.set("email", email)
+                self.store[id] = rec
+
+            def get_v1(self, id):
+                rec = self.store.get(id)
+                return rec.project(["id", "name"]).encode() if rec is not None else None
+
+            def get_v2(self, id):
+                rec = self.store.get(id)
+                return rec.project(["id", "name", "email"]).encode() if rec is not None else None
+        PY
+        python3 drive.py
+
+    - id: p-registry
+      title: "Make the registry reject a break"
+      goal: |
+        Work in `/home/learner/lab/exam-registry`. The setup has written `reg.py`, a schema registry whose
+        `backward_compatible(old, new)` is a STUB that accepts every change, and `drive.py`, which registers
+        a safe evolution and two dangerous ones and writes the outcomes to files.
+
+        Fix `backward_compatible` so it enforces the BACKWARD rule, raising `ValueError` when the change is
+        not compatible:
+
+        1. A field present in `new` but not in `old` that is `required` -> raise (old data has no value for it).
+        2. A field present in both whose type `ty` differs -> raise (old data holds the old type).
+
+        Everything else is allowed -- an added optional field, and a removed field. `register` already calls
+        your check before it appends, so a rejected schema is not stored. Then run `python3 drive.py` to
+        produce the outcome files:
+
+        - `r2.txt` -- registering v2, which adds an optional `email`; must be accepted (`OK v2`).
+        - `r3.txt` -- registering a schema that adds a required `phone`; must be `REJECT`.
+        - `r4.txt` -- registering a schema that retypes `name` to `int`; must be `REJECT`.
+        - `latest.txt` -- the latest stored version, which must still be `2`.
+
+        Do not change `drive.py`.
+      folder: /home/learner/lab/exam-registry
+      hints:
+        - "Loop over new.fields.items(). Added required field: if name not in old.fields and nf.required: raise ValueError(...)."
+        - "Type change: of = old.fields.get(name); if of is not None and of.ty != nf.ty: raise ValueError(...)."
+        - "A removed field (in old, not in new) needs no check, so you never iterate old.fields."
+      setup: |
+        mkdir -p /home/learner/lab/exam-registry
+        rm -f /home/learner/lab/exam-registry/*.txt
+        cat > /home/learner/lab/exam-registry/reg.py <<'PY'
+        class Field:
+            def __init__(self, ty, required):
+                self.ty = ty
+                self.required = required
+
+
+        class Schema:
+            def __init__(self):
+                self.fields = {}
+
+            def field(self, name, ty, required):
+                self.fields[name] = Field(ty, required)
+                return self
+
+
+        def backward_compatible(old, new):
+            # STUB: accepts every change. Make it raise ValueError on the two breaks.
+            return
+
+
+        class Registry:
+            def __init__(self):
+                self.subjects = {}
+
+            def register(self, subject, schema):
+                hist = self.subjects.get(subject)
+                if hist:
+                    backward_compatible(hist[-1], schema)
+                self.subjects.setdefault(subject, []).append(schema)
+                return len(self.subjects[subject])
+
+            def latest_version(self, subject):
+                hist = self.subjects.get(subject)
+                return len(hist) if hist else None
+        PY
+        cat > /home/learner/lab/exam-registry/drive.py <<'PY'
+        from reg import Registry, Schema
+
+
+        def attempt(reg, subject, schema):
+            try:
+                v = reg.register(subject, schema)
+                return "OK v%d" % v
+            except ValueError:
+                return "REJECT"
+
+
+        reg = Registry()
+        v1 = Schema().field("id", "int", True).field("name", "string", True)
+        v2 = Schema().field("id", "int", True).field("name", "string", True).field("email", "string", False)
+        badreq = Schema().field("id", "int", True).field("name", "string", True).field("email", "string", False).field("phone", "string", True)
+        badtype = Schema().field("id", "int", True).field("name", "int", True).field("email", "string", False)
+        open("r1.txt", "w").write(attempt(reg, "profile", v1) + "\n")
+        open("r2.txt", "w").write(attempt(reg, "profile", v2) + "\n")
+        open("r3.txt", "w").write(attempt(reg, "profile", badreq) + "\n")
+        open("r4.txt", "w").write(attempt(reg, "profile", badtype) + "\n")
+        open("latest.txt", "w").write(str(reg.latest_version("profile")) + "\n")
+        PY
+      checks:
+        - name: "adding an optional field was accepted as a new version"
+          run: cd /home/learner/lab/exam-registry && test -s r2.txt && grep -q 'OK v2' r2.txt && echo ACCEPTED
+          expect: ACCEPTED
+        - name: "adding a required field was rejected"
+          run: cd /home/learner/lab/exam-registry && test -s r3.txt && grep -q REJECT r3.txt && echo REJECTED
+          expect: REJECTED
+        - name: "a type change was rejected"
+          run: cd /home/learner/lab/exam-registry && test -s r4.txt && grep -q REJECT r4.txt && echo REJECTED
+          expect: REJECTED
+        - name: "the two rejected schemas were not stored"
+          run: cd /home/learner/lab/exam-registry && test -s latest.txt && cat latest.txt
+          expect: "2"
+      solution: |
+        cd /home/learner/lab/exam-registry
+        cat > reg.py <<'PY'
+        class Field:
+            def __init__(self, ty, required):
+                self.ty = ty
+                self.required = required
+
+
+        class Schema:
+            def __init__(self):
+                self.fields = {}
+
+            def field(self, name, ty, required):
+                self.fields[name] = Field(ty, required)
+                return self
+
+
+        def backward_compatible(old, new):
+            for name, nf in new.fields.items():
+                if name not in old.fields and nf.required:
+                    raise ValueError("added required field '%s' with no default" % name)
+                of = old.fields.get(name)
+                if of is not None and of.ty != nf.ty:
+                    raise ValueError("field '%s' changed type from %s to %s" % (name, of.ty, nf.ty))
+
+
+        class Registry:
+            def __init__(self):
+                self.subjects = {}
+
+            def register(self, subject, schema):
+                hist = self.subjects.get(subject)
+                if hist:
+                    backward_compatible(hist[-1], schema)
+                self.subjects.setdefault(subject, []).append(schema)
+                return len(self.subjects[subject])
+
+            def latest_version(self, subject):
+                hist = self.subjects.get(subject)
+                return len(hist) if hist else None
+        PY
+        python3 drive.py

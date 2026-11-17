@@ -1,0 +1,59 @@
+#!/bin/sh
+# assert-evidence <event> [--where k=v]... [--count N] [--min N] [--timeout S] [--interval S]
+# Read ${EVIDENCE:-/tmp/evidence.jsonl} and assert on the lines whose event matches and whose
+# fields match EVERY --where k=v (multiple --where are ANDed together):
+#   default        at least one match
+#   --count N      exactly N matches
+#   --min N        at least N matches
+# With --timeout S, poll until the assertion holds or S seconds pass (for evidence a background
+# writer is still producing). On failure it prints the tail of the evidence file and exits 1.
+set -u
+[ "$#" -ge 1 ] || { echo "usage: assert-evidence <event> [--where k=v]... [--count N] [--min N] [--timeout S]" >&2; exit 2; }
+ev=$1; shift
+where_list=""; where_disp=""; count=""; min=""; timeout=0; interval=1
+nl='
+'
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --where) where_list="$where_list$2$nl"; where_disp="${where_disp:+$where_disp }$2"; shift 2;;
+    --count) count=$2; shift 2;;
+    --min) min=$2; shift 2;;
+    --timeout) timeout=$2; shift 2;;
+    --interval) interval=$2; shift 2;;
+    *) echo "assert-evidence: unknown arg $1" >&2; exit 2;;
+  esac
+done
+f=${EVIDENCE:-/tmp/evidence.jsonl}
+matches() {
+  res=$(grep -F "\"event\":\"$ev\"" "$f" 2>/dev/null)
+  [ -n "$res" ] || return 0
+  oldifs=$IFS; IFS=$nl
+  for w in $where_list; do
+    k=${w%%=*}; v=${w#*=}
+    res=$(printf '%s\n' "$res" | grep -E "\"$k\":(\"$v\"|$v)([,}])")
+    [ -n "$res" ] || break
+  done
+  IFS=$oldifs
+  [ -n "$res" ] && printf '%s\n' "$res"
+}
+end=$(( $(date +%s) + timeout ))
+n=0
+while :; do
+  n=$(matches | wc -l | tr -d ' ')
+  ok=1
+  if [ -n "$count" ]; then [ "$n" = "$count" ] || ok=0; fi
+  if [ -n "$min" ]; then [ "$n" -ge "$min" ] 2>/dev/null || ok=0; fi
+  if [ -z "$count" ] && [ -z "$min" ]; then [ "$n" -ge 1 ] 2>/dev/null || ok=0; fi
+  if [ "$ok" = 1 ]; then
+    # to stderr, like the FAILED line below: the exit code is the signal, so a check that chains
+    # `assert-evidence X && echo MARKER` gets only MARKER on stdout to match against
+    echo "assert-evidence ok: event=$ev${where_disp:+ where=$where_disp} matches=$n" >&2
+    exit 0
+  fi
+  [ "$(date +%s)" -ge "$end" ] && break
+  sleep "$interval"
+done
+echo "assert-evidence FAILED: event=$ev${where_disp:+ where=$where_disp} matches=$n want=${count:-${min:+>=$min}${count:+}}${count:+=$count}" >&2
+echo "--- tail of $f ---" >&2
+tail -n 20 "$f" 2>/dev/null >&2 || echo "(no evidence file)" >&2
+exit 1

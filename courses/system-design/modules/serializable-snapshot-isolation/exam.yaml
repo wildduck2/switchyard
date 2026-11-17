@@ -1,0 +1,543 @@
+id: serializable-snapshot-isolation-exam
+title: "[[serializable-snapshot-isolation]] exam: Serializable snapshot isolation"
+intro: |
+  This module's lessons show SSI as the optimistic road to serializability: transactions run on their
+  snapshots with no read locks, and the server aborts one at commit only when the schedule they produced
+  was not serializable. The practical part rebuilds the Postgres labs -- write skew allowed then
+  forbidden, the predicate locks and the pivot abort, and the abort cost measured against blocking.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-optimistic
+    question: 'What makes serializable snapshot isolation optimistic rather than pessimistic?'
+    options:
+      - text: 'It lets every transaction run on its own snapshot with no read locks and checks serializability at commit, aborting a transaction only when the schedule turned out non-serializable'
+        correct: true
+      - 'It takes read and write locks like two-phase locking but releases them earlier than 2PL does'
+      - 'It assumes every transaction will conflict and funnels them into a single serial queue'
+      - 'It never aborts a transaction; it blocks the conflicting one until the first commits'
+    explain: 'Pessimistic control prevents a bad schedule from forming by blocking, and pays with waiting and deadlocks. SSI runs on snapshot isolation with no read locks, so nothing waits, and refuses to commit a schedule that turned out non-serializable. The price is a 40001 at commit that must be retried.'
+
+  - id: e-si-allows-writeskew
+    question: 'Two transactions under REPEATABLE READ each read ''two doctors on call'', each set a different doctor off call, and both commit, leaving zero on call. Why does snapshot isolation allow this?'
+    options:
+      - text: 'The two writes touch different rows, so there is no write-write conflict, and snapshot isolation keeps no record of what either transaction read'
+        correct: true
+      - 'Snapshot isolation is not a real isolation level, so it enforces nothing'
+      - 'Postgres silently downgraded both transactions to read committed'
+      - 'The first commit blocked the second until it was safe'
+    explain: 'This is write skew. The damage runs entirely through reads: each transaction read a row the other was about to invalidate. Because the two writes hit different rows there is no write-write conflict, and snapshot isolation tracks writes but not reads, so it sees nothing wrong and commits both.'
+
+  - id: e-40001-retry
+    question: 'Under SERIALIZABLE one transaction commits and the other returns ERROR: could not serialize access due to read/write dependencies among transactions. What should the application do?'
+    options:
+      - text: 'Retry the whole aborted transaction from BEGIN; the 40001 means it lost a race, not that its logic is wrong'
+        correct: true
+      - 'Log the error and move on, since one transaction did commit'
+      - 'Lower the isolation level to READ COMMITTED and run it again'
+      - 'Reconnect, because a 40001 means the database connection is broken'
+    explain: 'A serialization failure is the server asking you to run the transaction again: the work was fine but the concurrent schedule was not serializable. The retry usually succeeds because the competitor is gone. Lowering the level would silently reintroduce the write skew SERIALIZABLE was asked to prevent.'
+
+  - id: e-when-aborted
+    question: 'In the SERIALIZABLE run, when does the losing transaction find out it has been aborted?'
+    options:
+      - text: 'At its COMMIT, after both transactions already ran every statement without blocking'
+        correct: true
+      - 'The moment it runs its UPDATE, which blocks until the other transaction finishes'
+      - 'At BEGIN, because SSI pre-declares the conflict'
+      - 'Never; the transaction hangs until a timeout fires'
+    explain: 'The point of optimistic control is that nothing waits. Both transactions ran their SELECT and their UPDATE at full speed with no lock contention, and the conflict was detected and acted on only at commit. Under two-phase locking the second UPDATE would have blocked immediately.'
+
+  - id: e-block-vs-abort
+    question: 'The lesson sums up the design bet as ''blocking spends time; aborting spends work''. What does that mean for SSI versus two-phase locking?'
+    options:
+      - text: 'A blocked transaction waits and then resumes, costing time but wasting no work; an aborted transaction throws away its completed work and the retry redoes it, so SSI trades waiting for wasted work'
+        correct: true
+      - 'SSI spends more memory, while locking spends more CPU, and neither wastes work'
+      - 'Blocking and aborting cost the same, so the choice is purely stylistic'
+      - 'Aborting is always cheaper than blocking, so SSI is strictly faster'
+    explain: 'Two-phase locking makes a conflicting transaction wait in a queue and then run, so it spends time but never discards work. SSI lets everything run and aborts the loser at commit, discarding completed work that the retry must redo. The bet pays off when conflicts are rare and the discarded work is almost never real.'
+
+  - id: e-must-retry
+    question: 'Why must every serializable transaction be wrapped in a retry loop?'
+    options:
+      - text: 'SSI keeps its guarantee by aborting a transaction at commit through no fault of the code, so without a retry the routine 40001 becomes a user-visible failure the moment there is concurrency'
+        correct: true
+      - 'Because the first attempt always fails and the second always succeeds'
+      - 'Because the retry loop is what raises the isolation level to SERIALIZABLE'
+      - 'Only read-only serializable transactions need to be retried'
+    explain: 'Any serializable transaction can be cancelled at commit when the concurrent schedule is not serializable. That abort is the mechanism working, not a bug, so the correct response is to run the whole thing again. A serializable application with no retry loop is broken under load.'
+
+  - id: e-si-catches
+    question: 'Snapshot isolation already handles two of the three serialization-graph edge types. Which ones, and which is it blind to?'
+    options:
+      - text: 'It handles write-read (snapshots hide uncommitted writes) and write-write (the second writer fails with a concurrent-update error); it is blind to the read-write dependency'
+        correct: true
+      - 'It handles read-write and write-write, and is blind to write-read'
+      - 'It handles all three, which is why SSI only adds performance, not correctness'
+      - 'It handles only write-write, and is blind to both read edges'
+    explain: 'A consistent snapshot means a transaction never reads another transaction''s uncommitted write, and a concurrent-update failure catches two writers to the same row. Those cover the write-read and write-write edges. The read-write edge is invisible because snapshot isolation keeps no record of what each transaction read.'
+
+  - id: e-rw-dependency
+    question: 'What is a read-write (rw) dependency from T1 to T2, and why must T1 come before T2 in any serial order?'
+    options:
+      - text: 'T1 read an old version of a row that T2 then wrote a newer version of; T1 never saw T2''s change, so in any equivalent serial order T1 must precede T2'
+        correct: true
+      - 'T1 and T2 wrote the same row, so the later write wins and T2 must come first'
+      - 'T1 read a row T2 had already committed, so T2 must precede T1'
+      - 'T1 and T2 ran at different isolation levels, which forces an order'
+    explain: 'A read-write dependency, or rw-antidependency, means T1 read the data as it was and T2 changed it afterward, so T1 acted on a world before T2''s write. Any serial order equivalent to that schedule must therefore place T1 first. These are the edges SSI''s new machinery exists to track.'
+
+  - id: e-pivot
+    question: 'What is the dangerous structure SSI looks for, and which transaction does it abort?'
+    options:
+      - text: 'A pivot -- one transaction with both an incoming and an outgoing rw-dependency, two consecutive rw-edges meeting at it; SSI aborts the pivot'
+        correct: true
+      - 'Any single rw-dependency between two transactions; SSI aborts the reader'
+      - 'A full cycle in the serialization graph, which SSI builds and inspects on every commit'
+      - 'Two transactions writing the same row; SSI aborts the later writer'
+    explain: 'Fekete''s theorem says every non-serializable SI schedule contains two consecutive rw-edges meeting at one transaction. That transaction -- one rw-edge in, one out -- is the pivot, and cancelling it breaks the only structure that could close into a cycle. SSI never builds the full graph.'
+
+  - id: e-siread-locks
+    question: 'A serializable SELECT leaves SIReadLock rows in pg_locks. What are they and what do they cost concurrent transactions?'
+    options:
+      - text: 'Predicate locks recording what the transaction read; they take no exclusive access and block nobody, but let the server notice a later writer that forms an rw-dependency'
+        correct: true
+      - 'Exclusive locks on the rows read, which block any writer until the transaction commits'
+      - 'Row-level shared locks that block writers but not readers'
+      - 'Advisory locks the application took explicitly'
+    explain: 'Despite the word lock, SIReadLocks block nothing -- they are bookkeeping that notes what a serializable transaction read, at tuple, page or relation granularity. Their only job is to let the server later detect a writer touching something this transaction had read, which is one rw-edge. This is why SSI needs no read locks that block writers.'
+
+  - id: e-false-positive
+    question: 'Why can SSI abort a transaction whose schedule would actually have been serializable?'
+    options:
+      - text: 'The dangerous structure is necessary but not sufficient for a cycle; SSI aborts on the structure alone to avoid building the full graph, so a structure that never closes into a cycle still triggers an abort'
+        correct: true
+      - 'It never does; SSI aborts only genuinely non-serializable schedules'
+      - 'Because the predicate locks expire and the server has to guess'
+      - 'Because the two transactions happened to use different snapshots'
+    explain: 'The theorem guarantees every cycle contains the dangerous structure, not that every dangerous structure is a cycle. Confirming an actual cycle would need the full serialization graph SSI is avoiding, so it over-aborts on the pattern alone, producing false positives. Serializable workloads therefore see more 40001s than there are truly broken moments.'
+
+  - id: e-false-positive-trade
+    question: 'Why is aborting conservatively -- accepting false positives -- the right trade for SSI?'
+    options:
+      - text: 'A false abort costs only a retry, while missing a true cycle costs a corrupt database, so over-aborting is the safe direction to be wrong in'
+        correct: true
+      - 'False positives are free because Postgres retries the transaction automatically'
+      - 'There is no trade; a longer timeout removes the false positives entirely'
+      - 'Under-aborting is safe because a missed cycle repairs itself at the next commit'
+    explain: 'The cheap, local check cannot tell a real cycle from a structure that never closes, so SSI plays safe. The asymmetry justifies it: a wrongly aborted transaction is just retried, whereas a wrongly committed non-serializable schedule corrupts data. You cannot tune the false positives away, only reduce how often the structure forms.'
+
+  - id: e-granularity
+    question: 'A serializable transaction reads one row with WHERE id = 500. Why does it matter whether that read uses the primary-key index or a sequential scan?'
+    options:
+      - text: 'An index scan takes a predicate lock on just the matching entries; a sequential scan reads the whole table and locks the whole relation, so any writer to any row of the table forms an rw-edge and causes false conflicts'
+        correct: true
+      - 'A sequential scan is faster, so it holds the predicate lock for less time'
+      - 'Index scans take no predicate locks, so they are always serializable-safe'
+      - 'Scan type affects only query speed, never the predicate lock'
+    explain: 'Predicate-lock granularity follows how the data was read. An index point-read can lock only the matching tuple and index entries, so only a writer to that row forms an edge. A sequential scan takes a relation-level predicate lock, so any writer to the table becomes a conflict, inventing rw-edges that match no real dependency.'
+
+  - id: e-index-your-reads
+    question: 'What is the concrete rule the granularity result gives for writing serializable code?'
+    options:
+      - text: 'Index your serializable reads: a missing index widens the predicate lock to the whole relation and turns unrelated writers into false conflicts and extra aborts'
+        correct: true
+      - 'Drop indexes on serializable tables so predicate locks stay at the relation level'
+      - 'Always force a sequential scan so the lock granularity is predictable'
+      - 'Raise the isolation level above SERIALIZABLE to avoid predicate locks'
+    explain: 'A missing index does not just slow the query; it makes a point-read into a sequential scan, which widens the predicate lock from a tuple to the whole relation and manufactures false rw-edges from writers that never touched the row read. Indexing serializable reads keeps the predicate lock narrow and the false-positive rate down.'
+
+  - id: e-fekete
+    question: 'Fekete and colleagues proved the theorem SSI rests on. What does it say about every non-serializable snapshot-isolation schedule?'
+    options:
+      - text: 'It contains at least two rw-dependency edges, and they are consecutive, meeting at a single pivot transaction'
+        correct: true
+      - 'It contains at least one write-write conflict that snapshot isolation missed'
+      - 'It contains a cycle made only of write-read edges'
+      - 'It can always be repaired by retrying any one of its transactions'
+    explain: 'The theorem is what lets SSI replace an expensive global cycle search with a cheap local pattern: since every cycle must include two consecutive rw-edges through one transaction, finding that pivot is enough. No pivot means no cycle means the schedule is serializable.'
+
+  - id: e-detail-reason
+    question: 'When SSI cancels a write-skew transaction, the error''s DETAIL line reads ''Reason code: Canceled on identification as a pivot''. What is that line naming?'
+    options:
+      - text: 'The mechanism itself: the aborted transaction was identified as the pivot of a dangerous structure -- two rw-edges meeting at it -- and cancelled to break the only possible cycle'
+        correct: true
+      - 'A deadlock between the two transactions, with this one chosen as the victim'
+      - 'A write-write conflict on the same row that both transactions updated'
+      - 'A snapshot-too-old error caused by holding the transaction open too long'
+    explain: 'Each transaction read the set the other was about to change, so an rw-edge formed in each direction, both meeting at the transaction committing second. The DETAIL line names that transaction as the pivot. The server watched the two edges form through the predicate locks and acted the moment the pattern was complete.'
+
+  - id: e-ssi-low
+    question: 'Under low contention, why does SSI run at nearly the speed of plain snapshot isolation?'
+    options:
+      - text: 'It takes no read locks and almost never aborts, so there is no blocking and no wasted work -- only the small, non-blocking predicate-lock bookkeeping'
+        correct: true
+      - 'It downgrades to read committed automatically when it detects low contention'
+      - 'It pre-acquires all locks at BEGIN, so there is no contention later'
+      - 'It batches transactions and commits them together'
+    explain: 'SSI''s cost is aborts, and under low contention aborts almost never happen, so the retry spend is near zero. The rest of the time it runs on snapshot isolation with no read locks, so readers and writers never queue. The only residual cost is the predicate-lock bookkeeping, which is small and blocks nobody.'
+
+  - id: e-ssi-high
+    question: 'Under high contention, what makes SSI degrade, and how does pessimistic locking differ?'
+    options:
+      - text: 'SSI throws away and retries conflicting transactions (plus some false positives), so wasted work piles up; pessimistic locking blocks instead, so a queued transaction resumes rather than restarting and wastes no work'
+        correct: true
+      - 'SSI deadlocks more often than locking, which is its only extra cost'
+      - 'SSI holds read locks longer, so it blocks more than locking does'
+      - 'There is no difference; both abort at the same rate under contention'
+    explain: 'Every SSI abort discards completed work and the retry redoes it, so as the conflict rate rises the wasted work grows, made worse by conservative false positives. Pessimistic locking never discards work: a blocked transaction waits and resumes from where it waited, so under heavy contention it can do less total work.'
+
+  - id: e-forupdate-zero
+    question: 'In the benchmark, why does the high-contention SELECT FOR UPDATE run record zero serialization failures?'
+    options:
+      - text: 'FOR UPDATE takes a row lock, so concurrent workers block and run one at a time instead of racing; no transaction is ever cancelled -- it serializes by waiting, not by aborting'
+        correct: true
+      - 'FOR UPDATE runs at a weaker isolation level that cannot fail'
+      - 'FOR UPDATE skips the read-modify-write, so there is nothing to conflict'
+      - 'The workers happened not to overlap during that run'
+    explain: 'SELECT FOR UPDATE is two-phase locking on the named row: the first worker locks it and every other worker blocks until the holder commits, then re-reads the current value and proceeds. Because access is serialized by blocking, no transaction''s work is ever invalidated, so there are no 40001s -- the cost moved from retries to waiting.'
+
+  - id: e-choose-rule
+    question: 'You have a read-heavy OLTP workload with occasional conflicts and a few very hot rows whose transactions do expensive, non-idempotent work. What is the sound choice?'
+    options:
+      - text: 'SERIALIZABLE as the default for its no-blocking reads and cheap retries, with SELECT FOR UPDATE on the specific hot rows where a retry would be expensive'
+        correct: true
+      - 'READ COMMITTED everywhere, to avoid any aborts'
+      - 'Two-phase locking everywhere, since any conflict means SSI is the wrong tool'
+      - 'SERIALIZABLE everywhere with no retry loop, since conflicts are only occasional'
+    explain: 'SSI fits the read-heavy, low-to-moderate-contention majority: no read locks, high throughput, clean code with one retry loop. On hot rows where a retry throws away expensive or non-idempotent work, blocking is cheaper than restarting, so take the lock pessimistically there. SERIALIZABLE without a retry loop is broken under load.'
+
+  - id: e-no-weaker-level
+    question: 'Under heavy contention the 40001 aborts are frequent. Why is dropping to REPEATABLE READ or READ COMMITTED the wrong way to make them stop?'
+    options:
+      - text: 'A weaker level does not remove the conflict; it stops the server telling you about it, reintroducing the write skew and lost updates the stronger level was preventing'
+        correct: true
+      - 'A weaker level is slower under contention, so throughput would drop further'
+      - 'Postgres forbids changing the isolation level once a workload has aborted'
+      - 'The aborts would simply move to the weaker level unchanged'
+    explain: 'The abort is the server keeping a promise, not the problem. Lowering the level silently brings back exactly the anomalies the earlier modules showed. If the retry rate is too high, reduce contention -- shard the hot row, shorten transactions -- rather than dropping the guarantee.'
+
+  - id: e-same-correctness
+    question: 'In the read-modify-write benchmark, the SSI side retries and the pessimistic side blocks. What do they have in common at the end of every run?'
+    options:
+      - text: 'Both reach the correct final count; the retries and the blocking each prevent the lost update, so they buy the same correctness and differ only in how much work they burn'
+        correct: true
+      - 'Both leave the counter short by the number of aborts, which must be replayed'
+      - 'Only the pessimistic side is correct; the SSI side loses one increment per abort'
+      - 'Both leave the counter correct only when contention is low'
+    explain: 'The retries on the SSI side and the blocking on the pessimistic side both stop the naive read-modify-write from losing an increment, so every run ends at the right total. The two approaches reach the same guarantee; the only difference is whether they spend the contention on wasted work or on waiting.'
+
+  - id: e-crossover
+    question: 'How do the costs of SSI and two-phase locking behave as contention rises, and what is the crossover?'
+    options:
+      - text: 'SSI''s cost grows with the conflict rate as wasted work piles up, while locking pays even at zero conflict but grows gently since no work is thrown away; somewhere the wasted-work curve crosses the queuing curve and locking does less total work'
+        correct: true
+      - 'Both costs are flat, so there is no crossover and the choice never changes'
+      - 'Locking''s cost grows faster, so SSI always wins past the crossover'
+      - 'SSI is free at every contention level, so there is no point where locking wins'
+    explain: 'A blocked transaction eventually runs; it does not restart, so locking wastes nothing and its cost grows slowly, though it is paid even when conflicts are rare because read locks still queue. SSI wastes a whole transaction''s work on every abort, so its cost climbs with the conflict rate until it crosses the locking curve.'
+
+  - id: e-no-read-locks
+    question: 'What is the single mechanism difference that lets SSI reach serializability without ever blocking a read or a write?'
+    options:
+      - text: 'It takes no read locks: it records reads as predicate locks that block nobody and uses them at commit to find the rw-dependency, instead of holding shared locks that make writers wait'
+        correct: true
+      - 'It takes read locks but releases them before the write phase begins'
+      - 'It serializes all reads through a single global lock taken at BEGIN'
+      - 'It copies every row it reads into the transaction so no lock is needed'
+    explain: 'Two-phase locking blocks because a read takes a shared lock that stops a writer. SSI replaces that with non-blocking predicate locks that merely record what was read, and does the conflict check at commit. Nothing waits on a read or a write; the whole cost is deferred to an abort that must be retried.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start Postgres in the background, named `pg`, with trust auth so no password is needed, from the `postgres:17` image.'
+    accept:
+      - docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+    pattern: '^docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17$'
+    explain: 'The SSI labs run Postgres 17 with trust authentication so the containerised `psql -U postgres` connects without a password; -d detaches so the command returns.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before using Postgres, wait up to 60 seconds for it to accept connections, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec pg pg_isready -q" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec pg pg_isready -q"'
+    pattern: '^wait-for ("docker exec pg pg_isready -q" --timeout 60|--timeout 60 "docker exec pg pg_isready -q")$'
+    explain: 'pg_isready reports when the server is ready; wait-for polls it and fails loudly if it never comes up, instead of betting a fixed sleep on how fast Postgres starts.'
+
+  - id: e-cmd-begin-serializable
+    kind: command
+    question: 'Open a transaction at the isolation level that is serializable snapshot isolation.'
+    accept:
+      - BEGIN ISOLATION LEVEL SERIALIZABLE;
+    pattern: '^BEGIN ISOLATION LEVEL SERIALIZABLE;$'
+    explain: 'SERIALIZABLE is SSI on Postgres: it runs on a snapshot like repeatable read but tracks read-write dependencies and aborts a pivot rather than letting a non-serializable schedule commit.'
+
+  - id: e-cmd-begin-rr
+    kind: command
+    question: 'Open a transaction at the level that is plain snapshot isolation on Postgres, which allows write skew.'
+    accept:
+      - BEGIN ISOLATION LEVEL REPEATABLE READ;
+    pattern: '^BEGIN ISOLATION LEVEL REPEATABLE READ;$'
+    explain: 'Postgres''s REPEATABLE READ is true snapshot isolation: a frozen snapshot that stops lost updates but still allows write skew, which is what SERIALIZABLE adds the detection for.'
+
+  - id: e-cmd-count-oncall
+    kind: command
+    question: 'From the host, print just the number of on-call doctors in the `doctors` table, as a bare value.'
+    accept:
+      - docker exec pg psql -U postgres -tAc "SELECT count(*) FROM doctors WHERE on_call"
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT count\(\*\) FROM doctors WHERE on_call"$'
+    explain: 'The -tAc flags print a tuples-only, unaligned single value with no header, so the count comes back as a plain number you can compare or capture.'
+
+  - id: e-cmd-siread-count
+    kind: command
+    question: 'Count the predicate (SIReadLock) locks currently held, as a bare value, to confirm a serializable read left some.'
+    accept:
+      - docker exec pg psql -U postgres -tAc "SELECT count(*) FROM pg_locks WHERE mode = 'SIReadLock'"
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT count\(\*\) FROM pg_locks WHERE mode = ''SIReadLock''"$'
+    explain: 'SIReadLock rows in pg_locks are the predicate locks a serializable transaction leaves; counting them shows the server is recording what the transaction read, which is how it later finds an rw-edge.'
+
+  - id: e-cmd-reset-oncall
+    kind: command
+    question: 'Reset every doctor back to on call between runs, quietly.'
+    accept:
+      - docker exec pg psql -U postgres -q -c "UPDATE doctors SET on_call = true"
+    pattern: '^docker exec pg psql -U postgres -q -c "UPDATE doctors SET on_call = true"$'
+    explain: 'The labs rerun the same interleave several times, so each run starts from both doctors on call; -q keeps the command quiet.'
+
+  - id: e-cmd-for-update
+    kind: command
+    question: 'In the pessimistic benchmark, read row 1 of `ctr` while taking the row lock that makes other workers wait.'
+    accept:
+      - SELECT n FROM ctr WHERE id=1 FOR UPDATE;
+      - SELECT n FROM ctr WHERE id = 1 FOR UPDATE;
+    pattern: '^SELECT n FROM ctr WHERE id ?= ?1 FOR UPDATE;$'
+    explain: 'FOR UPDATE is two-phase locking on the named row: it locks the row at read time so concurrent workers block instead of racing, which is why that run records no serialization failures.'
+
+  - id: e-cmd-read-ctr
+    kind: command
+    question: 'From the host, print the value of the `ctr` counter at row 1, as a bare value.'
+    accept:
+      - docker exec pg psql -U postgres -tAc "SELECT n FROM ctr WHERE id = 1"
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT n FROM ctr WHERE id = 1"$'
+    explain: 'Reading the counter after a benchmark run confirms the invariant that both the retry side and the blocking side reach the correct total, never a lost increment.'
+
+  - id: e-cmd-rm-pg
+    kind: command
+    question: 'Tear the Postgres container down at the end of a lab.'
+    accept:
+      - docker rm -f pg
+    pattern: '^docker rm -f pg$'
+    explain: 'docker rm -f stops and removes the container in one step so the next lab starts from a clean node with no leftover `pg`.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module on the one sandbox node: a single Postgres container with
+    a seeded table, driven by background sessions that interleave their statements. The transient
+    outcome is captured with `cap` so the checks assert an invariant -- the broken or preserved result,
+    the pivot abort, the serialization-failure counts -- rather than racing the live interleave.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-write-skew-both-ways
+      title: "Write skew, allowed then forbidden"
+      goal: |
+        The setup has brought up a Postgres container `pg` with a `doctors(name, on_call)` table holding
+        `alice` and `bob`, both on call. Work in `/home/learner/lab/ssi/exam-optimistic`.
+
+        Reproduce write skew under snapshot isolation, then show SERIALIZABLE forbids it, capturing the
+        evidence of each run rather than racing the live interleave in a check.
+
+        1. Reset both doctors on call. Run two transactions under `REPEATABLE READ` that each read the
+           count of on-call doctors, then set a different doctor off call, interleaved so both reads land
+           before either write. After they finish, read the on-call count and capture event `si` with
+           `oncall=<n>`.
+        2. Reset both doctors on call. Run the identical interleaving under `SERIALIZABLE`. One session
+           will fail at commit. Capture event `ser` with `oncall=<n>` for the final count, and event
+           `abort` with `got=1` if either session's output contained `could not serialize` (`got=0`
+           otherwise).
+
+        Capture with `cap <event> k=v`.
+      hints:
+        - "Feed each session over time: ( { printf 'BEGIN ...'; printf 'SELECT ...'; sleep 2; printf 'UPDATE ...'; printf 'COMMIT;'; } | docker exec -i pg psql -U postgres -q > a.out 2>&1 ) & then run B the same way and wait."
+        - "Start session B with a short sleep (sleep 0.5) so both SELECTs land before either UPDATE."
+        - "After the SERIALIZABLE run, grep the two .out files for 'could not serialize' to set got=1 or got=0."
+      folder: /home/learner/lab/ssi/exam-optimistic
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/ssi/exam-optimistic
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q" --timeout 60
+        docker exec -i pg psql -U postgres -q <<'SQL'
+        CREATE TABLE doctors (name text PRIMARY KEY, on_call boolean NOT NULL);
+        INSERT INTO doctors VALUES ('alice', true), ('bob', true);
+        SQL
+      checks:
+        - name: "snapshot isolation allowed write skew: zero doctors on call"
+          run: assert-evidence si --where oncall=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "SERIALIZABLE preserved the invariant: one doctor still on call"
+          run: assert-evidence ser --where oncall=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "SERIALIZABLE aborted one transaction with a serialization failure"
+          run: assert-evidence abort --where got=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/ssi/exam-optimistic
+        docker exec pg psql -U postgres -q -c "UPDATE doctors SET on_call = true"
+        ( { printf "BEGIN ISOLATION LEVEL REPEATABLE READ;\nSELECT count(*) FROM doctors WHERE on_call;\n"; sleep 2; printf "UPDATE doctors SET on_call = false WHERE name = 'alice';\nCOMMIT;\n"; } | docker exec -i pg psql -U postgres -q > a.out 2>&1 ) &
+        ( { sleep 0.5; printf "BEGIN ISOLATION LEVEL REPEATABLE READ;\nSELECT count(*) FROM doctors WHERE on_call;\n"; sleep 2; printf "UPDATE doctors SET on_call = false WHERE name = 'bob';\nCOMMIT;\n"; } | docker exec -i pg psql -U postgres -q > b.out 2>&1 ) &
+        wait
+        cap si oncall=$(docker exec pg psql -U postgres -tAc "SELECT count(*) FROM doctors WHERE on_call")
+        docker exec pg psql -U postgres -q -c "UPDATE doctors SET on_call = true"
+        ( { printf "BEGIN ISOLATION LEVEL SERIALIZABLE;\nSELECT count(*) FROM doctors WHERE on_call;\n"; sleep 2; printf "UPDATE doctors SET on_call = false WHERE name = 'alice';\nCOMMIT;\n"; } | docker exec -i pg psql -U postgres -q > a.out 2>&1 ) &
+        ( { sleep 0.5; printf "BEGIN ISOLATION LEVEL SERIALIZABLE;\nSELECT count(*) FROM doctors WHERE on_call;\n"; sleep 2; printf "UPDATE doctors SET on_call = false WHERE name = 'bob';\nCOMMIT;\n"; } | docker exec -i pg psql -U postgres -q > b.out 2>&1 ) &
+        wait
+        cap ser oncall=$(docker exec pg psql -U postgres -tAc "SELECT count(*) FROM doctors WHERE on_call")
+        if grep -q "could not serialize" a.out b.out; then cap abort got=1; else cap abort got=0; fi
+
+    - id: p-read-the-pivot
+      title: "Predicate locks, then the pivot abort"
+      goal: |
+        The setup has brought up a Postgres container `pg` with a `doctors(name, on_call)` table holding
+        `alice` and `bob`, both on call. Work in `/home/learner/lab/ssi/exam-structure`.
+
+        Show that a serializable read leaves predicate locks, and that two reads-then-writes produce a
+        pivot abort.
+
+        1. Start a serializable transaction that runs `SELECT count(*) FROM doctors WHERE on_call` and
+           holds for a few seconds. While it is open, from another connection count the `SIReadLock`
+           rows in `pg_locks`. Capture event `predicate` with `locks=1` if that count is at least one
+           (`locks=0` otherwise).
+        2. Reset both doctors on call, then run the two serializable transactions interleaved so both
+           reads land before either write and each writes a different doctor. One will fail at commit.
+           Capture event `pivot` with `got=1` if either session's output contained
+           `Canceled on identification as a pivot` (`got=0` otherwise), and event `final` with
+           `oncall=<count of on-call doctors>` afterward.
+
+        Capture with `cap <event> k=v`.
+      hints:
+        - "Hold the read's transaction open with a server-side pg_sleep (BEGIN; SELECT ...; SELECT pg_sleep(8); COMMIT; run in the background), then poll pg_locks from another docker exec until an SIReadLock shows up -- a server-side sleep keeps the window open regardless of docker-exec startup lag."
+        - "Count predicate locks: docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_locks WHERE mode = 'SIReadLock'\" -- use the number to decide locks=1 or locks=0."
+        - "For the pivot, grep the two .out files for 'Canceled on identification as a pivot' and cap got accordingly."
+      folder: /home/learner/lab/ssi/exam-structure
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/ssi/exam-structure
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q" --timeout 60
+        docker exec -i pg psql -U postgres -q <<'SQL'
+        CREATE TABLE doctors (name text PRIMARY KEY, on_call boolean NOT NULL);
+        INSERT INTO doctors VALUES ('alice', true), ('bob', true);
+        SQL
+      checks:
+        - name: "the serializable read left at least one predicate (SIReadLock) lock"
+          run: assert-evidence predicate --where locks=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the second committer was cancelled as a pivot"
+          run: assert-evidence pivot --where got=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the invariant held: one doctor still on call"
+          run: assert-evidence final --where oncall=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/ssi/exam-structure
+        ( docker exec pg psql -U postgres -q -c "BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT count(*) FROM doctors WHERE on_call; SELECT pg_sleep(8); COMMIT;" >/dev/null 2>&1 ) &
+        n=0
+        for i in $(seq 1 30); do
+          n=$(docker exec pg psql -U postgres -tAc "SELECT count(*) FROM pg_locks WHERE mode = 'SIReadLock'")
+          [ "$n" -ge 1 ] && break
+          sleep 0.3
+        done
+        if [ "$n" -ge 1 ]; then cap predicate locks=1; else cap predicate locks=0; fi
+        wait
+        docker exec pg psql -U postgres -q -c "UPDATE doctors SET on_call = true"
+        ( { printf "BEGIN ISOLATION LEVEL SERIALIZABLE;\nSELECT count(*) FROM doctors WHERE on_call;\n"; sleep 2; printf "UPDATE doctors SET on_call = false WHERE name = 'alice';\nCOMMIT;\n"; } | docker exec -i pg psql -U postgres -q > a.out 2>&1 ) &
+        ( { sleep 0.5; printf "BEGIN ISOLATION LEVEL SERIALIZABLE;\nSELECT count(*) FROM doctors WHERE on_call;\n"; sleep 2; printf "UPDATE doctors SET on_call = false WHERE name = 'bob';\nCOMMIT;\n"; } | docker exec -i pg psql -U postgres -q > b.out 2>&1 ) &
+        wait
+        if grep -q "Canceled on identification as a pivot" a.out b.out; then cap pivot got=1; else cap pivot got=0; fi
+        cap final oncall=$(docker exec pg psql -U postgres -tAc "SELECT count(*) FROM doctors WHERE on_call")
+
+    - id: p-measure-the-tradeoff
+      title: "Count the aborts each way wins or loses"
+      goal: |
+        The setup has brought up a Postgres container `pg` with a `ctr(id, n)` table of eight rows all at
+        zero. Work in `/home/learner/lab/ssi/exam-tradeoff`.
+
+        Run a concurrent read-modify-write workload three ways and capture the serialization-failure
+        count of each, so the invariants are asserted on the evidence rather than on a live race. Use 4
+        workers doing 5 increments each, with a short wait between the read and the write so the
+        transactions overlap.
+
+        - `ssi low`: under SERIALIZABLE, each worker increments its own row (ids 1..4). Expect no aborts.
+        - `ssi high`: under SERIALIZABLE, all workers increment row 1. Expect aborts and retries.
+        - `pess high`: under READ COMMITTED with `SELECT ... FOR UPDATE`, all workers increment row 1.
+          Expect no aborts (it blocks instead).
+
+        Reset the relevant rows to zero before each run. For every serialization failure a worker hits
+        (its output contains `could not serialize`), emit one `cap` line -- `cap ssi_low_abort`,
+        `cap ssi_high_abort`, or `cap pess_high_abort` accordingly.
+      hints:
+        - "A worker runs { printf '%b' \"$first\"; sleep 0.2; printf '%b' \"$second\"; } | docker exec -i pg psql -U postgres -v ON_ERROR_STOP=1 -q 2>&1; check $? and grep the output for 'could not serialize' to retry and cap the abort."
+        - "Run 4 workers in the background in a loop and wait; for 'high' every worker uses id=1, for 'low' worker w uses id=w."
+        - "assert-evidence <event> --count 0 asserts no such line exists; --min 1 asserts at least one."
+      folder: /home/learner/lab/ssi/exam-tradeoff
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/ssi/exam-tradeoff
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q" --timeout 60
+        docker exec -i pg psql -U postgres -q <<'SQL'
+        CREATE TABLE ctr (id int PRIMARY KEY, n int NOT NULL);
+        INSERT INTO ctr SELECT g, 0 FROM generate_series(1, 8) g;
+        SQL
+      checks:
+        - name: "SSI under low contention produced no serialization failures"
+          run: assert-evidence ssi_low_abort --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "SSI under high contention produced at least one serialization failure"
+          run: assert-evidence ssi_high_abort --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "SELECT FOR UPDATE under high contention produced no serialization failures"
+          run: assert-evidence pess_high_abort --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/ssi/exam-tradeoff
+        run() {
+          mode=$1; cont=$2; ev=$3
+          WORKERS=4; ITERS=5
+          worker() {
+            w=$1
+            if [ "$cont" = high ]; then row=1; else row=$w; fi
+            if [ "$mode" = ssi ]; then
+              first="BEGIN ISOLATION LEVEL SERIALIZABLE;\nSELECT n FROM ctr WHERE id=$row;\n"
+            else
+              first="BEGIN;\nSELECT n FROM ctr WHERE id=$row FOR UPDATE;\n"
+            fi
+            second="UPDATE ctr SET n = n + 1 WHERE id=$row;\nCOMMIT;\n"
+            i=0
+            while [ $i -lt $ITERS ]; do
+              while :; do
+                out=$( { printf '%b' "$first"; sleep 0.2; printf '%b' "$second"; } | docker exec -i pg psql -U postgres -v ON_ERROR_STOP=1 -q 2>&1)
+                if [ $? -eq 0 ]; then break; fi
+                case "$out" in
+                  *"could not serialize"*) cap ${ev}_abort w=$w ;;
+                  *) echo "unexpected: $out" >&2; break ;;
+                esac
+              done
+              i=$((i+1))
+            done
+          }
+          w=1; while [ $w -le $WORKERS ]; do worker $w & w=$((w+1)); done
+          wait
+        }
+        docker exec pg psql -U postgres -q -c "UPDATE ctr SET n = 0"
+        run ssi low ssi_low
+        docker exec pg psql -U postgres -q -c "UPDATE ctr SET n = 0"
+        run ssi high ssi_high
+        docker exec pg psql -U postgres -q -c "UPDATE ctr SET n = 0"
+        run pess high pess_high

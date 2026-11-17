@@ -1,0 +1,484 @@
+id: containers-as-nodes-exam
+title: "[[containers-as-nodes]] exam: Containers as nodes"
+intro: |
+  This module's lessons pin down the course model: a node is a Docker container, isolated where a node
+  must be isolated but sharing the host's one kernel and one disk, found by name on a user-defined
+  bridge, and described as a whole cluster in one Compose file. The practical part rebuilds those labs:
+  two containers that prove the isolation and the shared kernel, a bridge that resolves one node to
+  another by name, and a three-role Compose cluster brought up as one unit.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-node-is-container
+    question: 'In this course, what does a lesson mean when it says "start a three-node cluster"?'
+    options:
+      - text: 'Start three Docker containers on the one sandbox box; each container plays the part of a node, with its own name, address and role'
+        correct: true
+      - 'Provision three separate virtual machines, each booting its own kernel'
+      - 'Start three processes inside one container, each pretending to be a node'
+      - 'Rent three physical servers and join them into a cluster'
+    explain: 'The course fakes nodes with containers so a whole cluster fits on one sandbox machine. Each container has its own process table, hostname and filesystem, so it reasons like a machine, and the nodes talk only over a network you can shape and cut.'
+
+  - id: e-what-is-shared
+    question: 'Two containers act as two nodes on the box. Which pair of things do they genuinely share rather than each having its own?'
+    options:
+      - text: 'The host''s single Linux kernel and the host''s single disk, so there is one free-space pool behind both filesystems'
+        correct: true
+      - 'Their process tables and their root filesystems'
+      - 'Their hostnames and their network interfaces'
+      - 'Nothing at all -- containers are fully independent machines'
+    explain: 'Namespaces give each container its own process table, hostname, mounts and network view, so those are private. But a container does not boot a kernel, and its filesystem layers live on the host disk, so the kernel and the disk are the shared infrastructure.'
+
+  - id: e-the-seam
+    question: 'Why does this course treat a kernel-level experiment inside one container as dangerous in a way a real cluster would not be?'
+    options:
+      - text: 'Every container''s syscalls go through the one shared host kernel, so wedging or corrupting it from inside a container crashes the whole box and takes every other node down with it'
+        correct: true
+      - 'Containers cannot make system calls at all, so any kernel operation is undefined behaviour'
+      - 'Each container boots its own kernel, and swapping it confuses Docker''s bookkeeping'
+      - 'The experiment would affect only that one container, which wastes the lesson'
+    explain: 'On a real cluster of separate machines, one node abusing its kernel is one node''s crash. Here there is a single kernel behind all the containers, so a stunt that panics it takes down the box and every node at once. The shared disk has the same seam: one container filling it starves them all.'
+
+  - id: e-uname-same
+    question: 'Running `uname -r` on the host and inside each container prints the identical string. What does that prove?'
+    options:
+      - text: 'There is only one kernel; a container does not boot a kernel, it is a set of processes the host kernel isolates with namespaces and limits with cgroups'
+        correct: true
+      - 'Docker copied the host kernel into each container''s image'
+      - 'The containers negotiated a common kernel version at startup'
+      - 'The three machines happen to run the same kernel release by coincidence'
+    explain: 'The image ships a userland -- ls, sh, a libc -- but never a kernel. Every container''s system calls are served by the one host kernel, which is exactly why the release string reads the same everywhere.'
+
+  - id: e-pid-one
+    question: 'Inside `n1` the `tail` process is PID 1, and inside `n2` a different `tail` is also PID 1. Why?'
+    options:
+      - text: 'Each container has its own PID namespace -- a private process table numbered from 1 -- so neither can see the other''s processes or the host''s'
+        correct: true
+      - 'Both containers share one process table, so PID 1 is the same process seen twice'
+      - 'Docker renumbers every container''s first process to 1 after the fact'
+      - 'PID 1 is reserved for Docker, and tail only appears to hold it'
+    explain: 'A private PID namespace gives each container a process table that starts at 1 as if nothing else on the box exists. That isolation is one of the three properties -- own processes, own name, own files -- that make a container reason like a machine.'
+
+  - id: e-note-isolated
+    question: 'You write `/note` inside `n1` and `cat /note` inside `n2` fails with "No such file or directory". What does this show?'
+    options:
+      - text: 'Each container has its own mount namespace and root filesystem assembled from the image, so a write in one is invisible in the other'
+        correct: true
+      - 'The write to n1 failed silently, so the file never existed anywhere'
+      - 'n2 can see the file but lacks permission to read it'
+      - 'Docker syncs filesystems lazily, so n2 will see the file after a delay'
+    explain: 'The file lives in n1''s filesystem and nowhere else. A separate mount namespace per container is what lets "node A cannot read node B''s disk" hold, which is a property a real node must have.'
+
+  - id: e-shared-disk
+    question: 'Two containers run `df -P /` and report the same free-space number. What is the consequence for a lab that writes a huge file inside one of them?'
+    options:
+      - text: 'Every container''s filesystem layers draw from the host''s one free-space pool, so filling it from inside one container starves every other container and the host at the same moment'
+        correct: true
+      - 'Only that container runs out of space; the others have their own quota'
+      - 'Docker grows the pool automatically, so no container ever runs out'
+      - 'The write is rejected because containers may not write large files'
+    explain: 'The filesystem views are separate but the free space is one shared tank under /var/lib/docker. On a real cluster one node filling its disk is one node''s problem; here it is everyone''s, which is why the course is careful about labs that write a lot.'
+
+  - id: e-why-containers
+    question: 'Why can the course run a dozen "nodes" on one modest box?'
+    options:
+      - text: 'A container costs a process and some bookkeeping, not a whole virtual machine with its own kernel and RAM carved out'
+        correct: true
+      - 'Docker compresses each node''s kernel so twelve fit in the memory of one'
+      - 'The nodes take turns running, so only one is ever active at a time'
+      - 'The box has twelve CPUs, one dedicated to each node'
+    explain: 'Because a container shares the host kernel and is isolated only by namespaces and cgroups, it is cheap -- a set of processes, not a booted machine. That cheapness is the gift the shared kernel gives you, and the seam it opens is the price.'
+
+  - id: e-clock-seam
+    question: 'A later part of the course moves a container''s clock to simulate skew with a time-faking library loaded into that container''s processes. Why a library rather than just setting the container''s clock?'
+    options:
+      - text: 'The clock is a property of the one shared kernel, so there is no per-container kernel clock to set; the fake has to live in the container''s own processes'
+        correct: true
+      - 'Setting the clock requires root, which containers never have'
+      - 'A library is faster than changing the system clock'
+      - 'Docker forbids reading the clock from inside a container'
+    explain: 'Anything that is really the kernel''s -- the clock it keeps, the modules it loads, its version -- is shared, not per-node. You cannot give one container a different kernel clock because there is only one kernel, so skew is faked in userland.'
+
+  - id: e-default-vs-userdefined
+    question: 'You start two containers with plain `docker run` and no `--network`, and one cannot reach the other by name. What is the cause and the fix?'
+    options:
+      - text: 'They are on the default bridge, which has no embedded DNS for container names; create a user-defined bridge network and attach both containers to it'
+        correct: true
+      - 'Docker''s DNS is misconfigured globally; restart the daemon to repair it'
+      - 'You must add each container''s IP to the other''s /etc/hosts by hand after every start'
+      - 'Container names resolve only if the containers were started in one command'
+    explain: 'Containers with no --network land on the pre-existing default bridge, which assigns addresses but runs no name resolution. Name-based discovery is a feature of user-defined bridges, which run an embedded DNS server, so the fix is to put both containers on a network of your own.'
+
+  - id: e-embedded-dns
+    question: 'Inside a container on a user-defined bridge, what turns the name `web` into an address, and where does the query go?'
+    options:
+      - text: 'Docker''s embedded DNS server, reached at the fixed address 127.0.0.11 listed as the nameserver in the container''s /etc/resolv.conf'
+        correct: true
+      - 'The host''s /etc/hosts, which Docker keeps in sync with every container name'
+      - 'A subnet broadcast that every container answers for its own name'
+      - 'The public DNS resolver on the internet, which Docker registers the names with'
+    explain: 'Each container on a user-defined network gets a resolv.conf pointing its nameserver at 127.0.0.11, an embedded server that knows every container name on the network and forwards anything else upstream. Because it answers from live container state, the name maps to whatever address the target holds now.'
+
+  - id: e-name-tracks-container
+    question: 'Why wire a cluster by name instead of by the IP address a container gets at startup?'
+    options:
+      - text: 'An address is assigned at start and changes on restart, so a cluster wired by IP breaks the first time a node bounces; the name resolves through the embedded DNS to the current address on every lookup'
+        correct: true
+      - 'IP addresses are slower to connect to than names'
+      - 'Docker hides container IP addresses from other containers for security'
+      - 'Names are easier to type, but either one works equally well in production'
+    explain: 'The IP is an accident of a particular start. The whole reason to reach nodes by name is that the embedded DNS resolves the name from current state, so a restarted node comes back on a new address and its callers are none the wiser.'
+
+  - id: e-restart-ip
+    question: 'You wire `app` to talk to `cache` by name. `cache` restarts and comes back with a different IP. What happens to `app`?'
+    options:
+      - text: 'Nothing breaks: the name `cache` resolves through the embedded DNS to the new IP on the next lookup, so app keeps working without any change'
+        correct: true
+      - 'app keeps hitting the old IP until you edit its configuration'
+      - 'The name becomes permanently unresolvable because DNS cached the old address'
+      - 'Docker refuses to restart cache because app depends on its address'
+    explain: 'This is the entire point of reaching nodes by name. The embedded DNS resolves from current container state, so the next lookup returns the new address and app never notices. A cluster wired by hardcoded IP would break here.'
+
+  - id: e-stray-default-bridge
+    question: 'A container `stray` is started with no `--network` and runs `ping web`, where `web` is on a user-defined bridge. The lookup fails with "bad address". Why?'
+    options:
+      - text: 'stray is on the default bridge, which serves no container names at all -- even two containers both on the default bridge cannot resolve each other by name'
+        correct: true
+      - 'web is busy and dropped the ping, which ping reports as a bad address'
+      - 'stray lacks permission to resolve names until it is given a capability'
+      - 'web and stray are on different subnets, which blocks all name lookups'
+    explain: 'Name resolution between containers is a feature of user-defined networks only. On the default bridge there is nothing serving names, so the lookup of web has nowhere to go and fails before any packet is sent.'
+
+  - id: e-network-create-what
+    question: 'What does `docker network create appnet` actually make, per the lesson''s inspect of its driver and scope?'
+    options:
+      - text: 'A bridge-driver, local-scope network -- a software switch living on this one box, to which attached containers get a virtual interface and an address on its subnet'
+        correct: true
+      - 'A connection to an external physical switch on the lab network'
+      - 'An overlay network spanning several hosts in a swarm'
+      - 'A DNS zone with no packet-forwarding of its own'
+    explain: 'The inspect shows driver bridge and scope local: a bridge network is just a software switch on the box. Containers attached to it reach each other, and nothing reaches in from outside unless you publish a port.'
+
+  - id: e-getent-matches
+    question: 'Inside `caller`, `getent hosts web` returns the same address that `docker inspect` reports for `web`. What does that agreement tell you about the name?'
+    options:
+      - text: 'The name is not magic text; it is a DNS record resolved by the embedded server to the container''s current IP'
+        correct: true
+      - 'The name is a static alias written into /etc/hosts at build time'
+      - 'getent and docker inspect both read a config file you must keep in sync'
+      - 'The two tools agree only by coincidence on this particular run'
+    explain: 'getent run inside caller asks the embedded DNS, and it returns exactly the address docker inspect reads from live state. The name resolving to the real current IP is what makes name-based discovery survive restarts.'
+
+  - id: e-fix-not-hosts
+    question: 'A beginner''s two containers "cannot see each other" by name. What is the correct fix, and what is the fragile non-fix?'
+    options:
+      - text: 'Correct: create a user-defined bridge and attach both containers. Fragile: adding /etc/hosts entries by hand, because addresses change on restart'
+        correct: true
+      - 'Correct: hardcode each container''s IP in the other''s config. Fragile: using a user-defined network'
+      - 'Correct: restart the Docker daemon. Fragile: creating a network'
+      - 'Correct: publish every container''s ports to the host. Fragile: using service names'
+    explain: 'The embedded DNS on a user-defined bridge is what serves the names, so putting both containers on one is the fix every cluster in the course starts with. Hand-edited /etc/hosts entries rot the moment an address changes, which is exactly what the DNS avoids.'
+
+  - id: e-service-is-node
+    question: 'In a Compose file, what does one entry under `services:` correspond to in this course''s cluster model?'
+    options:
+      - text: 'One node -- a role in the cluster -- which Compose runs as a container with the given image, command and labels'
+        correct: true
+      - 'One physical machine that Compose provisions in the cloud'
+      - 'One network that the other services attach to'
+      - 'One shell command that runs once and exits'
+    explain: 'Each key under services: is a node, defined declaratively with its image, command and labels, and Compose turns each into a container on the project''s shared network. The whole cluster still runs as containers on the one box.'
+
+  - id: e-compose-discovery
+    question: 'Two services `gateway` and `store` in the same Compose project, with no `networks:` block declared. How does gateway reach store?'
+    options:
+      - text: 'By the service name `store`: Compose puts every service on the project''s default user-defined network, whose embedded DNS resolves service names'
+        correct: true
+      - 'It cannot, because without a networks block the services are isolated'
+      - 'Only by store''s IP address, which gateway must be told at startup'
+      - 'Through the host network, by publishing store''s port and hitting localhost'
+    explain: 'Compose creates a default network -- a user-defined bridge -- for every project and attaches all services, so name resolution works without a networks block. gateway reaches store by the literal service name, resolved by the same embedded DNS as a hand-made bridge.'
+
+  - id: e-roles-labels
+    question: 'You inherit a running cluster and want to know what each node is for without reading the Compose file. What lets you classify a node by role from the outside?'
+    options:
+      - text: 'The `role` label stamped on each container, readable with `docker inspect`, because Compose applies a service''s labels to its container'
+        correct: true
+      - 'Nothing -- a node''s purpose exists only in the Compose file and is lost once it runs'
+      - 'The container''s IP address, whose last octet encodes the role'
+      - 'The exit code of the container''s main process'
+    explain: 'Labels declared on a service are applied to its container, so `role: edge` in the file becomes a label you read from outside with docker inspect. That is why recording a node''s purpose as a label is worth the two lines: scripts, monitoring and humans can classify the live cluster without the blueprint.'
+
+  - id: e-project-name
+    question: 'The Compose file begins `name: shop`. What does that top-level key do?'
+    options:
+      - text: 'It names the whole cluster -- the project -- so every service in the file is grouped and addressed as `shop`, and comes up and down as one unit'
+        correct: true
+      - 'It sets the hostname every service will report'
+      - 'It names the single container the file produces'
+      - 'It is a comment with no effect on how Compose runs'
+    explain: 'The project name groups the services into one named cluster. It is why `docker compose ls` shows the cluster as a single entry and why `docker compose down` can take the whole thing -- nodes and network -- down together.'
+
+  - id: e-scale-flag
+    question: 'You run `docker compose up -d --scale worker=3` on a project whose `worker` had one node. What happens, and what is this the seed of?'
+    options:
+      - text: 'Compose starts two more worker containers, named shop-worker-1, -2, -3, all on the same network and all reachable under the `worker` name -- the seed of horizontal scaling'
+        correct: true
+      - 'Compose replaces the one worker with a single bigger container'
+      - 'Compose errors, because a service maps to exactly one container'
+      - 'Compose starts three new projects, one per worker'
+    explain: 'A role is not limited to one node. The scale flag runs several containers for the same service, all discoverable under the service name, which is mechanically what the later load-balancing and sharding parts do with real services behind the role.'
+
+  - id: e-compose-down
+    question: 'Why does `docker compose down` leave nothing running, with nothing to remember to clean up by hand?'
+    options:
+      - text: 'The whole cluster is one project, so down removes every node and the project''s network together as a unit'
+        correct: true
+      - 'down stops the containers but leaves the network, which you remove separately'
+      - 'down only pauses the project; a separate command deletes it'
+      - 'down removes the containers only if they were started in the same terminal'
+    explain: 'Because the project groups the services and their default network, tearing the project down takes all of it at once. That one-command teardown is the other half of the one-command bring-up, and it is why the blueprint lives in a file rather than in shell history.'
+
+  - id: e-no-networks-block
+    question: 'Why do the Compose clusters in this course leave out a `networks:` block entirely?'
+    options:
+      - text: 'Compose already gives every project a default user-defined network and attaches all services to it, so service-name resolution works out of the box'
+        correct: true
+      - 'A networks block is required, but the course omits it to save space in the file'
+      - 'Without a networks block the services share the host''s network namespace'
+      - 'The default network has no DNS, so omitting the block disables name resolution'
+    explain: 'Leaving out the networks block is the common, correct case: the project''s default network is a user-defined bridge with embedded DNS, so services reach each other by name. You add a networks block only when you want extra networks or finer isolation.'
+
+  - id: e-cmd-run-n1
+    kind: command
+    question: 'Start a container named `n1` in the background from the `alpine:3.21` image, running `tail -f /dev/null` so it stays alive doing nothing.'
+    accept:
+      - docker run -d --name n1 alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name n1 alpine:3\.21 tail -f /dev/null$'
+    explain: 'tail -f /dev/null is a process that does nothing forever, so the container keeps running; -d detaches so the command returns instead of blocking.'
+
+  - id: e-cmd-uname
+    kind: command
+    question: 'Print the kernel release string that container `n1` is running on, so you can compare it with the host''s -- the proof that a container borrows the host kernel.'
+    accept:
+      - docker exec n1 uname -r
+      - docker container exec n1 uname -r
+    pattern: '^docker (container )?exec n1 uname -r$'
+    explain: 'The release prints the same for the host and both containers because there is only one kernel; a container never boots its own.'
+
+  - id: e-cmd-hostname
+    kind: command
+    question: 'Ask container `n2` what hostname it calls itself, to show it has its own UTS namespace.'
+    accept:
+      - docker exec n2 hostname
+      - docker container exec n2 hostname
+    pattern: '^docker (container )?exec n2 hostname$'
+    explain: 'Each container gets a private UTS namespace, so n1 and n2 report different hostnames even though they share one kernel.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the user-defined bridge network `appnet` that the cluster''s containers will share for name resolution.'
+    accept:
+      - docker network create appnet
+    pattern: '^docker network create appnet$'
+    explain: 'A user-defined bridge runs an embedded DNS server, which is what lets containers on it reach each other by name rather than by IP.'
+
+  - id: e-cmd-reach-by-name
+    kind: command
+    question: 'From the `caller` container, fetch `http://web/` by name and print the page body, using wget quietly to standard output.'
+    accept:
+      - docker exec caller wget -q -O- http://web/
+    pattern: '^docker exec caller wget -q -O- http://web/$'
+    explain: 'caller and web are on the same user-defined bridge, so the literal name web resolves through the embedded DNS and the page comes back with no address typed anywhere.'
+
+  - id: e-cmd-getent
+    kind: command
+    question: 'From inside `caller`, look up the address the name `web` resolves to, to confirm it matches web''s real container IP.'
+    accept:
+      - docker exec caller getent hosts web
+    pattern: '^docker exec caller getent hosts web$'
+    explain: 'getent hosts web queries the embedded DNS and returns the current address, which agrees with docker inspect because the name is a live DNS record, not static text.'
+
+  - id: e-cmd-restart
+    kind: command
+    question: 'Restart the `web` container so its IP can change, to show the name still finds it afterward.'
+    accept:
+      - docker restart web
+    pattern: '^docker restart web$'
+    explain: 'After a restart web may come back on a new address, but the next lookup of the name resolves to the new IP, so callers keep working.'
+
+  - id: e-cmd-compose-up
+    kind: command
+    question: 'From the directory holding the Compose file, bring the whole cluster up in the background.'
+    accept:
+      - docker compose up -d
+    pattern: '^docker compose up -d$'
+    explain: 'One command creates the project''s default network and every service as a container; -d runs them in the background so the command returns.'
+
+  - id: e-cmd-scale
+    kind: command
+    question: 'Bring the cluster up (detached) while scaling the `worker` role to three nodes.'
+    accept:
+      - docker compose up -d --scale worker=3
+    pattern: '^docker compose up -d --scale worker=3$'
+    explain: 'The scale flag starts several containers for one service, all on the project network and all reachable under the worker name -- the seed of horizontal scaling.'
+
+  - id: e-cmd-down
+    kind: command
+    question: 'Tear the whole Compose cluster down -- every node and the project network -- as one unit.'
+    accept:
+      - docker compose down
+    pattern: '^docker compose down$'
+    explain: 'Because the cluster is one project, down removes all its containers and its network together, leaving nothing running to clean up by hand.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module on the one sandbox node. Setup leaves the starting state
+    visibly incomplete, so the checks fail until you build the thing the lesson built.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-node-is-a-container
+      title: "Two containers, two nodes, one kernel"
+      goal: |
+        Stand up the isolation-and-sharing lab from the first lesson. Both nodes run the `alpine:3.21`
+        image with the command `tail -f /dev/null`, and you prove a container is a machine where it must
+        be and borrows the host where it cannot help it.
+
+        1. Run a container named `n1` and a container named `n2`, both from `alpine:3.21` running
+           `tail -f /dev/null`.
+        2. Inside `n1`, write the exact line `only n1 knows this` to the file `/note`.
+
+        The end state: `n1` and `n2` are running with their own hostnames, they report the identical
+        host kernel release, and `/note` exists in `n1` but not in `n2`.
+      hints:
+        - "Start each node detached: docker run -d --name n1 alpine:3.21 tail -f /dev/null, and the same for n2."
+        - "Write the note from inside n1: docker exec n1 sh -c 'echo \"only n1 knows this\" > /note'."
+        - "The hostnames differ because each container has its own UTS namespace; the kernel release matches because there is only one kernel."
+      setup: |
+        docker rm -f n1 n2 >/dev/null 2>&1 || true
+      checks:
+        - name: "the two nodes have their own hostnames"
+          run: h=$(docker exec n1 hostname 2>/dev/null); test -n "$h" && test "$h" != "$(docker exec n2 hostname 2>/dev/null)" && echo DIFFER
+          expect: DIFFER
+          within: 15
+        - name: "both nodes report the identical host kernel"
+          run: k=$(docker exec n1 uname -r 2>/dev/null); test -n "$k" && test "$k" = "$(docker exec n2 uname -r 2>/dev/null)" && echo SHARED
+          expect: SHARED
+          within: 15
+        - name: "the note lives in n1 and nowhere in n2"
+          run: test "$(docker exec n1 cat /note 2>/dev/null)" = "only n1 knows this" && docker exec n2 sh -c 'test ! -f /note' && echo ISOLATED
+          expect: ISOLATED
+          within: 15
+      solution: |
+        docker run -d --name n1 alpine:3.21 tail -f /dev/null
+        docker run -d --name n2 alpine:3.21 tail -f /dev/null
+        docker exec n1 sh -c 'echo "only n1 knows this" > /note'
+
+    - id: p-reach-by-name
+      title: "Wire two nodes and reach one by name"
+      goal: |
+        Build a two-node cluster on a network of your own and reach one node from the other by name, no
+        address typed anywhere.
+
+        1. Create a user-defined bridge network named `shopnet`.
+        2. On it, run a container named `edge` that serves the text `edge up` on port 80 (a tiny busybox
+           httpd is enough), and a container named `probe` from `alpine:3.21` that stays alive doing
+           nothing.
+        3. From `probe`, fetch `http://edge/` by name and confirm `edge up` comes back.
+
+        Wait for the service to be ready rather than sleeping, and do not hardcode an IP address.
+      hints:
+        - "Create the network first with docker network create shopnet, then pass --network shopnet to both docker run commands."
+        - "A one-liner server: -w /www and sh -c 'echo \"edge up\" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www'."
+        - "wait-for \"docker exec probe wget -q -T 2 -O- http://edge/\" --timeout 30 blocks until the name resolves and the page is served."
+      setup: |
+        docker rm -f edge probe >/dev/null 2>&1 || true
+        docker network rm shopnet >/dev/null 2>&1 || true
+      checks:
+        - name: "shopnet is a user-defined bridge"
+          run: docker network inspect shopnet --format '{{.Driver}}'
+          expect: bridge
+          within: 15
+        - name: "probe reaches edge by name over HTTP"
+          run: docker exec probe wget -q -T 3 -O- http://edge/
+          expect: edge up
+          within: 20
+        - name: "the name edge resolves to edge's real container IP"
+          run: ip=$(docker inspect -f '{{.NetworkSettings.Networks.shopnet.IPAddress}}' edge 2>/dev/null); test -n "$ip" && test "$ip" = "$(docker exec probe getent hosts edge 2>/dev/null | awk '{print $1}')" && echo MATCH
+          expect: MATCH
+          within: 20
+      solution: |
+        docker network create shopnet
+        docker run -d --name edge --network shopnet -w /www alpine:3.21 \
+          sh -c 'echo "edge up" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www'
+        docker run -d --name probe --network shopnet alpine:3.21 tail -f /dev/null
+        wait-for "docker exec probe wget -q -T 2 -O- http://edge/" --timeout 30
+
+    - id: p-compose-roles
+      title: "Stand up a three-role cluster with Compose"
+      goal: |
+        Describe a whole cluster in one Compose file and bring it up as a unit.
+
+        Write a file named `compose.yaml` in `/home/learner/lab/exam-cluster` that describes a cluster
+        named `mart` with three services, each using image `alpine:3.21` and the command
+        `tail -f /dev/null`:
+
+        - `gateway`, carrying a label `role` with value `edge`
+        - `worker`, carrying a label `role` with value `compute`
+        - `store`, carrying a label `role` with value `data`
+
+        Then bring the cluster up in the background. All three nodes must be running, must reach each
+        other by service name on the project''s default network, and must carry their role labels. Do
+        not declare a `networks:` block.
+      folder: /home/learner/lab/exam-cluster
+      hints:
+        - "The top-level key name: mart sets the project name; under services:, each node is a key with image, command and a labels block."
+        - "A label is written as role: edge, indented under a labels: key on the service."
+        - "Bring it up with docker compose up -d run from the folder that holds compose.yaml."
+      setup: |
+        mkdir -p /home/learner/lab/exam-cluster
+        cd /home/learner/lab/exam-cluster
+        docker compose -p mart down >/dev/null 2>&1 || true
+        rm -f compose.yaml compose.yml docker-compose.yml
+      checks:
+        - name: "the cluster runs exactly the three named services"
+          run: cd /home/learner/lab/exam-cluster && docker compose ps --status running --format '{{.Service}}' | sort -u | paste -sd, -
+          expect: gateway,store,worker
+          within: 20
+        - name: "gateway reaches store by service name"
+          run: cd /home/learner/lab/exam-cluster && docker compose exec -T gateway ping -c 1 -W 2 store >/dev/null 2>&1 && echo OK
+          expect: OK
+          within: 20
+        - name: "the gateway node carries role=edge, read from the outside"
+          run: cd /home/learner/lab/exam-cluster && docker inspect -f '{{index .Config.Labels "role"}}' "$(docker compose ps -q gateway)"
+          expect: edge
+          within: 20
+        - name: "the store node carries role=data"
+          run: cd /home/learner/lab/exam-cluster && docker inspect -f '{{index .Config.Labels "role"}}' "$(docker compose ps -q store)"
+          expect: data
+          within: 20
+      solution: |
+        cd /home/learner/lab/exam-cluster
+        cat > compose.yaml <<'EOF'
+        name: mart
+
+        services:
+          gateway:
+            image: alpine:3.21
+            command: tail -f /dev/null
+            labels:
+              role: edge
+          worker:
+            image: alpine:3.21
+            command: tail -f /dev/null
+            labels:
+              role: compute
+          store:
+            image: alpine:3.21
+            command: tail -f /dev/null
+            labels:
+              role: data
+        EOF
+        docker compose up -d

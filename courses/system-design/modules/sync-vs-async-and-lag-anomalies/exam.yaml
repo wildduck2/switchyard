@@ -1,0 +1,544 @@
+id: sync-vs-async-and-lag-anomalies-exam
+title: "[[sync-vs-async-and-lag-anomalies]] exam: Replication lag and its anomalies"
+intro: |
+  This module measures replication lag two honest ways, holds the lag window open with the WAL
+  replay-pause lever, and reproduces the three reader-facing anomalies -- read-your-writes,
+  monotonic reads, and consistent prefix. The practical part rebuilds the primary-and-standby lab to
+  capture a lag window, break and then enforce read-your-writes by LSN, and make a reader see time run
+  backwards across two followers.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-lag-definition
+    question: 'On a healthy asynchronous single-leader setup under no particular load, what is the replication lag?'
+    options:
+      - text: 'A small but non-zero amount almost all the time, because the follower applies each write a little after the leader acknowledges it -- zero only in the instants nothing is in flight'
+        correct: true
+      - 'Exactly zero, because a correctly configured follower is an identical copy of the leader at all times'
+      - 'Unbounded, because asynchronous replication makes no promise and the follower may never catch up'
+      - 'Negative, because the follower is reading ahead of the leader''s write position'
+    explain: 'Asynchronous means the leader acknowledges before the follower has the write, so there is always a window, however brief, in which the leader has a change the follower does not. On an idle system that window is a few milliseconds and the measured lag hovers near zero, which is exactly why lag bugs hide in quiet environments.'
+
+  - id: e-sync-vs-async-cost
+    question: 'What is the trade a synchronous leader makes compared with an asynchronous one?'
+    options:
+      - text: 'A synchronous leader waits for the follower before acknowledging, buying durability at the price of latency; an asynchronous leader acknowledges on its own disk and ships afterwards, buying latency at the price of a gap'
+        correct: true
+      - 'A synchronous leader is faster because it does not wait, while an asynchronous one blocks on every write'
+      - 'A synchronous leader never has lag and an asynchronous one never loses a write; neither has a downside'
+      - 'A synchronous leader replicates in bytes and an asynchronous one replicates in rows, which is the only difference'
+    explain: 'The synchronous leader puts the follower on the commit path, so the client waits for the slowest follower every time but the write is on the follower before the client is told done. The asynchronous leader returns as soon as its own disk has the write, which is quick but leaves the lag window the rest of this module is about.'
+
+  - id: e-lag-units
+    question: 'You want a single number to graph and alert on that reflects what users actually feel from a lagging replica. Which is the best choice?'
+    options:
+      - text: 'Seconds behind: how old the follower''s most recently applied transaction is, from now() minus pg_last_xact_replay_timestamp(), because it is in the units a user experiences'
+        correct: true
+      - 'Bytes of WAL between the leader''s current LSN and the follower''s replayed LSN, because bytes are exact'
+      - 'The number of connected followers in pg_stat_replication, because more followers means more lag'
+      - 'The leader''s transactions-per-second, because that is the load causing the lag'
+    explain: 'Both the byte distance and the time distance are honest measurements, but the one that maps to the user complaint -- I saved it and it is not there -- is time. Bytes are useful for capacity (is the backlog growing, will a slot fill the disk) but they do not tell you how far in the past a reader lands.'
+
+  - id: e-stat-replication
+    question: 'You run SELECT replay_lag FROM pg_stat_replication on the primary. Where does that row come from and what does replay_lag mean?'
+    options:
+      - text: 'It is the leader''s view of one connected follower, reported back by that follower; replay_lag is the wall-clock time between a transaction committing on the leader and becoming visible on that follower'
+        correct: true
+      - 'It is the follower''s own local view of itself, so it is only accurate on the standby, not the primary'
+      - 'It is the time since the follower last connected, so a long-lived connection always shows a large replay_lag'
+      - 'It is the number of WAL bytes the follower still has to replay, despite the name'
+    explain: 'pg_stat_replication lives on the primary and has one row per follower currently streaming; the LSNs and lag intervals are what each follower reports back up the connection. replay_lag is a time interval that measures visibility delay, commit-on-leader to applied-on-this-follower. When the follower disconnects, its row vanishes.'
+
+  - id: e-pause-lever
+    question: 'Why does the module use pg_wal_replay_pause() on the follower to study the anomalies, rather than only adding network delay with netsim?'
+    options:
+      - text: 'Pausing replay freezes the follower at a known LSN while the leader runs ahead, giving a deterministic, repeatable lag window a check can grade; network delay makes lag grow but by a timing-dependent amount a check would race'
+        correct: true
+      - 'Pausing replay loses data, which is what the anomalies require, whereas network delay does not'
+      - 'netsim cannot shape a database connection, only HTTP, so it has no effect on Postgres replication'
+      - 'pg_wal_replay_pause() is faster to type than a netsim command'
+    explain: 'The pause lever turns a race into an experiment. The follower keeps receiving WAL -- nothing is lost -- but stops applying it, so its visible state is pinned while you write into the gap on the leader. The same anomaly reproduces every run, so a check asserting on captured evidence is stable.'
+
+  - id: e-receive-vs-replay
+    question: 'While replay is paused on the follower, how do pg_last_wal_receive_lsn() and pg_last_wal_replay_lsn() behave, and what is the gap between them?'
+    options:
+      - text: 'The receive LSN keeps moving as records arrive, the replay LSN is frozen because nothing is being applied, and the distance between them is the lag, held open by hand'
+        correct: true
+      - 'Both freeze together, because pausing replay also stops the follower receiving WAL'
+      - 'Both keep moving, because pausing replay only hides the data from reads but still applies it'
+      - 'The replay LSN moves and the receive LSN freezes, which is why the follower still shows fresh data'
+    explain: 'The WAL receiver keeps appending incoming bytes so the receive LSN advances and nothing is lost, while the startup process is paused so the replay LSN stays put. pg_wal_lsn_diff of the two is exactly the backlog the follower has received but not yet applied.'
+
+  - id: e-self-healing
+    question: 'Lag opens under a write burst and then disappears on its own a little later. Why is that self-healing behaviour a trap?'
+    options:
+      - text: 'Lag heals once the write rate drops below the follower''s replay rate, so it vanishes in a quiet staging environment and reappears under production load, which is where the anomalies finally bite'
+        correct: true
+      - 'It heals by discarding the un-replayed WAL, so every burst silently loses writes'
+      - 'It heals only if you drop and recreate the follower, so it is not really automatic'
+      - 'It heals because the follower switches to synchronous replication during the burst'
+    explain: 'Nothing is lost -- the follower drains the backlog and catches up once the pressure is off. The danger is that a lag bug never shows up in a quiet test environment and always shows up when the system is busy, which is exactly when a lagging replica serves minutes-old reads.'
+
+  - id: e-ryw-definition
+    question: 'What exactly does read-your-writes (read-after-write) consistency promise?'
+    options:
+      - text: 'If a user has made a write, that same user''s later reads will reflect it; it says nothing about how promptly the user sees other users'' writes'
+        correct: true
+      - 'Every user sees every write as soon as it is committed on the leader'
+      - 'All followers are kept byte-for-byte identical to the leader at all times'
+      - 'A read always returns the value with the highest timestamp across the whole cluster'
+    explain: 'The guarantee is deliberately per-user and per-their-own-data. That narrowness is what makes it affordable: you do not have to make any follower globally current, only ensure this reader is not shown a state older than their own last write.'
+
+  - id: e-ryw-cause
+    question: 'A user updates their profile on the leader and the immediate reload shows the old value. Nothing is corrupted. What happened?'
+    options:
+      - text: 'The write went to the leader and the reload was routed to a follower that had not yet replayed the write; both nodes are correct and the routing failed to account for lag'
+        correct: true
+      - 'The UPDATE silently failed on the leader, so there was never a new value to read'
+      - 'The follower is corrupted and must be rebuilt from a fresh base backup'
+      - 'Two users wrote at once and one overwrote the other'
+    explain: 'This is pure routing-versus-lag. The leader took the write; the reload read a follower still inside the lag window, so it honestly returned the pre-write state. The defect is that the reader''s own write and own read were sent to nodes that disagreed, with nothing ensuring the read node was current enough.'
+
+  - id: e-ryw-leader-fix
+    question: 'One fix routes a user''s reads of their own data to the leader for a window after they write. What is the main cost, and why is the window scoped tightly?'
+    options:
+      - text: 'The leader serves some read load -- the very load the follower was added to shed -- so you limit it to this user, their own rows, and a short post-write window to keep most reads on followers'
+        correct: true
+      - 'It makes writes slower because the leader must now replicate synchronously'
+      - 'It permanently disables the follower, so it no longer helps with anything'
+      - 'It can lose the user''s write if the leader fails before the read'
+    explain: 'Reading from the leader guarantees read-your-writes trivially, because the leader always has the user''s latest write. The price is that those reads no longer offload to the follower, so you scope it: only the writer, only the rows they could have just written, only for a window after a write.'
+
+  - id: e-ryw-lsn-fix
+    question: 'The scalable fix captures the write''s LSN as a token and only reads from a follower whose replay position is at or past it. Why does this keep reads on followers while still honouring read-your-writes?'
+    options:
+      - text: 'The token names the exact point the reader must not read behind; any follower already past that LSN provably contains the reader''s write, so reads go to any such follower and only stall when no follower has caught up yet'
+        correct: true
+      - 'The token forces all followers to replay faster, eliminating lag entirely'
+      - 'The token is a lock that blocks other users from writing until the reader has read'
+      - 'The token makes the follower read from the leader instead of its own storage'
+    explain: 'The LSN is a small opaque high-water mark: you have seen up to here, do not show this reader anything older. A follower whose pg_last_wal_replay_lsn() is at or past the token has definitely applied the write, so serving the read from it satisfies read-your-writes without touching the leader.'
+
+  - id: e-mono-definition
+    question: 'What does monotonic reads guarantee, and how does it rank against read-your-writes and eventual consistency?'
+    options:
+      - text: 'A user''s successive reads never move backwards in time (though both may be stale); it is stronger than eventual consistency and weaker than read-your-writes'
+        correct: true
+      - 'A user''s reads are always the current value on the leader; it is the strongest guarantee of the three'
+      - 'A user always sees their own writes; it is just another name for read-your-writes'
+      - 'All users see writes in the same order; it is weaker than eventual consistency'
+    explain: 'Monotonic reads forbids going backwards, nothing more: both reads may be behind the leader as long as the second is not older than the first. It is weaker than read-your-writes, which also requires you to see your own writes, and stronger than eventual consistency, which permits backwards reads entirely.'
+
+  - id: e-mono-two-followers
+    question: 'Why can a monotonic-reads violation not happen if a user reads the same single follower twice?'
+    options:
+      - text: 'A single follower applies the WAL in order and its replayed position only moves forward, so a later read of it can never reflect an earlier state than an earlier read'
+        correct: true
+      - 'A single follower is always perfectly in sync with the leader, so there is no staleness to go backwards from'
+      - 'Postgres locks the row across the two reads, preventing any change'
+      - 'It can happen on a single follower too, whenever the leader rolls back a transaction'
+    explain: 'One follower''s state is a monotonically advancing prefix of the leader''s history: it never un-applies WAL, so whatever it showed you once it will still show (or something newer) next time. The violation needs two followers at different lag, with the second read landing on the one further behind.'
+
+  - id: e-mono-pin-vs-lsn
+    question: 'Pinning a user to one follower fixes monotonic reads cheaply. What case does the LSN high-water-mark fix handle that pinning does not?'
+    options:
+      - text: 'Failover: if the pinned follower dies and the user is repinned to one further behind, pinning lets them go backwards once, whereas refusing any follower behind the last LSN shown never does'
+        correct: true
+      - 'Pinning cannot handle more than one user at a time, while the LSN fix can'
+      - 'The LSN fix eliminates replication lag, which pinning leaves in place'
+      - 'Pinning requires synchronous replication and the LSN fix does not'
+    explain: 'Pinning works because one follower only moves forward, but that breaks the moment the user is moved to a different follower on failover or rebalancing. Tracking the LSN of the newest data the user was shown and refusing any follower behind it is a property of position, not identity, so it survives repinning.'
+
+  - id: e-mono-mechanism
+    question: 'A user''s first read was served from a follower at replay LSN X. What rule makes their subsequent reads monotonic across any follower?'
+    options:
+      - text: 'Remember X as a per-user high-water mark and serve the next read only from a follower whose replay LSN is at or past X, falling back to another follower or the leader otherwise'
+        correct: true
+      - 'Serve the next read only from a follower whose replay LSN is strictly less than X, to balance load'
+      - 'Serve the next read from whichever follower has the lowest current load, ignoring LSN'
+      - 'Block all writes on the leader until every follower has replayed past X'
+    explain: 'X is the newest point this user has been shown. A follower at or past X has applied everything the user already saw, so reading from it cannot move them backwards; a follower behind X might, so it is refused. This is the same high-water-mark idea as read-your-writes, applied to reads.'
+
+  - id: e-prefix-definition
+    question: 'What does consistent prefix reads guarantee?'
+    options:
+      - text: 'If writes happen in a certain order, every reader sees them in that order -- what a reader sees is always a prefix of the true history, never a later event without the earlier ones it followed'
+        correct: true
+      - 'Every reader always sees the most recent write, with no staleness'
+      - 'A user always sees their own writes immediately'
+      - 'Writes are applied on every follower at exactly the same wall-clock instant'
+    explain: 'Consistent prefix reads is about order, not freshness. A reader may be far behind, but whatever they see is a prefix of the real sequence of writes: they can be missing the latest events, but never see a later event while missing an earlier one it depended on, which is what rules out seeing an answer before its question.'
+
+  - id: e-prefix-partitions
+    question: 'Why can a consistent-prefix violation not occur when reading a single follower of a single leader, but can occur with sharding?'
+    options:
+      - text: 'One follower applies one ordered WAL, so its state is always a prefix of the leader''s history; sharding splits writes across independently-replicated partitions with no single order, so one shard''s follower can be caught up while another''s lags'
+        correct: true
+      - 'A single follower uses synchronous replication, which shards cannot'
+      - 'Sharding corrupts the WAL, which single-leader replication does not'
+      - 'It can occur on a single follower too, whenever two transactions commit in the same millisecond'
+    explain: 'With one leader and one follower there is exactly one log replayed in order, so applying a later record implies having applied every earlier one. The violation needs the history split into independent streams, so the shard holding the effect can run ahead of the shard holding the cause. This is why the anomaly is a direct consequence of partitioning.'
+
+  - id: e-prefix-fix
+    question: 'Two causally-related writes on two shards produce a prefix violation. What is the cheap, honest fix, and why not just make the shards replicate in lockstep?'
+    options:
+      - text: 'Co-locate causally-related writes on the same partition so they share one ordered stream; lockstep replication would destroy the independent scaling that is the whole reason to shard'
+        correct: true
+      - 'Switch both shards to synchronous replication, which removes all lag everywhere'
+      - 'Delete the answer until the question has replicated, accepting the data loss'
+      - 'Nothing can be done; prefix violations are inherent to any system with more than one follower'
+    explain: 'Put the question and its answer on one partition and they rejoin a single WAL, where a follower''s view is always a prefix. Forcing lockstep replication would reintroduce a global order at the price of the independence that lets shards scale separately. When co-location is impossible, the general answer is to track the causal dependency.'
+
+  - id: e-prefix-dependency-tracking
+    question: 'When causally-related writes genuinely cannot be co-located on one partition, what is the general alternative the lesson names?'
+    options:
+      - text: 'Carry the causal dependency with the data and refuse to show an effect until its cause is visible, which is what causal-consistency systems and vector clocks do'
+        correct: true
+      - 'Replicate every shard synchronously so no shard is ever ahead of another'
+      - 'Serve all reads from the leader of every shard, abandoning the followers'
+      - 'Accept the inversion as unavoidable and document it as a known limitation'
+    explain: 'The reader checks has the cause''s write been applied here before displaying the effect, withholding the effect until its dependency is present. Co-location is the cheap answer; dependency tracking is the general and more expensive one.'
+
+  - id: e-ladder
+    question: 'How do the three replication-lag anomalies relate?'
+    options:
+      - text: 'They are a ladder of what a reader can contradict: their own write (read-your-writes), their own earlier read (monotonic reads), and the causal order of events across items (consistent prefix); the first two fix with a per-user high-water mark, the third with co-location or dependency tracking'
+        correct: true
+      - 'They are three names for the same bug and all have the identical fix'
+      - 'They are ordered by severity and only the last one causes data loss'
+      - 'They are unrelated; each requires a completely different replication technology'
+    explain: 'Read-your-writes is a read versus your own write; monotonic reads is a read versus your own earlier read; both concern one data item and are solved by an LSN high-water mark. Consistent prefix concerns the order between two causally-related items and is created by splitting history across partitions. None of them involves data loss.'
+
+  - id: e-capture-why
+    question: 'Each practice task captures the transient fact with cap and asserts on the capture with assert-evidence, instead of a check reading the live follower during the window. Why?'
+    options:
+      - text: 'The lag window closes on its own seconds later, so a check sampling the live stream would race the schedule; capturing the moment it happens makes a stable record the check can assert an invariant against'
+        correct: true
+      - 'cap is required to resume WAL replay, which the check needs before it can read'
+      - 'assert-evidence runs faster than psql, so it finishes before the window closes'
+      - 'Checks are forbidden from running docker or psql and may only read evidence files'
+    explain: 'Whether a read lands inside or outside the window depends on timing, so observing it live grades on luck. The evidence contract records the outcome as it occurs and then asserts a stable invariant, which is the capture-then-assert pattern every lab in the course uses.'
+
+  - id: e-replay-lag-column
+    question: 'pg_stat_replication reports write_lag, flush_lag and replay_lag for a follower. Which one is the delay a reader on that follower actually feels?'
+    options:
+      - text: 'replay_lag -- the time until a committed transaction is applied and becomes visible; write_lag and flush_lag are earlier points (received, and durably written) in the same journey'
+        correct: true
+      - 'write_lag, because a row is visible the moment the follower receives it into memory'
+      - 'flush_lag, because a row is visible the moment it is durable on the follower''s disk'
+      - 'Whichever of the three is largest, since they are interchangeable measures of the same delay'
+    explain: 'The three intervals mark three stages of one record''s journey on the follower. A reader only sees a change after it is replayed, so replay_lag is the visibility delay. flush_lag matters for the follower surviving its own crash, not for when reads see the row.'
+
+  - id: e-bytes-for-capacity
+    question: 'The byte measure of lag and the seconds measure answer different questions. What is the byte distance (pg_wal_lsn_diff) best for?'
+    options:
+      - text: 'Capacity and backlog: whether the un-replayed WAL is growing faster than it drains, and whether a replication slot''s retention could fill the primary''s disk'
+        correct: true
+      - 'How far in the past a reader on the follower lands, which bytes express directly in seconds'
+      - 'The number of users currently reading from the follower'
+      - 'Nothing useful; only the seconds measure is ever worth collecting'
+    explain: 'Bytes are exact and are the right unit for capacity questions -- is the backlog accumulating, will a slot pin too much WAL. Seconds-behind is the right unit for how stale a reader''s view is. A thorough dashboard shows both; they are not substitutes.'
+
+  - id: e-single-follower-anomaly
+    question: 'A user''s reads always go to one consistent follower. Which of the three anomalies can still happen to them, and which cannot?'
+    options:
+      - text: 'Read-your-writes can still break, because their write went to the leader and the one follower may be behind it; monotonic reads and consistent prefix cannot, because a single ordered follower never moves backwards or shows an effect without its cause'
+        correct: true
+      - 'All three can still happen, because a single follower is no safer than many'
+      - 'None can happen, because reading one follower guarantees the latest data'
+      - 'Only monotonic reads can happen, because it is the one anomaly about repeated reads'
+    explain: 'The write goes to the leader, so a single lagging follower can still fail read-your-writes. But monotonic reads and consistent prefix both need the reader to see an earlier state than one already shown, which a single follower replaying one ordered log forward can never do. That is why pinning to one follower fixes the latter two.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network named `repl` that the primary and its standby share.'
+    accept:
+      - docker network create repl
+    pattern: '^docker network create repl$'
+    explain: 'The primary and standby run on one user-defined network so the standby can reach the primary by the name pg_primary.'
+
+  - id: e-cmd-run-primary
+    kind: command
+    question: 'Start the primary in the background, named `pg_primary`, on network `repl`, from `postgres:17` with trust auth and the user postgres, configured for replication-grade WAL (wal_level=replica, max_wal_senders=10, max_replication_slots=10).'
+    accept:
+      - docker run -d --name pg_primary --network repl -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10
+    pattern: '^docker run -d --name pg_primary --network repl -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10$'
+    explain: 'wal_level=replica carries enough information for a standby to replay the WAL; the sender and slot settings reserve the processes and slots the follower needs. trust auth is a lab-only shortcut.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 60 seconds for the primary to accept connections, polling pg_isready rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 60 -- docker exec pg_primary pg_isready -U postgres -q'
+      - 'wait-for "docker exec pg_primary pg_isready -U postgres -q" --timeout 60'
+    pattern: '^wait-for (--timeout 60 -- docker exec pg_primary pg_isready -U postgres -q|"docker exec pg_primary pg_isready -U postgres -q" --timeout 60)$'
+    explain: 'A fixed sleep is a bet on how fast Postgres starts; wait-for polls the condition and fails loudly if it never becomes true, instead of hanging or racing.'
+
+  - id: e-cmd-pause
+    kind: command
+    question: 'On the follower pg_rep, pause WAL replay so the lag window stays open.'
+    accept:
+      - 'docker exec pg_rep psql -U postgres -c "SELECT pg_wal_replay_pause()"'
+    pattern: '^docker exec pg_rep psql -U postgres -c ["'']SELECT pg_wal_replay_pause\(\)["'']$'
+    explain: 'Pausing replay freezes the follower at a known LSN while it keeps receiving WAL, which is the deterministic lag window the anomalies are reproduced in.'
+
+  - id: e-cmd-resume
+    kind: command
+    question: 'On the follower pg_rep, resume WAL replay so it can catch up.'
+    accept:
+      - 'docker exec pg_rep psql -U postgres -c "SELECT pg_wal_replay_resume()"'
+    pattern: '^docker exec pg_rep psql -U postgres -c ["'']SELECT pg_wal_replay_resume\(\)["'']$'
+    explain: 'Resuming lets the startup process apply the backlog it received while paused, so the follower agrees with the leader again.'
+
+  - id: e-cmd-current-lsn
+    kind: command
+    question: 'Read the primary''s own current WAL write position, as a bare value with no header.'
+    accept:
+      - 'docker exec pg_primary psql -U postgres -tAc "SELECT pg_current_wal_lsn()"'
+    pattern: '^docker exec pg_primary psql -U postgres -tAc ["'']SELECT pg_current_wal_lsn\(\)["'']$'
+    explain: 'pg_current_wal_lsn() is the newest byte in the primary''s log; captured as a token it is the point a lag-aware reader must not read behind.'
+
+  - id: e-cmd-bytes-behind
+    kind: command
+    question: 'From the follower pg_rep, measure its backlog in bytes: the WAL distance between what it has received and what it has replayed.'
+    accept:
+      - 'docker exec pg_rep psql -U postgres -tAc "SELECT pg_wal_lsn_diff(pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn())"'
+    pattern: '^docker exec pg_rep psql -U postgres -tAc ["'']SELECT pg_wal_lsn_diff\(pg_last_wal_receive_lsn\(\), pg_last_wal_replay_lsn\(\)\)["'']$'
+    explain: 'An LSN is a byte offset, so pg_wal_lsn_diff of received minus replayed is the count of bytes the follower holds but has not yet applied -- positive exactly while replay is paused behind the stream.'
+
+  - id: e-cmd-count-followers
+    kind: command
+    question: 'On the primary, count how many followers are currently streaming, as a bare number.'
+    accept:
+      - 'docker exec pg_primary psql -U postgres -tAc "SELECT count(*) FROM pg_stat_replication"'
+    pattern: '^docker exec pg_primary psql -U postgres -tAc ["'']SELECT count\(\*\) FROM pg_stat_replication["'']$'
+    explain: 'pg_stat_replication has one row per connected follower, so its count is how many standbys are streaming -- the value the setup waits on before the lab is ready.'
+
+  - id: e-cmd-netsim-delay
+    kind: command
+    question: 'Add 100 milliseconds of delay to the link between pg_primary and pg_rep to widen the lag under load.'
+    accept:
+      - netsim link pg_primary pg_rep --delay 100
+    pattern: '^netsim link pg_primary pg_rep --delay 100$'
+    explain: 'netsim link shapes both directions between the two named containers, so every WAL record takes an extra 100 ms to reach the follower, opening the lag window under a write burst.'
+
+  - id: e-cmd-netsim-heal
+    kind: command
+    question: 'Remove the shaping on the link between pg_primary and pg_rep so the follower can drain its backlog.'
+    accept:
+      - netsim heal pg_primary pg_rep
+    pattern: '^netsim heal pg_primary pg_rep$'
+    explain: 'netsim heal clears the delay; once the pressure is off the follower catches up on its own, which is why lag is self-healing and easy to miss.'
+
+practical:
+  intro: |
+    Each task rebuilds the same primary-and-standby lab the lessons use, holds the lag window open with
+    the pause lever, and captures the transient read with cap so the checks assert an invariant instead
+    of racing the stream.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-capture-the-window
+      title: "Measure and capture the lag window"
+      goal: |
+        The setup has built a Postgres primary `pg_primary` with a streaming standby `pg_rep`, a table
+        `acct`, and one row `(id=1, balance=100)`, with the follower caught up. Open a known lag window
+        and capture that the follower was behind.
+
+        1. Pause WAL replay on the follower with `pg_wal_replay_pause()`.
+        2. On the primary, update `acct` so `id=1` has `balance=750`.
+        3. Measure the follower''s backlog in bytes,
+           `pg_wal_lsn_diff(pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn())`. It is positive,
+           because the update''s record has arrived but not been applied. Capture event `lagged` with
+           field `bytes=<that number>` and field `positive=true` when the number is greater than 0
+           (`positive=false` otherwise).
+        4. Read `balance` for `id=1` from the follower while it is still paused, and capture it as event
+           `stale_read` with field `balance=<what the follower shows>`.
+        5. Resume replay with `pg_wal_replay_resume()` so the follower can catch up.
+
+        The lag is transient, so capture it with `cap` rather than letting a check sample the live stream.
+      hints:
+        - "`docker exec pg_rep psql -U postgres -tAc \"SELECT pg_wal_replay_pause()\"` pauses; `pg_wal_replay_resume()` undoes it."
+        - "Read a scalar with `-tAc`, store it, then branch: `[ \"$BYTES\" -gt 0 ] && cap lagged bytes=$BYTES positive=true || cap lagged bytes=$BYTES positive=false`."
+        - "While replay is paused the follower still shows the old balance, so `stale_read balance=100` is the expected capture."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg_primary pg_rep >/dev/null 2>&1
+        docker network rm repl >/dev/null 2>&1
+        docker network create repl >/dev/null
+        docker run -d --name pg_primary --network repl \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres \
+          postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for --timeout 60 -- docker exec pg_primary pg_isready -U postgres -q
+        docker exec pg_primary sh -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"'
+        docker exec pg_primary psql -U postgres -c "SELECT pg_reload_conf()" >/dev/null
+        docker run -d --name pg_rep --network repl --entrypoint /bin/bash postgres:17 -c '
+          set -e
+          until pg_isready -h pg_primary -U postgres -q; do sleep 1; done
+          rm -rf "$PGDATA"/*
+          gosu postgres pg_basebackup -h pg_primary -U postgres -D "$PGDATA" -Fp -Xs -R -C -S rep -w
+          chmod 0700 "$PGDATA"
+          exec gosu postgres postgres' >/dev/null
+        wait-for --timeout 90 -- sh -c 'docker exec pg_rep psql -U postgres -tAc "SELECT pg_is_in_recovery()" 2>/dev/null | grep -qx t'
+        wait-for --timeout 90 -- sh -c 'docker exec pg_primary psql -U postgres -tAc "SELECT count(*) FROM pg_stat_replication" | grep -qx 1'
+        docker exec pg_primary psql -U postgres -c "CREATE TABLE acct (id int PRIMARY KEY, balance int); INSERT INTO acct VALUES (1, 100)" >/dev/null
+      checks:
+        - name: "The follower was captured behind by a positive number of bytes"
+          run: assert-evidence lagged --where positive=true >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The follower served a stale read of the old balance during the window"
+          run: assert-evidence stale_read --where balance=100 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "Replay was resumed, so the follower now agrees with the leader"
+          run: docker exec pg_rep psql -U postgres -tAc "SELECT balance FROM acct WHERE id = 1"
+          expect: "750"
+          within: 20
+      solution: |
+        docker exec pg_rep psql -U postgres -c "SELECT pg_wal_replay_pause()"
+        docker exec pg_primary psql -U postgres -c "UPDATE acct SET balance = 750 WHERE id = 1"
+        BYTES=$(docker exec pg_rep psql -U postgres -tAc "SELECT pg_wal_lsn_diff(pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn())")
+        [ "$BYTES" -gt 0 ] && cap lagged bytes=$BYTES positive=true || cap lagged bytes=$BYTES positive=false
+        BAL=$(docker exec pg_rep psql -U postgres -tAc "SELECT balance FROM acct WHERE id = 1")
+        cap stale_read balance=$BAL
+        docker exec pg_rep psql -U postgres -c "SELECT pg_wal_replay_resume()"
+
+    - id: p-read-your-writes
+      title: "Break read-your-writes, then enforce it by LSN"
+      goal: |
+        The setup has built a Postgres primary `pg_primary` with a streaming standby `pg_rep`, a table
+        `profile`, and one row `(user_id=1, name='Ada')`, with the follower caught up.
+
+        Play the user, break the guarantee, then enforce it.
+
+        1. Pause WAL replay on the follower so the lag window stays open.
+        2. On the leader, rename the user: set `name = 'Ada Lovelace'` where `user_id = 1`.
+        3. Read `name` from the follower while it is paused. It is still `'Ada'`. Capture event `reload`
+           with field `name=<what you read>` and field `stage=before`.
+        4. Capture the leader''s current LSN right after the write as your token (`pg_current_wal_lsn()`).
+        5. Resume replay. Wait until the follower''s `pg_last_wal_replay_lsn()` is at or past your token,
+           then read `name` from the follower again. Now it is `'Ada Lovelace'`. Capture event `reload`
+           with field `name=<what you read>` and field `stage=after`.
+
+        Capture the two reads with `cap`; the checks assert on the captured evidence.
+      hints:
+        - "A pg_lsn compares with >=: `SELECT pg_last_wal_replay_lsn() >= '<token>'::pg_lsn` returns t once the follower has caught up."
+        - "Read a scalar with `-tAc`, store it, then `cap reload name=\"$VAR\" stage=before` -- quote the name because it contains a space."
+        - "`cap` writes one JSON line per call; call it twice, once per stage."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg_primary pg_rep >/dev/null 2>&1
+        docker network rm repl >/dev/null 2>&1
+        docker network create repl >/dev/null
+        docker run -d --name pg_primary --network repl \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres \
+          postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for --timeout 60 -- docker exec pg_primary pg_isready -U postgres -q
+        docker exec pg_primary sh -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"'
+        docker exec pg_primary psql -U postgres -c "SELECT pg_reload_conf()" >/dev/null
+        docker run -d --name pg_rep --network repl --entrypoint /bin/bash postgres:17 -c '
+          set -e
+          until pg_isready -h pg_primary -U postgres -q; do sleep 1; done
+          rm -rf "$PGDATA"/*
+          gosu postgres pg_basebackup -h pg_primary -U postgres -D "$PGDATA" -Fp -Xs -R -C -S rep -w
+          chmod 0700 "$PGDATA"
+          exec gosu postgres postgres' >/dev/null
+        wait-for --timeout 90 -- sh -c 'docker exec pg_rep psql -U postgres -tAc "SELECT pg_is_in_recovery()" 2>/dev/null | grep -qx t'
+        wait-for --timeout 90 -- sh -c 'docker exec pg_primary psql -U postgres -tAc "SELECT count(*) FROM pg_stat_replication" | grep -qx 1'
+        docker exec pg_primary psql -U postgres -c "CREATE TABLE profile (user_id int PRIMARY KEY, name text); INSERT INTO profile VALUES (1, 'Ada')" >/dev/null
+        wait-for --timeout 30 -- sh -c 'docker exec pg_rep psql -U postgres -tAc "SELECT name FROM profile WHERE user_id=1" | grep -qx Ada'
+      checks:
+        - name: "Before the fix, the user's reload showed the stale name from the follower"
+          run: assert-evidence reload --where stage=before >/dev/null 2>&1 && assert-evidence reload --where name=Ada >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "After waiting for the follower to reach the write LSN, the reload showed the new name"
+          run: assert-evidence reload --where stage=after >/dev/null 2>&1 && assert-evidence reload --where name="Ada Lovelace" >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The follower really did catch up to the leader"
+          run: docker exec pg_rep psql -U postgres -tAc "SELECT name FROM profile WHERE user_id = 1"
+          expect: "Ada Lovelace"
+          within: 20
+      solution: |
+        docker exec pg_rep psql -U postgres -c "SELECT pg_wal_replay_pause()"
+        docker exec pg_primary psql -U postgres -c "UPDATE profile SET name = 'Ada Lovelace' WHERE user_id = 1"
+        BEFORE=$(docker exec pg_rep psql -U postgres -tAc "SELECT name FROM profile WHERE user_id = 1")
+        cap reload name="$BEFORE" stage=before
+        WLSN=$(docker exec pg_primary psql -U postgres -tAc "SELECT pg_current_wal_lsn()")
+        docker exec pg_rep psql -U postgres -c "SELECT pg_wal_replay_resume()"
+        wait-for --timeout 30 -- sh -c "docker exec pg_rep psql -U postgres -tAc \"SELECT pg_last_wal_replay_lsn() >= '$WLSN'::pg_lsn\" | grep -qx t"
+        AFTER=$(docker exec pg_rep psql -U postgres -tAc "SELECT name FROM profile WHERE user_id = 1")
+        cap reload name="$AFTER" stage=after
+
+    - id: p-time-runs-backwards
+      title: "Make time go backwards, then forbid it"
+      goal: |
+        The setup has built a Postgres primary `pg_primary` and two streaming standbys `pg_fast` and
+        `pg_slow`, a table `feed`, and one row `(id=1, counter=1)`, with both followers caught up.
+
+        Reproduce a read going backwards, then enforce monotonic reads.
+
+        1. Pause WAL replay on `pg_slow` so it stays in the past.
+        2. On the leader, set `counter = 2` where `id = 1`. Record the leader''s LSN as your high-water
+           mark (`pg_current_wal_lsn()`). Wait until `pg_fast` has replayed at or past it.
+        3. The user''s first read goes to `pg_fast`: read `counter`, it is `2`. Capture event `naive`
+           with fields `seq=1` and `v=<value>`.
+        4. The user''s second read goes to `pg_slow`: read `counter`, it is `1`. Capture event `naive`
+           with fields `seq=2` and `v=<value>`. That is the backwards read.
+        5. Enforce the rule: check whether `pg_slow` has replayed at or past your high-water mark
+           (`SELECT pg_last_wal_replay_lsn() >= '<mark>'::pg_lsn` on `pg_slow`) -- it has not, so it is
+           `f`. Serve the next read from a follower that IS caught up (`pg_fast`): read `counter`, it is
+           `2`. Capture event `monotonic` with fields `seq=2`, `v=<value>` and `rejected_slow=<f or t>`.
+        6. Resume replay on `pg_slow`.
+      hints:
+        - "Store each read in a shell variable with `-tAc`, then `cap naive seq=1 v=$VAR`."
+        - "A pg_lsn comparison `SELECT a >= '<lsn>'::pg_lsn` returns t or f; capture that answer as `rejected_slow`."
+        - "The backwards read is seq=2 v=1 under event naive; the fixed read is seq=2 v=2 under event monotonic."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg_primary pg_fast pg_slow >/dev/null 2>&1
+        docker network rm repl >/dev/null 2>&1
+        docker network create repl >/dev/null
+        docker run -d --name pg_primary --network repl \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres \
+          postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for --timeout 60 -- docker exec pg_primary pg_isready -U postgres -q
+        docker exec pg_primary sh -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"'
+        docker exec pg_primary psql -U postgres -c "SELECT pg_reload_conf()" >/dev/null
+        for n in fast slow; do
+          docker run -d --name pg_$n --network repl --entrypoint /bin/bash postgres:17 -c "
+            set -e
+            until pg_isready -h pg_primary -U postgres -q; do sleep 1; done
+            rm -rf \"\$PGDATA\"/*
+            gosu postgres pg_basebackup -h pg_primary -U postgres -D \"\$PGDATA\" -Fp -Xs -R -C -S rep_$n -w
+            chmod 0700 \"\$PGDATA\"
+            exec gosu postgres postgres" >/dev/null
+        done
+        wait-for --timeout 120 -- sh -c 'docker exec pg_primary psql -U postgres -tAc "SELECT count(*) FROM pg_stat_replication" | grep -qx 2'
+        docker exec pg_primary psql -U postgres -c "CREATE TABLE feed (id int PRIMARY KEY, counter int); INSERT INTO feed VALUES (1, 1)" >/dev/null
+        WLSN=$(docker exec pg_primary psql -U postgres -tAc "SELECT pg_current_wal_lsn()")
+        for n in fast slow; do
+          wait-for --timeout 30 -- sh -c "docker exec pg_$n psql -U postgres -tAc \"SELECT pg_last_wal_replay_lsn() >= '$WLSN'::pg_lsn\" | grep -qx t"
+        done
+      checks:
+        - name: "The naive sequence went backwards: first read 2, second read 1"
+          run: assert-evidence naive --where v=2 >/dev/null 2>&1 && assert-evidence naive --where v=1 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The stale follower was correctly refused by the high-water-mark rule"
+          run: assert-evidence monotonic --where rejected_slow=f >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "Under the rule the second read did not go backwards -- it stayed at 2"
+          run: assert-evidence monotonic --where v=2 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec pg_slow psql -U postgres -c "SELECT pg_wal_replay_pause()"
+        docker exec pg_primary psql -U postgres -c "UPDATE feed SET counter = 2 WHERE id = 1"
+        MARK=$(docker exec pg_primary psql -U postgres -tAc "SELECT pg_current_wal_lsn()")
+        wait-for --timeout 30 -- sh -c "docker exec pg_fast psql -U postgres -tAc \"SELECT pg_last_wal_replay_lsn() >= '$MARK'::pg_lsn\" | grep -qx t"
+        R1=$(docker exec pg_fast psql -U postgres -tAc "SELECT counter FROM feed WHERE id = 1")
+        cap naive seq=1 v=$R1
+        R2=$(docker exec pg_slow psql -U postgres -tAc "SELECT counter FROM feed WHERE id = 1")
+        cap naive seq=2 v=$R2
+        SLOWOK=$(docker exec pg_slow psql -U postgres -tAc "SELECT pg_last_wal_replay_lsn() >= '$MARK'::pg_lsn")
+        R2B=$(docker exec pg_fast psql -U postgres -tAc "SELECT counter FROM feed WHERE id = 1")
+        cap monotonic seq=2 v=$R2B rejected_slow=$SLOWOK
+        docker exec pg_slow psql -U postgres -c "SELECT pg_wal_replay_resume()"

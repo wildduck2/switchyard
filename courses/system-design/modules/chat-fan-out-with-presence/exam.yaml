@@ -1,0 +1,517 @@
+id: chat-fan-out-with-presence-exam
+title: "[[chat-fan-out-with-presence]] exam: Capstone: chat fan-out with presence"
+intro: |
+  This module fans one message out to every connected client over a pub/sub bus, tracks who is online
+  with a heartbeat and a short time-to-live, and drops every connection at once to prove a jittered
+  reconnect herd does not take the system down. The practical part measures the fan-out end to end,
+  watches presence converge through a clean leave and a crash, and breaks the reconnect herd with full
+  jitter while an outside monitor confirms the bus stays up.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-push-problem
+    question: 'Why does a chat system need WebSockets, SSE or long-polling rather than the ordinary request/response every other service in this course used?'
+    options:
+      - text: 'Chat is a push problem: a client must receive a message it never requested, but a server cannot open a connection to a client behind a NAT, so the client holds a long-lived channel open and the server pushes down it'
+        correct: true
+      - 'Ordinary HTTP cannot carry text messages, only files'
+      - 'WebSockets are faster than HTTP for every workload, so chat uses them for throughput'
+      - 'A chat message is too large for a single HTTP response and must be streamed in frames'
+    explain: 'The defining constraint is direction: the message arrives unprompted, and the server cannot dial a phone behind NATs and firewalls, so the client opens the channel outbound and the server pushes down it.'
+
+  - id: e-three-transports
+    question: 'The three edge transports are a progression, each fixing the previous one''s worst cost. What is that progression?'
+    options:
+      - text: 'Long-polling (a held-open HTTP request, re-asked each time) to SSE (one never-ending response, server-to-client) to WebSocket (one TCP connection, full-duplex frames)'
+        correct: true
+      - 'WebSocket to SSE to long-polling, from cheapest to most compatible'
+      - 'UDP to TCP to HTTP, from lowest overhead to highest'
+      - 'Polling to batching to streaming, all over the same connection'
+    explain: 'Long-polling works through every proxy but pays a fresh request each message; SSE is one cheap stream but one-directional; WebSocket is one full-duplex connection at the cost of stateful sockets.'
+
+  - id: e-sse-vs-ws
+    question: 'A team wants the simplest transport for a notifications feed that is almost entirely server-to-client. Why might SSE fit better than WebSockets, and what is the catch for chat?'
+    options:
+      - text: 'SSE is one never-ending HTTP response with built-in auto-reconnect, ideal for a one-directional feed; the catch is it is server-to-client only, so a chat client would still need a separate channel for its own sends'
+        correct: true
+      - 'SSE is bidirectional like WebSockets but uses less bandwidth, so it is strictly better for chat'
+      - 'SSE keeps messages durably so no bus is needed, while WebSockets lose messages on disconnect'
+      - 'SSE works only inside a single data center, so it is simpler but cannot reach real clients'
+    explain: 'SSE is a single response the server never closes, with EventSource reconnecting on its own -- perfect for a feed. But it carries data one way, so chat would split the uplink into separate POSTs; WebSockets carry both directions over one connection.'
+
+  - id: e-websocket
+    question: 'What does a WebSocket give a chat client, and what does it cost to operate?'
+    options:
+      - text: 'One long-lived TCP connection, opened by an HTTP Upgrade, carrying lightweight full-duplex frames both ways; the cost is a stateful connection a load balancer must pin to one gateway, with that gateway holding tens of thousands of open sockets'
+        correct: true
+      - 'A new connection per message, which is cheap because each is short-lived'
+      - 'A server-to-client-only stream, so the client sends with separate POSTs'
+      - 'A stateless request that any gateway can answer, so no pinning is needed'
+    explain: 'After the upgrade the same TCP connection carries both Alice''s sends and the messages pushed to her with a few bytes of overhead each. The operational cost is the stateful, pinned, long-held socket.'
+
+  - id: e-edge-vs-fanout
+    question: 'The module keeps the edge and the fan-out as separate problems. What is each?'
+    options:
+      - text: 'The edge is how a single client holds a channel open so the server can push to it; the fan-out is how one message reaches every relevant connection when those connections are spread across many gateways'
+        correct: true
+      - 'The edge is the database and the fan-out is the cache in front of it'
+      - 'The edge is the message content and the fan-out is its delivery receipt'
+      - 'They are the same problem solved by the same component'
+    explain: 'A toy chat on one machine has only the edge problem; a real one is mostly the fan-out problem, which is why the capstone is built around turning one write into N pushes across gateways.'
+
+  - id: e-bus
+    question: 'A room has 1,000 online members spread across 20 gateways. Bob''s message arrives at one gateway. Why is a pub/sub bus the standard way to reach the other 950 connections?'
+    options:
+      - text: 'Bob''s gateway publishes the message to the room''s channel once; every gateway subscribed to that channel gets a copy and pushes to the connections it holds locally, so one publish reaches all gateways without any gateway tracking the others'
+        correct: true
+      - 'The bus stores every connection''s address so Bob''s gateway can open a direct socket to each client'
+      - 'The load balancer re-routes all 1,000 connections onto Bob''s gateway when he sends'
+      - 'The bus is only an optimization; without it each gateway polls the database equally fast'
+    explain: 'No single gateway holds a large room, so delivery is cross-gateway. The bus inverts it: publish once to a per-room channel, and every gateway holding a connection in that room gets a copy and fans out locally.'
+
+  - id: e-publish-count
+    question: 'In the lab the fan-out is measured straight off the bus. How?'
+    options:
+      - text: 'Redis PUBLISH returns the number of subscribers that received the message, so one publish reports how many connections it reached -- the fan-out, counted by the broker itself'
+        correct: true
+      - 'The publisher counts the acknowledgements each subscriber sends back'
+      - 'Each subscriber writes its own count and the publisher sums the files'
+      - 'The broker exposes a metrics endpoint the publisher scrapes after each send'
+    explain: 'PUBLISH channel message returns the subscriber count directly, so in the lab, where each subscriber stands in for one connected client, that number is the number of deliveries.'
+
+  - id: e-no-backlog
+    question: 'Why can a client that was reconnecting miss a message published on a plain pub/sub bus?'
+    options:
+      - text: 'Plain pub/sub delivers only to subscribers connected at publish time and keeps no backlog, so a client not subscribed at that instant simply does not get the message'
+        correct: true
+      - 'The bus deletes messages older than one second regardless of subscribers'
+      - 'Reconnecting clients are blocked from subscribing for a cooldown period'
+      - 'The message was delivered but the client''s inbox file overwrote it'
+    explain: 'The live fan-out is for immediacy, not durability. For messages that must survive a gap you need durable storage or a log with offsets behind the bus; the two are separate mechanisms.'
+
+  - id: e-size-fanout
+    question: 'What should you size a chat system by, and why?'
+    options:
+      - text: 'The fan-out -- the outbound push rate, messages times the fan-out ratio -- because the write is cheap and one message to a million-member broadcast is one ingest and a million deliveries'
+        correct: true
+      - 'The message ingest rate, since every delivery is just a copy of one ingest'
+      - 'The number of gateways, since each handles a fixed share of the load'
+      - 'The database write rate, since every message is stored before delivery'
+    explain: 'The write is cheap; the fan-out is the load. The celebrity or large-room case, where one ingest becomes millions of pushes, is exactly where sizing by ingest underestimates and a naive design falls over.'
+
+  - id: e-soft-state
+    question: 'Why is presence modeled as soft state with a TTL, rather than a durable boolean online set true on connect and false on disconnect?'
+    options:
+      - text: 'A crashing client never runs its disconnect code, so a durable boolean would leave it online forever; soft state decays on its own, making offline the default that happens when a client simply stops heartbeating'
+        correct: true
+      - 'A boolean uses more storage than a key with a TTL'
+      - 'Durable booleans cannot be read quickly enough for a green dot'
+      - 'A TTL makes presence strongly consistent, which a boolean cannot be'
+    explain: 'The silent crash -- power loss, a killed app -- never runs the code that clears a flag, so a boolean stays green forever. Soft state inverts the default: the key decays unless a heartbeat keeps it alive.'
+
+  - id: e-heartbeat-ttl
+    question: 'In the heartbeat-and-TTL model, what does online mean, and when is a user written as offline?'
+    options:
+      - text: 'Online means a presence key that has not expired; a heartbeat refreshes the key with a short TTL, and offline is simply what the key becomes when refreshes stop -- nobody ever writes offline'
+        correct: true
+      - 'Online is a flag set to true; offline is the same flag set to false on a timer'
+      - 'Online means the client is in a connected set; offline means it was explicitly removed'
+      - 'Online and offline are both written by the server on every heartbeat'
+    explain: 'Each heartbeat is a SET of the user''s key with a short expiry. Online is the set of keys that currently exist; offline is the absence of a refresh, never an explicit write.'
+
+  - id: e-clean-vs-crash
+    question: 'Bob signs out and his client deletes its presence key; at the same instant Carol''s phone dies and stops heartbeating, with a 5-second TTL. How do the two look to an observer?'
+    options:
+      - text: 'Bob goes offline immediately because his key was deleted; Carol stays online for up to one TTL until her key expires, because a crash leaves no delete and the system cannot tell a dead client from a briefly silent one'
+        correct: true
+      - 'Both go offline immediately, because Redis notices the dropped connections and expires their keys'
+      - 'Both stay online until the next heartbeat interval'
+      - 'Carol goes offline first because a crash is detected faster than a clean sign-out'
+    explain: 'A clean leave includes an explicit delete, so Bob''s dot goes out at once. A crash is silence, so Carol''s key lingers until its TTL expires -- the staleness window, and the same impossibility as telling a dead node from a slow one.'
+
+  - id: e-staleness-window
+    question: 'With a 2-second heartbeat and a 5-second TTL, what is the staleness window for a crash, and what does shrinking the TTL trade?'
+    options:
+      - text: 'A crashed client shows online for up to about 5 seconds (one TTL); a shorter TTL shrinks that window but risks marking a briefly-silent live client offline and raises heartbeat pressure'
+        correct: true
+      - 'There is no staleness window because the heartbeat is faster than the TTL'
+      - 'The window is 2 seconds (the heartbeat interval); the TTL only affects storage'
+      - 'The window is unbounded until the client reconnects, so the TTL is irrelevant'
+    explain: 'On a crash the key expires one TTL after the last heartbeat. Shrinking the TTL narrows the window but, if it drops near the heartbeat interval, a single dropped heartbeat flaps a healthy client''s dot and heartbeats must come more often.'
+
+  - id: e-ttl-above-interval
+    question: 'Why must the TTL stay comfortably larger than the heartbeat interval, rather than equal to or below it?'
+    options:
+      - text: 'If the TTL is at or below the interval, a single late or dropped heartbeat -- a tunnel, a GC pause, a lost packet -- expires a perfectly healthy client, flapping their dot'
+        correct: true
+      - 'A TTL below the interval uses more memory than one above it'
+      - 'Redis refuses to set a TTL shorter than the last heartbeat interval'
+      - 'Equal values make presence strongly consistent, which is undesirable'
+    explain: 'The TTL must span a few heartbeats so one missed beat does not look like a death. The cost is a staleness window; the alternative is false-offline flapping of live clients.'
+
+  - id: e-scan-wrong
+    question: 'The lab reads the online set with --scan over presence:*. Why is that wrong at a million users, and what replaces it?'
+    options:
+      - text: 'Scanning all keys is proportional to the number of users and will stall; production keeps the heartbeat-and-TTL mechanism but stores it for the real query -- which of a given friend list is online -- with a sorted set of last-seen times or an in-memory presence service'
+        correct: true
+      - 'Scanning is fine at any scale; the mechanism itself does not scale and must be replaced'
+      - '--scan returns stale keys, so a KEYS command is used instead in production'
+      - 'The TTL logic must be dropped at scale and replaced with a durable boolean'
+    explain: 'The heartbeat-and-TTL mechanism scales; the scan-everything read path does not. Swapping the read path so a query is bounded by the friend list, not the user base, is the first thing you do as friend lists grow.'
+
+  - id: e-presence-thundering
+    question: 'Why can a popular user coming online be a scaling problem of its own, and how do real systems damp it?'
+    options:
+      - text: 'Telling all of a popular user''s followers is itself a fan-out as large as a message broadcast, mostly to people not even looking; systems compute presence lazily when a friend list is viewed, batch and rate-limit updates, and accept more staleness for less-watched users'
+        correct: true
+      - 'The user''s heartbeats collide with everyone else''s and overload the bus'
+      - 'The TTL must be recomputed for every follower, which is slow'
+      - 'There is no problem; a presence change reaches only the one user who changed'
+    explain: 'A presence change broadcast to a hundred thousand followers is as wide as a message broadcast. Fresh-for-everyone presence is not worth its cost; fresh-for-the-conversation-in-view is.'
+
+  - id: e-reconnect-herd
+    question: 'What is the reconnect herd, and why is it dangerous beyond the initial spike?'
+    options:
+      - text: 'Every connection dropping at once makes every client reconnect at once -- a synchronized self-inflicted spike -- and the refused clients retry together, landing on a server already on its knees, so the system oscillates instead of recovering'
+        correct: true
+      - 'A herd is many messages arriving at once, which overflows the message queue'
+      - 'A herd is the gradual churn of connections, which is harmless'
+      - 'A herd is a single client reconnecting repeatedly, which one rate limit fixes'
+    explain: 'The clients each did the reasonable thing, but a hundred thousand reconnections in one instant is a load spike, and the synchronized retries form a cascading failure that never settles -- the SRE book''s warning that just retry is dangerous.'
+
+  - id: e-cascade
+    question: 'What makes the reconnect herd a self-sustaining cascade rather than a one-time spike?'
+    options:
+      - text: 'The herd saturates the server, which starts refusing or timing out connections; the clients whose reconnect failed retry again immediately and still in lockstep, so the next wave is as big as the first and lands on a server already on its knees, and the system oscillates instead of recovering'
+        correct: true
+      - 'Each reconnect opens two connections, so the count doubles every round until the server dies'
+      - 'The server replays every missed message on each reconnect, which triggers more reconnects'
+      - 'The bus forwards each failed reconnect to every other client, amplifying the load'
+    explain: 'The feedback loop is the dangerous part: refused clients retry together on the same schedule, so the server never gets a quiet moment to recover. It goes up, crushed, up, crushed -- the cascading failure the SRE book warns about.'
+
+  - id: e-connect-expensive
+    question: 'Why is the reconnect spike so much heavier than the steady-state traffic those same clients generated?'
+    options:
+      - text: 'Establishing a connection -- handshake, TLS, auth, presence write, room re-subscription -- is far more expensive than holding one, and all of it arrives in the same instant instead of being spread over time as connections normally churn'
+        correct: true
+      - 'Reconnecting clients send all their missed messages at once, which is the spike'
+      - 'The gateway restart briefly doubles every client, so there are twice as many'
+      - 'Reconnection uses a heavier protocol than the original connection did'
+    explain: 'A held-open connection is cheap; setting one up is not. A mass drop collapses all that setup cost into one instant, so the connect rate -- not the message rate -- spikes to many times the steady state.'
+
+  - id: e-backoff-not-enough
+    question: 'A team adds exponential backoff (1s, 2s, 4s) to reconnect logic but the herd still takes the server down. Why did backoff not fix it?'
+    options:
+      - text: 'Every client dropped at the same instant and uses the same schedule, so they all wait 1s together, retry together, wait 2s together -- still a synchronized herd; backoff drains the rate over time but does not desynchronize clients'
+        correct: true
+      - 'The backoff intervals were too short; 10s, 20s, 40s would have fixed it without jitter'
+      - 'Exponential backoff increases load because each client retries more times total'
+      - 'Backoff only helps the server, not the clients, so the clients still crash'
+    explain: 'Shared start time plus shared schedule keeps the clients in formation: the waves are spaced but each is the whole herd. Only added randomness breaks the shared schedule.'
+
+  - id: e-full-jitter
+    question: 'What is full jitter, and why does it break the herd where plain backoff does not?'
+    options:
+      - text: 'Instead of waiting the full backoff interval, each client waits a random amount between zero and that interval, so reconnects smear across the window instead of stacking on one instant -- randomness, not a bigger fixed backoff, flattens the spike'
+        correct: true
+      - 'Full jitter doubles every backoff interval so clients spread out over time'
+      - 'Full jitter picks one client to reconnect first and makes the rest wait for it'
+      - 'Full jitter retries immediately but on a different port each time'
+    explain: 'sleep = random(0, min(cap, base * 2^attempt)) turns a synchronized drop into reconnects spread across the backoff window. The AWS study found full jitter both minimizes competing load and clears the backlog fastest.'
+
+  - id: e-assert-shape
+    question: 'The reconnect drill asserts that reconnects landed in more than one time bucket and that the monitor''s probes all succeeded, rather than measuring the server''s CPU. Why is that the right thing to assert here?'
+    options:
+      - text: 'At five clients the bus survives either way, so the honest, stable invariant is the shape of the reconnect wave -- spread, not piled up -- plus continued responsiveness, and that fingerprint is what scales to the real system'
+        correct: true
+      - 'CPU is impossible to measure in a container, so bucket spread is the only signal'
+      - 'The number of buckets is exactly the CPU load, so they are the same measurement'
+      - 'Liveness probes are only there to heal the network, not to prove anything'
+    explain: 'Asserting the server stayed up alone would pass even with no jitter and prove nothing. The spread across buckets is the small-scale version of the property that keeps a 100,000-client system alive, captured without racing the storm.'
+
+  - id: e-server-defenses
+    question: 'Client-side jitter is only half the fix. What server-side defenses pair with it, and why is both ends needed?'
+    options:
+      - text: 'A load shedder, a cap on new connections per second, and a circuit breaker; jitter reduces the odds of a spike but a correlated event can still bunch clients, so the server must absorb a herd that forms anyway'
+        correct: true
+      - 'Only more capacity on the server, since jitter handles the rest'
+      - 'A faster database, since the spike is really a storage problem'
+      - 'Nothing; jitter alone guarantees a spike never arrives'
+    explain: 'Jitter lowers the chance of a synchronized arrival but does not guarantee it never happens. Load shedding, connection rate limits and circuit breakers are the server end of the same fix -- do not arrive all at once, and defend yourself if the crowd does.'
+
+  - id: e-monitor-outside
+    question: 'In the reconnect drill, the monitor container is never partitioned. What is its role?'
+    options:
+      - text: 'It is the outside observer: because it keeps reaching the bus throughout the storm, its probes measure whether the bus itself stayed alive while every client was dropped and reconnecting'
+        correct: true
+      - 'It triggers the reconnect by healing the partition on a timer'
+      - 'It holds the backlog of messages so dropped clients can catch up'
+      - 'It is a spare bus that takes over if the first one dies'
+    explain: 'The monitor is the only connection the partition never touches, so its probes are the independent signal that the bus answered throughout -- the responsiveness half of the invariant the drill asserts.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `chat` that the bus and the clients share.'
+    accept:
+      - docker network create chat
+    pattern: '^docker network create chat$'
+    explain: 'The bus and the subscriber containers join one user-defined network so the clients can reach the bus by name.'
+
+  - id: e-cmd-run-bus
+    kind: command
+    question: 'Start the fan-out bus named `bus` on the `chat` network from `redis:7-alpine`, with protected mode off so other containers can reach it.'
+    accept:
+      - docker run -d --name bus --network chat redis:7-alpine redis-server --protected-mode no
+    pattern: '^docker run -d --name bus --network chat redis:7-alpine redis-server --protected-mode no$'
+    explain: 'Protected mode off lets the other containers connect over the lab network; -d detaches the server so the command returns.'
+
+  - id: e-cmd-wait-bus
+    kind: command
+    question: 'Wait up to 30 seconds for the bus to answer PING, rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec bus redis-cli ping'
+      - 'wait-for "docker exec bus redis-cli ping" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec bus redis-cli ping|"docker exec bus redis-cli ping" --timeout 30)$'
+    explain: 'wait-for polls the PING and gives up loudly if the bus never answers, instead of betting on how fast Redis starts.'
+
+  - id: e-cmd-publish
+    kind: command
+    question: 'Publish the message `still-here` to the channel `room` from the bus; the reply is the number of subscribers it reached.'
+    accept:
+      - docker exec bus redis-cli publish room still-here
+    pattern: '^docker exec bus redis-cli publish room still-here$'
+    explain: 'PUBLISH returns the subscriber count, which in the lab is the fan-out: the number of connections the one message reached.'
+
+  - id: e-cmd-set-presence
+    kind: command
+    question: 'Send a heartbeat for alice: set `presence:alice` to `1` with a 5-second expiry, from the bus.'
+    accept:
+      - docker exec bus redis-cli set presence:alice 1 EX 5
+    pattern: '^docker exec bus redis-cli set presence:alice 1 EX 5$'
+    explain: 'A heartbeat is a SET with a short EX; in a real client this exact write runs every couple of seconds for as long as the connection lives.'
+
+  - id: e-cmd-del-presence
+    kind: command
+    question: 'Bob leaves cleanly: delete his presence key `presence:bob` from the bus.'
+    accept:
+      - docker exec bus redis-cli del presence:bob
+    pattern: '^docker exec bus redis-cli del presence:bob$'
+    explain: 'A clean leave deletes the key, so the user goes offline immediately rather than waiting out the TTL as a crash would.'
+
+  - id: e-cmd-scan-presence
+    kind: command
+    question: 'List the online set -- every `presence:*` key that currently exists -- from the bus.'
+    accept:
+      - docker exec bus redis-cli --scan --pattern 'presence:*'
+    pattern: '^docker exec bus redis-cli --scan --pattern ''presence:\*''$'
+    explain: 'The online set is just the presence keys that have not expired; --scan is fine for a lab but proportional to the number of keys at scale.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Drop client c1''s connection to the bus with a netsim partition.'
+    accept:
+      - netsim partition c1 bus
+    pattern: '^netsim partition c1 bus$'
+    explain: 'Partitioning each client from the bus is the gateway-restart moment: every connection drops at once.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Heal the network so the dropped clients can reconnect.'
+    accept:
+      - netsim heal
+    pattern: '^netsim heal$'
+    explain: 'netsim heal clears the partition rules in one step, after which the herd reconnects -- all at once if naive, spread out if jittered.'
+
+  - id: e-cmd-client-ping
+    kind: command
+    question: 'From client c1, probe the bus with a PING to confirm the connection is live.'
+    accept:
+      - docker exec c1 redis-cli -h bus ping
+    pattern: '^docker exec c1 redis-cli -h bus ping$'
+    explain: 'A reply of PONG means c1 can reach the bus; during a partition this attempt hangs until timed out, which is the dropped connection.'
+
+practical:
+  intro: |
+    Each task rebuilds the same chat edge the lessons use -- a Redis pub/sub bus with subscriber and
+    client containers, and netsim to cut connections -- and captures the transient delivery, convergence
+    or reconnect timing with `cap`, so the checks assert an invariant rather than racing the live stream.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-measure-fanout
+      title: "Fan one message out and prove every connection got it"
+      goal: |
+        The setup has built a network `chat` with a Redis fan-out bus `bus` and five subscriber containers
+        `sub1`..`sub5`, each already subscribed to the channel `room` and writing arrivals to its own
+        `/tmp/inbox.log`. It has truncated `/tmp/evidence.jsonl`.
+
+        Send one message and measure the fan-out end to end.
+
+        1. Publish a message to `room`. The PUBLISH command returns the number of subscribers it reached --
+           that is the fan-out. Capture event `fanout` with field `n=<that number>`.
+        2. Read each subscriber's inbox and count how many of the five actually contain your message.
+           Capture event `delivered` with field `n=<that count>`.
+
+        The delivery is transient, so capture the counts and let the checks assert the invariant that one
+        publish reached every connected subscriber.
+      hints:
+        - "`docker exec bus redis-cli publish room 'some message'` prints the number of subscribers that received it; grab it into a variable."
+        - "Use a distinctive message so grepping an inbox for it is unambiguous, e.g. `msg=fanout-check-42`."
+        - "`docker exec sub$i grep -q \"$msg\" /tmp/inbox.log` succeeds when that inbox received the message; tally it across sub1..sub5."
+        - "`cap fanout n=\"$f\"` and `cap delivered n=\"$got\"` write the evidence lines the checks read back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f bus sub1 sub2 sub3 sub4 sub5 >/dev/null 2>&1 || true
+        docker network rm chat >/dev/null 2>&1 || true
+        docker network create chat >/dev/null
+        docker run -d --name bus --network chat redis:7-alpine redis-server --protected-mode no >/dev/null
+        wait-for --timeout 30 -- docker exec bus redis-cli ping
+        for i in 1 2 3 4 5; do
+          docker run -d --name sub$i --network chat redis:7-alpine tail -f /dev/null >/dev/null
+          docker exec -d sub$i sh -c 'redis-cli -h bus subscribe room > /tmp/inbox.log 2>&1'
+        done
+        wait-for --timeout 20 -- sh -c '[ "$(docker exec bus redis-cli publish room _ready)" -ge 5 ]'
+      checks:
+        - name: "the broker reported a fan-out of five"
+          run: assert-evidence fanout --where n=5 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "all five inboxes actually received the message"
+          run: assert-evidence delivered --where n=5 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the bus still fans out to every subscriber now"
+          run: docker exec bus redis-cli publish room still-here
+          expect: "5"
+          within: 20
+      solution: |
+        msg=fanout-check-42
+        f=$(docker exec bus redis-cli publish room "$msg")
+        cap fanout n="$f"
+        got=0
+        for i in 1 2 3 4 5; do
+          docker exec sub$i grep -q "$msg" /tmp/inbox.log && got=$((got+1))
+        done
+        cap delivered n="$got"
+    - id: p-presence-converge
+      title: "Watch presence converge through a leave and a crash"
+      goal: |
+        The setup has built a network `chat` with a Redis bus `bus` and truncated `/tmp/evidence.jsonl`.
+        Presence is `SET presence:<user> 1 EX <ttl>`; the online set is the `presence:*` keys that exist.
+
+        Drive three users through join, clean leave and crash, and prove the set converges.
+
+        1. Bring `alice`, `bob` and `carol` online, each with a short TTL (use 4 seconds). Read the online
+           count and capture event `joined` with field `n=<count>` (it must be 3).
+        2. Bob leaves cleanly: delete his key. Carol crashes: do nothing more for her, so her key will age
+           out. Alice stays connected: refresh her with a generous TTL (`EX 30`) so she stays online through
+           the grading.
+        3. Wait for the online set to converge to just the users still present, then read the count and
+           capture event `converged` with field `n=<count>` (it must be 1).
+
+        Presence decays on its own, so capture the counts at join and after convergence and let the checks
+        assert the invariant.
+      hints:
+        - "Heartbeat: `docker exec bus redis-cli set presence:alice 1 EX 4` (repeat for bob, carol)."
+        - "Online count: `docker exec bus redis-cli --scan --pattern 'presence:*' | wc -l`."
+        - "Converge without sleeping: `wait-for --timeout 15 -- sh -c '[ \"$(docker exec bus redis-cli --scan --pattern \"presence:*\" | wc -l)\" -eq 1 ]'`."
+        - "Give alice `EX 30` before you wait so she is still online when the checks run; bob is deleted, carol just expires."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f bus >/dev/null 2>&1 || true
+        docker network rm chat >/dev/null 2>&1 || true
+        docker network create chat >/dev/null
+        docker run -d --name bus --network chat redis:7-alpine redis-server --protected-mode no >/dev/null
+        wait-for --timeout 30 -- docker exec bus redis-cli ping
+      checks:
+        - name: "three users were online at the join point"
+          run: assert-evidence joined --where n=3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "presence converged to one online user"
+          run: assert-evidence converged --where n=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the user still online is alice, and bob and carol are gone"
+          run: 'docker exec bus redis-cli exists presence:alice presence:bob presence:carol'
+          expect: "1"
+          within: 20
+      solution: |
+        for u in alice bob carol; do docker exec bus redis-cli set presence:$u 1 EX 4 >/dev/null; done
+        j=$(docker exec bus redis-cli --scan --pattern 'presence:*' | wc -l | tr -d ' ')
+        cap joined n="$j"
+        docker exec bus redis-cli del presence:bob >/dev/null
+        docker exec bus redis-cli set presence:alice 1 EX 30 >/dev/null
+        wait-for --timeout 15 -- sh -c '[ "$(docker exec bus redis-cli --scan --pattern "presence:*" | wc -l)" -eq 1 ]'
+        c=$(docker exec bus redis-cli --scan --pattern 'presence:*' | wc -l | tr -d ' ')
+        cap converged n="$c"
+    - id: p-break-the-herd
+      title: "Drop every connection and prove jitter breaks the herd"
+      goal: |
+        The setup has built the `chat-node` image and brought up a healthy edge on the network `chat`: a bus
+        `bus`, five clients `c1`..`c5`, and an unpartitioned monitor `mon`, all with `--cap-add NET_ADMIN`.
+        It has truncated `/tmp/evidence.jsonl`.
+
+        Reproduce a mass disconnect, let the clients reconnect with full jitter, and prove the herd was
+        broken without the bus going dark.
+
+        1. Drop every connection at once: `netsim partition c$i bus` for each of the five clients.
+        2. Start a background monitor from `mon` that probes the bus about once a second for the duration of
+           the storm, capturing event `probe` with `ok=1` on a reply (`ok=0` otherwise). `mon` is never
+           partitioned, so it watches whether the bus itself stays alive.
+        3. Heal the network with `netsim heal`, then have each client wait a random 0-9 seconds (full jitter)
+           before reconnecting with a single `redis-cli -h bus ping`. When a client reconnects, capture event
+           `reconnect` with fields `client=c$i` and `bucket=<whole seconds since the heal>`.
+        4. Wait for all five to reconnect.
+
+        The storm is transient, so capture the reconnect timing and the liveness probes and let the checks
+        assert the invariants: everyone came back, the reconnects spread across more than one bucket, and the
+        bus answered throughout.
+      hints:
+        - "Drop: `for i in 1 2 3 4 5; do netsim partition c$i bus; done`. Heal everything at once with bare `netsim heal`."
+        - "A dash-safe random 0-9: `j=$(( $(od -An -N1 -tu1 /dev/urandom | tr -d ' ') % 10 ))`, then `sleep \"$j\"`."
+        - "Record start before healing: `start=$(date +%s)`, then `bucket=$(( $(date +%s) - start ))` at reconnect."
+        - "Monitor loop: `( for k in $(seq 1 15); do docker exec mon redis-cli -h bus ping >/dev/null 2>&1 && cap probe ok=1 || cap probe ok=0; sleep 1; done ) &`."
+        - "Launch each client's jittered reconnect in its own `( ... ) &` subshell and `wait` for them all."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f bus c1 c2 c3 c4 c5 mon >/dev/null 2>&1 || true
+        docker network rm chat >/dev/null 2>&1 || true
+        if ! docker image inspect chat-node >/dev/null 2>&1; then
+          docker build -t chat-node - <<'DOCKER'
+        FROM redis:7-alpine
+        RUN apk add --no-cache iproute2 iptables
+        DOCKER
+        fi
+        docker network create chat >/dev/null
+        docker run -d --name bus --network chat --cap-add NET_ADMIN chat-node redis-server --protected-mode no >/dev/null
+        for i in 1 2 3 4 5; do
+          docker run -d --name c$i --network chat --cap-add NET_ADMIN chat-node tail -f /dev/null >/dev/null
+        done
+        docker run -d --name mon --network chat --cap-add NET_ADMIN chat-node tail -f /dev/null >/dev/null
+        wait-for --timeout 60 -- docker exec bus redis-cli ping
+      checks:
+        - name: "all five clients reconnected"
+          run: assert-evidence reconnect --count 5 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the reconnect herd was spread across more than one time bucket"
+          run: 'awk ''/"event":"reconnect"/{ match($0,/"bucket":[0-9]+/); b=substr($0,RSTART+9,RLENGTH-9); c[b]++ } END{ n=0; m=0; for (k in c){ n++; if (c[k]>m) m=c[k] } print (n>=2 && m<5 ? "FLATTENED" : "HERD") }'' /tmp/evidence.jsonl'
+          expect: FLATTENED
+        - name: "the bus answered the monitor throughout the storm"
+          run: assert-evidence probe --where ok=1 --min 5 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the bus is still serving after the herd"
+          run: docker exec mon redis-cli -h bus ping
+          expect: PONG
+          within: 20
+      solution: |
+        for i in 1 2 3 4 5; do netsim partition c$i bus; done
+        ( for k in $(seq 1 15); do docker exec mon redis-cli -h bus ping >/dev/null 2>&1 && cap probe ok=1 || cap probe ok=0; sleep 1; done ) &
+        mon_pid=$!
+        netsim heal
+        start=$(date +%s)
+        for i in 1 2 3 4 5; do
+          ( j=$(( $(od -An -N1 -tu1 /dev/urandom | tr -d ' ') % 10 ))
+            sleep "$j"
+            wait-for --timeout 40 -- docker exec c$i redis-cli -h bus ping
+            cap reconnect client=c$i bucket=$(( $(date +%s) - start )) ) &
+        done
+        wait "$mon_pid" 2>/dev/null || true
+        wait

@@ -1,0 +1,490 @@
+id: row-vs-column-stores-exam
+title: "[[row-vs-column-stores]] exam: Row vs column stores"
+intro: |
+  This module's lessons show why a row store lays a whole tuple down together and serves OLTP, why
+  the same layout forces an analytical scan to read every column, and how a column store turns the
+  layout ninety degrees so a scan reads only the columns it names and compresses them hard. The
+  practical part rebuilds the Postgres and ClickHouse labs: prove a point read is cheap while a column
+  aggregate reads the whole table, measure that reading one column does not read the others, and show
+  that sorting a column before storage compresses it smaller.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-nsm-layout
+    question: 'In the N-ary storage model a row store uses, how is a single row laid out on disk?'
+    options:
+      - text: 'Every column of that row sits together in one contiguous run of bytes, and the next row''s columns begin right after, so one row is served from one place'
+        correct: true
+      - 'Each column lives in its own file, so column one of every row is together, then column two of every row'
+      - 'The columns are sorted by value within the row, independent of the order they were declared'
+      - 'Only the primary key is stored inline; the other columns live in a side table fetched on demand'
+    explain: 'NSM stores whole tuples back to back inside a page: id, amount, qty, country, note for row one, then the same for row two. Fetching one row by key hands the application every column from one read, which is why a row store serves OLTP well. Storing each column in its own run of bytes is the column store, the opposite layout.'
+
+  - id: e-point-cost
+    question: 'What is the cost of a point read `SELECT * FROM wide WHERE id = 42` on a row store''s primary key as the table grows?'
+    options:
+      - text: 'Roughly the height of the index plus one heap page -- a handful of pages that barely grows with the table, because a B-tree''s depth grows like the logarithm of the row count'
+        correct: true
+      - 'Proportional to the number of rows, because the engine scans the table to find the key'
+      - 'Proportional to the number of columns, because each column is fetched from a separate file'
+      - 'Exactly one page, because the primary key is hashed directly to the row''s location'
+    explain: 'An index turns the equality into a location in two or three hops down a B-tree, then one read of the heap page that holds the row. The depth stays in single digits for any real table, so a billion-row table answers the same point read with the same few page reads. That flat cost is why OLTP traffic lives happily on a row store.'
+
+  - id: e-scan-reads-all
+    question: 'On a wide row-store table, `SELECT sum(amount)` and `SELECT sum(qty)` cost the same number of pages even though the columns differ in type and width. Why?'
+    options:
+      - text: 'The work is not "read the amount values" but "visit every row", and a row cannot be visited without dragging all its columns off disk, so both are Seq Scans over every page of the table'
+        correct: true
+      - 'PostgreSQL rewrites both aggregates into the same plan and caches the result for the second one'
+      - 'numeric and integer columns are kept in a shared side file of equal size'
+      - 'The aggregate reads only the table''s statistics, not the rows, so the column named does not matter'
+    explain: 'A row store cannot read one column without reading the row it lives in, so both aggregates read the whole table, including the fat note column no query wants. The ratio of bytes wanted to bytes read is terrible for analytics, which is exactly what the column store exists to fix.'
+
+  - id: e-index-vs-seq
+    question: 'Reading the EXPLAIN output, the point read by key shows one plan node and the column aggregate shows another. Which pair is it?'
+    options:
+      - text: 'The point read is an Index Scan; the aggregate is a Seq Scan under an Aggregate'
+        correct: true
+      - 'Both are Index Scans, because every query on the table uses the primary key'
+      - 'The point read is a Seq Scan; the aggregate is an Index Scan'
+      - 'Both are Seq Scans, because PostgreSQL never uses an index for a single row'
+    explain: 'The point read uses the primary-key index to jump to one row, so the plan is an Index Scan with a tiny buffer count. The aggregate has to visit every row, so it is a Seq Scan whose buffer count is the whole table. Confirming which plan you got is how you reason about cost -- the two are different universes.'
+
+  - id: e-buffers
+    question: 'In `EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)`, what does the `Buffers: shared hit=...` line report?'
+    options:
+      - text: 'The number of 8 KB pages the statement actually touched, which is how the point read''s handful of pages and the scan''s whole-table count are made visible'
+        correct: true
+      - 'The number of rows the statement returned to the client'
+      - 'The wall-clock milliseconds the statement spent waiting on the disk'
+      - 'The number of CPU cores the planner assigned to the query'
+    explain: 'BUFFERS reports pages, in units of the 8 KB heap page. A point read touches the index height plus one heap page; a scan touches every page of the table. Reading those counts is how the lesson turns "a row store reads every column" from a claim into a measurement.'
+
+  - id: e-note-fat
+    question: 'The wide table carries a fat `note` column no analytical query ever reads. What does a scan pay for it?'
+    options:
+      - text: 'It reads the note bytes on every scan anyway, because the scan reads whole pages and the note is wedged into every row, so the bytes you wanted are a tiny fraction of the bytes you read'
+        correct: true
+      - 'Nothing, because PostgreSQL skips columns a query does not name'
+      - 'Nothing, because the note column is stored in a separate file that the scan ignores'
+      - 'Only the first time, because after one scan the note column is cached and later scans skip it'
+    explain: 'A row store cannot read one column in isolation, so the note is dragged off disk on every scan and thrown away. The ratio of bytes wanted to bytes read is what the column store drives toward one, and the fat column is exactly the waste it declines to read.'
+
+  - id: e-dsm-layout
+    question: 'In the decomposition storage model a column store uses, what is stored contiguously, and where does a logical row live?'
+    options:
+      - text: 'All the values of one column together, each column its own run of bytes; a row is no longer a physical thing and is reconstructed by reading the same position across the column files'
+        correct: true
+      - 'All the columns of one row together, with the next row immediately after'
+      - 'A single dictionary of every distinct value in the table, shared by all columns'
+      - 'Only the sort key, from which the other columns are recomputed on every read'
+    explain: 'DSM stores each column as its own contiguous file: every amount together, every country together. A row is rebuilt by reading position n out of each column file and stitching the pieces. That is the inverse of NSM, and it is why a query that names three columns reads three columns and leaves the rest on disk.'
+
+  - id: e-col-scan-named
+    question: 'Why can a column store answer `SELECT sum(amount)` over a fifty-column table by reading almost nothing but the amount column?'
+    options:
+      - text: 'Each column is its own file, so the scan reads the amount file and leaves the other forty-nine columns untouched on disk'
+        correct: true
+      - 'It keeps a precomputed sum of every column, so the aggregate reads a single cached number'
+      - 'It reads all fifty columns but discards forty-nine before returning, like a row store'
+      - 'It samples a few rows and extrapolates the sum across the table'
+    explain: 'The defining column-store property is that a scan reads the file for the column it names and no other. The ratio of bytes wanted to bytes read goes to nearly one, which is the one thing a row store structurally cannot do.'
+
+  - id: e-col-bytes-differ
+    question: 'On the same ClickHouse table, summing `amount` reads far fewer bytes than summing `length(payload)`. On the earlier Postgres table, summing `amount` and `qty` cost exactly the same. What does the contrast show?'
+    options:
+      - text: 'A column store reads only the file for the column named, so two aggregates over two different columns cost different amounts; a row store reads every page either way, so they cost the same -- that difference is the definition of a column store'
+        correct: true
+      - 'ClickHouse is simply faster than PostgreSQL, so every query reads fewer bytes'
+      - 'The payload aggregate is more complex, so ClickHouse reads the table twice'
+      - 'The amount column happened to be cached in ClickHouse and not in PostgreSQL'
+    explain: 'amount is a few bytes per row; payload is thirty incompressible bytes per row, so its file is far bigger and summing it reads many more bytes. The row store cannot tell the two aggregates apart because both read the whole table. The fact that the column store can is the layout''s whole point.'
+
+  - id: e-row-reconstruct
+    question: 'What does a column store make expensive that a row store makes cheap?'
+    options:
+      - text: 'Fetching or writing a whole row -- it must seek into every column file and keep them aligned, instead of touching one contiguous record'
+        correct: true
+      - 'Aggregating a single column across billions of rows'
+      - 'Compressing a column of repeated values'
+      - 'Counting the number of rows in the table'
+    explain: 'Row reconstruction and single-row writes are the column store''s weak point: a whole row is spread across every column file, so building or appending one means visiting them all and keeping their positions aligned. That is the row store''s cheap, contiguous operation, which is why the two layouts are mirror images.'
+
+  - id: e-oltp-olap-pair
+    question: 'How should you place a transactional workload and an analytical dashboard across a row store and a column store?'
+    options:
+      - text: 'Keep OLTP on the row store and feed a column store from it for analytics -- they are tuned for opposite access patterns and work as a pair, not as a replacement for one another'
+        correct: true
+      - 'Move everything to the column store, since it was faster for the dashboard query'
+      - 'Move everything to the row store, since it is the safe default for any workload'
+      - 'Run both workloads on whichever store has more free disk space'
+    explain: 'A row store is right for point reads and single-row writes; a column store is right for scan-and-aggregate. Putting OLTP on a column store makes whole-row reads and writes expensive, and running a billion-row dashboard on a row store reads every column to touch one. Match the layout to the access pattern.'
+
+  - id: e-select-star
+    question: 'Why is `SELECT *` the worst case for a column store?'
+    options:
+      - text: 'It reads and reassembles every column file, which is the exact opposite of what the layout optimizes; naming only the columns you need reads only those'
+        correct: true
+      - 'It triggers a full re-sort of every column before returning'
+      - 'It bypasses compression, so every column is read in its raw form'
+      - 'It is rejected outright, because a column store cannot return a whole row'
+    explain: 'A column store shines when a query names a few columns and reads only those. `SELECT *` forces it to seek into every column file and stitch the rows back together -- the row store''s cheap operation turned expensive. Concluding the engine is slow from a wide `SELECT *` throws the layout''s advantage away.'
+
+  - id: e-width-free
+    question: 'You add a hundred columns to a column-store table. What happens to an existing two-column aggregate?'
+    options:
+      - text: 'Nothing meaningful -- a query reads only the columns it names, so the two-column aggregate still reads two columns no matter how wide the table is'
+        correct: true
+      - 'It slows in proportion to the number of columns, because every scan reads the whole row'
+      - 'It fails until the table is re-sorted to account for the new columns'
+      - 'It speeds up, because more columns means more parallel files to read from'
+    explain: 'Width is nearly free for queries that stay narrow, which is why analytical schemas are often enormously wide. The scan touches only the named columns'' files; the hundred new columns sit on disk untouched by a query that does not mention them.'
+
+  - id: e-why-compress
+    question: 'Why does a column of values compress far better than a row of the same data?'
+    options:
+      - text: 'A column holds one type with one meaning, so similar and repeated values sit adjacent and a compressor finds abundant redundancy; a row interleaves unrelated types with little adjacent redundancy'
+        correct: true
+      - 'Columns are stored in a special binary format that rows cannot use'
+      - 'Compression only works on numbers, and columns are always numeric'
+      - 'A column is physically smaller than a row, so there is simply less of it to compress'
+    explain: 'Redundancy is what a compressor removes, and a column is full of it: a country column is a few distinct strings repeated, a timestamp column steps by small amounts. A row jams an int, a timestamp, a string and a float together, so adjacent bytes mean different things. That is why column stores reach five-to-twenty-times where a row store barely halves.'
+
+  - id: e-codecs
+    question: 'Which column codec suits which data?'
+    options:
+      - text: 'Run-length collapses a long run of one value to value-and-count; dictionary replaces distinct values with small codes; delta stores each value as its difference from the previous; bit-packing uses only as many bits as the range needs'
+        correct: true
+      - 'Run-length suits random high-entropy text; dictionary suits already-sorted integers'
+      - 'Delta suits unordered strings; bit-packing suits floating-point blobs'
+      - 'All four are the same algorithm under different names, chosen at random by the engine'
+    explain: 'Each codec targets a shape: run-length and delta want equal or near-equal values adjacent (a sorted low-cardinality or near-sorted column), dictionary wants few distinct values, bit-packing wants a narrow integer range. Matching the codec to the column''s shape is what produces the big compression numbers.'
+
+  - id: e-order-matters
+    question: 'Two column-store tables hold identical country data; one is sorted by country, one by id, and the country column is far smaller in the sorted table. Why?'
+    options:
+      - text: 'Sorting puts equal values adjacent, so run-length and delta codecs collapse long runs; scattered, the same values give short runs and compress far less -- the set of values is identical, only the order on disk differs'
+        correct: true
+      - 'The sorted table silently drops duplicate rows, so it holds less data'
+      - 'Sorting rewrites the values themselves into smaller ones'
+      - 'The id-sorted table stores an extra index that inflates the country column'
+    explain: 'Run-length turns a long run of one value into (value, count), and delta turns a near-sorted sequence into small differences -- both need equal or similar values next to each other. Sort by the column and you hand the codec long runs. This is why choosing a sort key with compression in mind is standard column-store practice.'
+
+  - id: e-vectorized
+    question: 'What makes vectorized (batch-at-a-time) execution fast, and why does a column layout make it natural?'
+    options:
+      - text: 'The engine runs one tight loop over a block of thousands of same-type values, amortizing interpreter overhead and letting the CPU use cache and SIMD; a column is already that contiguous same-type array'
+        correct: true
+      - 'It runs each row on a separate CPU core in parallel'
+      - 'It skips rows that do not match a predicate, so it processes fewer of them'
+      - 'It compresses the data a second time inside the CPU registers'
+    explain: 'A tuple-at-a-time interpreter pays per-row overhead -- dispatch, virtual calls, bookkeeping -- which dwarfs the arithmetic over a billion rows. Processing a block through one loop per operation amortizes that overhead, keeps the branch predictor happy, streams data through cache, and lets the compiler emit SIMD. A column is already the flat contiguous array that loop wants.'
+
+  - id: e-vec-not-mt
+    question: 'How is vectorization different from multithreading?'
+    options:
+      - text: 'Vectorization processes a batch of values through one tight loop on a single core, amortizing interpreter overhead and enabling SIMD; multithreading spreads work across cores. They are separate, and a column store usually does both'
+        correct: true
+      - 'They are two names for the same thing: running one loop on many cores'
+      - 'Vectorization splits a query across machines; multithreading splits it across columns'
+      - 'Multithreading is the per-core speedup; vectorization is the cross-core one'
+    explain: 'The per-core speedup from vectorization is what the column layout unlocks -- a single loop over a flat array the compiler can turn into SIMD. Multithreading is a separate axis that spreads work across cores. Confusing the two misses that the layout''s gift is the tight single-core loop.'
+
+  - id: e-compress-ratio
+    question: 'Roughly what compression do column stores reach that row stores do not, and why does it matter for a scan?'
+    options:
+      - text: 'Column stores routinely hit five-to-twenty-times where a row store struggles to halve its size, and smaller data means fewer bytes to read, which stacks on top of reading only the named columns'
+        correct: true
+      - 'Both reach about two-times; the difference is only in parse speed'
+      - 'Row stores compress better, because a whole row has more context for the compressor'
+      - 'Neither compresses meaningfully; the win is entirely in vectorization'
+    explain: 'A single-type column stream is practically designed for a compressor, so the ratios are large. A scan reads compressed bytes off disk, so a five-to-twenty-times smaller column is five-to-twenty-times fewer bytes to move -- a multiplier on top of reading only the columns the query names.'
+
+  - id: e-clickhouse-readbytes
+    question: 'In the ClickHouse lab, why is each aggregate run with `FORMAT Null` and a `--query_id`, and the bytes read from `system.query_log`?'
+    options:
+      - text: 'FORMAT Null throws the result away so you measure the scan and not the printing, the query_id names the exact run to find in the log, and read_bytes records how many bytes storage actually served'
+        correct: true
+      - 'FORMAT Null makes the query run twice so the timing is more stable'
+      - 'The query_id compresses the result, and read_bytes is the compressed size'
+      - 'system.query_log is the only place a result can be stored, so FORMAT Null sends it there'
+    explain: 'The measurement you want is bytes read from storage, not time spent printing, so FORMAT Null discards the output and read_bytes in the log is the honest number. The query_id lets you pull the one run''s row back out after a SYSTEM FLUSH LOGS.'
+
+  - id: e-orderby-pk
+    question: 'In `ENGINE = MergeTree ORDER BY id`, what does the `ORDER BY` clause decide?'
+    options:
+      - text: 'It is ClickHouse''s primary key, and it decides how rows are laid out within a part -- which in turn decides how well each column compresses'
+        correct: true
+      - 'It sets the order rows are returned in by every query, regardless of the query''s own ORDER BY'
+      - 'It builds a secondary index on id and leaves the physical layout untouched'
+      - 'It chooses which column to drop when the table runs low on disk'
+    explain: 'The MergeTree ORDER BY is the primary key and fixes the on-disk order of rows within a part. Because adjacency drives run-length and delta codecs, the sort key is also a compression lever: sort by a low-cardinality column you filter on and it both shrinks and speeds the scan.'
+
+  - id: e-system-columns
+    question: 'Which two values in `system.columns` let you prove that a column compressed, and how do they compare?'
+    options:
+      - text: 'data_compressed_bytes and data_uncompressed_bytes -- compressed is strictly smaller when the column compressed at all, and comparing one column''s compressed size across two tables shows sort order''s effect'
+        correct: true
+      - 'read_bytes and written_bytes, which are always equal for a stored column'
+      - 'data_compressed_bytes and row_count, whose ratio is the codec name'
+      - 'min_value and max_value, whose difference is the compression ratio'
+    explain: 'system.columns exposes compressed and uncompressed bytes per column. Compressed smaller than uncompressed proves compression happened; the same column''s compressed size in a country-sorted table versus an id-sorted one proves that order changes the ratio with the values held constant.'
+
+  - id: e-dashboard-query
+    question: 'Why is `SELECT country, sum(amount) FROM events GROUP BY country` routine on a column store and a disaster on a row store?'
+    options:
+      - text: 'It names two columns out of six, so a column store reads two columns and leaves the other four, including the fat payload, on disk; a row store reads every page to touch those two columns'
+        correct: true
+      - 'A column store precomputes every GROUP BY, so the query reads nothing'
+      - 'A row store cannot execute GROUP BY at all and has to emulate it row by row'
+      - 'The query is identical in cost on both; the difference is only in syntax'
+    explain: 'The dashboard query touches two of six columns. The column store reads two of six; the row store reads all six on every page because it cannot read a column in isolation. Over a billion rows that is the difference between a few seconds of streaming and melting the row store.'
+
+  - id: e-compute-compressed
+    question: 'How do compression and vectorization reinforce each other rather than competing?'
+    options:
+      - text: 'Good column engines compute directly on the compressed form where they can -- counting a run-length run without expanding it, comparing dictionary codes instead of strings -- so the data stays small into the CPU and the vectorized loop runs over less memory'
+        correct: true
+      - 'Vectorization decompresses the data a second time so compression has to run twice'
+      - 'Compression disables SIMD, so engines turn one off to use the other'
+      - 'They are unrelated; an engine picks one or the other per query'
+    explain: 'Eagerly decompressing every column throws away half the layout''s benefit. Operating on the compressed representation keeps the data small all the way into the vectorized loop, so you get smaller data to read and a faster way to process it once read -- two multipliers stacked on reading only the named columns.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start a PostgreSQL server in the background named `pg`, with the password `pw`, from the `postgres:17-alpine` image.'
+    accept:
+      - docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine
+    pattern: '^docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine$'
+    explain: 'The server is detached with -d so the command returns; POSTGRES_PASSWORD is required by the image to initialise, and the pinned 17-alpine tag is the one the lessons use.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Wait up to 60 seconds for the `pg` server to accept connections, polling with `pg_isready` rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec pg pg_isready -U postgres -q" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec pg pg_isready -U postgres -q"'
+    pattern: '^wait-for ("docker exec pg pg_isready -U postgres -q" --timeout 60|--timeout 60 "docker exec pg pg_isready -U postgres -q")$'
+    explain: 'A fixed sleep is a bet on how fast Postgres starts; wait-for polls pg_isready and fails loudly if it never becomes ready, instead of racing the startup.'
+
+  - id: e-cmd-explain-point
+    kind: command
+    question: 'Ask the planner to show the plan and buffer counts for a point read of row 123456 from `wide`, with analyze on, buffers on and costs off.'
+    accept:
+      - 'docker exec pg psql -U postgres -c "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT * FROM wide WHERE id = 123456"'
+    pattern: '^docker exec pg psql -U postgres -c "EXPLAIN \(ANALYZE, BUFFERS, COSTS OFF\) SELECT \* FROM wide WHERE id = 123456"$'
+    explain: 'ANALYZE runs the query so the buffer counts are real; BUFFERS reports the 8 KB pages touched; COSTS OFF trims the estimate columns. The plan comes back as an Index Scan with a handful of buffers.'
+
+  - id: e-cmd-analyze
+    kind: command
+    question: 'Gather statistics on the `wide` table so the planner knows its shape, quietly.'
+    accept:
+      - 'docker exec pg psql -U postgres -q -c "ANALYZE wide"'
+    pattern: '^docker exec pg psql -U postgres -q -c "ANALYZE wide"$'
+    explain: 'ANALYZE lets the planner learn the table''s row count and column distributions, which it needs to choose an Index Scan for the point read and a Seq Scan for the aggregate; -q keeps psql quiet.'
+
+  - id: e-cmd-table-size
+    kind: command
+    question: 'Print the on-disk size of the `wide` table in a human-readable form, to feel the waste a scan reads.'
+    accept:
+      - 'docker exec pg psql -U postgres -c "SELECT pg_size_pretty(pg_relation_size(''wide''))"'
+    pattern: '^docker exec pg psql -U postgres -c "SELECT pg_size_pretty\(pg_relation_size\(''wide''\)\)"$'
+    explain: 'pg_relation_size gives the table''s bytes and pg_size_pretty formats them; a scan of that whole size to add up one skinny column is the ratio the column store drives toward one.'
+
+  - id: e-cmd-run-ch
+    kind: command
+    question: 'Start ClickHouse in the background named `ch`, from the `clickhouse/clickhouse-server:24.8` image.'
+    accept:
+      - docker run -d --name ch clickhouse/clickhouse-server:24.8
+    pattern: '^docker run -d --name ch clickhouse/clickhouse-server:24\.8$'
+    explain: 'ClickHouse is the column store the lab drives from the shell; -d detaches so the command returns, and the pinned 24.8 tag is the one the lessons use.'
+
+  - id: e-cmd-wait-ch
+    kind: command
+    question: 'Wait up to 90 seconds for `ch` to answer a trivial `SELECT 1`, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec ch clickhouse-client -q ''SELECT 1''" --timeout 90'
+      - 'wait-for --timeout 90 "docker exec ch clickhouse-client -q ''SELECT 1''"'
+    pattern: '^wait-for ("docker exec ch clickhouse-client -q ''SELECT 1''" --timeout 90|--timeout 90 "docker exec ch clickhouse-client -q ''SELECT 1''")$'
+    explain: 'ClickHouse takes a moment to come up; wait-for polls a trivial query until it answers and gives up loudly if it never does, instead of a fixed sleep that bets on the startup time.'
+
+  - id: e-cmd-query-amount
+    kind: command
+    question: 'From `ch`, run the amount aggregate over `events` under the query id `q_amount`, throwing the result away so you measure the scan.'
+    accept:
+      - 'docker exec ch clickhouse-client --query_id=q_amount -q "SELECT sum(amount) FROM events FORMAT Null"'
+    pattern: '^docker exec ch clickhouse-client --query_id=q_amount -q "SELECT sum\(amount\) FROM events FORMAT Null"$'
+    explain: 'FORMAT Null discards the output so the measurement is the scan, not the printing; the query_id names the run so you can read its read_bytes back from system.query_log.'
+
+  - id: e-cmd-flush-logs
+    kind: command
+    question: 'Flush ClickHouse''s in-memory query log to disk so the last run''s record can be read back.'
+    accept:
+      - 'docker exec ch clickhouse-client -q "SYSTEM FLUSH LOGS"'
+    pattern: '^docker exec ch clickhouse-client -q "SYSTEM FLUSH LOGS"$'
+    explain: 'system.query_log is buffered in memory; SYSTEM FLUSH LOGS writes it out so a SELECT on read_bytes for your query_id finds the row.'
+
+  - id: e-cmd-optimize
+    kind: command
+    question: 'Merge the `events_ord` table down to a single part so the per-column sizes are clean to read.'
+    accept:
+      - 'docker exec ch clickhouse-client -q "OPTIMIZE TABLE events_ord FINAL"'
+    pattern: '^docker exec ch clickhouse-client -q "OPTIMIZE TABLE events_ord FINAL"$'
+    explain: 'MergeTree writes many parts as data arrives; OPTIMIZE ... FINAL merges them into one so data_compressed_bytes in system.columns reflects the whole column, not a scattering of parts.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from the lessons -- a PostgreSQL row store or a ClickHouse column store --
+    and captures the planner's or the engine's own accounting with `cap`, so the checks assert an
+    invariant (which plan ran, which read more bytes) rather than a page or byte count that drifts with
+    the sandbox.
+  setup: |
+    docker pull -q postgres:17-alpine
+    docker pull -q clickhouse/clickhouse-server:24.8
+  tasks:
+    - id: p-row-store-reads
+      title: "The point read is cheap, the scan reads every column"
+      goal: |
+        The setup has started a PostgreSQL server `pg` and built a wide table `wide` with 300,000 rows:
+        a `bigint` primary key `id`, a `numeric` `amount`, an `int` `qty`, a `country` and a fat `note`
+        column, with statistics already gathered.
+
+        Prove, from the planner's own buffer accounting, the two facts that define a row store, and
+        capture each as evidence so the checks assert an invariant and not a page count that drifts.
+
+        1. A point read by key uses an Index Scan. Run
+           `EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT * FROM wide WHERE id = 42` and capture event
+           `point_index` with `ok=1` if the plan text contains `Index Scan`, else `ok=0`.
+        2. An aggregate over one column uses a Seq Scan. Run the same EXPLAIN on
+           `SELECT sum(amount) FROM wide` and capture `scan_seq ok=1` if the plan contains `Seq Scan`,
+           else `ok=0`.
+        3. A row store reads every column whichever one you want. Sum the total buffers (shared hit plus
+           shared read) for `SELECT sum(amount)` and for `SELECT sum(qty)`; capture `row_reads_all ok=1`
+           if the two totals are equal, else `ok=0`.
+
+        The buffer totals are transient, so capture a boolean verdict with `cap` and let the checks
+        assert it with `assert-evidence`.
+      hints:
+        - "Get the plan text with `docker exec pg psql -U postgres -c \"EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) <query>\"` and pipe it to `grep -q 'Index Scan'` or `grep -q 'Seq Scan'`."
+        - "FORMAT JSON makes the numbers machine-readable: `grep -oE '\"Shared (Hit|Read) Blocks\": [0-9]+'`, keep the trailing number, and sum with awk so the cache split does not matter."
+        - "`cap row_reads_all ok=1` appends one JSON line to /tmp/evidence.jsonl; `assert-evidence row_reads_all --where ok=1` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec pg pg_isready -U postgres -q" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE TABLE wide (id bigint PRIMARY KEY, amount numeric(10,2), qty int, country text, note text)"
+        docker exec pg psql -U postgres -q -c "INSERT INTO wide SELECT g, (random()*1000)::numeric(10,2), (random()*100)::int, (ARRAY['US','GB','DE','FR','IN'])[1+floor(random()*5)::int], repeat('x',48) FROM generate_series(1,300000) g"
+        docker exec pg psql -U postgres -q -c "ANALYZE wide"
+      checks:
+        - name: "the point read used an index scan"
+          run: assert-evidence point_index --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the column aggregate used a sequential scan"
+          run: assert-evidence scan_seq --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "summing either column read the same number of pages"
+          run: assert-evidence row_reads_all --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec pg psql -U postgres -c "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT * FROM wide WHERE id = 42" | grep -q 'Index Scan' && cap point_index ok=1 || cap point_index ok=0
+        docker exec pg psql -U postgres -c "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT sum(amount) FROM wide" | grep -q 'Seq Scan' && cap scan_seq ok=1 || cap scan_seq ok=0
+        blk() { docker exec pg psql -U postgres -tAc "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT sum($1) FROM wide" | grep -oE '"Shared (Hit|Read) Blocks": [0-9]+' | grep -oE '[0-9]+$' | awk '{s+=$1} END{print s+0}'; }
+        a=$(blk amount)
+        b=$(blk qty)
+        awk -v a="$a" -v b="$b" 'BEGIN{m=a>b?a:b; d=a>b?a-b:b-a; exit !(m>0 && d/m<=0.05)}' && cap row_reads_all ok=1 || cap row_reads_all ok=0
+
+    - id: p-column-independent
+      title: "Reading one column does not read the others"
+      goal: |
+        The setup has started ClickHouse `ch` and loaded a table `events` with 10,000,000 rows: skinny
+        numeric columns and one fat random `payload` string. Prove the invariant that defines a column
+        store -- a scan reads only the columns it names -- from the engine's own `read_bytes` accounting.
+
+        1. Run `SELECT sum(amount) FROM events FORMAT Null` with query id `q_amount`.
+        2. Run `SELECT sum(length(payload)) FROM events FORMAT Null` with query id `q_payload`.
+        3. Run `SELECT * FROM events FORMAT Null` with query id `q_all` -- it must read every column.
+        4. Flush logs and read `read_bytes` for each from `system.query_log` where `type='QueryFinish'`.
+        5. Capture `col_independent ok=1` if the amount scan read strictly fewer bytes than the payload
+           scan, else `ok=0`; and capture `narrow_vs_star ok=1` if the amount scan read strictly fewer
+           bytes than the whole-row `SELECT *`, else `ok=0`.
+
+        The byte counts depend on compression and version, so capture each comparison as a boolean with
+        `cap` and assert it with `assert-evidence`.
+      hints:
+        - "Name each run with `--query_id=NAME`, run `SYSTEM FLUSH LOGS`, then read a value with `... SELECT read_bytes FROM system.query_log WHERE query_id='NAME' AND type='QueryFinish' ORDER BY event_time DESC LIMIT 1`."
+        - "Compare two integers in the shell with `[ \"$a\" -lt \"$b\" ]`, then `cap col_independent ok=1` or `ok=0`."
+        - "`SELECT *` is the column store's worst case -- it reads every column file -- so the one-column scan must read fewer bytes than it."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f ch >/dev/null 2>&1 || true
+        docker run -d --name ch clickhouse/clickhouse-server:24.8 >/dev/null
+        wait-for "docker exec ch clickhouse-client -q 'SELECT 1'" --timeout 90
+        docker exec ch clickhouse-client -q "CREATE TABLE events (id UInt64, ts DateTime, user_id UInt32, country String, amount Float64, payload String) ENGINE = MergeTree ORDER BY id"
+        docker exec ch clickhouse-client -q "INSERT INTO events SELECT number, now() - (number % 10000000), toUInt32(rand() % 100000), (['US','GB','DE','FR','IN'])[toUInt8(number % 5) + 1], (rand() % 1000000) / 100.0, randomPrintableASCII(30) FROM numbers(10000000)"
+      checks:
+        - name: "the one-column scan read fewer bytes than the fat-column scan"
+          run: assert-evidence col_independent --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the one-column scan read fewer bytes than reading every column"
+          run: assert-evidence narrow_vs_star --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec ch clickhouse-client --query_id=q_amount -q "SELECT sum(amount) FROM events FORMAT Null"
+        docker exec ch clickhouse-client --query_id=q_payload -q "SELECT sum(length(payload)) FROM events FORMAT Null"
+        docker exec ch clickhouse-client --query_id=q_all -q "SELECT * FROM events FORMAT Null"
+        docker exec ch clickhouse-client -q "SYSTEM FLUSH LOGS"
+        rb() { docker exec ch clickhouse-client -q "SELECT read_bytes FROM system.query_log WHERE query_id='$1' AND type='QueryFinish' ORDER BY event_time DESC LIMIT 1"; }
+        amt=$(rb q_amount)
+        pay=$(rb q_payload)
+        all=$(rb q_all)
+        [ "$amt" -lt "$pay" ] && cap col_independent ok=1 || cap col_independent ok=0
+        [ "$amt" -lt "$all" ] && cap narrow_vs_star ok=1 || cap narrow_vs_star ok=0
+
+    - id: p-order-compression
+      title: "Compression is real, and sort order makes it better"
+      goal: |
+        The setup has started ClickHouse `ch` and built two tables with identical columns and identical
+        data over 10,000,000 rows, differing only in sort order: `events_ord` is sorted by `country`,
+        `events_rnd` is sorted by `id`. Both have been merged to one part.
+
+        Prove two invariants of columnar compression from `system.columns`.
+
+        1. Compression happens: across `events_ord`, the sum of `data_compressed_bytes` is strictly less
+           than the sum of `data_uncompressed_bytes`. Capture `compresses ok=1` if so, else `ok=0`.
+        2. Order matters: the `country` column's `data_compressed_bytes` is strictly smaller in the
+           sorted table `events_ord` than in the scattered table `events_rnd`. Capture `order_helps ok=1`
+           if so, else `ok=0`.
+
+        The byte counts vary with version and codec, so assert neither number; capture each comparison as
+        a boolean with `cap` and assert it with `assert-evidence`.
+      hints:
+        - "A table's totals compare directly: `SELECT sum(data_compressed_bytes) < sum(data_uncompressed_bytes) FROM system.columns WHERE database='default' AND table='events_ord'` returns 1 or 0."
+        - "Read one column's compressed size with `... WHERE table='events_ord' AND name='country'`, and the same for events_rnd, then `[ \"$ord\" -lt \"$rnd\" ]`."
+        - "`cap order_helps ok=1` / `ok=0`, then `assert-evidence order_helps --where ok=1`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f ch >/dev/null 2>&1 || true
+        docker run -d --name ch clickhouse/clickhouse-server:24.8 >/dev/null
+        wait-for "docker exec ch clickhouse-client -q 'SELECT 1'" --timeout 90
+        docker exec ch clickhouse-client -q "CREATE TABLE events_ord (id UInt64, country String, amount Float64) ENGINE = MergeTree ORDER BY country"
+        docker exec ch clickhouse-client -q "CREATE TABLE events_rnd (id UInt64, country String, amount Float64) ENGINE = MergeTree ORDER BY id"
+        docker exec ch clickhouse-client -q "INSERT INTO events_ord SELECT number, (['US','GB','DE','FR','IN'])[toUInt8(number % 5) + 1], (rand() % 1000000) / 100.0 FROM numbers(10000000)"
+        docker exec ch clickhouse-client -q "INSERT INTO events_rnd SELECT number, (['US','GB','DE','FR','IN'])[toUInt8(number % 5) + 1], (rand() % 1000000) / 100.0 FROM numbers(10000000)"
+        docker exec ch clickhouse-client -q "OPTIMIZE TABLE events_ord FINAL"
+        docker exec ch clickhouse-client -q "OPTIMIZE TABLE events_rnd FINAL"
+      checks:
+        - name: "the column data really is smaller compressed than raw"
+          run: assert-evidence compresses --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the sorted country column compressed smaller than the scattered one"
+          run: assert-evidence order_helps --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        c=$(docker exec ch clickhouse-client -q "SELECT sum(data_compressed_bytes) < sum(data_uncompressed_bytes) FROM system.columns WHERE database='default' AND table='events_ord'")
+        [ "$c" = "1" ] && cap compresses ok=1 || cap compresses ok=0
+        ord=$(docker exec ch clickhouse-client -q "SELECT data_compressed_bytes FROM system.columns WHERE database='default' AND table='events_ord' AND name='country'")
+        rnd=$(docker exec ch clickhouse-client -q "SELECT data_compressed_bytes FROM system.columns WHERE database='default' AND table='events_rnd' AND name='country'")
+        [ "$ord" -lt "$rnd" ] && cap order_helps ok=1 || cap order_helps ok=0

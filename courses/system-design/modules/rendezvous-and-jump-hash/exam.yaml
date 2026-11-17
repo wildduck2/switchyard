@@ -1,0 +1,602 @@
+id: rendezvous-and-jump-hash-exam
+title: "[[rendezvous-and-jump-hash]] exam: Rendezvous and jump hash"
+intro: |
+  This module's lessons place keys across nodes two more ways and then turn the four schemes into a
+  choice: rendezvous (HRW) scores every node and takes the highest, jump hash computes a bucket with no
+  stored state at all, and the last lesson lets the workload's constraints pick. The practical part
+  rebuilds the Python placement labs -- balance HRW and make a node leave, balance jump hash and grow
+  it, and show weighted rendezvous honours a capacity ratio that jump hash cannot express.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-hrw-placement
+    question: 'In rendezvous (HRW) hashing, how is the owner of a key decided?'
+    options:
+      - text: 'Score the key against every node with a hash of the (key, node) pair and give the key to the node with the highest score'
+        correct: true
+      - 'Hash the key onto a ring and walk clockwise to the first node position'
+      - 'Take hash(key) modulo the number of nodes'
+      - 'Give the key to whichever node currently holds the fewest keys'
+    explain: 'HRW computes one pseudo-random score per node that depends on both the key and the node, and takes the argmax. There is no ring and no stored structure; each node''s score is an independent draw, so the key lands on whichever node drew highest.'
+
+  - id: e-hrw-removal-share
+    question: 'A node is removed from an N-node HRW cluster. About how many keys move, and which ones?'
+    options:
+      - text: 'About 1/N of keys -- exactly those whose highest score belonged to the removed node; every other key still sees its winner present and does not move'
+        correct: true
+      - 'About (N-1)/N of keys, because every key is rescored'
+      - 'All of them, since the argmax changes for every key'
+      - 'None, until a rebalance job reassigns the removed node''s range'
+    explain: 'A key moves only if the node that just left held its maximum score, which is about 1 key in N. For every other key the winner survives, is still the highest, and the key stays put.'
+
+  - id: e-hrw-orphan-spread
+    question: 'When an HRW node leaves, where do its orphaned keys go, and how does that differ from the ring?'
+    options:
+      - text: 'Each orphaned key falls to its own second-highest score, and those second choices spread uniformly across all the survivors -- where the ring dumps a departed node''s whole arc on its clockwise neighbour'
+        correct: true
+      - 'They all go to the node with the lowest current load'
+      - 'They all go to one successor node, exactly like the ring'
+      - 'They are split evenly only after a rebalance pass runs'
+    explain: 'HRW has no neighbours, so it has no neighbour problem: a departed node''s load is pre-balanced across the whole cluster the instant it leaves, with no rebalancing pass. That even scatter is the main thing HRW gives that the ring does not.'
+
+  - id: e-hrw-add-node
+    question: 'A ninth node joins an eight-node HRW cluster. About how many keys move, and where to?'
+    options:
+      - text: 'About 1/(N+1) of keys move, and every one of them moves to the new node, pulled evenly off the nodes that were already there'
+        correct: true
+      - 'About 1/N move, split between the new node and its neighbour'
+      - 'Half the keys move, because the new node claims an equal share'
+      - 'Nothing moves until keys are rehashed offline'
+    explain: 'A key moves only if the newcomer''s score beats its current champion, which for a fresh independent draw against N maxima happens about 1/(N+1) of the time, and all those movers go to the new node. Minimal movement, known destination.'
+
+  - id: e-hrw-balance-no-vnodes
+    question: 'The lesson scores a hundred thousand keys across eight HRW nodes and gets counts within a few percent of even. Why does plain HRW balance without virtual nodes?'
+    options:
+      - text: 'Every key runs its own independent contest among all nodes, so the law of large numbers evens the load out for free -- unlike the ring, where a node lands at one random spot and its arc width is whatever chance gave it'
+        correct: true
+      - 'HRW sorts the nodes by current load before each placement'
+      - 'HRW uses virtual nodes internally, just hidden from the caller'
+      - 'The md5 hash guarantees exactly equal buckets by construction'
+    explain: 'The ring needed many vnodes per node to smooth out arcs of random width. HRW gives every key an independent set of scores, so with enough keys each node wins its fair share and the balance comes out even with no extra machinery.'
+
+  - id: e-hrw-replica-list
+    question: 'Why does HRW give you a replica preference list almost for free?'
+    options:
+      - text: 'Placing a key already computes a score for every node, so sorting those scores descending yields a ranked list of distinct nodes -- the top k are the replicas, in order, with no deduplication'
+        correct: true
+      - 'HRW stores a precomputed replica table for every key'
+      - 'Each node keeps a copy of its clockwise neighbours, which form the list'
+      - 'The hash function returns k nodes at once'
+    explain: 'The full sort of scores is a total order over all distinct nodes for that key, so the top k are k distinct replicas in a fixed order. When the first choice fails, every key that preferred it slides to its own second choice, keeping the fallback spread across the cluster -- the Dynamo preference-list construction.'
+
+  - id: e-hrw-weights
+    question: 'How does HRW give a node twice the share of keys, and how does that compare with the ring?'
+    options:
+      - text: 'It multiplies a weight into the score -- the standard form is -weight/ln(uniform_hash) -- so a node with twice the weight gets about twice the keys; the ring instead gives a bigger node more virtual nodes'
+        correct: true
+      - 'It runs the node''s score twice and takes the better result'
+      - 'It cannot be weighted; HRW requires identical nodes'
+      - 'It duplicates the node''s entry in a vnode table, exactly like the ring'
+    explain: 'HRW weights a node inside the score itself, a one-line change, and the movement guarantee survives because it is still an argmax over independent per-node scores. There is no vnode table to resize and no arc arithmetic.'
+
+  - id: e-hrw-cost
+    question: 'What is HRW''s one real cost compared with a hash ring, and when does it bite?'
+    options:
+      - text: 'A lookup scores every node, so it is O(N); on a cluster of thousands that is slow, and you move to skeleton-based HRW for O(log N) or prefer the ring''s O(log V) lookup'
+        correct: true
+      - 'HRW uses far more memory because it stores all the scores'
+      - 'HRW moves more keys on a membership change, costing bandwidth'
+      - 'HRW cannot support weighted nodes, so heterogeneous clusters cost extra machinery'
+    explain: 'HRW stores nothing, moves the same minimal share as the ring, and weights with one line. Its cost is that owner() scores all N nodes per lookup. On modest clusters that is nothing; for very large N the skeleton-tree variant restores O(log N), which is where the ring''s logarithmic lookup starts to look attractive.'
+
+  - id: e-jump-state
+    question: 'What data structure does jump consistent hash maintain to place a key?'
+    options:
+      - text: 'None -- it computes the bucket from the key and the bucket count with a short arithmetic loop, holding only the integer count'
+        correct: true
+      - 'A sorted array of bucket positions, binary-searched like a ring'
+      - 'A score cached per (key, bucket) pair'
+      - 'A hash table mapping each key to its bucket'
+    explain: 'Jump hash stores nothing. Given a 64-bit key and the number of buckets, it runs a loop of about ln(N) iterations and returns a bucket in [0, N). The only state is the integer N, and that zero footprint is its headline property.'
+
+  - id: e-jump-probability
+    question: 'The jump-hash loop is arranged so a key jumps to bucket j with what probability, and why that value?'
+    options:
+      - text: 'With probability 1/(j+1), which is exactly the share a new bucket should claim when it is added, so growing the count pulls a clean fraction onto the new bucket'
+        correct: true
+      - 'With probability 1/2 at every step, halving the candidates each time'
+      - 'With probability 1/N, the same for every bucket'
+      - 'With a probability proportional to the key''s value'
+    explain: 'Each iteration uses the key as a seed for a cheap linear-congruential step, derives a probability, and decides the next jump. The 1/(j+1) schedule is what makes adding a bucket claim just its fair share, and the loop runs about ln(num_buckets) times.'
+
+  - id: e-jump-growth
+    question: 'A service uses jump hash with 10 buckets and grows to 11. What moves?'
+    options:
+      - text: 'About 1/11 of keys move, and every one of them moves to the new bucket 10; no key shuffles between two buckets that already existed'
+        correct: true
+      - 'About 10/11 of keys move, scattered across all buckets, like mod-N'
+      - 'Nothing moves until the keys are rehashed offline'
+      - 'Half the keys move, split between the new bucket and bucket 0'
+    explain: 'Each key independently jumps to the new bucket with probability 1/(N+1) and otherwise keeps its old bucket, so about 1/(N+1) move and all land on the single new bucket -- the same minimal-movement guarantee the ring and rendezvous give, with no stored state.'
+
+  - id: e-jump-memory
+    question: 'Why is jump hash chosen over a hash ring for a dense, high-rate routing tier?'
+    options:
+      - text: 'It stores nothing regardless of cluster size and computes a bucket in a few multiplications, while the ring stores and searches node-times-vnode positions that grow with the cluster'
+        correct: true
+      - 'It supports weighted buckets, which the ring cannot'
+      - 'It handles arbitrary node removal better than the ring'
+      - 'It moves fewer keys on a membership change than the ring does'
+    explain: 'Both move about 1/(N+1) when the count grows, so movement is not the difference. The ring holds a sorted array of node-times-vnode positions to store, sort and binary-search; jump hash holds one integer and computes the answer with no memory access.'
+
+  - id: e-jump-integer-buckets
+    question: 'Jump hash''s buckets are the bare integers 0..N-1. What constraint does that impose on membership changes?'
+    options:
+      - text: 'The count can only change cleanly at the end: growing to N+1 adds the top bucket and shrinking to N-1 removes it, but there is no way to express removing a bucket from the middle'
+        correct: true
+      - 'The count must always be a power of two'
+      - 'Buckets can be renamed but not removed'
+      - 'The count can change anywhere as long as it stays even'
+    explain: 'Jump hash has no notion of a named node, so you can only say "the count is now N", and its minimal-movement guarantee holds only when the change happens at the end of the range. That restriction determines whether jump hash is usable for a problem at all.'
+
+  - id: e-jump-interior-removal
+    question: 'A node in the middle of a jump-hash cluster -- bucket 3 of 10 -- fails. Why is this a problem, and what does routing with 9 buckets actually do?'
+    options:
+      - text: 'There is no way to remove an interior bucket: routing with 9 buckets empties bucket 9, not bucket 3, and reshuffles its keys, moving far more than bucket 3''s share'
+        correct: true
+      - 'It is not a problem; jump hash remaps bucket 3''s keys to the survivors with minimal movement'
+      - 'Jump hash rebuilds its stored ring, which is slow'
+      - 'The failed bucket keeps receiving keys because jump hash cannot detect failures'
+    explain: 'Clean behaviour is tied to the count changing at the top, so dropping to 9 removes bucket 9 and scatters its keys; it does nothing for a failed bucket 3, and the mismatch reshuffles the tail. A cleanly failing arbitrary node is the one thing jump hash cannot do.'
+
+  - id: e-jump-no-weights
+    question: 'Why can jump hash not make one bucket hold twice the keys of another?'
+    options:
+      - text: 'Its buckets are bare integers with no parameter to attach a weight to, so it spreads keys evenly across the count no matter the intended capacity'
+        correct: true
+      - 'Weights are possible but require storing a second table, defeating its purpose'
+      - 'It can weight buckets, but only powers of two'
+      - 'It weights by bucket index, so higher-numbered buckets are automatically larger'
+    explain: 'A bucket is just an index 0..N-1 with nowhere to record a capacity, so there are no weights. A heterogeneous fleet where one box should hold more keys rules jump hash out and sends you to rendezvous or the ring.'
+
+  - id: e-jump-fit
+    question: 'For which workload is jump hash the right pick over the ring and rendezvous?'
+    options:
+      - text: 'A shard count you own that only ever grows, where memory and placement speed are critical and you never need weights or interior removal'
+        correct: true
+      - 'A cache whose nodes join and leave unpredictably and differ in capacity'
+      - 'A store with heterogeneous nodes addressed by name'
+      - 'Any workload, since jump hash has the best balance'
+    explain: 'Jump hash stores nothing, is fastest, balances best, and moves 1/(N+1) on growth -- ideal when buckets are an append-mostly shard count you number yourself. Its restrictions do not bite that workload because the count only grows at the end.'
+
+  - id: e-why-not-ranking
+    question: 'Why is "which placement scheme is best" the wrong question?'
+    options:
+      - text: 'Each scheme trades something for something else -- balance, movement, weights, removal, memory, lookup cost -- so the right one is set by which trade the workload can afford, not by a ranking'
+        correct: true
+      - 'They are all equivalent, so any choice is as good as any other'
+      - 'The newest scheme, jump hash, is always best because it uses the least memory'
+      - 'The ring is always best because it handles every case'
+    explain: 'Mod-N moves nearly everything on a change; the ring costs memory and vnode tuning; rendezvous balances and weights well but scans every node; jump hash is tiny and fast but cannot weight, name, or remove an interior node. None dominates, so you name the constraints and take the least machinery that meets them.'
+
+  - id: e-mod-n
+    question: 'Why is mod-N (owner = hash(key) % N) defensible only when N is fixed forever?'
+    options:
+      - text: 'It balances perfectly, but a single node joining rewrites the owner function and moves about N/(N+1) of all keys, scattered everywhere'
+        correct: true
+      - 'It cannot balance evenly, so it is wrong even with a fixed N'
+      - 'It moves 1/(N+1) of keys like the others, but cannot be weighted'
+      - 'It requires storing a ring that grows without bound'
+    explain: 'Mod-N is trivial and balances well, but membership change is catastrophic for it: adding one node remaps almost everything. It is fine only when N never changes or when movement is free, and the other three schemes exist to replace it the moment membership changes.'
+
+  - id: e-ring-properties
+    question: 'The ring with virtual nodes handles arbitrary joins and departures. What are its costs?'
+    options:
+      - text: 'It stores N-times-V positions to hold, sort and binary-search, balance depends on V being large enough, and when a node dies its arcs fall to clockwise neighbours, so load is uneven until a rebalance runs'
+        correct: true
+      - 'It cannot be weighted and cannot remove a node by name'
+      - 'It moves N/(N+1) of keys on every change, like mod-N'
+      - 'It stores nothing but must scan every node per lookup'
+    explain: 'The ring moves about 1/(N+1), weights a node with more vnodes, and looks up in O(log V). Its costs are the memory for the positions, the dependence on a generous vnode count for even arcs, and the neighbour pile-up on a node death until rebalancing.'
+
+  - id: e-decision-procedure
+    question: 'Read as a procedure, what questions pick the scheme in order?'
+    options:
+      - text: 'Does membership ever change (if never, mod-N); if it does, do nodes fail from arbitrary positions, carry weights, or need names (if not, jump hash); if any do, rendezvous on a modest cluster or the ring on a large one'
+        correct: true
+      - 'How many keys there are, then how many nodes, then the hash function'
+      - 'Always start with the ring and fall back to mod-N if it is too slow'
+      - 'Pick by memory budget alone, smallest footprint first'
+    explain: 'You name the constraints first -- changes or not, weights or not, arbitrary removal or not, memory and speed budget -- and the scheme is whichever meets them with the least machinery. That is the whole shape of a placement decision.'
+
+  - id: e-weights-force-jump-out
+    question: 'Your fleet is heterogeneous: one node should hold twice the keys and nodes fail by name. Which schemes can serve it?'
+    options:
+      - text: 'Weighted rendezvous, or the ring with proportional virtual nodes -- both express a weight and remove a named node; jump hash can do neither'
+        correct: true
+      - 'Jump hash, because it balances best'
+      - 'Mod-N, because it is simplest'
+      - 'Only the ring, because rendezvous cannot be weighted'
+    explain: 'A capacity weight needs a scheme with somewhere to put it. Rendezvous multiplies the weight into the score and the ring gives a bigger node more vnodes, so both put about half the keys on the double-weight node. Jump hash has bare integer buckets, no weights, and no names.'
+
+  - id: e-hrw-vs-ring
+    question: 'Both rendezvous and the ring handle arbitrary, weighted membership. On a modest cluster, what tilts the choice toward rendezvous?'
+    options:
+      - text: 'It balances evenly without vnode tuning, spreads a failed node''s keys across all survivors instead of onto one neighbour, and hands you a ranked replica list from its sorted scores'
+        correct: true
+      - 'It uses less memory because it stores a smaller ring'
+      - 'Its lookup is faster than the ring''s binary search'
+      - 'It is the only one of the two that supports weights'
+    explain: 'Rendezvous''s advantages on a modest cluster are real: no vnode count to tune, a departed node''s load scattered uniformly, and a free preference list. Its weakness is the O(N) per-key scan, so the ring (or skeleton-based HRW) wins once the cluster is large enough that scanning every node per lookup is too costly.'
+
+  - id: e-measure-not-assert
+    question: 'The choosing lab measures that weighted rendezvous honours a 2:1:1 split and that jump hash cannot, rather than just asserting it. Why measure?'
+    options:
+      - text: 'The two constraints -- weights and minimal-growth-with-no-state -- pull in opposite directions and decide the scheme more often than any other, so seeing them measured over real placements is more convincing than a claim'
+        correct: true
+      - 'Because the numbers change every run and cannot be predicted'
+      - 'Because assert-evidence cannot compare two schemes'
+      - 'Because the lesson needs a timing baseline for each scheme'
+    explain: 'The lab places a hundred thousand keys and records the shares and the movement, so the 2:1:1 split rendezvous honours and the even thirds jump hash is stuck at are shown, not asserted. Those are the two deciding properties for the two example workloads.'
+
+  - id: e-hrw-add-even
+    question: 'When a ninth node joins an HRW cluster, the keys it gains come evenly off all eight existing nodes, not off one. Why?'
+    options:
+      - text: 'A key moves to the newcomer only when its independent score beats that key''s current champion, and which node was the champion is uniform across the cluster, so the newcomer pulls its share evenly from every existing node'
+        correct: true
+      - 'The newcomer is inserted next to one node on a ring and takes over that node''s arc'
+      - 'The cluster runs a rebalance that redistributes keys evenly after the join'
+      - 'The newcomer takes keys only from the most loaded node until balance is restored'
+    explain: 'Each key''s scores are independent draws, so the key a newcomer wins was previously owned by a uniformly random existing node. The gains are spread across everyone, the mirror of how a departing node''s keys scatter across all survivors.'
+
+  - id: e-cmd-mkdir-hrw
+    kind: command
+    question: 'Make the HRW lab directory `/home/learner/lab/hrw` and change into it, in one line.'
+    accept:
+      - mkdir -p /home/learner/lab/hrw && cd /home/learner/lab/hrw
+    pattern: '^mkdir -p /home/learner/lab/hrw && cd /home/learner/lab/hrw$'
+    explain: 'The HRW lesson works in /home/learner/lab/hrw; -p makes the path without error if it already exists, and the cd moves you in before writing hrw.py.'
+
+  - id: e-cmd-mkdir-jump
+    kind: command
+    question: 'Make the jump-hash lab directory `/home/learner/lab/jump` and change into it, in one line.'
+    accept:
+      - mkdir -p /home/learner/lab/jump && cd /home/learner/lab/jump
+    pattern: '^mkdir -p /home/learner/lab/jump && cd /home/learner/lab/jump$'
+    explain: 'The jump-hash lesson works in /home/learner/lab/jump; the same idempotent mkdir and cd set up the directory before writing jump.py.'
+
+  - id: e-cmd-assert-hrw-balance
+    kind: command
+    question: 'Assert that the captured HRW balance measurement is even -- the event `hrw_balance` has a record where `even=yes`.'
+    accept:
+      - assert-evidence hrw_balance --where even=yes
+    pattern: '^assert-evidence hrw_balance --where even=yes$'
+    explain: 'The task captured hrw_balance with even=yes when the busiest-to-least-busy ratio was at most 1.2; asserting it confirms plain HRW balances with no virtual nodes.'
+
+  - id: e-cmd-assert-hrw-stable
+    kind: command
+    question: 'Assert that no key whose owner survived moved when a node left -- the event `hrw_move` has a record where `stable=yes`.'
+    accept:
+      - assert-evidence hrw_move --where stable=yes
+    pattern: '^assert-evidence hrw_move --where stable=yes$'
+    explain: 'stable=yes was captured when zero keys that were not on the departed node moved, which is the argmax being stable for every key whose winner survived.'
+
+  - id: e-cmd-assert-hrw-small
+    kind: command
+    question: 'Assert that losing a node moved only a small share of keys -- the event `hrw_move` has a record where `small=yes`.'
+    accept:
+      - assert-evidence hrw_move --where small=yes
+    pattern: '^assert-evidence hrw_move --where small=yes$'
+    explain: 'small=yes was captured when the moved fraction was at most 0.2; asserting it confirms a node loss moves only about a 1/N share, the HRW minimal-movement property.'
+
+  - id: e-cmd-assert-jump-balance
+    kind: command
+    question: 'Assert that the captured jump-hash balance is even -- the event `jump_balance` has a record where `even=yes`.'
+    accept:
+      - assert-evidence jump_balance --where even=yes
+    pattern: '^assert-evidence jump_balance --where even=yes$'
+    explain: 'jump_balance with even=yes confirms jump hash balances across its buckets with nothing stored but the integer count.'
+
+  - id: e-cmd-assert-jump-move
+    kind: command
+    question: 'Assert that every key that moved when the count grew went to the new bucket -- the event `jump_move` has a record where `only_new=yes`.'
+    accept:
+      - assert-evidence jump_move --where only_new=yes
+    pattern: '^assert-evidence jump_move --where only_new=yes$'
+    explain: 'only_new=yes was captured when all movers landed on the new top bucket and none shuffled between two existing buckets, the minimal-movement guarantee of growing at the end.'
+
+  - id: e-cmd-assert-jump-interior
+    kind: command
+    question: 'Assert that dropping to N-1 buckets empties the top bucket, not an interior one -- the event `jump_interior` has a record where `emptied_top=yes`.'
+    accept:
+      - assert-evidence jump_interior --where emptied_top=yes
+    pattern: '^assert-evidence jump_interior --where emptied_top=yes$'
+    explain: 'emptied_top=yes was captured when no key mapped to the top bucket under the smaller count, proving it is the top bucket that empties and why an interior node cannot be removed.'
+
+  - id: e-cmd-assert-choose-weight
+    kind: command
+    question: 'Assert that weighted rendezvous honoured the capacity split -- the event `choose_hetero` has a record where `rv_weight=yes`.'
+    accept:
+      - assert-evidence choose_hetero --where rv_weight=yes
+    pattern: '^assert-evidence choose_hetero --where rv_weight=yes$'
+    explain: 'rv_weight=yes was captured when the double-weight node took between 0.45 and 0.55 of the keys, showing rendezvous can express a 2:1:1 split that jump hash cannot.'
+
+  - id: e-cmd-assert-choose-growth
+    kind: command
+    question: 'Assert that jump hash grew with every moved key landing on the new shard -- the event `choose_growth` has a record where `only_new=yes`.'
+    accept:
+      - assert-evidence choose_growth --where only_new=yes
+    pattern: '^assert-evidence choose_growth --where only_new=yes$'
+    explain: 'only_new=yes was captured when all keys that moved on growth went to the new shard, the property that makes jump hash fit an append-mostly shard count you own.'
+
+practical:
+  intro: |
+    Each task rebuilds a placement lab from this module in a fresh directory under
+    /home/learner/lab/exam-*. The setup drops the Python module the lesson used, and the measurements
+    are captured with `cap` so the checks assert the invariant -- even balance, minimal movement,
+    weights honoured -- over the evidence, not over the exact numbers this run produced.
+  tasks:
+    - id: p-hrw-balance-and-move
+      title: "Balance HRW, then make a node leave"
+      goal: |
+        Work in /home/learner/lab/exam-hrw. The setup drops an hrw.py there with score(key, node),
+        owner(key, nodes) and load(nodes, nkeys) exactly as in the lesson. The evidence file is fresh.
+
+        Do two measurements over 100000 keys and record them as evidence.
+
+        1. Balance with eight nodes n0..n7. Compute the per-node load with load(), then the ratio of the
+           busiest node to the least busy. Record the event hrw_balance with a field ratio set to that
+           number to three decimals and a flag even that is yes when the ratio is at most 1.2.
+
+        2. Movement when n3 leaves. Place every key on n0..n7, then on the same set with n3 removed, and
+           count the fraction that changed owner. Also count how many keys that were NOT on n3 moved --
+           it should be zero, because the argmax is stable for every key whose winner survived. Record
+           the event hrw_move with a field moved to three decimals, a flag small that is yes when the
+           fraction is at most 0.2, and a flag stable that is yes when zero keys off n3 moved.
+
+        Assert the invariants: HRW balances evenly without virtual nodes, a node loss moves only a small
+        share, and no key whose owner survived was disturbed. The exact numbers are just where this run
+        fell.
+      folder: /home/learner/lab/exam-hrw
+      hints:
+        - "from hrw import owner, load; nodes = [f'n{i}' for i in range(8)]."
+        - "ratio = max(c.values()) / min(c.values()) from c = load(nodes)."
+        - "For movement, compare owner(k, before) with owner(k, after) where after excludes n3; cap hrw_balance ratio=<r> even=<yes|no> and cap hrw_move moved=<m> small=<yes|no> stable=<yes|no>."
+      setup: |
+        mkdir -p /home/learner/lab/exam-hrw
+        cd /home/learner/lab/exam-hrw
+        : > /tmp/evidence.jsonl
+        cat > hrw.py <<'PY'
+        import hashlib
+        def score(key, node):
+            return int(hashlib.md5(f'{key}|{node}'.encode()).hexdigest(), 16)
+        def owner(key, nodes):
+            return max(nodes, key=lambda n: score(key, n))
+        def load(nodes, nkeys=100000):
+            counts = {n: 0 for n in nodes}
+            for i in range(nkeys):
+                counts[owner(f'key:{i}', nodes)] += 1
+            return counts
+        PY
+      checks:
+        - name: "HRW is evenly balanced with no virtual nodes"
+          run: assert-evidence hrw_balance --where even=yes && echo ok
+          expect: ok
+        - name: "Losing a node moves only a small share of keys"
+          run: assert-evidence hrw_move --where small=yes && echo ok
+          expect: ok
+        - name: "No key whose owner survived was moved"
+          run: assert-evidence hrw_move --where stable=yes && echo ok
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam-hrw
+        python3 -c "
+        from hrw import owner, load
+        import subprocess
+        nodes = [f'n{i}' for i in range(8)]
+        c = load(nodes)
+        ratio = max(c.values()) / min(c.values())
+        subprocess.run(['cap','hrw_balance', f'ratio={ratio:.3f}', 'even=' + ('yes' if ratio <= 1.2 else 'no')])
+        before = nodes
+        after  = [n for n in nodes if n != 'n3']
+        moved = offn3 = 0
+        for i in range(100000):
+            k = f'key:{i}'
+            b = owner(k, before); a = owner(k, after)
+            if b != a:
+                moved += 1
+                if b != 'n3': offn3 += 1
+        frac = moved / 100000
+        subprocess.run(['cap','hrw_move', f'moved={frac:.3f}',
+                        'small=' + ('yes' if frac <= 0.2 else 'no'),
+                        'stable=' + ('yes' if offn3 == 0 else 'no')])
+        "
+
+    - id: p-jump-balance-grow
+      title: "Balance jump hash, grow it, and test interior removal"
+      goal: |
+        Work in /home/learner/lab/exam-jump. The setup drops a jump.py there with to_key(s),
+        jump(key, num_buckets) and bucket(s, num_buckets) exactly as in the lesson. The evidence file is
+        fresh.
+
+        Make three measurements over 100000 keys and record them as evidence.
+
+        1. Balance in ten buckets. Count the load per bucket, take the ratio of the busiest to the least
+           busy, and record the event jump_balance with a field ratio to three decimals and a flag even
+           that is yes when the ratio is at most 1.2.
+
+        2. Movement from ten buckets to eleven. Count the fraction of keys whose bucket changed, and how
+           many landed on the new bucket 10. Record the event jump_move with a field moved to three
+           decimals, a flag small that is yes when the fraction is at most 0.2, and a flag only_new that
+           is yes when every moved key landed on bucket 10.
+
+        3. The interior-removal problem. Route the same keys with 10 buckets and then with 9, count the
+           fraction that moved, and record the event jump_interior with a field moved to three decimals
+           and a flag emptied_top that is yes when no key ends up on bucket 9 under the 9-bucket routing.
+
+        Assert the invariants: jump hash balances evenly, growing the count moves a small share all onto
+        the new bucket, and using one fewer bucket empties the top one rather than an interior one.
+      folder: /home/learner/lab/exam-jump
+      hints:
+        - "from jump import bucket; place keys as bucket(f'key:{i}', N)."
+        - "Growth: compare bucket(k,10) with bucket(k,11); a mover lands on index 10 when it jumped to the new bucket. Interior: compare bucket(k,10) with bucket(k,9)."
+        - "cap jump_balance ratio=<r> even=<yes|no>; cap jump_move moved=<m> small=<yes|no> only_new=<yes|no>; cap jump_interior moved=<m> emptied_top=<yes|no>."
+      setup: |
+        mkdir -p /home/learner/lab/exam-jump
+        cd /home/learner/lab/exam-jump
+        : > /tmp/evidence.jsonl
+        cat > jump.py <<'PY'
+        import hashlib
+        MASK64 = (1 << 64) - 1
+        def to_key(s):
+            return int(hashlib.md5(s.encode()).hexdigest(), 16) & MASK64
+        def jump(key, num_buckets):
+            b, j = -1, 0
+            key &= MASK64
+            while j < num_buckets:
+                b = j
+                key = (key * 2862933555777941757 + 1) & MASK64
+                j = int((b + 1) * ((1 << 31) / float((key >> 33) + 1)))
+            return b
+        def bucket(s, num_buckets):
+            return jump(to_key(s), num_buckets)
+        PY
+      checks:
+        - name: "Jump hash balances evenly with no stored state"
+          run: assert-evidence jump_balance --where even=yes && echo ok
+          expect: ok
+        - name: "Growing to N+1 moves a small share, all onto the new bucket"
+          run: assert-evidence jump_move --where small=yes && echo ok
+          expect: ok
+        - name: "Every key that moved on growth went to the new bucket"
+          run: assert-evidence jump_move --where only_new=yes && echo ok
+          expect: ok
+        - name: "Dropping to N-1 empties the top bucket, not an interior one"
+          run: assert-evidence jump_interior --where emptied_top=yes && echo ok
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam-jump
+        python3 -c "
+        from jump import bucket
+        import subprocess
+        c = [0]*10
+        for i in range(100000): c[bucket(f'key:{i}', 10)] += 1
+        ratio = max(c) / min(c)
+        subprocess.run(['cap','jump_balance', f'ratio={ratio:.3f}', 'even=' + ('yes' if ratio <= 1.2 else 'no')])
+        moved = to_new = 0
+        for i in range(100000):
+            k = f'key:{i}'
+            b10 = bucket(k, 10); b11 = bucket(k, 11)
+            if b10 != b11:
+                moved += 1
+                if b11 == 10: to_new += 1
+        frac = moved / 100000
+        subprocess.run(['cap','jump_move', f'moved={frac:.3f}',
+                        'small=' + ('yes' if frac <= 0.2 else 'no'),
+                        'only_new=' + ('yes' if to_new == moved else 'no')])
+        moved = top9 = 0
+        for i in range(100000):
+            k = f'key:{i}'
+            b10 = bucket(k, 10); b9 = bucket(k, 9)
+            if b10 != b9: moved += 1
+            if b9 == 9: top9 += 1
+        frac = moved / 100000
+        subprocess.run(['cap','jump_interior', f'moved={frac:.3f}',
+                        'emptied_top=' + ('yes' if top9 == 0 else 'no')])
+        "
+
+    - id: p-choose-scheme
+      title: "Let the constraints pick the scheme"
+      goal: |
+        Work in /home/learner/lab/exam-choose. The setup drops a placement.py there with weighted
+        rendezvous wowner(key, weights) and jump hash jbucket(s, num_buckets), exactly as in the lesson.
+        The evidence file is fresh.
+
+        Two workloads, measured over 100000 keys, each recorded as evidence.
+
+        Workload A -- a heterogeneous fleet that needs a 2:1:1 capacity split across nodes big, s1, s2,
+        with nodes that fail by name. Place the keys with weighted rendezvous and with jump hash over 3
+        buckets. Record the event choose_hetero with:
+          - a flag rv_weight that is yes when weighted rendezvous gives big between 0.45 and 0.55 of the
+            keys (it honoured the weight), and
+          - a flag jump_weight that is yes when jump hash gives any bucket between 0.45 and 0.55 (it
+            cannot -- it puts about a third in each, so this stays no).
+
+        Workload B -- a shard pool you own that only grows. Grow jump hash from 16 buckets to 17 and
+        measure the movement. Record the event choose_growth with a field moved to three decimals, a flag
+        minimal that is yes when the fraction is at most 0.1, and a flag only_new that is yes when every
+        moved key landed on the new bucket 16.
+
+        Assert the invariants: weighted rendezvous meets the capacity split and jump hash cannot express
+        it, and jump hash grows with minimal movement all onto the new shard.
+      folder: /home/learner/lab/exam-choose
+      hints:
+        - "from placement import wowner, jbucket."
+        - "A: weights = {'big': 2.0, 's1': 1.0, 's2': 1.0}; big's share near 0.5 means rv_weight=yes; jump over 3 buckets stays near a third each, so jump_weight=no."
+        - "B: compare jbucket(k,16) and jbucket(k,17); cap choose_hetero rv_weight=<yes|no> jump_weight=<yes|no>; cap choose_growth moved=<m> minimal=<yes|no> only_new=<yes|no>."
+      setup: |
+        mkdir -p /home/learner/lab/exam-choose
+        cd /home/learner/lab/exam-choose
+        : > /tmp/evidence.jsonl
+        cat > placement.py <<'PY'
+        import hashlib, math
+        MASK64 = (1 << 64) - 1
+        def unit(key, node):
+            h = int(hashlib.md5(f'{key}|{node}'.encode()).hexdigest(), 16)
+            return (h % (10**12) + 1) / (10**12 + 1)
+        def wowner(key, weights):
+            return max(weights, key=lambda n: -weights[n] / math.log(unit(key, n)))
+        def jump(key, num_buckets):
+            b, j = -1, 0
+            key &= MASK64
+            while j < num_buckets:
+                b = j
+                key = (key * 2862933555777941757 + 1) & MASK64
+                j = int((b + 1) * ((1 << 31) / float((key >> 33) + 1)))
+            return b
+        def jbucket(s, num_buckets):
+            return jump(int(hashlib.md5(s.encode()).hexdigest(), 16) & MASK64, num_buckets)
+        PY
+      checks:
+        - name: "Weighted rendezvous honours the 2:1:1 capacity split"
+          run: assert-evidence choose_hetero --where rv_weight=yes && echo ok
+          expect: ok
+        - name: "Jump hash cannot express the weight -- no bucket takes the big node's share"
+          run: assert-evidence choose_hetero --where jump_weight=no && echo ok
+          expect: ok
+        - name: "Jump hash grows with minimal movement"
+          run: assert-evidence choose_growth --where minimal=yes && echo ok
+          expect: ok
+        - name: "Every key that moved on growth went to the new shard"
+          run: assert-evidence choose_growth --where only_new=yes && echo ok
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam-choose
+        python3 -c "
+        from placement import wowner, jbucket
+        import subprocess
+        weights = {'big': 2.0, 's1': 1.0, 's2': 1.0}
+        wc = {n: 0 for n in weights}
+        jc = [0, 0, 0]
+        for i in range(100000):
+            wc[wowner(f'key:{i}', weights)] += 1
+            jc[jbucket(f'key:{i}', 3)] += 1
+        big_share = wc['big'] / 100000
+        jmax = max(x / 100000 for x in jc)
+        subprocess.run(['cap','choose_hetero',
+                        'rv_weight=' + ('yes' if 0.45 <= big_share <= 0.55 else 'no'),
+                        'jump_weight=' + ('yes' if 0.45 <= jmax <= 0.55 else 'no')])
+        moved = to_new = 0
+        for i in range(100000):
+            k = f'key:{i}'
+            a = jbucket(k, 16); b = jbucket(k, 17)
+            if a != b:
+                moved += 1
+                if b == 16: to_new += 1
+        frac = moved / 100000
+        subprocess.run(['cap','choose_growth', f'moved={frac:.3f}',
+                        'minimal=' + ('yes' if frac <= 0.1 else 'no'),
+                        'only_new=' + ('yes' if to_new == moved else 'no')])
+        "

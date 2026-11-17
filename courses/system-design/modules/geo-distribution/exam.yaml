@@ -1,0 +1,535 @@
+id: geo-distribution-exam
+title: "[[geo-distribution]] exam: Geo-distribution and residency"
+intro: |
+  This module spreads data across regions: it serves reads locally while routing writes to one home
+  region, obeys a residency rule that forbids a row leaving its jurisdiction, and resolves a
+  cross-region write conflict without trusting a clock. The practical part rebuilds those labs with
+  netsim -- it measures the two halves of a request across a shaped WAN, resolves a partitioned
+  conflict by home region, and answers a global count without moving a single row.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-is-local
+    question: 'In read-local, write-global, which requests are served from the user''s nearest region and which cross the wide area?'
+    options:
+      - text: 'Reads are served from the local replica in the user''s region; writes cross the WAN to the single home region that owns the data'
+        correct: true
+      - 'Both reads and writes are served locally, and only replication crosses the WAN'
+      - 'Reads cross the WAN to the home region for freshness; writes are buffered locally'
+      - 'Reads and writes both go to the home region; only the DNS lookup is local'
+    explain: 'The pattern keeps a full replica in every region and splits the request: reads go to the nearest replica and never leave the region, while every write goes to one home region -- the single leader -- so a far write pays the full round trip. That split buys cheap reads everywhere, which is why it is single-leader replication stretched across a WAN.'
+
+  - id: e-why-single-home
+    question: 'Why send every write to one home region instead of letting each region accept its own writes?'
+    options:
+      - text: 'A single home region keeps the single-leader guarantee -- one node orders all writes to a key, so there are no write conflicts -- at the cost of a wide-area write from far regions'
+        correct: true
+      - 'Letting each region write locally is impossible; databases cannot replicate in more than one direction'
+      - 'A single home region makes writes faster for everyone, including far regions'
+      - 'Multiple write regions would double the storage cost, which single-home avoids'
+    explain: 'Routing every write through one leader means that leader orders all writes to a key, so two writes can never disagree about order -- no conflicts, by construction. Letting each region write is multi-leader replication, which buys local write latency but creates conflicts to resolve. Read-local, write-global accepts a slow far write to avoid them.'
+
+  - id: e-stale-read
+    question: 'An edge user writes balance=140 to the home region, then immediately reads from the local edge replica and sees 100. What happened?'
+    options:
+      - text: 'The edge replica is asynchronously replicated and has not received the write yet, so it correctly serves its last-known value until the replication stream catches up'
+        correct: true
+      - 'The write failed; a successful write would be visible on every replica instantly'
+      - 'The edge replica is corrupt and must be rebuilt from the home region'
+      - 'The home region rejected the write because the edge disagreed with it'
+    explain: 'A local read is a read of a copy kept current by asynchronous replication, which means it is behind by the lag. In the window between the write landing at home and the stream carrying it to the edge, the edge serves its old value with no error. The staleness is real and bounded: once the write arrives, the edge converges on 140.'
+
+  - id: e-assert-floor
+    question: 'You injected 100 ms each way between home and edge. What should a check assert about the write-global cost?'
+    options:
+      - text: 'That the measured cross-region round trip is at least about 80 ms while the local one stays under 20 -- floors the shaping guarantees on any box'
+        correct: true
+      - 'That the cross-region round trip equals exactly 200.0 ms'
+      - 'That the local read completes in under 1 ms every time'
+      - 'That netsim show contains the string ''delay 100.0ms'''
+    explain: '100 ms each way must add roughly 200 ms to a round trip, so a floor of 80 ms for the cross-region write and a ceiling of 20 ms for the local read are invariants that hold no matter how loaded the box is. An exact equality is scheduling-noise-dependent and flaky; assert the floor physics guarantees and record the exact numbers for the reader.'
+
+  - id: e-write-pays-ocean
+    question: 'Under single-leader read-local, write-global, why does a write from a far region unavoidably pay the wide-area round trip?'
+    options:
+      - text: 'There is only one leader, the home region, and it alone may order writes; being far away costs what distance costs, and no trick removes it under single-leader'
+        correct: true
+      - 'The write is intentionally slowed so reads can stay fast'
+      - 'The replica refuses to forward the write until it has synced its own copy'
+      - 'The write is actually local; only the acknowledgement is delayed by logging'
+    explain: 'The single node allowed to order writes is in the home region, so a write from a far region must cross the WAN to reach it and hear back. Distance is the bill and the only levers are a shorter path or fewer trips. If far-region writes were frequent, that number is what would push you toward a second leader and the conflicts that come with it.'
+
+  - id: e-home-placement
+    question: 'The pattern is only cheap if the home region is chosen well. What makes a good or bad choice?'
+    options:
+      - text: 'Pick the home region to be where the data is almost always written from, so the expensive cross-region write is the exception; pick it badly -- an EU user homed in the US -- and every write pays the ocean'
+        correct: true
+      - 'Always home data in the region with the most spare CPU, regardless of the user'
+      - 'The home region does not matter for cost; replication evens it out'
+      - 'Home every key in the same central region to keep writes consistent'
+    explain: 'The home region works because most writes to a piece of data originate in it, so the WAN write almost never happens. Home a user''s data in the region they live in and the common case is cheap; home it badly and every one of that user''s writes crosses the ocean. The residency lesson turns this placement from a performance choice into a legal obligation.'
+
+  - id: e-partition-routine
+    question: 'How should a geo-distributed system treat a partition of the link between two regions?'
+    options:
+      - text: 'As a routine operating condition, because cross-region links fail far more often and for longer than links inside a datacenter, so the design must define what each region does during one'
+        correct: true
+      - 'As a rare fault that can be ignored, since modern networks almost never partition'
+      - 'As a signal to shut both regions down until the link is restored'
+      - 'As identical to a single-datacenter partition, with the same likelihood and handling'
+    explain: 'A cross-region link runs over submarine cables, exchange points and many providers'' routers, and it fails far more frequently and for longer than a link between two racks. A geo system that models a WAN partition as exceptional has mis-modelled its environment: the partition is part of normal operation, and the real decision is what each region does while it is happening.'
+
+  - id: e-cap-choice
+    question: 'During a WAN partition, a region chooses to stay available for data the other region might also write. What does that commit you to?'
+    options:
+      - text: 'Both regions keep accepting writes, so any key written on both sides will conflict and must be reconciled after the link heals'
+        correct: true
+      - 'Both regions keep accepting writes with no possibility of conflict, because the link will heal'
+      - 'Neither region accepts writes until a quorum is restored, avoiding all conflicts'
+      - 'Reads are refused but writes are allowed, which prevents conflicts'
+    explain: 'Under a partition you cannot have both availability and consistency. Choosing availability means each region keeps taking local writes while cut off, which is exactly the condition for concurrent writes: a key written on both sides conflicts, because neither writer saw the other. Choosing availability is choosing to have conflicts -- usually worth it rather than telling a region it cannot write for hours.'
+
+  - id: e-lww-trap
+    question: 'After a WAN conflict you resolve with last-write-wins and it keeps the east write because its timestamp was 200 against west''s 100. Why is that dangerous?'
+    options:
+      - text: 'The timestamps come from each region''s own clock, and clocks disagree more across a WAN, so the larger timestamp can belong to the write a truthful clock would have ordered first'
+        correct: true
+      - 'Last-write-wins does not converge, so the regions never agree on a value'
+      - 'The east write is always correct because 200 is larger, so there is no danger'
+      - 'Last-write-wins keeps both writes, which wastes storage'
+    explain: 'Last-write-wins does converge -- every region picks the same maximum -- but ''largest timestamp'' is only as trustworthy as the clocks that produced it. Across regions the skew is larger and NTP correction slower, so the bigger timestamp may simply have come from a region whose clock ran fast. You converge on a value chosen by the fastest clock, which is no basis for a decision about a user''s data.'
+
+  - id: e-home-region-rule
+    question: 'You resolve the display_name conflict by home region -- west wins because the key is homed there -- ignoring that east had the larger timestamp. What are the properties of this rule?'
+    options:
+      - text: 'It is deterministic and needs no clock: every region computes the same winner from the data alone, and it drops the non-home write by a policy you can explain rather than by clock skew'
+        correct: true
+      - 'It keeps both writes, so nothing is lost and no explanation is needed'
+      - 'It is non-deterministic, because different regions may disagree on which is home'
+      - 'It requires synchronized clocks across regions to decide the home region'
+    explain: 'Home-region-wins selects the write whose origin is the key''s home region, with no reference to a timestamp, so every region computes the same answer from the merged data alone -- deterministic and clock-free. It is not lossless: the travelling user''s edit is dropped unless you surface it. But it drops that write by a rule you chose and can defend, not by whichever clock ran fastest.'
+
+  - id: e-most-keys-no-conflict
+    question: 'Even with availability chosen under a partition, why are conflicts rare in practice?'
+    options:
+      - text: 'Most data has a natural home region and is written only there, so the other region never touches it; conflicts happen on the exceptions -- a travelling user, a co-owned key'
+        correct: true
+      - 'Partitions almost never happen, so writes rarely overlap'
+      - 'The system silently drops the second write before it can conflict'
+      - 'Conflicts are impossible once last-write-wins is configured'
+    explain: 'A user''s profile is almost always edited from where they live, so the key is written in only one region and a partition over it produces no conflict. Conflicts arise on the exceptions: a user who travels and edits from another region, a key with no clean home, data two regions co-own. Those exceptions are exactly what the home region makes rare and also resolves cleanly.'
+
+  - id: e-merge-both-writes
+    question: 'After healing the partition you replicate both ways by unioning the two logs. What state does that leave the regions in, before you resolve?'
+    options:
+      - text: 'Both regions hold both concurrent writes -- replication has done its whole job; they agree completely, and what they agree on is that there are two writes to the key'
+        correct: true
+      - 'Each region holds only its own write, because a union keeps one per region'
+      - 'The regions hold different sets, so replication has failed'
+      - 'Only the newer write survives, so there is nothing left to resolve'
+    explain: 'Unioning the logs gives each region every write from both, so the two concurrent versions are present on both sides. Replication converged the regions -- they agree -- but what they agree on is that the key has two writes. Choosing one is a separate step, and across a WAN the obvious choice (largest timestamp) is the trap.'
+
+  - id: e-residency-definition
+    question: 'What is data residency, and what does it change about where a row lives?'
+    options:
+      - text: 'A legal rule that certain data must be stored on servers inside a jurisdiction and not transferred out, which turns the region a row lives in from a performance choice into a boundary you cannot move data across'
+        correct: true
+      - 'A performance rule that keeps data near the user for faster reads'
+      - 'A backup rule that requires a copy of each row in every region'
+      - 'An encryption rule that protects data at rest within a region'
+    explain: 'Residency requires data -- personal data of a jurisdiction''s residents, say -- to stay on servers inside its borders and not be transferred out. GDPR Chapter V is the common case. It takes the home-region placement and makes it a law, so the region a row lives in stops being a tuning knob and becomes a legal boundary.'
+
+  - id: e-what-residency-forbids
+    question: 'Data residency requires EU personal data to stay in the EU. Which operation does that forbid?'
+    options:
+      - text: 'Copying an EU user''s row to a read replica in another region -- a copy outside the EU is a transfer, even if you only meant to read it'
+        correct: true
+      - 'Reading an EU user''s row from within the EU, because reads can be logged elsewhere'
+      - 'Computing a count of EU users, because a count is derived from personal data'
+      - 'Storing EU user data at all, since any storage is a risk'
+    explain: 'Residency forbids the data physically leaving its jurisdiction, and a replica in another region is a copy outside it -- a transfer -- regardless of intent. That is why residency revokes read-local''s freedom to replicate a row everywhere. It does not forbid reading the row where it lawfully lives, nor computing an aggregate like a count. The boundary is on the raw rows, not on questions about them.'
+
+  - id: e-federated-aggregate
+    question: 'You need the global user count across an EU region and a US region under residency. What is the compliant way to get it?'
+    options:
+      - text: 'Each region counts its own users locally and sends only the integer; the coordinator sums the integers, so no raw row crosses a boundary'
+        correct: true
+      - 'Export both regions'' user tables to a central warehouse nightly and count there'
+      - 'Replicate the US users into the EU, count in the EU, and discard the copy'
+      - 'There is no compliant way; residency makes global counts impossible'
+    explain: 'Residency forbids one way of answering -- gathering the rows into one place -- not the question. Federated aggregation pushes the computation to where the data lawfully lives: each region computes its own count and returns only an aggregate, a number that reveals nothing about an individual and can cross the border freely. Move the computation, not the rows.'
+
+  - id: e-residency-vs-readlocal
+    question: 'How does data residency conflict with the read-local, write-global pattern?'
+    options:
+      - text: 'Read-local wants a replica of a user''s data in every region for cheap local reads, but residency forbids keeping a covered user''s row outside its jurisdiction, so a far region must reach back across the WAN to read it'
+        correct: true
+      - 'They do not conflict; residency is just read-local with a different name'
+      - 'Residency requires every write to be local, which read-local forbids'
+      - 'Read-local forbids aggregates, which residency requires'
+    explain: 'Read-local gets its speed from a local replica in every region. Residency forbids that replica for covered data -- a copy outside the home jurisdiction is an illegal transfer -- so a service in another region cannot keep a local copy and must reach across the wide area to read the row. The usual resolution is to split the schema by sensitivity.'
+
+  - id: e-silent-violation
+    question: 'A nightly job copies every region''s user table into one central database for reporting, and nothing errors. Why is this dangerous under residency?'
+    options:
+      - text: 'The central database now holds raw personal rows from every jurisdiction in one place, which is a transfer out of those jurisdictions -- a violation that ships silently because the data was useful and nothing failed'
+        correct: true
+      - 'It is not dangerous; a central reporting copy is always exempt from residency rules'
+      - 'It is dangerous only because the nightly job is slow, not because of residency'
+      - 'It is fine as long as the central database is encrypted at rest'
+    explain: 'The central copy lives in some single region, and the moment another jurisdiction''s raw rows land there they have been transferred out -- exactly what residency forbids. Nothing errors because the move is mechanically ordinary, which is why residency violations are easy to ship and must be designed against. Encryption at rest protects the bytes but does not change where the data resides.'
+
+  - id: e-aggregate-vs-rows
+    question: 'Residency draws a line between an aggregate and the raw rows. What is the distinction, and why does it matter?'
+    options:
+      - text: 'An aggregate -- a count, sum, average, histogram -- reveals nothing about an individual and can usually cross a border freely; the raw rows are the personal data itself and cannot'
+        correct: true
+      - 'Aggregates must stay in-region and raw rows may travel, the reverse of the usual rule'
+      - 'Both are personal data, so neither may ever cross a border'
+      - 'Neither is personal data, so both may cross freely'
+    explain: 'The whole compliant pattern rests on this distinction: a count or sum is derived data that discloses nothing about any one person, so it can leave the jurisdiction, while the rows are the protected personal data and must stay. Federated aggregation ships the summaries and never the rows, which is how a global question gets a legal answer.'
+
+  - id: e-link-not-cut
+    question: 'When the read-local lab shapes the link with netsim link --delay 100, is the link cut?'
+    options:
+      - text: 'No -- the link is slow, not cut; home is still reachable, and a ping just takes about 200 ms round trip, which is the whole point of measuring the WAN cost'
+        correct: true
+      - 'Yes -- a delay means no packets get through until it elapses'
+      - 'Yes -- netsim link drops traffic in both directions'
+      - 'It depends on the delay; above 100 ms the link is treated as cut'
+    explain: 'netsim link shapes latency: packets still arrive, just late. home stays reachable and a ping returns in roughly 200 ms, which lets you measure what a cross-region write pays. Cutting the link is a different operation (netsim partition), which the conflict lesson uses to drop traffic both ways.'
+
+  - id: e-partition-drops-both
+    question: 'The conflict lab cuts the link with netsim partition west east. What does that do to traffic?'
+    options:
+      - text: 'It drops traffic both ways, so neither region can see the other, which is what guarantees the two writes are concurrent and neither writer saw the other'
+        correct: true
+      - 'It slows traffic in one direction so writes queue up'
+      - 'It reroutes traffic through a third region'
+      - 'It blocks reads but lets writes through for availability'
+    explain: 'netsim partition drops every packet between the two regions in both directions, so each region is blind to the other. That is exactly the condition for a conflict: both regions take a write to the same key, and because neither could possibly have seen the other, the two writes are concurrent by construction.'
+
+  - id: e-capture-then-assert
+    question: 'Why does the conflict task capture both versions and the resolved value with cap and assert over the evidence, instead of observing the partition live?'
+    options:
+      - text: 'The partition and the moment of conflict are transient, but the merged log and the resolved value are stable; capturing them lets you assert the invariant -- both versions survived and both regions converge on the home value -- deterministically'
+        correct: true
+      - 'cap is the only command allowed to write to a region''s log'
+      - 'A live observation would heal the partition and end the test'
+      - 'assert-evidence cannot read a value out of a container'
+    explain: 'The transient events are the partition and the concurrent writes; the durable facts are the merged log holding both versions and the resolved value after applying the home-region rule. The course records the transient moment and then asserts the stable invariant, which is how you would test a real multi-region store: partition, write on each side, heal, and check resolution is deterministic.'
+
+  - id: e-split-schema
+    question: 'Residency removes the local copy that made reads cheap. What is the usual way to recover some of that speed?'
+    options:
+      - text: 'Split the data by sensitivity: pin the regulated personal fields in the home region and read them cross-region when truly needed, while non-personal or already-aggregated fields replicate freely for cheap local reads'
+        correct: true
+      - 'Cache the full personal rows everywhere but encrypt them at rest'
+      - 'Replicate everything and delete the copies after each read'
+      - 'Move every user to a single global region to avoid the question'
+    explain: 'You design the schema around the boundary: which columns are residents of a jurisdiction and which are free to travel. The regulated personal fields stay home and are fetched across the WAN when needed; counts, flags and derived metrics with no individual in them replicate everywhere for cheap local reads. Residency draws a line through your data, not a single switch.'
+
+  - id: e-encryption-not-residency
+    question: 'Does encrypting a central reporting database at rest make copying EU rows into it compliant with residency?'
+    options:
+      - text: 'No -- encryption protects the bytes but does not change where the data resides; the EU rows are still physically in another jurisdiction, which is the transfer residency forbids'
+        correct: true
+      - 'Yes -- encrypted data is exempt because it cannot be read without the key'
+      - 'Yes -- as long as the key is held in the EU'
+      - 'It depends on the cipher; AES-256 satisfies residency but weaker ciphers do not'
+    explain: 'Residency is about where the data physically sits, not whether it is readable. Encryption at rest is good hygiene but the encrypted EU rows are still stored outside the EU, which is the transfer the rule prohibits. A central copy is not exempt, encrypted or not; the compliant answer is federated aggregation that never moves the rows.'
+
+  - id: e-netsim-caps
+    question: 'The region containers in the WAN labs launch with `--cap-add NET_ADMIN` and install `tc` and `iptables`. Why?'
+    options:
+      - text: 'netsim shapes or cuts the link with tc and iptables inside the containers, which need the NET_ADMIN capability and those tools present to apply the rules'
+        correct: true
+      - 'NET_ADMIN lets the containers write to the shared store, which reads need'
+      - 'tc and iptables are required for the containers to join a Docker network at all'
+      - 'The capability makes the ping command report sub-millisecond times'
+    explain: 'netsim drives the Linux traffic-control (tc) and firewall (iptables) machinery inside each container to add a delay or drop packets, and changing a container''s network settings requires the NET_ADMIN capability. The residency lab, which shapes nothing, deliberately drops both the capability and the tools.'
+
+  - id: e-cmd-net-geo
+    kind: command
+    question: 'Create the Docker network `geo` that the home and edge regions share.'
+    accept:
+      - docker network create geo
+    pattern: '^docker network create geo$'
+    explain: 'The two region containers share one network so they can reach each other by name for the ping and the replication step.'
+
+  - id: e-cmd-link
+    kind: command
+    question: 'Shape the link between `home` and `edge` to 100 ms each way, so the WAN round trip is about 200 ms.'
+    accept:
+      - netsim link home edge --delay 100
+    pattern: '^netsim link home edge --delay 100$'
+    explain: 'netsim link installs a delay in both directions; 100 ms each way models a realistic cross-continent round trip of about 200 ms. The link is slow, not cut.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut the link between `west` and `east` so neither region can see the other.'
+    accept:
+      - netsim partition west east
+    pattern: '^netsim partition west east$'
+    explain: 'netsim partition drops traffic both ways, which guarantees the writes each region takes are concurrent -- neither writer could have seen the other.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Heal the shaped or cut link between `home` and `edge`.'
+    accept:
+      - netsim heal home edge
+    pattern: '^netsim heal home edge$'
+    explain: 'netsim heal removes the delay or drop rule between the two containers so the link behaves normally again.'
+
+  - id: e-cmd-ping
+    kind: command
+    question: 'From `edge`, ping `home` once with a 3-second timeout to measure the cross-region round trip.'
+    accept:
+      - docker exec edge ping -c 1 -W 3 home
+    pattern: '^docker exec edge ping -c 1 -W 3 home$'
+    explain: 'One ping with a bounded wait returns the round-trip time, which stands in for what a write to the single home region pays.'
+
+  - id: e-cmd-cat-store
+    kind: command
+    question: 'Read the local store at `/data/store` from the `edge` region.'
+    accept:
+      - docker exec edge cat /data/store
+    pattern: '^docker exec edge cat /data/store$'
+    explain: 'The local read is served from edge''s own copy and never crosses the WAN; during the lag window it can still show the old value.'
+
+  - id: e-cmd-wait-tools
+    kind: command
+    question: 'Wait up to 60 seconds for `home` to have both `tc` and `iptables` installed, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec home sh -c ''command -v tc >/dev/null && command -v iptables >/dev/null''" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec home sh -c ''command -v tc >/dev/null && command -v iptables >/dev/null''"'
+    pattern: '^wait-for ("docker exec home sh -c ''command -v tc >/dev/null && command -v iptables >/dev/null''" --timeout 60|--timeout 60 "docker exec home sh -c ''command -v tc >/dev/null && command -v iptables >/dev/null''")$'
+    explain: 'The container installs iproute2 and iptables at startup; wait-for polls until both tools exist so netsim can shape the link, instead of betting on a fixed sleep.'
+
+  - id: e-cmd-count
+    kind: command
+    question: 'Count the users in the `eu` region locally, reading `/data/users`.'
+    accept:
+      - docker exec eu sh -c 'wc -l < /data/users'
+    pattern: '^docker exec eu sh -c ''wc -l < /data/users''$'
+    explain: 'The count runs where the rows lawfully live, so only the number -- an aggregate -- ever leaves the region.'
+
+  - id: e-cmd-grep-leak
+    kind: command
+    question: 'On the `analytics` coordinator, count how many lines in `/data/report` contain an `@`, to check whether a raw row leaked.'
+    accept:
+      - docker exec analytics sh -c "grep -c '@' /data/report"
+    pattern: '^docker exec analytics sh -c "grep -c ''@'' /data/report"$'
+    explain: 'A raw user row carries an email address; a non-zero count of @ on the coordinator means personal data crossed the border, which is the residency violation.'
+
+  - id: e-cmd-replicate
+    kind: command
+    question: 'Replicate `home`''s store to `edge` by piping home''s `/data/store` into edge''s, the way the async stream would.'
+    accept:
+      - docker exec home cat /data/store | docker exec -i edge sh -c 'cat > /data/store'
+    pattern: '^docker exec home cat /data/store \| docker exec -i edge sh -c ''cat > /data/store''$'
+    explain: 'This models the replication stream carrying the write across: once edge receives home''s value, the stale read window closes and edge converges.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s netsim labs -- a shaped WAN between a home and an edge
+    region, a partitioned pair of regions in conflict, and two regional stores with a coordinator --
+    and captures the transient measurement, conflict or query with `cap` so the checks assert an
+    invariant that holds on any box rather than a millisecond or a live race.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-measure-the-split
+      title: "Measure the two halves of the request"
+      goal: |
+        The setup has built a network `geo` with a home region `home` and an edge region `edge`, each
+        holding `balance=100` at `/data/store`, both reachable, both carrying the `tc` and `iptables`
+        tools `netsim` needs. It truncated `/tmp/evidence.jsonl`.
+
+        Show, with measurements, what read-local, write-global charges:
+
+        1. Shape the link with `netsim link home edge --delay 100`, so the WAN round trip is about 200 ms.
+        2. Measure the local read cost as the round trip to a local peer: `ping -c 1 -W 3 127.0.0.1`
+           from `edge`.
+        3. Measure the cross-region write cost: ping `home` from `edge` once and read the round-trip ms.
+        4. Capture the event `split` with `ok=1` when the write round trip is at least 80 ms and the
+           local one is under 20 ms (and `ok=0` otherwise), recording both numbers on the line.
+        5. Reproduce a stale local read: write `balance=140` to `home` only, then read `edge` before
+           replicating. If `edge` still reads `balance=100` while `home` reads `balance=140`, capture
+           `stale saw=yes` (otherwise `stale saw=no`). Then replicate home''s store to edge and heal the
+           link with `netsim heal home edge`.
+
+        The link is shaped, not cut, so `home` must still be reachable from `edge` at the end.
+      folder: /home/learner/lab/exam-geo-split
+      hints:
+        - "Busybox ping prints `time=200.123 ms`; `sed -n 's/.*time=\\([0-9]*\\).*/\\1/p'` pulls the integer milliseconds."
+        - "`cap split ok=1 write=$W read=$R` appends one JSON line; `assert-evidence split --where ok=1` reads it back."
+        - "Replicate with `docker exec home cat /data/store | docker exec -i edge sh -c 'cat > /data/store'`, then `netsim heal home edge`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-geo-split
+        docker rm -f home edge >/dev/null 2>&1
+        docker network rm geo >/dev/null 2>&1
+        docker network create geo >/dev/null
+        docker run -d --name home --cap-add NET_ADMIN --network geo alpine:3.21 \
+          sh -c 'apk add --no-cache iptables iproute2 >/dev/null 2>&1; mkdir -p /data; echo "balance=100" > /data/store; tail -f /dev/null' >/dev/null
+        docker run -d --name edge --cap-add NET_ADMIN --network geo alpine:3.21 \
+          sh -c 'apk add --no-cache iptables iproute2 >/dev/null 2>&1; mkdir -p /data; echo "balance=100" > /data/store; tail -f /dev/null' >/dev/null
+        wait-for "docker exec home sh -c 'command -v tc >/dev/null && command -v iptables >/dev/null'" --timeout 60
+        wait-for "docker exec edge sh -c 'command -v tc >/dev/null && command -v iptables >/dev/null'" --timeout 60
+      checks:
+        - name: "the cross-region write was recorded as far costlier than the local read"
+          run: assert-evidence split --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a stale local read was observed during the lag window"
+          run: assert-evidence stale --where saw=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the edge converged on the home region's value after replication"
+          run: docker exec edge cat /data/store
+          expect: "balance=140"
+          within: 15
+      solution: |
+        netsim link home edge --delay 100
+        R=$(docker exec edge ping -c 1 -W 3 127.0.0.1 | sed -n 's/.*time=\([0-9]*\).*/\1/p')
+        W=$(docker exec edge ping -c 1 -W 3 home | sed -n 's/.*time=\([0-9]*\).*/\1/p')
+        if [ "${W:-0}" -ge 80 ] && [ "${R:-0}" -lt 20 ]; then
+          cap split ok=1 write=${W} read=${R}
+        else
+          cap split ok=0 write=${W:-NA} read=${R:-NA}
+        fi
+        docker exec home sh -c 'echo "balance=140" > /data/store'
+        E=$(docker exec edge cat /data/store)
+        H=$(docker exec home cat /data/store)
+        if [ "$E" = "balance=100" ] && [ "$H" = "balance=140" ]; then cap stale saw=yes; else cap stale saw=no; fi
+        docker exec home cat /data/store | docker exec -i edge sh -c 'cat > /data/store'
+        netsim heal home edge
+
+    - id: p-resolve-by-home
+      title: "Resolve a cross-region conflict by home region"
+      goal: |
+        The setup has built a network `wan` with two regions `west` and `east`, each an append-only log
+        at `/data/log` with lines `ts|origin|key|value`, both reachable, both carrying the tools `netsim`
+        needs. The key `display_name` is homed in `west`; `east`''s clock runs ahead. It truncated
+        `/tmp/evidence.jsonl`.
+
+        Produce a cross-region conflict and resolve it deterministically:
+
+        1. Partition the regions with `netsim partition west east`.
+        2. On `west` append `100|west|display_name|Alexandra`. On `east` append
+           `200|east|display_name|Alex on the road` (note east''s larger timestamp).
+        3. Heal with `netsim heal west east` and replicate both ways by making each log the sorted union
+           of both, so each region holds both writes.
+        4. Capture that both versions survived: record `version origin=west` and `version origin=east`.
+        5. Resolve by home region, not by timestamp: select the write whose origin is `west` and append
+           `resolved|display_name|<that value>` to both regions. Capture `resolved winner=west`.
+
+        At the end both regions must resolve `display_name` to `Alexandra` -- the home region''s value,
+        not the one with the larger timestamp.
+      folder: /home/learner/lab/exam-geo-conflict
+      hints:
+        - "Union the logs: `cat w.log e.log | sort -u` written back into each region's /data/log."
+        - "Pick the home write with awk on the origin field, ignoring the timestamp: `awk -F'|' '$2==\"west\"'`."
+        - "`cap version origin=west` and `cap resolved winner=west` append JSON lines; `assert-evidence resolved --where winner=west` reads them back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-geo-conflict
+        docker rm -f west east >/dev/null 2>&1
+        docker network rm wan >/dev/null 2>&1
+        docker network create wan >/dev/null
+        docker run -d --name west --cap-add NET_ADMIN --network wan alpine:3.21 \
+          sh -c 'apk add --no-cache iptables iproute2 >/dev/null 2>&1; mkdir -p /data; : > /data/log; tail -f /dev/null' >/dev/null
+        docker run -d --name east --cap-add NET_ADMIN --network wan alpine:3.21 \
+          sh -c 'apk add --no-cache iptables iproute2 >/dev/null 2>&1; mkdir -p /data; : > /data/log; tail -f /dev/null' >/dev/null
+        wait-for "docker exec west sh -c 'command -v iptables >/dev/null && test -f /data/log'" --timeout 60
+        wait-for "docker exec east sh -c 'command -v iptables >/dev/null && test -f /data/log'" --timeout 60
+      checks:
+        - name: "the west version survived the merge"
+          run: assert-evidence version --where origin=west >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the east version survived the merge"
+          run: assert-evidence version --where origin=east >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "resolution chose the home region, not the larger timestamp"
+          run: assert-evidence resolved --where winner=west >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "both regions converge on the home region's value"
+          run: W=$(docker exec west sh -c "grep '^resolved|display_name|' /data/log | cut -d'|' -f3"); E=$(docker exec east sh -c "grep '^resolved|display_name|' /data/log | cut -d'|' -f3"); test "$W" = "Alexandra" && test "$E" = "Alexandra" && echo CONVERGED
+          expect: CONVERGED
+          within: 20
+      solution: |
+        netsim partition west east
+        docker exec west sh -c 'echo "100|west|display_name|Alexandra" >> /data/log'
+        docker exec east sh -c 'echo "200|east|display_name|Alex on the road" >> /data/log'
+        netsim heal west east
+        docker exec west cat /data/log > /tmp/w.log
+        docker exec east cat /data/log > /tmp/e.log
+        cat /tmp/w.log /tmp/e.log | sort -u | docker exec -i west sh -c 'cat > /data/log'
+        cat /tmp/w.log /tmp/e.log | sort -u | docker exec -i east sh -c 'cat > /data/log'
+        cap version origin=west
+        cap version origin=east
+        WIN=$(cat /tmp/w.log /tmp/e.log | sort -u | grep '|display_name|' | awk -F'|' '$2=="west"' | cut -d'|' -f4)
+        docker exec west sh -c "echo \"resolved|display_name|$WIN\" >> /data/log"
+        docker exec east sh -c "echo \"resolved|display_name|$WIN\" >> /data/log"
+        cap resolved winner=west
+
+    - id: p-federated-count
+      title: "Answer a global count without moving a row"
+      goal: |
+        The setup has built a network `world` with two regional stores and a coordinator. `eu` holds
+        three users and `us` holds two, one `id,name,email` per line in `/data/users`; `analytics` has an
+        empty `/data/report`. It truncated `/tmp/evidence.jsonl`. Residency rule: no raw user row --
+        nothing containing an email address -- may ever land on `analytics`.
+
+        Answer "how many users in total?" without violating residency:
+
+        1. Have each region count its own users locally (`wc -l < /data/users`), so the rows never leave.
+        2. Send only the two counts to the coordinator and write their sum to `/data/report` on
+           `analytics`. The report must contain the total and nothing else.
+        3. Capture the evidence: record `aggregate total=<the sum>`, and record `residency rows_crossed=no`
+           only after confirming there is no `@` anywhere in the coordinator''s report (otherwise
+           `rows_crossed=yes`).
+
+        At the end `analytics` must hold the correct total and not a single raw row.
+      folder: /home/learner/lab/exam-geo-residency
+      hints:
+        - "Count locally: `docker exec eu sh -c 'wc -l < /data/users' | tr -d ' '`."
+        - "Write the sum on the coordinator: `docker exec analytics sh -c \"echo \\$(( $EU + $US )) > /data/report\"`."
+        - "Check for a leak before capturing: `docker exec analytics sh -c \"grep -q '@' /data/report\"` succeeds only if a raw row leaked."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-geo-residency
+        docker rm -f eu us analytics >/dev/null 2>&1
+        docker network rm world >/dev/null 2>&1
+        docker network create world >/dev/null
+        docker run -d --name eu --network world alpine:3.21 \
+          sh -c 'mkdir -p /data; printf "1,Alice,alice@eu.example\n2,Bruno,bruno@eu.example\n3,Celine,celine@eu.example\n" > /data/users; tail -f /dev/null' >/dev/null
+        docker run -d --name us --network world alpine:3.21 \
+          sh -c 'mkdir -p /data; printf "10,Dave,dave@us.example\n11,Erin,erin@us.example\n" > /data/users; tail -f /dev/null' >/dev/null
+        docker run -d --name analytics --network world alpine:3.21 \
+          sh -c 'mkdir -p /data; : > /data/report; tail -f /dev/null' >/dev/null
+        wait-for "docker exec eu test -f /data/users" --timeout 30
+        wait-for "docker exec us test -f /data/users" --timeout 30
+        wait-for "docker exec analytics test -f /data/report" --timeout 30
+      checks:
+        - name: "the coordinator reports the correct global total"
+          run: docker exec analytics sh -c 'cat /data/report' | tr -d ' '
+          expect: "5"
+          within: 15
+        - name: "the aggregate was captured"
+          run: assert-evidence aggregate --where total=5 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the residency invariant was captured -- no raw row crossed a boundary"
+          run: assert-evidence residency --where rows_crossed=no >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        EU=$(docker exec eu sh -c 'wc -l < /data/users' | tr -d ' ')
+        US=$(docker exec us sh -c 'wc -l < /data/users' | tr -d ' ')
+        docker exec analytics sh -c "echo \$(( $EU + $US )) > /data/report"
+        TOTAL=$(docker exec analytics sh -c 'cat /data/report' | tr -d ' ')
+        cap aggregate total=$TOTAL
+        if docker exec analytics sh -c "grep -q '@' /data/report"; then
+          cap residency rows_crossed=yes
+        else
+          cap residency rows_crossed=no
+        fi

@@ -1,0 +1,483 @@
+id: unreliable-clocks-and-skew-exam
+title: "[[unreliable-clocks-and-skew]] exam: Unreliable clocks and skew"
+intro: |
+  This module's lessons separate the two clocks every machine keeps -- the wall clock that tells the time
+  and may jump, and the monotonic clock that counts forward and never does -- then show why NTP keeps a
+  fleet close but never equal, and why ordering writes by a wall-clock timestamp silently loses data. The
+  practical part rebuilds those labs with the fake clock: a stopwatch that goes negative across a backward
+  step, a fixed skew measured between two nodes, and a lost write under last-write-wins.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-wm-two-clocks
+    question: 'What distinct question does each of the two clocks answer?'
+    options:
+      - text: 'The wall clock (CLOCK_REALTIME) answers what time is it right now, in seconds since the epoch; the monotonic clock (CLOCK_MONOTONIC) answers how much time has passed since an arbitrary origin'
+        correct: true
+      - 'Both answer what time it is, but the monotonic clock is simply more accurate'
+      - 'The wall clock measures durations and the monotonic clock produces timestamps'
+      - 'The wall clock counts CPU cycles and the monotonic clock counts wall-clock seconds'
+    explain: 'The wall clock tells calendar time -- what you write into a log line or a created_at column -- and it is allowed to be corrected. The monotonic clock tells elapsed time from a meaningless origin, usually boot, and is forbidden from being stepped. Reaching for the first when the question was the second is one of the most durable bugs in time-handling code.'
+
+  - id: e-wm-what-moves
+    question: 'Which of these moves the wall clock but leaves the monotonic clock untouched?'
+    options:
+      - text: 'An NTP step correcting a drifted clock, an operator running date -s, and a leap second -- all adjust CLOCK_REALTIME while CLOCK_MONOTONIC keeps counting forward unaffected'
+        correct: true
+      - 'A reboot, because it resets both clocks to the same starting value'
+      - 'A CPU under heavy load, which slows the wall clock while the monotonic clock keeps true time'
+      - 'Nothing -- both clocks always report the same rate and the same jumps'
+    explain: 'NTP steps, manual sets with date -s, and leap seconds all adjust the wall clock because its job is to track calendar time, and none of them touch the monotonic clock, whose job is to count forward untouched. A reboot resets the monotonic origin but does not leave the wall clock alone either. CPU load changes neither rate -- both come from the same hardware timer.'
+
+  - id: e-wm-backward-step
+    question: 'A stopwatch reads the wall clock before and after a 100 ms operation and subtracts. NTP steps the clock backwards by two seconds mid-operation. What does it report?'
+    options:
+      - text: 'About minus 1.9 seconds -- a negative duration, because the end timestamp is read after the clock was dragged back and is earlier than the start timestamp'
+        correct: true
+      - '100 milliseconds, because the step corrects itself before the second read'
+      - '2.1 seconds, because the step adds to the measured elapsed time'
+      - 'Exactly zero, because the stopwatch clamps negative durations automatically'
+    explain: 'The end timestamp is read after the two-second backward step, so it is about 1.9 seconds earlier than the start (the real 0.1s of work minus the 2s step). A raw subtraction of two wall-clock readings can absolutely go negative, and nothing clamps it -- code that fed that into a timeout or a latency histogram is now holding a number that should have been impossible.'
+
+  - id: e-wm-which-clock
+    question: 'You must fire a callback 30 seconds after an operation starts, and the fire must not be defeated by an NTP correction. Which clock, and why?'
+    options:
+      - text: 'The monotonic clock, because it only counts forward at a steady rate and no correction can step it, so a measured elapsed of 30 seconds is always truthful'
+        correct: true
+      - 'The wall clock, because 30 seconds from now is a specific wall-clock time and that is what a timeout means'
+      - 'Either one -- for an interval this short the difference between them is not observable'
+      - 'The wall clock, but read it twice and average the readings to cancel out any NTP step'
+    explain: 'A timeout is a duration -- how much time has passed -- which is the monotonic clock''s question. Arm it off the wall clock and an NTP step moves the deadline with it, so it fires late or early. The monotonic clock cannot be stepped, so elapsed is immune to every correction. Averaging two wall reads does nothing, since the step lands between them, not within one read.'
+
+  - id: e-wm-mono-timestamp
+    question: 'A teammate wants to store a monotonic clock reading in a database column to order events later, arguing it never jumps. What is wrong?'
+    options:
+      - text: 'The monotonic origin is arbitrary and local -- it resets on reboot and differs per machine -- so the stored number is meaningless as an absolute time and cannot be compared across reboots or between machines'
+        correct: true
+      - 'Nothing is wrong; a monotonic reading is a strictly better timestamp because it never goes backward'
+      - 'The monotonic clock has lower resolution than the wall clock, so the ordering would be too coarse'
+      - 'Databases cannot store the monotonic clock''s value because it is not a Unix epoch time'
+    explain: 'The monotonic clock counts from an arbitrary origin with no relation to calendar time or to any other machine''s origin. Monotonic 48213.7 means nothing to a human, becomes nonsense after the next reboot resets the origin, and cannot be compared to a reading from another host. It is the right clock for a duration within one process''s lifetime and the wrong clock for a timestamp.'
+
+  - id: e-wm-faketime-mono
+    question: 'In the lab, `faketime` shifts the wall clock a process reads, but reading `/proc/uptime` is never faked. Why?'
+    options:
+      - text: 'libfaketime intercepts a process''s libc time calls and adds an offset, so `date` is faked; `/proc/uptime` is served by the kernel directly, so it bypasses the shim and stays true'
+        correct: true
+      - 'faketime refuses to touch any file under /proc for safety reasons'
+      - '/proc/uptime reports the wall clock, which faketime deliberately leaves alone'
+      - 'The monotonic clock is stored in hardware that faketime has no permission to write'
+    explain: 'libfaketime is an LD_PRELOAD shim over libc''s time functions, so a command like date reads a shifted wall clock. A read of /proc/uptime goes to the kernel without a libc time call in the way, so it is not intercepted. That gives you a faked wall clock and a true monotonic clock side by side in one container.'
+
+  - id: e-wm-not-accuracy
+    question: 'Why does a faster CPU or a better NTP server not remove the need to pick the right clock for a duration?'
+    options:
+      - text: 'The hazard is correctability, not accuracy: even a perfectly accurate wall clock is corrected sometimes, and a correction mid-measurement corrupts a duration regardless of how good the clock is'
+        correct: true
+      - 'A faster CPU reads the clock more often, which averages out the error'
+      - 'A better NTP server makes the wall clock monotonic, so durations become safe'
+      - 'It does remove the need; with good enough hardware the wall clock never steps'
+    explain: 'The monotonic clock is the answer because it is forbidden from being corrected, not because it is more accurate. The wall clock''s defining hazard is that it can be stepped, and a step landing between two reads makes a duration wrong no matter how precise the clock was. Better hardware shrinks drift but never removes the possibility of a correction.'
+
+  - id: e-wm-choose
+    question: 'Which job belongs on the wall clock rather than the monotonic clock?'
+    options:
+      - text: 'Stamping a created_at column or a log line that a human or another machine must read as an actual time'
+        correct: true
+      - 'Arming a timeout that must not be defeated by a clock correction'
+      - 'Spacing out retries with a backoff gap'
+      - 'Timing a benchmark to compare two code paths'
+    explain: 'The rule is about the question. Timestamps, logs, expiries a human reads, and which happened first in a way anyone can interpret are wall-clock jobs -- you accept that the answer can be nudged by NTP because being close to true time is the point. Durations, timeouts, retry gaps and benchmarks are monotonic jobs, because they feed arithmetic that no correction may corrupt.'
+
+  - id: e-ns-slew-vs-step
+    question: 'A node''s clock is 40 ms behind true time, well inside NTP''s step threshold. How does NTP correct it, and why that way?'
+    options:
+      - text: 'It slews -- slightly adjusts the clock''s rate so it converges on the truth over time without ever jumping -- because a jump would break duration measurements and could move the clock backwards'
+        correct: true
+      - 'It steps the clock forward 40 milliseconds immediately, because that is the fastest way to be correct'
+      - 'It ignores an error that small, since 40 milliseconds is below any level NTP cares about'
+      - 'It reboots the time daemon to force a fresh synchronisation'
+    explain: 'For small errors (by default below 128 ms) NTP slews: it nudges the clock''s rate so it drifts toward correct time gradually, keeping the clock monotonic from the application''s view. It reserves stepping -- setting the clock in one jump, possibly backwards -- for errors too large to slew away in reasonable time. The step is the dangerous event, which is why slewing is preferred.'
+
+  - id: e-ns-why-not-zero
+    question: 'Every node in a fleet runs NTP against good servers. Why is the skew between two of them still not zero?'
+    options:
+      - text: 'NTP polls periodically so each clock drifts between polls, and the correction itself is an estimate that assumes symmetric network delay, so each clock is both a little stale and a little uncertain'
+        correct: true
+      - 'It is zero in practice; NTP synchronises clocks exactly and skew only appears when NTP is misconfigured'
+      - 'The speed of light introduces a fixed, known offset that NTP deliberately leaves in place'
+      - 'Each node deliberately keeps a random offset to avoid thundering-herd effects on the time server'
+    explain: 'Two structural facts keep skew above zero. NTP polls rather than streams, so between polls the local quartz drifts freely and the clock is always a little stale. And to turn a round-trip measurement into a one-way correction, NTP must assume the two path directions took equal time; when they do not, the offset estimate is wrong by half the asymmetry. A node cannot read even its own true error exactly.'
+
+  - id: e-ns-reading-estimate
+    question: 'Why is reading another machine''s clock over the network fundamentally an estimate rather than a measurement?'
+    options:
+      - text: 'The timestamp arrives after an unknown one-way delay, and recovering that delay from the round-trip time requires assuming the path is symmetric, which the network does not guarantee'
+        correct: true
+      - 'Network cards round timestamps to the nearest second, so sub-second accuracy is impossible'
+      - 'The remote clock changes while the message is serialised, so it is stale by a fixed, known amount you can subtract'
+      - 'It is not an estimate -- a timestamp in a packet is an exact reading of the sender''s clock at send time'
+    explain: 'The sender''s timestamp was exact when stamped, but by the time it reaches you an unknown one-way delay has passed, so it no longer tells you the sender''s clock now. To correct for the delay you time a round trip and assume half of it was the one-way delay, which is only right if the two directions took equal time. Asymmetric or variable delay makes that correction wrong, so the best you get is an estimate with an error bar -- the reason TrueTime reports an interval.'
+
+  - id: e-ns-silent-failure
+    question: 'A dashboard shows all nodes green, yet one node''s clock is 4 seconds ahead of the rest. What is the most likely cause, and why is it dangerous?'
+    options:
+      - text: 'That node''s NTP sync has failed silently -- a firewalled server or a dead daemon -- so its clock drifts unbounded while nothing reports an error, and any timestamp-ordered decision will quietly favour or lose its writes'
+        correct: true
+      - 'The dashboard is wrong; a 4-second skew is impossible if the node is reachable at all'
+      - 'A leap second was inserted on that node only, which always produces exactly a 4-second offset'
+      - 'The node is slewing and will be exactly correct within one poll interval, so there is nothing to worry about'
+    explain: 'Four seconds is far too large for ordinary drift between polls on a working NTP setup, so the likely cause is that NTP has stopped working on that node and its quartz has drifted unchecked. It is dangerous because it is silent: the node still serves traffic and answers health checks, but every cross-node timestamp comparison it joins is now skewed by seconds. Clock sync needs its own monitoring.'
+
+  - id: e-ns-skew-not-drift
+    question: 'In the lab you measure the offset between the true node and the +30s node twice and get about 30 seconds both times. What does the second measurement establish?'
+    options:
+      - text: 'That this is a steady skew, not drift: a drifting clock would show a different offset each time, growing or shrinking, while a fixed skew shows the same gap on repeat'
+        correct: true
+      - 'That the two nodes have synchronised their clocks between the two reads'
+      - 'That the measurement error is exactly 30 seconds every time'
+      - 'That the monotonic clocks on the two nodes agree'
+    explain: 'A drifting clock''s offset wanders -- it grows or shrinks between measurements. A fixed skew holds the same offset, so measuring twice and getting the same gap shows the fake clock is a constant offset, the clean steady case. Either way the lesson lands: the two nodes disagree by an amount neither can see, and any timestamp comparison between them is really a decision made by their skew.'
+
+  - id: e-ns-measure-noise
+    question: 'The lab reads node-a then node-b back to back and subtracts. Why does the 30-second result still carry a little measurement error, and why does it not matter here?'
+    options:
+      - text: 'The two reads happen one after the other, not at the same instant, so the gap between them is folded into the number; the gap is a fraction of a second and the skew is 30, so the signal dwarfs the noise'
+        correct: true
+      - 'The subtraction rounds to whole seconds, which adds up to 30 seconds of error'
+      - 'The fake clock drifts during the measurement, adding error that grows with each read'
+      - 'There is no error; two back-to-back docker exec calls read both clocks simultaneously'
+    explain: 'You cannot read both clocks at the same instant -- the two docker exec calls run in sequence -- so the time between them is baked into the offset. Here that gap is a fraction of a second against a 30-second skew, so the noise is negligible. On a real network trying to measure a few milliseconds of skew, that same noise is the whole problem, which is why NTP averages many samples and still only estimates.'
+
+  - id: e-od-what-lww-compares
+    question: 'Under last-write-wins, two replicas keep the write with the larger timestamp. When the writes came from different nodes, what is this really comparing?'
+    options:
+      - text: 'Not which write happened later, but which node''s clock was further ahead -- because the timestamps come from two clocks skewed by an unknown amount'
+        correct: true
+      - 'Exactly which write happened later, because a timestamp is an objective record of the moment of the write'
+      - 'The size of the two values, since larger payloads are stamped with larger timestamps'
+      - 'Which replica has lower network latency to the client'
+    explain: 'A timestamp only records the writing node''s clock at write time, and two nodes'' clocks are skewed. So the larger timestamp means the write made on the clock reading a larger number -- the faster clock -- not necessarily the later write. LWW silently substitutes whose clock was ahead for which happened later and answers that instead.'
+
+  - id: e-od-lost-write
+    question: 'node-b''s clock is 60 seconds fast. It writes x=OLD, and one second later (really later) node-a writes x=NEW on a correct clock. Under last-write-wins, what is the final value and why?'
+    options:
+      - text: 'x=OLD, because node-b''s 60-second-fast clock stamped OLD with a timestamp about 59 seconds larger than NEW''s, so the merge keeps OLD and silently discards the later write NEW'
+        correct: true
+      - 'x=NEW, because it was written later in real time and last-write-wins keeps the later write'
+      - 'Both values are kept as a conflict for the application to resolve, because the timestamps differ by more than a second'
+      - 'x=OLD, but the system logs a warning that a newer write was discarded'
+    explain: 'OLD was stamped with node-b''s clock, which read about 60 seconds ahead, so OLD''s timestamp is roughly 59 seconds larger than NEW''s despite OLD being written first. LWW keeps the larger timestamp, so OLD survives and NEW -- the write that actually happened later -- is discarded, with no warning and no dead-letter queue. This is the silent data loss DDIA warns about.'
+
+  - id: e-od-trade
+    question: 'What does last-write-wins actually guarantee, and what does it give up to get it?'
+    options:
+      - text: 'It guarantees convergence -- every replica ends on the same value with no coordination -- and gives up durability, since an acknowledged write can be silently discarded when it loses a timestamp comparison'
+        correct: true
+      - 'It guarantees durability of every write and gives up only some read latency'
+      - 'It guarantees both convergence and durability, and gives up nothing as long as NTP is running'
+      - 'It guarantees strict serializability and gives up availability during a partition'
+    explain: 'LWW''s appeal is that it is stateless and coordination-free: hand every replica the same writes in any order and they all converge on the largest-timestamp value. The price is durability -- a write the system accepted can be thrown away when a concurrent or merely larger-timestamped write beats it. The trade is clean only when the conflicting writes are genuinely interchangeable.'
+
+  - id: e-od-alternatives
+    question: 'You need conflict resolution that does not silently drop a genuinely later write. Which approach does NOT rely on synchronised wall clocks?'
+    options:
+      - text: 'Track causality with logical clocks (Lamport timestamps or version vectors), which count events and the happened-before relation rather than reading any wall clock'
+        correct: true
+      - 'Use last-write-wins but with millisecond-precision timestamps instead of second precision'
+      - 'Use last-write-wins but poll NTP more frequently so the clocks are closer'
+      - 'Average the two timestamps and keep whichever write is closer to the mean'
+    explain: 'Logical clocks encode happened-before by counting events and passing counters along with messages, so they tell a genuinely later write from a concurrent one with no synchronised time -- and when two writes really are concurrent they say so, handing the conflict up rather than dropping a value. Finer timestamps and more frequent polls only shrink the skew, making the bug rarer, not absent. Averaging timestamps is meaningless.'
+
+  - id: e-od-single-authority
+    question: 'The lesson says a single leader ordering every write sidesteps the LWW problem. Why, and what does it cost?'
+    options:
+      - text: 'With one leader there is one clock, so which came first is just the order the leader saw the writes -- no cross-node comparison -- paid for by the availability cost of a node that must be reachable to order writes'
+        correct: true
+      - 'A single leader synchronises all the clocks, so skew becomes zero'
+      - 'A single leader uses the monotonic clock, which never jumps, to order writes globally'
+      - 'A single leader removes the need for timestamps because writes never conflict'
+    explain: 'If one leader orders every write, there is only one clock and ordering is just the sequence the leader observed, so no two skewed clocks are ever compared. That is why single-leader replication avoids the problem outright. It pays in a different currency: one node must be reachable to order writes, an availability cost the replication and consensus parts weigh in full.'
+
+  - id: e-od-truetime
+    question: 'How does Spanner''s TrueTime make timestamp order safe to rely on, in contrast to last-write-wins?'
+    options:
+      - text: 'It reports time as an interval whose width is the clock uncertainty and makes a transaction wait out that interval before committing, so no two orderable transactions ever get overlapping timestamps'
+        correct: true
+      - 'It polls NTP so often that the skew drops to zero'
+      - 'It picks the node with the most accurate clock to stamp every write'
+      - 'It averages every node''s clock to compute one true global time'
+    explain: 'TrueTime does not pretend a timestamp is exact. It reports an interval -- the time is between these two instants -- whose width is the clock uncertainty, and a transaction waits until that interval has passed before committing, using GPS and atomic clocks to keep the interval narrow. That makes order trustworthy by making uncertainty explicit, the opposite of LWW''s pretence that one number is the truth.'
+
+  - id: e-od-no-flag
+    question: 'A teammate assumes the conflict resolver will at least log the write it discards under last-write-wins. Why is that wrong?'
+    options:
+      - text: 'Last-write-wins does not detect conflicts; it resolves them by keeping one value and dropping the others with no record, no warning and no dead-letter queue'
+        correct: true
+      - 'It logs the discarded write, but only to a file that is rotated away within seconds'
+      - 'It flags the conflict to the client, which is responsible for logging it'
+      - 'It keeps both writes and logs the loser, so nothing is ever lost silently'
+    explain: 'LWW is a convergence mechanism, not a conflict detector. It keeps the largest-timestamp value and drops the rest with no trace -- there is no warning and nothing is sent anywhere. If you need to know a write was overwritten, you need a scheme that surfaces concurrency, such as version vectors; LWW will never tell you.'
+
+  - id: e-wm-suspend-resume
+    question: 'A laptop or VM is suspended and later resumed. What happens to each of its two clocks?'
+    options:
+      - text: 'The wall clock jumps forward to catch up with how long the machine was asleep, while the monotonic clock freezes along with everything else and resumes counting from where it stopped, without ever jumping'
+        correct: true
+      - 'Both clocks jump forward by the sleep duration'
+      - 'The monotonic clock jumps forward and the wall clock stays put'
+      - 'Neither clock moves, because a suspend stops time for both equally'
+    explain: 'The wall clock''s job is calendar time, so on resume it must jump forward to match how long the machine was out. The monotonic clock freezes with the rest of the process and simply resumes counting from where it stopped -- it never jumps. That frozen-and-resumed behaviour is its own kind of trouble, which the process-pauses module takes up.'
+
+  - id: e-ns-poll-not-stream
+    question: 'The lesson stresses that NTP polls rather than streams. How does that alone keep skew above zero on a healthy node?'
+    options:
+      - text: 'Between polls the local quartz drifts freely, so the error is smallest right after a poll and grows until the next one, bounded by the drift rate times the poll interval -- the clock is always a little stale'
+        correct: true
+      - 'Polling floods the time server, which then returns deliberately coarse answers'
+      - 'Each poll resets the clock backward, so it is always running behind true time'
+      - 'Streaming would remove skew entirely, but NTP avoids it only to save bandwidth'
+    explain: 'A node asks the server every so often -- tens of seconds to minutes -- and between those polls its cheap oscillator drifts on its own. So the error is small just after a correction and grows until the next poll, bounded by drift rate times poll interval. The fleet is close, but every clock is always a little stale, which is one reason no two of them agree exactly.'
+
+  - id: e-od-when-ok
+    question: 'When is the last-write-wins trade actually clean -- convergence bought with durability, without corrupting data?'
+    options:
+      - text: 'Only when the conflicting writes are genuinely interchangeable, so you truly do not care which of two concurrent values survives, only that the replicas agree'
+        correct: true
+      - 'Whenever NTP is running, because the clocks are then close enough'
+      - 'Whenever the timestamps carry millisecond rather than second precision'
+      - 'Always, because convergence matters more than durability in every system'
+    explain: 'LWW discards a value to make replicas agree, so the trade is clean only when the discarded write never carried intent anyone expected to stick -- when the writes are interchangeable and you care solely that the replicas converge. The moment a dropped write mattered, LWW is silently corrupting data, which is why DDIA calls it a poor choice wherever lost writes are unacceptable.'
+
+  - id: e-cmd-build-image
+    kind: command
+    question: 'Start the true-clock node `node-a` in the background from the `faketime-node` image.'
+    accept:
+      - docker run -d --name node-a faketime-node sleep infinity
+    pattern: '^docker run -d --name node-a faketime-node sleep infinity$'
+    explain: 'The faketime-node image carries libfaketime; a plain run reads the real clock, so node-a stands for a node on true time. sleep infinity keeps it up so the command returns.'
+
+  - id: e-cmd-run-skewed
+    kind: command
+    question: 'Start `node-b` from `faketime-node` with its wall clock pinned 30 seconds fast, by preloading libfaketime and setting FAKETIME to `+30s`.'
+    accept:
+      - docker run -d --name node-b -e LD_PRELOAD=/usr/lib/$(uname -m)-linux-gnu/faketime/libfaketime.so.1 -e FAKETIME='+30s' faketime-node sleep infinity
+    pattern: '^docker run -d --name node-b -e LD_PRELOAD=/usr/lib/\$\(uname -m\)-linux-gnu/faketime/libfaketime\.so\.1 -e FAKETIME=''\+30s'' faketime-node sleep infinity$'
+    explain: 'Preloading the shim and setting FAKETIME in the environment makes every process in node-b read a clock 30 seconds ahead, standing in for a node whose sync has drifted that far.'
+
+  - id: e-cmd-read-wall
+    kind: command
+    question: 'Read `node-a`''s wall clock as seconds since the Unix epoch.'
+    accept:
+      - docker exec node-a date +%s
+    pattern: '^docker exec node-a date \+%s$'
+    explain: 'date +%s is the wall clock (CLOCK_REALTIME) in epoch seconds -- the number you would write into a timestamp, and the one a correction can step.'
+
+  - id: e-cmd-read-mono
+    kind: command
+    question: 'Read `node-a`''s monotonic clock -- the first field of `/proc/uptime`, seconds since boot.'
+    accept:
+      - docker exec node-a cut -d' ' -f1 /proc/uptime
+    pattern: '^docker exec node-a cut -d'' '' -f1 /proc/uptime$'
+    explain: 'The first field of /proc/uptime is a monotonic reading in seconds since the kernel started; it only counts forward and no correction can step it.'
+
+  - id: e-cmd-read-skewed
+    kind: command
+    question: 'Read `node-b`''s wall clock in epoch seconds, so you can subtract it from node-a''s to measure the skew.'
+    accept:
+      - docker exec node-b date +%s
+    pattern: '^docker exec node-b date \+%s$'
+    explain: 'Reading both nodes'' clocks back to back and subtracting is the only way one node can measure another; node-b''s reading comes back about 30 seconds larger.'
+
+  - id: e-cmd-faketime-step
+    kind: command
+    question: 'Read the wall clock on `node-a` from a process whose clock is stepped back one hour, standing in for an NTP correction landing mid-operation.'
+    accept:
+      - docker exec node-a faketime '-1 hour' date +%s
+    pattern: '^docker exec node-a faketime ''-1 hour'' date \+%s$'
+    explain: 'faketime wraps the command in the libfaketime shim with a minus-one-hour offset, so date reads a clock dragged back an hour -- the backward step that makes a wall-clock stopwatch go negative.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for `node-a` to be ready to accept an exec, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec node-a true" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec node-a true"'
+    pattern: '^wait-for ("docker exec node-a true" --timeout 30|--timeout 30 "docker exec node-a true")$'
+    explain: 'A fixed sleep is a bet on container start time; wait-for polls docker exec node-a true and fails loudly if the node never becomes ready instead of hanging.'
+
+  - id: e-cmd-lww-merge
+    kind: command
+    question: 'Apply the last-write-wins merge over the conflict log `/tmp/reg.log`: keep the single line with the largest timestamp.'
+    accept:
+      - sort -n /tmp/reg.log | tail -1
+    pattern: '^sort -n /tmp/reg\.log \| tail -1$'
+    explain: 'Each line is a timestamp and a value; sorting numerically and taking the last line selects the largest-timestamp write, which is exactly what an LWW merge keeps.'
+
+  - id: e-cmd-lww-value
+    kind: command
+    question: 'From the same merge, print only the winning value -- everything after the timestamp field on the largest-timestamp line.'
+    accept:
+      - sort -n /tmp/reg.log | tail -1 | cut -d' ' -f2-
+    pattern: '^sort -n /tmp/reg\.log \| tail -1 \| cut -d'' '' -f2-$'
+    explain: 'cut -d'' '' -f2- drops the leading timestamp field and keeps the value, so you see which write the merge preserved -- the stale-from-b line, the lost update made visible.'
+
+  - id: e-cmd-rm-nodes
+    kind: command
+    question: 'Remove both clock-lab containers `node-a` and `node-b`, forcing them if running.'
+    accept:
+      - docker rm -f node-a node-b
+    pattern: '^docker rm -f node-a node-b$'
+    explain: 'docker rm -f stops and removes both nodes in one command so the lab is cleaned up and the next item starts from no containers.'
+
+practical:
+  intro: |
+    Each task rebuilds one of this module''s clock labs on the same single node, using the `faketime-node`
+    image: a stopwatch timed two ways across a backward step, a fixed skew measured between two nodes, and
+    a lost write under last-write-wins. Each transient reading is captured with `cap` so the checks assert
+    an invariant rather than re-running the measurement.
+  setup: |
+    printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends faketime && rm -rf /var/lib/apt/lists/*\n' | docker build -t faketime-node - >/dev/null
+  tasks:
+    - id: p-two-stopwatches
+      title: "Two stopwatches, one backward step"
+      goal: |
+        The setup has built the `faketime-node` image and started a container `node-a`. The image carries
+        libfaketime, so a command run under `faketime` reads a shifted wall clock, while a read of
+        `/proc/uptime` always reports the true monotonic clock.
+
+        Time one interval two ways, across a wall-clock step backwards of one hour (an NTP correction landing
+        mid-operation), and show which stopwatch broke.
+
+        1. Stamp a start reading from the wall clock with `docker exec node-a date +%s`, and a start reading
+           from the monotonic clock with `docker exec node-a cut -d' ' -f1 /proc/uptime`.
+        2. Take the end wall reading from a process whose clock is stepped back an hour:
+           `docker exec node-a faketime '-1 hour' date +%s`. Take the end monotonic reading from
+           `/proc/uptime` again (never faked).
+        3. Compute each elapsed value (end minus start). Capture the event `stopwatch` with field
+           `wall_negative=1` if the wall elapsed is below zero (otherwise 0), and field `mono_ok=1` if the
+           monotonic elapsed is at least zero and under 60 seconds (otherwise 0).
+
+        The readings are instants, so capture the finding rather than letting the check re-run the stopwatch.
+      hints:
+        - "The wall elapsed is `$((EW - SW))` and will be about -3600; a shell integer comparison `[ \"$((EW - SW))\" -lt 0 ]` tests it."
+        - "The monotonic readings are fractional, so compare them with awk: `awk -v a=$EM -v b=$SM 'BEGIN{d=a-b; exit !(d>=0 && d<60)}'` succeeds when the gap is sane."
+        - "`cap stopwatch wall_negative=1 mono_ok=1` writes one JSON line; `assert-evidence stopwatch --where wall_negative=1` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f node-a >/dev/null 2>&1
+        printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends faketime && rm -rf /var/lib/apt/lists/*\n' | docker build -t faketime-node - >/dev/null
+        docker run -d --name node-a faketime-node sleep infinity >/dev/null
+        wait-for "docker exec node-a true" --timeout 30
+      checks:
+        - name: "the wall-clock stopwatch reported a negative duration"
+          run: assert-evidence stopwatch --where wall_negative=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the monotonic stopwatch stayed sane across the same step"
+          run: assert-evidence stopwatch --where mono_ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        SW=$(docker exec node-a date +%s)
+        SM=$(docker exec node-a cut -d' ' -f1 /proc/uptime)
+        EW=$(docker exec node-a faketime '-1 hour' date +%s)
+        EM=$(docker exec node-a cut -d' ' -f1 /proc/uptime)
+        if [ "$((EW - SW))" -lt 0 ]; then WN=1; else WN=0; fi
+        if awk -v a="$EM" -v b="$SM" 'BEGIN{d=a-b; exit !(d>=0 && d<60)}'; then MO=1; else MO=0; fi
+        cap stopwatch wall_negative=$WN mono_ok=$MO
+        docker rm -f node-a >/dev/null 2>&1
+
+    - id: p-measure-skew
+      title: "Induce a skew, then measure it"
+      goal: |
+        The setup has started two containers from the `faketime-node` image: `node-a` on the true clock, and
+        `node-b` built with a persistent `+30 seconds` skew in its environment, so every process in it reads a
+        clock 30 seconds fast.
+
+        Measure the skew between the two nodes the way one node must measure another -- by reading both clocks
+        and subtracting -- and show it is a steady offset.
+
+        1. Read `node-a`'s unix time (`docker exec node-a date +%s`) and `node-b`'s unix time back to back,
+           and compute the offset `b - a`. It will be about 30.
+        2. Measure it a second time the same way. The two offsets should agree, because this is a fixed skew,
+           not drift.
+        3. Capture the event `skew` with field `near30=1` if the first offset is between 25 and 35 seconds
+           (otherwise 0), and field `steady=1` if the two offsets differ by no more than 2 seconds
+           (otherwise 0).
+
+        The offset is a reading across two instants, so capture the finding rather than letting the check
+        re-measure the live clocks.
+      hints:
+        - "Read both clocks into shell variables in one line so the gap between them is tiny: `A=$(docker exec node-a date +%s); B=$(docker exec node-b date +%s)`."
+        - "The offset is `$((B - A))`; test the range with `[ \"$O1\" -ge 25 ] && [ \"$O1\" -le 35 ]`, and steadiness with the absolute difference of the two offsets."
+        - "`cap skew near30=1 steady=1` writes one JSON line; `assert-evidence skew --where near30=1` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f node-a node-b >/dev/null 2>&1
+        printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends faketime && rm -rf /var/lib/apt/lists/*\n' | docker build -t faketime-node - >/dev/null
+        docker run -d --name node-a faketime-node sleep infinity >/dev/null
+        docker run -d --name node-b -e LD_PRELOAD=/usr/lib/$(uname -m)-linux-gnu/faketime/libfaketime.so.1 -e FAKETIME='+30s' faketime-node sleep infinity >/dev/null
+        wait-for "docker exec node-a true" --timeout 30
+        wait-for "docker exec node-b true" --timeout 30
+      checks:
+        - name: "the measured offset is about the induced 30 seconds"
+          run: assert-evidence skew --where near30=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the offset is steady between two measurements -- skew, not drift"
+          run: assert-evidence skew --where steady=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        A=$(docker exec node-a date +%s); B=$(docker exec node-b date +%s); O1=$((B - A))
+        A=$(docker exec node-a date +%s); B=$(docker exec node-b date +%s); O2=$((B - A))
+        if [ "$O1" -ge 25 ] && [ "$O1" -le 35 ]; then N=1; else N=0; fi
+        D=$((O1 - O2)); [ "$D" -lt 0 ] && D=$((-D))
+        if [ "$D" -le 2 ]; then S=1; else S=0; fi
+        cap skew near30=$N steady=$S
+        docker rm -f node-a node-b >/dev/null 2>&1
+
+    - id: p-lost-write
+      title: "A last write that lost"
+      goal: |
+        The setup has started two containers from the `faketime-node` image: `node-a` on the true clock, and
+        `node-b` built with a persistent `+60 seconds` skew, so its clock is a full minute fast.
+
+        Reproduce a lost write under last-write-wins conflict resolution.
+
+        1. Append a line `TIMESTAMP stale-from-b` to `/tmp/reg.log`, where TIMESTAMP is node-b's current
+           unix time (`docker exec node-b date +%s`). This write happens first in real time.
+        2. Wait one second, then append a line `TIMESTAMP fresh-from-a`, where TIMESTAMP is node-a's current
+           unix time. This write happens genuinely later in real time, and is the one that should win.
+        3. Apply the last-write-wins merge: keep the line with the largest timestamp (`sort -n /tmp/reg.log |
+           tail -1`). Read which value it kept.
+        4. Capture the event `lww` with field `lost_later_write=1` if the merge kept `stale-from-b` (the
+           earlier write, meaning the later write was discarded), or `lost_later_write=0` if it kept
+           `fresh-from-a`.
+
+        The merge outcome depends on the exact writes, so capture the finding rather than letting the check
+        replay the writes.
+      hints:
+        - "Start the log empty with `: > /tmp/reg.log`, then append each write with `echo \"$TS value\" >> /tmp/reg.log`."
+        - "`sort -n /tmp/reg.log | tail -1 | cut -d' ' -f2-` gives you just the winning value."
+        - "`cap lww lost_later_write=1` writes one JSON line; `assert-evidence lww --where lost_later_write=1` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        rm -f /tmp/reg.log
+        docker rm -f node-a node-b >/dev/null 2>&1
+        printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends faketime && rm -rf /var/lib/apt/lists/*\n' | docker build -t faketime-node - >/dev/null
+        docker run -d --name node-a faketime-node sleep infinity >/dev/null
+        docker run -d --name node-b -e LD_PRELOAD=/usr/lib/$(uname -m)-linux-gnu/faketime/libfaketime.so.1 -e FAKETIME='+60s' faketime-node sleep infinity >/dev/null
+        wait-for "docker exec node-a true" --timeout 30
+        wait-for "docker exec node-b true" --timeout 30
+      checks:
+        - name: "the last-write-wins merge discarded the causally later write"
+          run: assert-evidence lww --where lost_later_write=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        : > /tmp/reg.log
+        TB=$(docker exec node-b date +%s); echo "$TB stale-from-b" >> /tmp/reg.log
+        sleep 1
+        TA=$(docker exec node-a date +%s); echo "$TA fresh-from-a" >> /tmp/reg.log
+        WINNER=$(sort -n /tmp/reg.log | tail -1 | cut -d' ' -f2-)
+        if [ "$WINNER" = "stale-from-b" ]; then cap lww lost_later_write=1; else cap lww lost_later_write=0; fi
+        docker rm -f node-a node-b >/dev/null 2>&1

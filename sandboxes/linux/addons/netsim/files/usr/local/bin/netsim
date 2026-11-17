@@ -1,0 +1,94 @@
+#!/bin/sh
+# netsim -- the network dial for a lab's cluster. Shaping is applied from the node, with nsenter into
+# each named container's network namespace, so the containers need no NET_ADMIN cap and no tc or
+# iptables of their own: any image works, plain alpine included.
+#
+#   netsim link <a> <b> --delay <ms> [--loss <pct>] [--rate <bw>]   shape the a<->b link (both ways)
+#   netsim delay <a> <b> <ms>                                       shorthand for link --delay
+#   netsim loss  <a> <b> <pct>                                      shorthand for link --loss
+#   netsim rate  <a> <b> <bw>                                       shorthand for link --rate
+#   netsim partition <a> <b>   (alias: cut)                         cut the a<->b link (both ways)
+#   netsim heal [<a> <b>]                                           undo shaping+cut (all, or a<->b)
+#   netsim reset               (alias: clear)                       clear shaping on every container
+#   netsim show                                                     show each container's qdisc and drops
+#
+# Values may carry their unit (35ms, 10%); it is stripped. "delay toward a peer" uses a prio qdisc
+# whose band 1:3 is netem and a u32 filter matching the peer's IP, so only traffic to that peer is shaped.
+set -u
+
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; }
+
+ipof() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$1" 2>/dev/null | awk '{print $1; exit}'; }
+pidof_c() { docker inspect -f '{{.State.Pid}}' "$1" 2>/dev/null; }
+# run a shell snippet in container $1's network namespace, using the node's own tc/iptables under
+# sudo, so the container itself needs neither the NET_ADMIN cap nor those tools
+innet() {
+  _p=$(pidof_c "$1")
+  [ -n "$_p" ] && [ "$_p" != 0 ] || { echo "netsim: cannot find $1 (is it running?)" >&2; return 1; }
+  sudo nsenter -t "$_p" -n sh -c "$2"
+}
+num() { printf '%s' "$1" | sed 's/[^0-9.].*$//'; }   # 35ms -> 35, 10% -> 10
+
+shape_one() { # container peerip delay loss rate
+  _c=$1; _ip=$2; _d=$(num "${3:-}"); _l=$(num "${4:-}"); _r=${5:-}
+  _spec=""
+  [ -n "$_d" ] && _spec="$_spec delay ${_d}ms"
+  [ -n "$_l" ] && _spec="$_spec loss ${_l}%"
+  [ -n "$_r" ] && _spec="$_spec rate ${_r}"
+  innet "$_c" "
+    tc qdisc add dev eth0 root handle 1: prio 2>/dev/null || true
+    tc qdisc replace dev eth0 parent 1:3 handle 30: netem $_spec &&
+    tc filter replace dev eth0 parent 1:0 protocol ip prio 3 u32 match ip dst ${_ip}/32 flowid 1:3
+  "
+}
+do_link() { # a b delay loss rate
+  _a=$1; _b=$2
+  ai=$(ipof "$_a"); bi=$(ipof "$_b")
+  [ -n "$ai" ] && [ -n "$bi" ] || { echo "netsim: cannot resolve IPs for $_a/$_b (are they running?)" >&2; return 1; }
+  shape_one "$_a" "$bi" "$3" "$4" "$5" || return 1
+  shape_one "$_b" "$ai" "$3" "$4" "$5" || return 1
+  echo "netsim: shaped $_a<->$_b${3:+ delay $(num "$3")ms}${4:+ loss $(num "$4")%}${5:+ rate $5}"
+}
+cut_one() { innet "$1" "iptables -A INPUT -s $2 -j DROP; iptables -A OUTPUT -d $2 -j DROP"; }
+heal_one() {
+  if [ -n "${2:-}" ]; then
+    innet "$1" "iptables -D INPUT -s $2 -j DROP 2>/dev/null; iptables -D OUTPUT -d $2 -j DROP 2>/dev/null; tc qdisc del dev eth0 root 2>/dev/null; true"
+  else
+    innet "$1" "iptables -F 2>/dev/null; tc qdisc del dev eth0 root 2>/dev/null; true"
+  fi
+}
+do_partition() {
+  a=$1; b=$2; ai=$(ipof "$a"); bi=$(ipof "$b")
+  [ -n "$ai" ] && [ -n "$bi" ] || { echo "netsim: cannot resolve IPs for $a/$b" >&2; return 1; }
+  cut_one "$a" "$bi"; cut_one "$b" "$ai"; echo "netsim: partitioned $a<->$b"
+}
+do_reset() { for c in $(docker ps --format '{{.Names}}'); do heal_one "$c"; done; echo "netsim: reset"; }
+
+cmd=${1:-}
+[ -n "$cmd" ] && shift || { usage; exit 2; }
+case "$cmd" in
+  link)
+    [ "$#" -ge 2 ] || { echo "netsim link needs <a> <b>" >&2; exit 2; }
+    a=$1; b=$2; shift 2; d=""; l=""; r=""
+    while [ "$#" -gt 0 ]; do case "$1" in
+      --delay) d=$2; shift 2;; --loss) l=$2; shift 2;; --rate) r=$2; shift 2;;
+      *) echo "netsim link: unknown arg $1" >&2; exit 2;; esac; done
+    [ -n "$d$l$r" ] || { echo "netsim link needs at least one of --delay/--loss/--rate" >&2; exit 2; }
+    do_link "$a" "$b" "$d" "$l" "$r" || exit 1 ;;
+  delay) [ "$#" -ge 3 ] || { echo "netsim delay needs <a> <b> <ms>" >&2; exit 2; }; do_link "$1" "$2" "$3" "" "" || exit 1 ;;
+  loss)  [ "$#" -ge 3 ] || { echo "netsim loss needs <a> <b> <pct>" >&2; exit 2; }; do_link "$1" "$2" "" "$3" "" || exit 1 ;;
+  rate)  [ "$#" -ge 3 ] || { echo "netsim rate needs <a> <b> <bw>" >&2; exit 2; }; do_link "$1" "$2" "" "" "$3" || exit 1 ;;
+  partition | cut)
+    [ "$#" -ge 2 ] || { echo "netsim $cmd needs <a> <b>" >&2; exit 2; }; do_partition "$1" "$2" || exit 1 ;;
+  heal)
+    if [ "$#" -ge 2 ]; then a=$1; b=$2; ai=$(ipof "$a"); bi=$(ipof "$b"); heal_one "$a" "$bi"; heal_one "$b" "$ai"; echo "netsim: healed $a<->$b"
+    else do_reset; fi ;;
+  reset | clear) do_reset ;;
+  show)
+    for c in $(docker ps --format '{{.Names}}'); do
+      echo "== $c =="
+      innet "$c" "tc qdisc show dev eth0 2>/dev/null; iptables -S 2>/dev/null | grep -- '-j DROP'" 2>/dev/null
+    done ;;
+  -h | --help | help) usage ;;
+  *) echo "netsim: unknown command '$cmd'" >&2; usage; exit 2 ;;
+esac

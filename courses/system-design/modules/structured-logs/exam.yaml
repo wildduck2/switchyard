@@ -1,0 +1,506 @@
+id: structured-logs-exam
+title: "[[structured-logs]] exam: Structured logs"
+intro: |
+  This module turns log lines into structured events you query by field, threads a correlation id
+  through a multi-service request so one filter reassembles it, and places logs against metrics and
+  traces. The practical part emits structured events and answers a query grep gets wrong, threads two
+  correlation ids through a call chain without bleed, and rolls a log stream into RED metrics while
+  spotting the cardinality trap.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-structured
+    question: 'Why can a free-text log line not answer "how many requests to /checkout returned a 500, grouped by latency", while a structured event can?'
+    options:
+      - text: 'In free text the status, path and latency are words in a template that varies line to line, so there is nothing stable to filter and group by; in a structured event they are named fields with fixed meaning, so the query is an exact filter and group-by'
+        correct: true
+      - 'Free-text logs are stored compressed, so grep cannot read them, whereas JSON is uncompressed'
+      - 'Structured logs are sorted by status on write, so the grouping is already done'
+      - 'grep cannot count, so any counting question needs JSON'
+    explain: 'The unit of a free-text log is a sentence aimed at a human, with values interpolated into a template that different code paths word differently -- you cannot GROUP BY a sentence. A structured event makes status, path and latency named fields with a stable schema, so the query filters and groups on fields whose meaning does not change with the wording.'
+
+  - id: e-grep-500
+    question: 'A free-text log has the line `POST /checkout 200 500ms` for a slow but successful request. You run `grep -c 500` to count server errors. What happens, and why does the structured query avoid it?'
+    options:
+      - text: 'grep counts that line because the latency 500ms contains the characters 500; the structured query filters on .status >= 500, a numeric comparison on a field whose meaning is fixed, so the slow success is not counted'
+        correct: true
+      - 'grep correctly ignores the line because 500ms is not a word-boundary match for 500'
+      - 'Both queries miscount, because 500 is ambiguous in any representation'
+      - 'The structured query also counts it, because 500 appears in the latency field too'
+    explain: 'In free text a status 500 and a latency of 500ms are the same three characters in different places, and a substring match cannot tell them apart, so grep overcounts. In the structured event the status is a separate numeric field, and .status >= 500 compares the number, so a request that merely took 500ms is never mistaken for an error.'
+
+  - id: e-cardinality-field
+    question: 'You have a user_id that is nearly unique per request. Where should it live, and where must it not?'
+    options:
+      - text: 'It belongs as a field on the structured log event, looked up after narrowing with low-cardinality fields; it must not be a metric label, because each distinct value becomes a new time series'
+        correct: true
+      - 'It belongs as a metric label so you can alert per user, and also as a log field'
+      - 'It should be hashed and used as both a label and a field, which removes the cardinality cost'
+      - 'It should not be logged at all, because any per-user value is sensitive'
+    explain: 'High-cardinality context is what a structured log is for: you filter down with low-cardinality fields like status and event, then read the user_id off the few events that match. The same value as a metric label is a disaster, because a metric with a user_id label spawns one time series per user and the backend''s cost grows with your user count.'
+
+  - id: e-schema-rename
+    question: 'Halfway through a quarter, one service renames its `latency_ms` field to `duration_ms`. What is the consequence, and what does it resemble?'
+    options:
+      - text: 'Every query and dashboard built on latency_ms silently misses that service''s events, because the schema is the contract; it resembles an unannounced database column rename that breaks every report built on the old name'
+        correct: true
+      - 'Nothing, because JSON parsers treat field names as interchangeable'
+      - 'The logs become unparseable and the service stops emitting'
+      - 'Only new events are affected; old queries keep working because they re-read history under the new name'
+    explain: 'The field names are the schema, and the schema is what every query, alert and dashboard is written against. Renaming a field is a breaking change exactly like renaming a column a report depends on: the query still runs, finds nothing under the old name, and returns a quietly wrong answer. Field names are a contract to version and migrate, not wording to tidy up.'
+
+  - id: e-event-fields
+    question: 'Once a log is an object, which fields earn a place on every event regardless of what the event is?'
+    options:
+      - text: 'A UTC timestamp (ts), a severity from a small fixed set (level), who emitted it (service and instance), a stable event name (event), then the context fields this event is about'
+        correct: true
+      - 'Only a free-text message, since the fields differ per event'
+      - 'The CPU and memory of the host at the moment of logging'
+      - 'A random id per line and nothing else, so each line is unique'
+    explain: 'A UTC timestamp lets lines from different machines sort and join; level is a field you filter on; service and instance say who emitted it so one query spans a fleet; event is a short, stable name you group by; and then come the context fields -- user_id, status, latency_ms, path -- the columns later queries slice by.'
+
+  - id: e-event-vocabulary
+    question: 'Why must the `event` field be a short, stable name from a closed vocabulary rather than a free string?'
+    options:
+      - text: 'It is the field you group by, so event:"payment_declined" is queryable while a message of "the payment for order 55 was declined" is not'
+        correct: true
+      - 'A closed vocabulary makes the JSON smaller on disk'
+      - 'Free strings are rejected by the JSON parser'
+      - 'The event name sets the log level automatically'
+    explain: 'event is the field you group on to ask how many of each kind of thing happened, so it has to be a small, fixed set of names. A free-text sentence with the order number baked in is unique per event and cannot be grouped, which defeats the whole purpose of making it a field.'
+
+  - id: e-why-correlation
+    question: 'A checkout fails. The payment service logged payment_declined and the gateway logged request_failed, both clean structured events on their own machines. Why can you still not prove they are the same request?'
+    options:
+      - text: 'The two events live in separate log streams with no shared field linking them, so nothing joins the gateway''s failure to the payment service''s decline; a correlation id is the shared key that makes them one request''s events'
+        correct: true
+      - 'Structured logs cannot be queried across machines at all, regardless of fields'
+      - 'The timestamps differ, so the events cannot be correlated by any means'
+      - 'The payment service used a different JSON schema, so the events are incomparable'
+    explain: 'Per-service structured logging makes each event queryable within its own stream, but a request that crosses services produces events in several streams with nothing in common to join on. A correlation id is a single value shared by every event the request touches, so one filter on that field reassembles the request from all the streams at once.'
+
+  - id: e-mint-once
+    question: 'An inbound request to your gateway already carries an X-Request-Id set by the client''s SDK. What should the gateway do?'
+    options:
+      - text: 'Reuse the inbound id, so the one value spans the client''s view and yours; minting a fresh id here would create two ids for one request and break the join across the boundary'
+        correct: true
+      - 'Always mint a fresh id and ignore the inbound one, because only the server''s ids are trustworthy'
+      - 'Mint a fresh id and log both, so there are two keys to join on'
+      - 'Reject the request, since a client must never set the id'
+    explain: 'The rule is mint once, at the edge: if the inbound request already has an id, reuse it so the same value covers the client''s logs and the server''s, and if it does not, generate one. Minting a new id when one exists splits a single request into two ids and loses the link to everything the caller already recorded.'
+
+  - id: e-broken-chain
+    question: 'A service handling a request calls three downstream services but forgets to forward the correlation id on one of those calls. What is the effect on the request''s timeline?'
+    options:
+      - text: 'Everything downstream of the forgetful call falls out of the timeline, because those services see no inbound id and mint or omit their own, so a filter on the request''s id no longer finds them'
+        correct: true
+      - 'Nothing, because the downstream services can infer the id from the timestamp'
+      - 'Only that one call is missing; its own downstream calls still carry the original id'
+      - 'The whole request''s logging fails, since a broken chain stops all services from logging'
+    explain: 'Propagation is the chain, and it is as strong as its weakest hop. The moment one call omits the id, the service it calls has no id to reuse, so it mints a new one or none, and that entire subtree is now stamped with a different id. Filtering for the request''s id silently returns a partial timeline, and the gap is exactly the part you were probably trying to debug.'
+
+  - id: e-trace-vs-correlation
+    question: 'You already stamp a correlation id on every log. What do span ids and parent pointers (a trace) add that the correlation id alone does not?'
+    options:
+      - text: 'The shape and timing of the request''s path -- which call ran under which, in what order, and how long each took -- whereas a correlation id alone only tells you which events belong to the request'
+        correct: true
+      - 'The ability to join events across services, which the correlation id cannot do'
+      - 'Lower storage cost, because spans replace logs'
+      - 'Nothing new; a trace is just a renamed correlation id'
+    explain: 'A correlation id answers membership: these events belong to request req-1a2b. A trace adds structure -- each span is a unit of work with its own id and a pointer to its parent -- so a tracing system can draw the request as a tree with timing and show that payment started after inventory returned and took 1.8 seconds.'
+
+  - id: e-costs
+    question: 'Structured logging is not free. What are the three costs the lesson names?'
+    options:
+      - text: 'Volume (a JSON object is bigger, answered by sampling), field cardinality (a near-unique value is expensive to index), and the risk of storing a sensitive value in a field forever'
+        correct: true
+      - 'Slower parsing, larger disks and higher CPU, all fixed by compression'
+      - 'Loss of human readability, loss of grep, and loss of timestamps'
+      - 'Only storage cost; the other two are myths'
+    explain: 'A JSON object is bigger than the line it replaced and tempts you to add fields, so you sample -- keep every error, a fraction of routine successes. A near-unique field is costly if the backend indexes it, so high-cardinality values stay in the event, not as labels. And a field is a decision to store a value forever, which is how secrets leak in.'
+
+  - id: e-secret-in-log
+    question: 'Why is it worse to drop a password or auth token into a structured field than into a free-text message?'
+    options:
+      - text: 'A structured field invites you to attach the whole request object and move on, and the value is then replicated across every node of the log pipeline and every backup -- a secret in a log is a breach with a timestamp on it'
+        correct: true
+      - 'A structured field encrypts the value, which gives a false sense of safety'
+      - 'There is no difference; both are equally safe once the log is rotated'
+      - 'A free-text message is searchable but a field is not, so the field hides the secret'
+    explain: 'The moment logging is a bag of fields it is trivially easy to attach a card number, a token or an email, where it is now copied across the whole pipeline and every backup. Free text at least made you write the value out; a field invites the whole object. Decide what must never enter a log and enforce it at the logging boundary.'
+
+  - id: e-level-field
+    question: 'In a structured event, how is the severity (level) meant to be used?'
+    options:
+      - text: 'As a field you filter on, drawn from a small fixed set like debug/info/warn/error, not a text prefix you grep for'
+        correct: true
+      - 'As a numeric score from 0 to 100 computed from the latency'
+      - 'As a free-text sentence describing how bad the event was'
+      - 'As the first word of the message, so grep ERROR still works'
+    explain: 'level is one of a small fixed vocabulary and it is a field, so you query level == "error" exactly, across services and however the message was worded. Grepping for the word ERROR is the free-text habit the structured event is meant to replace -- precise filtering on a known field instead of substring matching on prose.'
+
+  - id: e-three-shapes
+    question: 'Match the pillar to the question it answers cheaply: (a) is the error rate climbing right now, (b) the exact fields and error of the one request that failed for user 4821, (c) which downstream call made this slow request slow.'
+    options:
+      - text: '(a) metric, (b) log, (c) trace -- a metric is an aggregate over time, a log is the full detail of one event, and a trace is one request''s path and timing across services'
+        correct: true
+      - '(a) log, (b) metric, (c) trace -- logs are cheapest for rates and metrics hold per-request detail'
+      - '(a) trace, (b) metric, (c) log -- traces are continuous and metrics hold per-event detail'
+      - 'All three are answered equally well by logs if the logs are structured'
+    explain: 'Each pillar is a different shape of data. "Is the error rate climbing" is an aggregate over time (a metric), "the exact fields of one request" is the full detail of one event (a log keeps it, a metric threw it away), and "which call made a request slow" is the path and timing of one request across services (only a trace has it).'
+
+  - id: e-metric-cheap
+    question: 'Why does a request-counter metric cost roughly the same at a billion requests a day as at a thousand, while a log of each request does not?'
+    options:
+      - text: 'The metric is pre-aggregated -- it keeps a running count each request increments, so it is one number regardless of traffic -- whereas a log keeps every event in full, so its cost grows directly with traffic'
+        correct: true
+      - 'The metric is compressed and the log is not'
+      - 'The metric samples one request in a million, so it is always cheap'
+      - 'They cost the same; logs are just stored more slowly'
+    explain: 'A counter is a single number each request increments, so a billion requests and a thousand both leave one number behind -- that pre-aggregation is what makes a metric cheap and continuous. The price is that the individual events are gone. A log makes the opposite trade: it keeps every event in full and pays with a cost that scales with traffic.'
+
+  - id: e-cardinality-wall
+    question: 'A team adds a user_id label to their http_requests_total metric to count requests per user. What happens?'
+    options:
+      - text: 'Cardinality explodes -- one time series per user, growing with the user base until the metrics backend falls over -- because a metric costs one series per unique combination of label values'
+        correct: true
+      - 'Nothing bad; metric labels are free, so any field can be a label'
+      - 'The metric becomes more accurate, since more labels mean more detail per series'
+      - 'The counter stops incrementing, because user_id is a string'
+    explain: 'A metric costs one time series per unique label combination. A status label is a few dozen series forever; a user_id label is one series per user, unbounded, and it grows until the backend''s memory and index give out. Counting requests per user is a log query, not a metric label -- the same cardinality rule, seen from the metrics side.'
+
+  - id: e-pillar-order
+    question: 'An error-rate alert fires. In what order do the three pillars typically hand off, and why?'
+    options:
+      - text: 'Metric to trace to log: the metric alert says something is wrong and roughly how much, the trace localizes where across services, and the logs give the exact detail of the specific failing requests the trace pointed at'
+        correct: true
+      - 'Log to metric to trace: you read the logs first to find the error, then compute a metric, then trace it'
+      - 'Trace to metric to log: traces run continuously and raise the alert, then metrics narrow it'
+      - 'There is no typical order; any pillar can start and the others are redundant'
+    explain: 'You alert on metrics because they are cheap enough to evaluate constantly. From there a trace localizes the problem to a service and a call by showing the request''s path and timing, and then the logs give the full per-case detail. Aggregate to path to detail: each pillar answers the question the previous one raised.'
+
+  - id: e-derive-rollup
+    question: 'You can compute the RED rate and error count from a stream of structured log events. Why is doing that continuously, at scale, the mistake?'
+    options:
+      - text: 'A metrics counter increments those rollups for free as events happen; recomputing them by scanning all the logs every time is reading a billion rows to get a number you could have incremented, which is what makes log bills explode'
+        correct: true
+      - 'The counts come out wrong when computed from logs, because jq cannot add'
+      - 'Logs are write-only and cannot be read back for aggregation'
+      - 'Deriving a metric from logs is fine and is the recommended approach at scale'
+    explain: 'Rate, errors and the latency distribution are just aggregates over the events, and a metrics system computes exactly these incrementally and forever -- one number, not a billion rows. Scanning the whole log stream to recompute a count you could have kept as a counter is the hand-off done backwards, and it is how teams blow up their log costs.'
+
+  - id: e-ts-utc
+    question: 'Why does every structured event carry its timestamp as an ISO-8601 time in UTC rather than local time?'
+    options:
+      - text: 'So lines from different machines sort and join correctly; local time with no offset turns two true orderings into one false one'
+        correct: true
+      - 'Because JSON cannot represent a local time zone'
+      - 'Because UTC strings are shorter than local ones, saving space'
+      - 'Because only UTC timestamps can be grouped by event'
+    explain: 'A request crosses machines, and a timeline assembled from their logs is only correct if the timestamps are comparable. UTC gives one global clock to sort and join on; local times with different or missing offsets make the ordering ambiguous, so an event in one zone can look like it happened before its cause in another.'
+
+  - id: e-join-and-partition
+    question: 'Two independent requests run through the same three services at once, each with its own correlation id. What two things does the id do?'
+    options:
+      - text: 'It is both the join that assembles one request''s scattered events and the partition that keeps one request''s events out of the other''s timeline -- each id recovers exactly its own four hops and none of the other''s'
+        correct: true
+      - 'It only joins events; keeping requests apart needs a separate timestamp filter'
+      - 'It only separates requests; joining them needs the service names'
+      - 'It merges the two requests into one timeline, which is the point of sharing services'
+    explain: 'A correlation id is the join and the partition at once. Filtering by each id pulls the right four hops and only the right four, so the two interleaved requests never mix. Structured logging made each event queryable; the correlation id makes the whole request queryable, and keeps distinct requests distinct.'
+
+  - id: e-sampling
+    question: 'Structured logs tempt you to add fields and volume climbs. What is sampling, and how is it applied?'
+    options:
+      - text: 'A deliberate policy: keep every error and warning, keep only a fraction of the routine successes, because the thousandth identical status:200 teaches nothing new -- decided on purpose, not something that happens when the disk fills'
+        correct: true
+      - 'Dropping a random tenth of all events including errors, to halve the bill'
+      - 'Compressing old logs so they take less space'
+      - 'Keeping only the successes and discarding the errors, since errors are rare'
+    explain: 'Sampling is how you answer the volume cost: you keep all the errors and warnings, which are where the information is, and keep a fraction of the routine successes, which repeat. It is a policy you set on purpose; sampling that happens to you when storage runs out is how you lose the one event you needed.'
+
+  - id: e-ndjson
+    question: 'What is the usual on-disk shape of structured logs, and why that shape?'
+    options:
+      - text: 'One JSON object per line (newline-delimited JSON, NDJSON), so a tool can read and query it one event at a time without parsing the whole file as a single document'
+        correct: true
+      - 'A single large JSON array holding every event, re-parsed on each query'
+      - 'A binary column store, since JSON cannot be queried'
+      - 'Plain sentences with the fields bolded for the reader'
+    explain: 'NDJSON is one object per line, which lets a tool like jq stream the file event by event and lets a log pipeline append and ship lines independently. The same object shape on every line is the whole point: a query written against one line works against all of them.'
+
+  - id: e-msg-field
+    question: 'Where does the human-facing wording of a message go in a structured event, and what weight does it carry?'
+    options:
+      - text: 'It can ride along in a msg field for the person reading, but it carries no query weight -- the named fields are what every query, alert and dashboard is written against'
+        correct: true
+      - 'It replaces the fields entirely, since the message already contains the values'
+      - 'It becomes the event name, so grouping is by wording'
+      - 'It must be dropped, because any prose makes the event unparseable'
+    explain: 'The wording is a convenience for a human reading one event, so it rides in a msg field, but the schema is the contract and the queries run on the named fields. You never group or filter on the prose, because its wording drifts between code paths; the fields are stable and are what the queries depend on.'
+
+  - id: e-which-pillar
+    question: 'You need to know the exact error message, fields, and payload shape of one specific request that failed. Which pillar, and why?'
+    options:
+      - text: 'A log, because it keeps every event in full and can answer any question about a specific case, which a metric threw away and a trace only locates'
+        correct: true
+      - 'A metric, because it is cheapest and can be queried per request'
+      - 'A trace, because a span stores the full error message and payload'
+      - 'Any of the three equally, since they all store the same data'
+    explain: 'The question is about one specific case in full detail, which is exactly what a log keeps -- the fields, the error, the payload. A metric pre-aggregated the events away and cannot name a single one; a trace shows the path and timing but points at the logs for the detail. Reach for the shape that matches the question.'
+
+  - id: e-cmd-count-total
+    kind: command
+    question: 'Count the total number of events in `requests.ndjson` -- the rate -- with jq, reading the whole file as one array.'
+    accept:
+      - 'jq -s ''length'' requests.ndjson'
+    pattern: '^jq -s ''length'' requests\.ndjson$'
+    explain: 'The slurp flag -s reads the newline-delimited JSON into one array, so length is the event count -- the rate a metric would keep as a counter.'
+
+  - id: e-cmd-count-errors
+    kind: command
+    question: 'Count the server-error events in `events.ndjson` -- those with status 500 or more -- by filtering the field, with jq.'
+    accept:
+      - 'jq -s ''map(select(.status >= 500)) | length'' events.ndjson'
+    pattern: '^jq -s ''map\(select\(\.status >= 500\)\) \| length'' events\.ndjson$'
+    explain: 'select(.status >= 500) is a numeric comparison on the field, never a match on the characters 500, so a request that merely took 500ms is not counted.'
+
+  - id: e-cmd-filter-fields
+    kind: command
+    question: 'Print each server-error event in `events.ndjson` reduced to the fields path, status and latency_ms, with jq compact output.'
+    accept:
+      - 'jq -c ''select(.status >= 500) | {path, status, latency_ms}'' events.ndjson'
+    pattern: '^jq -c ''select\(\.status >= 500\) \| \{path, status, latency_ms\}'' events\.ndjson$'
+    explain: 'The filter selects the errors by field and the object projects just the columns you want; -c keeps each result on one line.'
+
+  - id: e-cmd-max-latency
+    kind: command
+    question: 'Find the largest latency_ms across the events in `requests.ndjson` with jq.'
+    accept:
+      - 'jq -s ''map(.latency_ms) | max'' requests.ndjson'
+    pattern: '^jq -s ''map\(\.latency_ms\) \| max'' requests\.ndjson$'
+    explain: 'This is a crude stand-in for the Duration tail: pull the latency field off every event and take the maximum.'
+
+  - id: e-cmd-distinct-status
+    kind: command
+    question: 'Count the distinct status values in `requests.ndjson` -- a low-cardinality dimension -- with jq, printing the raw number.'
+    accept:
+      - 'jq -rs ''map(.status) | unique | length'' requests.ndjson'
+    pattern: '^jq -rs ''map\(\.status\) \| unique \| length'' requests\.ndjson$'
+    explain: 'The set of statuses is small and bounded no matter how much traffic you serve, which is why status is a fine metric label where latency_ms is not.'
+
+  - id: e-cmd-filter-cid
+    kind: command
+    question: 'Reassemble one request from `chain.ndjson`: print the service and event of every line whose cid is `req-1a2b`, with jq compact output.'
+    accept:
+      - 'jq -c ''select(.cid == "req-1a2b") | {service, event}'' chain.ndjson'
+    pattern: '^jq -c ''select\(\.cid == "req-1a2b"\) \| \{service, event\}'' chain\.ndjson$'
+    explain: 'One filter on the correlation id pulls that request''s events out of the shared stream, in the order they happened, and leaves the other request''s events behind.'
+
+  - id: e-cmd-run-gw
+    kind: command
+    question: 'Start a service container named `gw` from `alpine:3.21` that stays alive by running `tail -f /dev/null`.'
+    accept:
+      - docker run -d --name gw alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name gw alpine:3\.21 tail -f /dev/null$'
+    explain: 'The container stands in for the gateway; tail -f /dev/null keeps it running so you can docker exec log events into it.'
+
+  - id: e-cmd-cap-hop
+    kind: command
+    question: 'Capture one hop of a request as evidence: event `hop`, with the service `gw` and correlation id `req-1a2b`.'
+    accept:
+      - cap hop svc=gw cid=req-1a2b
+    pattern: '^cap hop svc=gw cid=req-1a2b$'
+    explain: 'cap appends one JSON line to the evidence file; stamping the id on every hop is what lets a later filter recover the request.'
+
+  - id: e-cmd-assert-hops
+    kind: command
+    question: 'Assert that the correlation id `req-1a2b` was stamped on exactly four captured `hop` events.'
+    accept:
+      - assert-evidence hop --where cid=req-1a2b --count 4
+    pattern: '^assert-evidence hop --where cid=req-1a2b --count 4$'
+    explain: 'The count asserts the invariant: the id appears on exactly its own request''s four hops, neither missing one nor leaking onto another request.'
+
+  - id: e-cmd-rm-chain
+    kind: command
+    question: 'Remove the three chain containers `gw`, `inv` and `pay`, forcing them even if running.'
+    accept:
+      - docker rm -f gw inv pay
+    pattern: '^docker rm -f gw inv pay$'
+    explain: 'Forcing the removal stops and deletes the containers in one step, which is how the lab cleans up after the chain.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- structured events read with `jq`, a three-service chain
+    of `alpine:3.21` containers, or a log stream rolled into metrics. The jq tasks grade exact file
+    output; the chain task captures each hop with `cap` so the checks assert an invariant.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-emit-and-query
+      title: "Emit structured events and answer a query grep gets wrong"
+      goal: |
+        Work in `/home/learner/lab/exam-logs/structured`. The setup has written `requests.tsv`, a fixed
+        workload of nine requests, one per line, as `method <tab> path <tab> status <tab> latency_ms`.
+
+        Turn that workload into structured logs and then query them:
+
+        1. Produce `events.ndjson` with exactly one JSON object per request, every object carrying the same
+           keys: `ts`, `level`, `service` (use `"api"`), `event` (use `"http_request"`), `method`, `path`,
+           `status` (a number), and `latency_ms` (a number). Set `level` to `"error"` when the status is
+           500 or more, otherwise `"info"`. A fixed `ts` string is fine.
+        2. Write just the count of server-error events (status 500 or more) to `errors.txt`.
+
+        The count must come from filtering the `status` field as a number, not from matching the characters
+        500, because one successful request has a latency of exactly 500ms.
+      hints:
+        - "Read the TSV with a while-read loop and a tab IFS, and emit one object per line keeping the keys identical."
+        - "`status` and `latency_ms` must be bare numbers in the JSON, not quoted strings, so a numeric comparison works later."
+        - "Count errors with `jq -s 'map(select(.status >= 500)) | length' events.ndjson` -- a comparison on the field, never a match on the text 500."
+      folder: /home/learner/lab/exam-logs/structured
+      setup: |
+        mkdir -p /home/learner/lab/exam-logs/structured
+        rm -f /home/learner/lab/exam-logs/structured/events.ndjson /home/learner/lab/exam-logs/structured/errors.txt
+        printf 'GET\t/cart\t200\t40\n'        > /home/learner/lab/exam-logs/structured/requests.tsv
+        printf 'POST\t/checkout\t500\t1832\n' >> /home/learner/lab/exam-logs/structured/requests.tsv
+        printf 'GET\t/cart\t200\t55\n'        >> /home/learner/lab/exam-logs/structured/requests.tsv
+        printf 'GET\t/item\t404\t12\n'        >> /home/learner/lab/exam-logs/structured/requests.tsv
+        printf 'POST\t/checkout\t200\t500\n'  >> /home/learner/lab/exam-logs/structured/requests.tsv
+        printf 'GET\t/cart\t503\t9\n'         >> /home/learner/lab/exam-logs/structured/requests.tsv
+        printf 'GET\t/item\t200\t31\n'        >> /home/learner/lab/exam-logs/structured/requests.tsv
+        printf 'DELETE\t/cart\t500\t77\n'     >> /home/learner/lab/exam-logs/structured/requests.tsv
+        printf 'POST\t/pay\t200\t18\n'        >> /home/learner/lab/exam-logs/structured/requests.tsv
+      checks:
+        - name: "there is one event per request, nine in all"
+          run: cd /home/learner/lab/exam-logs/structured && jq -s 'length' events.ndjson
+          expect: "9"
+        - name: "every event is an object carrying the required fields"
+          run: cd /home/learner/lab/exam-logs/structured && jq -s 'all(.[]; has("ts") and has("level") and has("service") and has("event") and has("method") and has("path") and has("status") and has("latency_ms"))' events.ndjson
+          expect: "true"
+        - name: "status and latency_ms are numbers, not strings"
+          run: cd /home/learner/lab/exam-logs/structured && jq -s 'all(.[]; (.status|type=="number") and (.latency_ms|type=="number"))' events.ndjson
+          expect: "true"
+        - name: "level is error exactly for the server errors"
+          run: cd /home/learner/lab/exam-logs/structured && jq -s 'all(.[]; (.status >= 500) == (.level == "error"))' events.ndjson
+          expect: "true"
+        - name: "the server-error count is right, and the 500ms success is not counted"
+          run: cd /home/learner/lab/exam-logs/structured && cat errors.txt
+          expect: "3"
+      solution: |
+        cd /home/learner/lab/exam-logs/structured
+        : > events.ndjson
+        while IFS="$(printf '\t')" read -r method route code latency; do
+          lvl=info; [ "$code" -ge 500 ] && lvl=error
+          printf '{"ts":"2026-11-13T10:00:00Z","level":"%s","service":"api","event":"http_request","method":"%s","path":"%s","status":%s,"latency_ms":%s}\n' \
+            "$lvl" "$method" "$route" "$code" "$latency" >> events.ndjson
+        done < requests.tsv
+        jq -s 'map(select(.status >= 500)) | length' events.ndjson > errors.txt
+
+    - id: p-correlation-id
+      title: "Thread one id through a call chain and keep two requests apart"
+      goal: |
+        The setup has started three service containers -- `gw`, `inv`, and `pay` (all `alpine:3.21`) -- and
+        reset the evidence log. Run two independent requests through the chain `gw -> inv -> pay -> gw`,
+        each stamped with its own correlation id, and prove the id both joins one request's hops and
+        separates the two requests.
+
+        For each hop a service handles, capture one evidence event named `hop` carrying the service name
+        and the correlation id with `cap hop svc=<name> cid=<id>`. Run two requests:
+
+        1. Request one, id `req-aa11`, visiting `gw`, then `inv`, then `pay`, then `gw` again (four hops).
+        2. Request two, id `req-bb22`, visiting the same four hops with its own id.
+
+        Each request makes four hops, so eight `hop` events in all. Each id must appear on exactly that
+        request's four hops and on none of the other's.
+      hints:
+        - "`cap hop svc=gw cid=req-aa11` appends one JSON line to /tmp/evidence.jsonl; run it once per hop."
+        - "`for svc in gw inv pay gw; do cap hop svc=$svc cid=req-aa11; done` records request one's four hops."
+        - "`assert-evidence hop --where cid=req-aa11 --count 4` checks that id was stamped on exactly four hops."
+      folder: /home/learner/lab/exam-logs/chain
+      setup: |
+        mkdir -p /home/learner/lab/exam-logs/chain
+        : > /tmp/evidence.jsonl
+        docker rm -f gw inv pay >/dev/null 2>&1 || true
+        docker run -d --name gw  alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name inv alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name pay alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec gw true" --timeout 30
+      checks:
+        - name: "request one's id is stamped on exactly its four hops"
+          run: assert-evidence hop --where cid=req-aa11 --count 4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "request two's id is stamped on exactly its four hops"
+          run: assert-evidence hop --where cid=req-bb22 --count 4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "eight hops in all, so neither request's id leaked into the other"
+          run: assert-evidence hop --count 8 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        for svc in gw inv pay gw; do cap hop svc=$svc cid=req-aa11; done
+        for svc in gw inv pay gw; do cap hop svc=$svc cid=req-bb22; done
+
+    - id: p-rollup-cardinality
+      title: "Roll a log stream into RED metrics, and spot the cardinality trap"
+      goal: |
+        Work in `/home/learner/lab/exam-logs/pillars`. The setup has written `requests.ndjson`, a fixed
+        batch of ten structured request events, each with a `status` (number), a `path`, and a
+        `latency_ms` (number).
+
+        Compute the aggregate metrics a metrics system would keep, then show which field is safe as a
+        label and which is not. Write `metrics.txt` with exactly three lines, in this order and format:
+
+        1. `rate=<n>` -- the total number of events.
+        2. `errors=<n>` -- the number of events whose status is 500 or more.
+        3. `max_ms=<n>` -- the largest `latency_ms` across the events.
+
+        Then write `cardinality.txt` with exactly two lines:
+
+        1. `status=<n>` -- the number of distinct `status` values (a safe, low-cardinality label).
+        2. `latency_ms=<n>` -- the number of distinct `latency_ms` values (a high-cardinality value that
+           would blow up as a label).
+
+        Every number must be derived by querying the fields, not by counting characters.
+      hints:
+        - "`jq -s 'length' requests.ndjson` is the rate; errors are `jq -s 'map(select(.status >= 500)) | length' requests.ndjson`."
+        - "The max is `jq -s 'map(.latency_ms) | max' requests.ndjson`."
+        - "Distinct counts come from `jq -rs 'map(.status) | unique | length'`; do the same for latency_ms to see the cardinality gap."
+      folder: /home/learner/lab/exam-logs/pillars
+      setup: |
+        mkdir -p /home/learner/lab/exam-logs/pillars
+        rm -f /home/learner/lab/exam-logs/pillars/metrics.txt /home/learner/lab/exam-logs/pillars/cardinality.txt
+        cat > /home/learner/lab/exam-logs/pillars/requests.ndjson <<'EOF'
+        {"ts":"2026-11-13T10:00:00Z","path":"/cart","status":200,"latency_ms":40}
+        {"ts":"2026-11-13T10:00:01Z","path":"/checkout","status":500,"latency_ms":1832}
+        {"ts":"2026-11-13T10:00:02Z","path":"/cart","status":200,"latency_ms":55}
+        {"ts":"2026-11-13T10:00:03Z","path":"/item","status":404,"latency_ms":12}
+        {"ts":"2026-11-13T10:00:04Z","path":"/checkout","status":200,"latency_ms":210}
+        {"ts":"2026-11-13T10:00:05Z","path":"/cart","status":503,"latency_ms":9}
+        {"ts":"2026-11-13T10:00:06Z","path":"/item","status":200,"latency_ms":31}
+        {"ts":"2026-11-13T10:00:07Z","path":"/checkout","status":500,"latency_ms":640}
+        {"ts":"2026-11-13T10:00:08Z","path":"/cart","status":200,"latency_ms":40}
+        {"ts":"2026-11-13T10:00:09Z","path":"/item","status":200,"latency_ms":18}
+        EOF
+      checks:
+        - name: "metrics.txt has the right rate, errors and max"
+          run: cd /home/learner/lab/exam-logs/pillars && cat metrics.txt
+          expect: |
+            rate=10
+            errors=3
+            max_ms=1832
+        - name: "cardinality.txt shows the low- vs high-cardinality gap"
+          run: cd /home/learner/lab/exam-logs/pillars && cat cardinality.txt
+          expect: |
+            status=4
+            latency_ms=9
+      solution: |
+        cd /home/learner/lab/exam-logs/pillars
+        {
+          printf 'rate=%s\n'    "$(jq -s 'length' requests.ndjson)"
+          printf 'errors=%s\n'  "$(jq -s 'map(select(.status >= 500)) | length' requests.ndjson)"
+          printf 'max_ms=%s\n'  "$(jq -s 'map(.latency_ms) | max' requests.ndjson)"
+        } > metrics.txt
+        {
+          printf 'status=%s\n'     "$(jq -rs 'map(.status) | unique | length' requests.ndjson)"
+          printf 'latency_ms=%s\n' "$(jq -rs 'map(.latency_ms) | unique | length' requests.ndjson)"
+        } > cardinality.txt

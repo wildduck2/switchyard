@@ -1,0 +1,483 @@
+id: ordering-and-partitions-exam
+title: "[[ordering-and-partitions]] exam: Ordering and partitions"
+intro: |
+  This module's lessons show that a Kafka topic is a set of independent partitions, that ordering is a
+  per-partition guarantee and not a per-topic one, that the record key is the only lever over which
+  partition a record lands in, and that a topic-wide total order exists only with a single partition and
+  its throughput ceiling. The practical part rebuilds the Kafka labs: read offsets back in order from one
+  partition, prove co-partitioning by key and the scatter a bad key causes, and set a single-partition
+  total order against three independent logs.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ordering-scope
+    question: 'A topic has three partitions. You produce record X, then later record Y. What does Kafka guarantee about the order a consumer observes them in?'
+    options:
+      - text: 'Nothing, unless X and Y landed in the same partition; only then is X (lower offset) guaranteed to be observed before Y'
+        correct: true
+      - 'X is always observed before Y, because it was produced first and has an earlier timestamp'
+      - 'X is observed before Y only if the consumer reads partitions in numeric order'
+      - 'Y may be observed first, but only if the topic has replication enabled'
+    explain: 'Ordering is a per-partition guarantee. Same partition means the broker gave X a lower offset and every consumer reads that partition in offset order, so X comes first. Different partitions means the broker never ordered them, and the consumer interleaves by fetch timing. Production time and timestamps do not create a cross-partition order.'
+
+  - id: e-offset-def
+    question: 'What is a Kafka offset?'
+    options:
+      - text: 'A record''s position in one partition''s append-only log, assigned by the broker at append time and strictly increasing within that partition'
+        correct: true
+      - 'A globally unique, topic-wide sequence number that orders every record in the topic'
+      - 'A timestamp in milliseconds recording when the producer sent the record'
+      - 'An id the producer chooses and attaches to the record before sending'
+    explain: 'The offset is the record''s slot number in a single partition''s log, assigned by the broker at append time, only ever going up within that partition. It is how a consumer tracks progress and resumes. It is not topic-wide -- "offset 5" means nothing until you also name the partition -- and it is neither a timestamp nor a producer-chosen id.'
+
+  - id: e-one-consumer-no-global
+    question: 'You run a single consumer reading a topic that has four partitions. Does using exactly one consumer give you a global order over the whole topic?'
+    options:
+      - text: 'No: one consumer fetches from all four partitions and interleaves them by fetch timing, so the partition boundary still removes any cross-partition order'
+        correct: true
+      - 'Yes: with only one consumer there is no parallelism, so records come out in strict global order'
+      - 'Yes, but only if you read with --from-beginning'
+      - 'No, and a single consumer cannot read a multi-partition topic at all'
+    explain: 'The lack of cross-partition order comes from the partitions, not from how many consumers you have. A single consumer reads each partition in its own offset order but splices them together as fetches arrive. The number of partitions, not the number of consumers, decides whether a global order exists -- and above one partition, it does not.'
+
+  - id: e-offset-needs-partition
+    question: 'A teammate says a bug is "at offset 5." Why is that not yet a location?'
+    options:
+      - text: 'The offset is per partition, so "offset 5" names nothing until you also say which partition; `triple:1:5` is a place, `offset 5` is not'
+        correct: true
+      - 'Offsets start at 1, so offset 5 is ambiguous with offset 4'
+      - 'Offsets are timestamps, so offset 5 could mean several records sent in the same millisecond'
+      - 'The offset is the consumer''s private number, so it means something different to each consumer'
+    explain: 'Each partition has its own offset sequence starting at 0, so the same offset exists in every partition and refers to a different record in each. A position needs both the partition and the offset. This is a direct consequence of a topic being several independent logs rather than one.'
+
+  - id: e-partition-ladder
+    question: 'How does a producer decide which partition a record goes to?'
+    options:
+      - text: 'A short ladder: an explicit partition if named, else the hash of the key modulo the partition count, else the sticky partitioner for keyless records'
+        correct: true
+      - 'Round-robin across partitions for every record, regardless of key'
+      - 'Always the lowest-numbered partition that currently has room'
+      - 'Whichever partition the consumer group is currently reading from'
+    explain: 'The ladder is: explicit partition (rare), else hash the key and take it modulo the partitions (same key, same partition, every time), else -- no key -- the sticky partitioner sends a batch to one partition and switches for the next. Rule two, the key hash, is the whole game for ordering.'
+
+  - id: e-same-key-same-partition
+    question: 'Two records carry the same key. What does Kafka guarantee about their partitions?'
+    options:
+      - text: 'They go to the same partition, because the key is hashed (murmur2) and the hash picks the partition deterministically'
+        correct: true
+      - 'They go to different partitions, so the load is spread evenly across the cluster'
+      - 'They go to the same partition only if you also set the same explicit partition number'
+      - 'Nothing is guaranteed; the key is stored with the record but does not affect routing'
+    explain: 'With a key present and no explicit partition, the producer hashes the key and takes it modulo the partition count, so equal keys always produce equal partitions. That is the entire point of the key: it is the one lever that forces records into the same partition and therefore keeps them ordered. Which partition is unpredictable and irrelevant; that equal keys agree is the contract.'
+
+  - id: e-no-key-scatter
+    question: 'You produce a customer''s `placed`, `paid`, `shipped` events with no key to a three-partition topic. What can happen?'
+    options:
+      - text: 'The events can land in different partitions, so a consumer may observe `shipped` before `paid` -- their relative order is lost'
+        correct: true
+      - 'Nothing bad: keyless records still preserve send order across the whole topic'
+      - 'The producer refuses the records because a multi-partition topic requires a key'
+      - 'All three always land in one partition, because they were produced close together in time'
+    explain: 'With no key the sticky partitioner routes for throughput, not meaning, so related records can split across partitions and lose their order. This is the classic production-only bug: invisible with one partition or one customer in a test, it shows up under load as a rare, unreproducible out-of-order event. If records belong to one story, key them.'
+
+  - id: e-constant-key-hotspot
+    question: 'To be safe, a team keys every record with the constant string `all` so everything stays ordered. What have they actually done?'
+    options:
+      - text: 'Forced every record into one partition, recreating a single-log bottleneck: a total order bought at the price of all write and consumer parallelism'
+        correct: true
+      - 'Achieved a global total order at no cost, since the key does not affect performance'
+      - 'Spread records evenly, because a constant key hashes to a different partition each time'
+      - 'Disabled ordering entirely, because a constant key is treated as no key'
+    explain: 'One key is one hash is one partition, so a constant key sends the whole topic to a single partition. You get a total order, but by making one partition a hot spot that takes all the writes while the others idle, and by capping consumer parallelism at one. That is the single-log bottleneck partitions were invented to escape.'
+
+  - id: e-wrong-field
+    question: 'A system needs per-customer ordering but keys its order events by `product_id`. The hashing works fine. Why is the ordering still wrong?'
+    options:
+      - text: 'The key names the wrong unit: one customer''s events carry different product ids, so they hash to different partitions and lose their order'
+        correct: true
+      - 'product_id values collide in the hash, so some records are dropped'
+      - 'A numeric key like product_id cannot be hashed, so the producer falls back to no key'
+      - 'It is not wrong; any consistent key gives you per-customer ordering'
+    explain: 'Co-partitioning groups records by key, so keying by product_id orders events per product, not per customer. One customer''s order touches several products, those events get different keys and different partitions, and their order is lost -- while unrelated events for the same product are needlessly tied together. Choosing the key is choosing what "ordered" means.'
+
+  - id: e-key-only-job
+    question: 'In Kafka''s default partitioner, what is the record key''s job?'
+    options:
+      - text: 'Only to decide the partition, through a hash -- it is not an id, not a stored lookup, and its sole effect is the ordering group the record joins'
+        correct: true
+      - 'To uniquely identify the record so consumers can deduplicate by it'
+      - 'To index the record so a consumer can fetch it by key later'
+      - 'To set the record''s offset within its partition'
+    explain: 'The key is not stored as a lookup and is not an id; its only job is to pick the partition, and through the partition, the ordering group. The question "which records must stay ordered?" has exactly one mechanism: give them the same key.'
+
+  - id: e-co-partition-invariant
+    question: 'Why does the lab assert that all of a key''s records occupy exactly one partition, rather than checking they are in a specific partition number?'
+    options:
+      - text: 'The partition a key lands in is a fixed fact of the murmur2 hash but could move with a different partition count or Kafka version; the invariant you care about is co-partitioning -- one key, one partition -- not which number'
+        correct: true
+      - 'The partition number is random on every run, so it can never be asserted'
+      - 'Checks are forbidden from reading partition numbers, only record values'
+      - 'The partition number is secret, so Kafka does not expose it to a consumer'
+    explain: 'Which partition a key hashes to is deterministic but incidental, and hard-coding it makes the check brittle against a partition-count or version change. The thing you actually rely on is that every record for a key shares one partition. So you capture the set of partitions used and assert its size is one, without naming which.'
+
+  - id: e-total-order-one-partition
+    question: 'Under what condition does a Kafka topic have a genuine total order over all its records?'
+    options:
+      - text: 'When it has a single partition, because one partition is one log whose offset sequence orders every record'
+        correct: true
+      - 'Always, as long as every record carries a timestamp the consumer can sort by'
+      - 'When there is only one consumer reading the topic'
+      - 'When replication is disabled, so there is only one copy to order'
+    explain: 'A total order is a single sequence over every record, which Kafka maintains only within one log -- one partition. Timestamps do not help because producer clocks disagree and cannot be compared remotely. A constant key forces everything into one partition and so gives a total order too, but that is the single-partition case in disguise, with the same ceiling.'
+
+  - id: e-order-is-the-price
+    question: 'The lessons call the lack of cross-partition order "the price," not a limitation Kafka apologises for. The price of what?'
+    options:
+      - text: 'Parallelism: splitting a topic into partitions spreads its writes and reads across brokers and consumers, and giving up the global order is what buys that scale -- you can have one global sequence or parallelism, and partitions are the dial between them'
+        correct: true
+      - 'Durability: more partitions mean more replicas, so order is traded for safety against data loss'
+      - 'Latency: partitions add network hops, so order is traded away for lower latency'
+      - 'Storage: partitions duplicate every record, so order is traded for disk space'
+    explain: 'One log means one leader taking every write and one consumer reading in sequence, capping you at a single machine. Partitions spread the writes and reads so they run in parallel, and the global order is what you give up to get that. Order versus parallelism is the trade, and the partition count is the dial.'
+
+  - id: e-single-partition-ceiling
+    question: 'Why does a single-partition topic cap throughput no matter how large the Kafka cluster is?'
+    options:
+      - text: 'All writes go to that partition''s single leader and single log, so the ceiling is one partition''s capacity and extra brokers cannot share the load'
+        correct: true
+      - 'Single-partition topics disable batching, which is the only way Kafka gets throughput'
+      - 'A single partition forces synchronous replication to every broker, which is slow'
+      - 'There is no cap; a single partition scales with the cluster like any other topic'
+    explain: 'A partition has one leader broker that takes all of its writes, and a topic''s write capacity is the sum over its partitions. With one partition that sum is one partition''s worth, and adding brokers cannot help because they hold no part of that single log. That ceiling is exactly the price of the total order a single partition gives you.'
+
+  - id: e-cannot-merge
+    question: 'A team splits a stream into partitions for throughput, then wants to reassemble a total order in the consumer. Why is there no cheap way?'
+    options:
+      - text: 'Every method needs either a single sequencer all writes pass through -- the bottleneck they split to avoid -- or a trustworthy global clock, which a distributed system does not have'
+        correct: true
+      - 'Kafka hides the global offsets for licensing reasons, so the consumer cannot read them'
+      - 'Consumers are single-threaded, so sorting is too slow to keep up'
+      - 'It is cheap: the consumer just sorts each batch by offset before processing'
+    explain: 'To order records across partitions you need a shared notion of "before." A global sequence number means a single point assigning it in order -- the single-log bottleneck again. A timestamp merge trusts clocks that disagree and whose skew you cannot measure remotely. Buffering and sorting needs one of those two to define "earlier" and adds unbounded latency on an open stream.'
+
+  - id: e-sort-by-offset-useless
+    question: 'A consumer of a three-partition topic sorts each fetched batch by offset before processing, hoping to recover a global order. What does that achieve?'
+    options:
+      - text: 'Nothing, because offsets are per partition and not comparable across them -- `p0:5` and `p1:3` have no order between them'
+        correct: true
+      - 'A correct global order, since the offset is the record''s true sequence number'
+      - 'A correct order within each batch but not across batches'
+      - 'A global order only if every partition has the same number of records'
+    explain: 'Offsets number records within a single partition, so sorting by offset across partitions compares numbers from different logs that were never sequenced against each other. The order you get is meaningless. A global order would need a single sequencer or a trustworthy clock, neither of which sorting provides.'
+
+  - id: e-timestamp-merge-unsafe
+    question: 'Why is merging partitions into a total order by record timestamp unsafe?'
+    options:
+      - text: 'Producer clocks on different machines disagree, and you cannot measure the skew remotely, so a timestamp merge silently reorders events that happened close together'
+        correct: true
+      - 'Timestamps are stored only to the second, so sub-second events tie'
+      - 'Kafka strips timestamps from records before the consumer sees them'
+      - 'Timestamps are assigned by the consumer, not the producer, so they reflect fetch order'
+    explain: 'The clocks lessons showed that clocks on different machines disagree and the skew cannot be measured from a distance, so ordering by timestamp trusts something untrustworthy and reorders near-simultaneous events. Spanner spends a hardware clock and a deliberate wait to make a timestamp order safe, which is how expensive honest global ordering is.'
+
+  - id: e-per-key-usually
+    question: 'A product owner says "all events must be processed in order." What is the first question to ask, and the usual answer?'
+    options:
+      - text: 'Ask whether the order is truly topic-wide or per-entity; it is almost always per-entity, which a partition key gives you with full parallelism and no single-partition ceiling'
+        correct: true
+      - 'Ask how many partitions they want, then set that many and key everything the same'
+      - 'Ask for the retention period, since order depends on how long records are kept'
+      - 'No question needed: always use a single partition, the only safe default'
+    explain: 'Global total order is requested far more often than it is needed. "In order" usually means each customer''s or account''s or device''s events in order -- a per-key order that costs nothing: key by the entity, use many partitions, get full parallelism with every entity''s events sequenced. A genuine topic-wide order does need one partition and its ceiling; telling the two apart is the skill.'
+
+  - id: e-global-low-volume
+    question: 'When a global total order genuinely is required -- a general ledger, a block sequence, a small control-plane command stream -- why is the single-partition throughput ceiling usually acceptable?'
+    options:
+      - text: 'Those streams are low volume precisely because they are global, so one partition''s capacity is enough and the ceiling is not a problem'
+        correct: true
+      - 'Kafka lifts the ceiling automatically for topics that need a total order'
+      - 'A general ledger is write-rarely, read-often, so throughput never matters'
+      - 'The ceiling only applies to topics with keys, and these use none'
+    explain: 'A stream that must have one defined position for every entry relative to every other is usually inherently low volume -- a ledger, a command stream -- so a single partition''s capacity is plenty and you accept the ceiling with clear eyes. Reach for one partition only when the order that matters is genuinely over the whole topic and no smaller key will do.'
+
+  - id: e-adding-consumers-no-reorder
+    question: 'Does adding more consumers to a multi-partition topic change the order records are observed in?'
+    options:
+      - text: 'No: a consumer reads a partition start to finish in offset order, so more consumers just means different partitions are read by different consumers -- parallelism, not reordering'
+        correct: true
+      - 'Yes: more consumers means more interleaving, which scrambles the order further'
+      - 'Yes: with enough consumers, one per partition, you recover a global order'
+      - 'No, but only if every consumer is in a different consumer group'
+    explain: 'The per-partition order is fixed by the offsets and does not depend on how many consumers there are. More consumers spread partitions across readers for throughput; each partition is still read in offset order. The number of partitions, not of consumers, is what determines whether a global order exists.'
+
+  - id: e-timeout-ms
+    question: 'Why do the console-consumer commands pass `--timeout-ms 8000`?'
+    options:
+      - text: 'So the consumer exits once the stream goes quiet, instead of waiting forever for more records'
+        correct: true
+      - 'So the consumer drops any record older than 8 seconds'
+      - 'So the broker deletes records 8 seconds after they are read'
+      - 'So the consumer commits its offset every 8 seconds'
+    explain: 'A console consumer with no timeout blocks indefinitely waiting for the next record, which never returns in a script. `--timeout-ms 8000` makes it exit after the stream is idle for that long, so a read-and-check finishes. It is why the lesson output ends with a TimeoutException after the records.'
+
+  - id: e-get-offsets-meaning
+    question: 'For a one-partition topic with four records, `kafka-get-offsets.sh --topic single` prints `single:0:4`. What is that last number?'
+    options:
+      - text: 'The log-end offset: one past the last record, so four records occupy offsets 0 through 3 and the next append lands at 4'
+        correct: true
+      - 'The number of consumers currently reading partition 0'
+      - 'The offset of the first record still retained after trimming'
+      - 'The partition''s replication factor'
+    explain: 'The output is topic:partition:log-end-offset. The log-end offset is where the next record will be written, so it equals the record count for a partition that started empty. A multi-partition topic prints one such line per partition, each with its own count, and there is no fourth number ordering the topic as a whole.'
+
+  - id: e-murmur2-unpredictable
+    question: 'You need records keyed `cust-42` to stay ordered. What should you rely on, and what should you not?'
+    options:
+      - text: 'Rely on every record keyed `cust-42` landing in the same partition; do not rely on it being a specific partition number, which the hash decides and you need not predict'
+        correct: true
+      - 'Rely on `cust-42` always mapping to partition 1, and hard-code that'
+      - 'Rely on the producer sending `cust-42` records to a partition you choose at send time'
+      - 'Rely on the consumer sorting `cust-42` records back into order after the fact'
+    explain: 'murmur2 of the key is a fixed function, so you cannot and need not predict which partition a key lands in. The guarantee you lean on is not "cust-42 is in partition 1" but "every cust-42 record is in the same partition as every other." Which one is an implementation detail; that they agree is the contract.'
+
+  - id: e-spanner-cost
+    question: 'The lessons mention Spanner as what it costs to have an honest global order. What does Spanner spend to make a timestamp order safe?'
+    options:
+      - text: 'A hardware clock (bounded-uncertainty time) and a deliberate wait, so that two timestamps are only compared once their uncertainty windows cannot overlap'
+        correct: true
+      - 'A single global sequencer that every write in the world passes through'
+      - 'A faster network that eliminates clock skew between machines'
+      - 'A consensus round on every record to agree its position'
+    explain: 'Ordinary producer clocks disagree and cannot be compared remotely, so a timestamp merge silently reorders. Spanner instead bounds its clock uncertainty with special hardware and waits out that uncertainty before committing, so timestamps become safely comparable. That cost -- hardware plus a deliberate wait -- is the measure of how expensive a real global order is.'
+
+  - id: e-cmd-run-broker
+    kind: command
+    question: 'Start a single-node Kafka broker in the background, named `broker`, from the `apache/kafka:3.9.0` image.'
+    accept:
+      - docker run -d --name broker apache/kafka:3.9.0
+    pattern: '^docker run -d --name broker apache/kafka:3\.9\.0$'
+    explain: 'The Apache Kafka image runs a single-node KRaft broker with sensible defaults; -d detaches it so the command returns.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 60 seconds for the broker to answer a topic-list request, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"'
+    pattern: '^wait-for ("docker exec broker /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --list" --timeout 60|--timeout 60 "docker exec broker /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --list")$'
+    explain: 'The broker takes a few seconds to come up, so block until it answers a list request rather than betting on a fixed sleep.'
+
+  - id: e-cmd-list-topics
+    kind: command
+    question: 'List the topics on the broker, talking to the bootstrap server at `localhost:9092`.'
+    accept:
+      - docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+    pattern: '^docker exec broker /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --list$'
+    explain: 'The topic tool with --list is also what the readiness poll uses, because a successful list means the broker is answering.'
+
+  - id: e-cmd-create-single
+    kind: command
+    question: 'Create a topic named `single` with exactly one partition and a replication factor of 1.'
+    accept:
+      - docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic single --partitions 1 --replication-factor 1
+    pattern: '^docker exec broker /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --create --topic single --partitions 1 --replication-factor 1$'
+    explain: 'With one partition the topic behaves like the naive single-ordered-log picture, which is where the per-partition guarantee shows cleanly.'
+
+  - id: e-cmd-create-triple
+    kind: command
+    question: 'Create a topic named `triple` with three partitions and a replication factor of 1.'
+    accept:
+      - docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic triple --partitions 3 --replication-factor 1
+    pattern: '^docker exec broker /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --create --topic triple --partitions 3 --replication-factor 1$'
+    explain: 'Three partitions is where the guarantee holds inside each one and vanishes between them, because the three logs are filled independently.'
+
+  - id: e-cmd-describe
+    kind: command
+    question: 'Describe the topic `single` to see its partition count and leader.'
+    accept:
+      - docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic single
+    pattern: '^docker exec broker /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --describe --topic single$'
+    explain: 'The describe output names the PartitionCount and, per partition, its leader and replicas -- the layout the ordering guarantee is scoped to.'
+
+  - id: e-cmd-get-offsets
+    kind: command
+    question: 'Print the log-end offset of each partition of the topic `single`.'
+    accept:
+      - docker exec broker /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic single
+    pattern: '^docker exec broker /opt/kafka/bin/kafka-get-offsets\.sh --bootstrap-server localhost:9092 --topic single$'
+    explain: 'This prints one topic:partition:offset line per partition, where the offset is one past the last record -- the backbone of a consumer''s progress.'
+
+  - id: e-cmd-consume-beginning
+    kind: command
+    question: 'Read the topic `single` from the beginning, exiting once the stream goes quiet after 8 seconds.'
+    accept:
+      - docker exec broker /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic single --from-beginning --timeout-ms 8000
+    pattern: '^docker exec broker /opt/kafka/bin/kafka-console-consumer\.sh --bootstrap-server localhost:9092 --topic single --from-beginning --timeout-ms 8000$'
+    explain: 'Reading --from-beginning walks the partition''s offsets in order, and --timeout-ms 8000 makes the consumer return instead of waiting forever for more records.'
+
+  - id: e-cmd-consume-partition-offset
+    kind: command
+    question: 'Read the topic `triple` from the beginning with each record''s partition and offset printed, exiting after 8 seconds of quiet.'
+    accept:
+      - docker exec broker /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic triple --from-beginning --timeout-ms 8000 --property print.partition=true --property print.offset=true
+    pattern: '^docker exec broker /opt/kafka/bin/kafka-console-consumer\.sh --bootstrap-server localhost:9092 --topic triple --from-beginning --timeout-ms 8000 --property print\.partition=true --property print\.offset=true$'
+    explain: 'Printing the partition and offset makes it plain that within each partition the offsets run in order, while the partitions interleave in the output by fetch timing.'
+
+  - id: e-cmd-produce-keyed
+    kind: command
+    question: 'Open the console producer on `orders`, parsing each input line as `key:value` (separator `:`), reading from standard input.'
+    accept:
+      - 'docker exec -i broker /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders --property parse.key=true --property key.separator=:'
+    pattern: '^docker exec -i broker /opt/kafka/bin/kafka-console-producer\.sh --bootstrap-server localhost:9092 --topic orders --property parse\.key=true --property key\.separator=:$'
+    explain: 'parse.key=true with key.separator=: tells the producer to read `cust-42:placed` as a keyed record, so the key decides the partition and the related events co-partition.'
+
+practical:
+  intro: |
+    Each task rebuilds a Kafka lab from the lessons on a single `broker` container. The records are
+    durable in the log, so most checks read the topic directly; the co-partitioning task captures the set
+    of partitions a key occupies so it can assert the invariant rather than a specific number. Each task
+    starts with the topic empty, so every check is wrong before the solution and right after it.
+  setup: docker pull -q apache/kafka:3.9.0
+  tasks:
+    - id: p-partition-order
+      title: "Append in order, read the offsets back"
+      goal: |
+        The setup has started a Kafka broker and created a topic `ledger` with a single partition. Produce
+        five records, in this exact order, one per line: `open`, `fund`, `trade`, `trade`, `close`. Then
+        the checks read the topic directly -- the data is durable in the log, so there is no race.
+
+        Produce with the console producer reading lines from standard input, and leave the records
+        unkeyed; with one partition there is nowhere else for them to go. When you are done the single
+        partition has replayed the send order exactly and its log ends at offset 5.
+      hints:
+        - "`printf 'open\\nfund\\ntrade\\ntrade\\nclose\\n' | docker exec -i broker /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ledger` appends them in that order."
+        - "Read them back with `kafka-console-consumer.sh --from-beginning --timeout-ms 8000`; the consumer exits once the stream is idle."
+        - "`kafka-get-offsets.sh --topic ledger` prints the log-end offset as `ledger:0:N`, where N is one past the last record."
+      setup: |
+        docker rm -f broker >/dev/null 2>&1 || true
+        docker run -d --name broker apache/kafka:3.9.0 >/dev/null
+        wait-for "docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list" --timeout 60
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic ledger --partitions 1 --replication-factor 1 >/dev/null
+      checks:
+        - name: "the single partition gave back the records in send order"
+          run: docker exec broker /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ledger --from-beginning --timeout-ms 8000 2>/dev/null
+          expect: |
+            open
+            fund
+            trade
+            trade
+            close
+          within: 25
+        - name: "five records, so the log ends at offset 5"
+          run: docker exec broker /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic ledger
+          expect: "ledger:0:5"
+          within: 25
+        - name: "the consumer saw exactly five records"
+          run: docker exec broker /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ledger --from-beginning --timeout-ms 8000 2>/dev/null | wc -l | tr -d ' '
+          expect: "5"
+          within: 25
+      solution: |
+        printf 'open\nfund\ntrade\ntrade\nclose\n' | docker exec -i broker /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ledger
+
+    - id: p-co-partition
+      title: "Prove co-partitioning, then break it"
+      goal: |
+        The setup has started a broker and created two topics, each with three partitions: `copart` and
+        `scatter`. Show the key doing its job on the first and the lack of a useful key breaking it on the
+        second.
+
+        1. To `copart`, produce four records that all share the key `cust-7`, with values `placed`, `paid`,
+           `packed`, `shipped`. Because they share a key they must all land in one partition.
+        2. To `scatter`, produce twelve records with twelve distinct keys `e1` through `e12` (any values).
+           Distinct keys hash independently and spread across the three partitions.
+        3. Capture the set of partitions each topic''s records occupy, as evidence, then let the checks
+           assert the invariant: `copart` used exactly one partition, `scatter` used at least two. Emit one
+           `cap copart_part part=N` per distinct partition for the first topic and one
+           `cap scatter_part part=N` per distinct partition for the second.
+      hints:
+        - "Produce keyed records with `--property parse.key=true --property key.separator=:` and lines like `cust-7:placed`."
+        - "Generate the scatter keys with a loop: `for i in $(seq 1 12); do printf 'e%s:tick\\n' \"$i\"; done | docker exec -i broker ... --topic scatter ...`."
+        - "Reduce consumer output to distinct partitions with `awk -F'\\t' 'NF>1{sub(\"Partition:\",\"\",$1); print $1}' | sort -u`, then `cap <event> part=$p` once per line."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f broker >/dev/null 2>&1 || true
+        docker run -d --name broker apache/kafka:3.9.0 >/dev/null
+        wait-for "docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list" --timeout 60
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic copart --partitions 3 --replication-factor 1 >/dev/null
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic scatter --partitions 3 --replication-factor 1 >/dev/null
+      checks:
+        - name: "all of cust-7's records shared one partition"
+          run: assert-evidence copart_part --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+          within: 30
+        - name: "the twelve distinct keys spread across more than one partition"
+          run: assert-evidence scatter_part --min 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+          within: 30
+        - name: "order held inside cust-7's partition"
+          run: docker exec broker /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic copart --from-beginning --timeout-ms 8000 2>/dev/null
+          expect: |
+            placed
+            paid
+            packed
+            shipped
+          within: 30
+      solution: |
+        printf 'cust-7:placed\ncust-7:paid\ncust-7:packed\ncust-7:shipped\n' \
+          | docker exec -i broker /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic copart --property parse.key=true --property key.separator=:
+        for i in $(seq 1 12); do printf 'e%s:tick\n' "$i"; done \
+          | docker exec -i broker /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic scatter --property parse.key=true --property key.separator=:
+        docker exec broker /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic copart --from-beginning --timeout-ms 8000 --property print.partition=true 2>/dev/null \
+          | awk -F'\t' 'NF>1{sub("Partition:","",$1); print $1}' | sort -u \
+          | while read p; do cap copart_part part="$p"; done
+        docker exec broker /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic scatter --from-beginning --timeout-ms 8000 --property print.partition=true 2>/dev/null \
+          | awk -F'\t' 'NF>1{sub("Partition:","",$1); print $1}' | sort -u \
+          | while read p; do cap scatter_part part="$p"; done
+
+    - id: p-no-total-order
+      title: "One partition orders, three partitions do not"
+      goal: |
+        The setup has started a broker and created a single-partition topic `journal` and a three-partition
+        topic `events`. Show the structural difference that decides whether a total order exists.
+
+        1. Produce exactly these six records, in order, one per line, to `journal`: `a b c d e f`.
+        2. Produce the same six records to `events`.
+        3. The checks read the topics directly -- the logs are durable, so there is no race.
+
+        When you are done, `journal` has one log whose offsets are a total order replaying a..f exactly and
+        ending at offset 6, while `events` has absorbed all six records into three independent logs with no
+        global sequence between them.
+      hints:
+        - "Produce with `printf 'a\\nb\\nc\\nd\\ne\\nf\\n' | docker exec -i broker /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic journal` and again for events."
+        - "The single partition replays the exact send order on `kafka-console-consumer.sh --from-beginning --timeout-ms 8000`."
+        - "`kafka-get-offsets.sh --topic events` prints one `events:P:count` line per partition; summing the counts over the three lines gives six, but there is no single global offset."
+      setup: |
+        docker rm -f broker >/dev/null 2>&1 || true
+        docker run -d --name broker apache/kafka:3.9.0 >/dev/null
+        wait-for "docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list" --timeout 60
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic journal --partitions 1 --replication-factor 1 >/dev/null
+        docker exec broker /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic events --partitions 3 --replication-factor 1 >/dev/null
+      checks:
+        - name: "the single partition is a total order: send order comes back exactly"
+          run: docker exec broker /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic journal --from-beginning --timeout-ms 8000 2>/dev/null
+          expect: |
+            a
+            b
+            c
+            d
+            e
+            f
+          within: 25
+        - name: "the single partition ends at offset 6"
+          run: docker exec broker /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic journal
+          expect: "journal:0:6"
+          within: 25
+        - name: "the three-partition topic absorbed all six records across its independent logs"
+          run: "docker exec broker /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic events | awk -F: '{s+=$3} END{print s}'"
+          expect: "6"
+          within: 25
+      solution: |
+        printf 'a\nb\nc\nd\ne\nf\n' | docker exec -i broker /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic journal
+        printf 'a\nb\nc\nd\ne\nf\n' | docker exec -i broker /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic events

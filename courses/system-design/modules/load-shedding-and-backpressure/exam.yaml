@@ -1,0 +1,524 @@
+id: load-shedding-and-backpressure-exam
+title: "[[load-shedding-and-backpressure]] exam: Load shedding and backpressure"
+intro: |
+  This module's lessons show a server shed the least valuable work under overload, push backpressure
+  from a bounded queue back to the producer instead of buffering without limit, and serve a degraded
+  answer when an optional dependency is gone. The practical part rebuilds the admission controller with a
+  reserve, bounds a queue against a stalled consumer, and assembles a page that survives a dark optional
+  dependency.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-capacity-collapse
+    question: 'A server is pushed well past its capacity and accepts every request anyway. What happens to its goodput -- the rate of requests it completes usefully?'
+    options:
+      - text: 'Goodput falls, often toward zero: the server spreads fixed capacity across too many in-flight requests, so each one times out before it finishes and the work is done then discarded'
+        correct: true
+      - 'Goodput rises in step with the extra load, because the server is doing more work'
+      - 'Goodput stays flat at the capacity limit, since the server serves at its maximum rate'
+      - 'Goodput is unaffected; only latency changes'
+    explain: 'Past capacity, extra requests do not queue harmlessly -- they compete for the same CPU, connections and memory as the work in flight, so everything slows together. Requests then time out before completing, and a completed-but-abandoned request is pure waste: you paid for the work and nobody got the answer. That is why throughput and goodput diverge under overload, and why shedding can raise goodput.'
+
+  - id: e-goodput-vs-throughput
+    question: 'What is the difference between throughput and goodput, and why does load shedding target goodput?'
+    options:
+      - text: 'Throughput is how many requests you accept; goodput is how many you complete usefully. Shedding lowers throughput by rejecting work early so the capacity left finishes what it admits, keeping goodput high'
+        correct: true
+      - 'Throughput and goodput are the same number measured in different units'
+      - 'Goodput counts rejected requests, so shedding raises it by rejecting more'
+      - 'Throughput measures latency and goodput measures memory, so they trade against each other'
+    explain: 'A server that accepts everything has high throughput and, under overload, near-zero goodput because the accepted work times out unfinished. Shedding accepts less but finishes everything it accepts, so throughput drops while goodput -- the thing you actually care about -- stays high. The point of refusing work is to protect the requests you can complete.'
+
+  - id: e-shed-vs-ratelimit
+    question: 'How does load shedding differ from a plain rate limiter that rejects the N+1th request each second?'
+    options:
+      - text: 'A rate limiter rejects by count and is blind to value; load shedding rejects by priority, dropping the least valuable work first so remaining capacity goes to what matters'
+        correct: true
+      - 'They are the same mechanism; load shedding is the marketing name for a rate limiter'
+      - 'Load shedding queues the rejected work for later, while a rate limiter drops it'
+      - 'A rate limiter protects the server while load shedding protects the client'
+    explain: 'Both reject work to protect capacity, but a rate limiter counts: once you hit the configured rate, the next request is refused no matter whether it is a checkout or a background prefetch. Load shedding adds the dimension a rate limiter lacks -- it sheds the lowest-value work first, so when you must drop something you drop the request whose loss costs least.'
+
+  - id: e-reserve-mechanism
+    question: 'An admission controller has a pool of four slots and reserves two for high-priority work. Under heavy low-priority load, how many slots can low-priority requests occupy?'
+    options:
+      - text: 'At most two: low priority is admitted only while `occupancy + reserve < capacity`, so it can take at most capacity-minus-reserve slots, and the other two stay open for high-priority work no matter how much low-priority load arrives'
+        correct: true
+      - 'All four, because a reserve only applies once high-priority requests actually arrive'
+      - 'Exactly two at all times, because the reserve splits the pool permanently in half'
+      - 'None, because low-priority work is always shed when a reserve exists'
+    explain: 'The reserve is what makes priority real. Low priority admits only while occupancy plus the reserve is below capacity, so it can take at most capacity minus reserve -- two here -- and the remaining two stay open for high priority even under a flood. Without the reserve, a burst of low-priority work would fill every slot and starve the requests that matter.'
+
+  - id: e-high-draws-reserve
+    question: 'In the admission controller, when is a high-priority request admitted?'
+    options:
+      - text: 'Whenever any slot is free at all -- `occupancy < capacity` -- so it may draw from the reserve that low-priority work cannot touch'
+        correct: true
+      - 'Only when the reserve is completely empty, to keep the reserve for later'
+      - 'Only when occupancy plus the reserve is below capacity, the same rule as low priority'
+      - 'Never, because the reserve is held open and never actually used'
+    explain: 'High priority is admitted while any slot is free, which lets it draw on the reserved slots. The reserve is the slice low priority may not take, held open precisely so high-priority work can still get in when the rest of the pool is full. The asymmetry in the two admission rules is the whole mechanism of priority.'
+
+  - id: e-shed-at-the-door
+    question: 'Why must the shedding decision be made at the door, before the request is given a slot, a connection or a worker?'
+    options:
+      - text: 'Shedding only helps if the rejection is cheaper than the work would have been; if you allocate the slot, open the connection and parse the body before deciding, you have already spent most of the cost'
+        correct: true
+      - 'Because a request cannot be rejected once it holds a slot, for protocol reasons'
+      - 'Because the slot must be freed by the request itself, which a late rejection prevents'
+      - 'It does not matter when you decide, as long as you reject the right requests'
+    explain: 'The benefit of shedding is spending less on a request you will not serve. If you commit the scarce resources first -- allocate the slot, open the connection, parse the body -- then shed, you have paid nearly the full price anyway. Deciding at the door on the cheapest available signal is what makes the rejection cheaper than the work, which is the only reason to shed.'
+
+  - id: e-shed-not-queue
+    question: 'Why is queueing a shed request to retry when a slot frees the wrong move?'
+    options:
+      - text: 'A retry queue in front of a saturated server is an unbounded buffer with a friendly name: it grows without limit, every request in it ages past its deadline, and it delays the moment the caller learns it must do something else'
+        correct: true
+      - 'A retry queue is correct, because a queued request might still succeed when a slot frees'
+      - 'A retry queue is fine as long as it is bounded to twice the pool size'
+      - 'Queueing is identical to shedding, so the choice is stylistic'
+    explain: 'Shedding means say no now. Parking the rejected request to retry later is just an unbounded queue in disguise: it swells without bound, its contents age past the point of usefulness, and it postpones the caller''s chance to fall back or degrade. A fast, clear rejection lets the caller do something sane while the answer still matters.'
+
+  - id: e-shed-is-value-choice
+    question: 'Under overload, how should the shed request be understood?'
+    options:
+      - text: 'As a deliberate choice about value, not a failure: demand exceeds capacity, so someone must go without, and shedding answers who goes without by value at the door -- a system that refuses to shed does less useful work, not more'
+        correct: true
+      - 'As a failure the system should have prevented by accepting every request'
+      - 'As a sign the pool is too small and must be enlarged until nothing is shed'
+      - 'As proof the admission controller is misconfigured, since a correct one never sheds'
+    explain: 'Overload means there is less capacity than demand, so the only question is who goes without. A system that refuses to shed spends capacity on low-priority work that is then stolen from high-priority work, and both time out. Shedding answers the question on purpose, by value, at the door, instead of letting the kernel''s run queue answer it at random after the work is half spent.'
+
+  - id: e-slow-backend-overload
+    question: 'The shedding lab makes the backend slow with `netsim link gateway svc --delay 2000` rather than stopping it. Why create overload with a slow backend?'
+    options:
+      - text: 'A server under load answers but not quickly, so in-flight requests hold their slots long enough to fill the pool -- the backend is up, just loaded, which is the state an admission controller exists to manage'
+        correct: true
+      - 'A delay is the only failure netsim can create in the sandbox'
+      - 'A stopped backend would free the slots instantly, which is easier to shed against'
+      - 'The delay makes the backend refuse connections, which is what overload means'
+    explain: 'Overload is a backend that is up but slow, not one that is down. Shaping the link with a 2000ms delay makes each call take a couple of seconds, so the in-flight requests hold their slots long enough for the pool to fill -- which is exactly the condition the admission controller has to handle: loaded, not crashed.'
+
+  - id: e-unbounded-queue
+    question: 'A fast producer feeds a slow consumer through an unbounded in-memory queue under sustained overload. What is the characteristic failure?'
+    options:
+      - text: 'Latency and memory both climb without bound while every enqueue keeps succeeding, until the process is OOM-killed -- the overload was hidden, not handled'
+        correct: true
+      - 'The queue rejects new items once full, so the producer slows down gracefully'
+      - 'The consumer speeds up to match the producer, so the queue stays shallow'
+      - 'Throughput collapses immediately because the producer blocks on the first enqueue'
+    explain: 'An unbounded queue accepts everything, so under sustained overload its depth only grows. Each queued item adds to memory and to the wait time of everything behind it, so latency and memory rise together, and the first hard signal the producer gets is the crash. The danger is that enqueues keep succeeding -- the queue absorbs the bad news silently until the process dies all at once.'
+
+  - id: e-backpressure-two-parts
+    question: 'Backpressure is often summarised as "a bounded queue". What is the second, equally necessary part?'
+    options:
+      - text: 'A signal: when the queue is full, the enqueue must block the producer or fail loudly, so the producer learns the downstream cannot keep up and can react'
+        correct: true
+      - 'A larger buffer, sized so the bound is never actually reached'
+      - 'A faster consumer thread pool that drains the queue before it fills'
+      - 'A timer that drops the oldest item whenever a new one arrives'
+    explain: 'A bound with no signal is just a queue that silently drops or silently blocks with no feedback -- the producer still does not know to slow down. Backpressure is the bound plus the propagation: the full queue blocks the producer until a slot frees, or fails the enqueue with a clear "full, try later". That feedback is the pressure pushed back against the flow.'
+
+  - id: e-bounded-self-regulating
+    question: 'A bounded queue with block-on-full between a fast producer and a slow consumer is self-regulating. What does that mean for the two rates?'
+    options:
+      - text: 'The producer cannot get ahead of the consumer by more than the queue depth; once the queue fills, the next enqueue blocks until the consumer frees a slot, so the two rates lock together at the consumer''s rate and latency and memory stop growing'
+        correct: true
+      - 'The producer and consumer both speed up until the queue is empty'
+      - 'The consumer rate rises to the producer rate, so the queue never fills'
+      - 'The queue grows until the consumer catches up during a quiet period'
+    explain: 'The bound is what couples the rates. The producer can lead the consumer by at most the queue depth, and the moment the queue fills, the producer blocks for exactly as long as the consumer takes to free a slot. The two rates lock at the consumer''s rate -- the fastest the system could ever usefully run -- and because the queue never deepens past its bound, latency and memory are bounded too.'
+
+  - id: e-end-to-end
+    question: 'Stage B applies backpressure to stage A, but A responds by buffering the rejected work in an unbounded queue of its own. What has been achieved?'
+    options:
+      - text: 'Nothing structural: the unbounded queue has moved one hop upstream, so A now absorbs the overload and A is the process that will run out of memory'
+        correct: true
+      - 'A clean fix: A''s buffer smooths the burst so B never sees overload again'
+      - 'A doubling of total capacity, since there are now two queues instead of one'
+      - 'A guarantee of exactly-once delivery between A and B'
+    explain: 'Backpressure only helps if the signal reaches a stage that can actually slow its input. If A answers B''s pushback by buffering without limit, the overload is still being absorbed -- just in A''s address space -- and A becomes the next thing to die. The pressure has to propagate the whole way to a real source of flow: a socket you stop reading, an offset you stop advancing, a client you return 503 to.'
+
+  - id: e-backpressure-vs-shed
+    question: 'When is backpressure preferable to load shedding, and when must you fall back to shedding?'
+    options:
+      - text: 'Prefer backpressure when the producer can be slowed, since work never produced costs nothing; fall back to shedding when the producer will not or cannot slow -- an open-loop firehose, a client you cannot block'
+        correct: true
+      - 'Always prefer shedding, because backpressure adds latency that shedding avoids'
+      - 'They are interchangeable; the choice is purely stylistic'
+      - 'Prefer backpressure for reads and shedding for writes'
+    explain: 'Backpressure stops the work being produced, which is strictly cheaper than producing it and then dropping it, so it wins when the producer is cooperative and can be told to hold. But it needs a producer that listens: a flow-control window, a consumer you control, a client that honours Retry-After. Against an open-loop sender that cannot be slowed, there is nothing to push back on, and shedding at the edge is what remains.'
+
+  - id: e-bounded-outcome
+    question: 'A producer offers 20 items to a bounded queue of capacity 5 whose consumer is stalled. What happens?'
+    options:
+      - text: 'Five are accepted and fifteen are refused, and the queue depth never exceeds five -- the fifteen refusals are the backpressure signals that reach the producer while there is still time to react'
+        correct: true
+      - 'All 20 are accepted because the producer offers them faster than the bound is checked'
+      - 'Five are accepted and fifteen are queued for later, so the depth reaches 20'
+      - 'The queue blocks on the sixth item forever, so only five are ever processed'
+    explain: 'With the consumer stalled, the first five fill the bound and every item after is refused, so the depth is capped at five. In an unbounded run those fifteen would have been invisible contributions to a depth that kept climbing; here they are fifteen explicit signals that the downstream cannot keep up, delivered to the producer while it can still block, slow, shed or propagate the pressure.'
+
+  - id: e-shed-vs-backpressure-ends
+    question: 'The module frames load shedding and backpressure as the same decision at different ends. What is the framing?'
+    options:
+      - text: 'Shedding is the overloaded stage dropping work that has already arrived; backpressure is the overloaded stage refusing to let the work arrive, by telling the producer to hold -- same overload, opposite ends'
+        correct: true
+      - 'Shedding handles reads and backpressure handles writes, so they never overlap'
+      - 'Shedding is for the client and backpressure is for the server, so they protect different parties'
+      - 'They are unrelated patterns that happen to share the word "overload"'
+    explain: 'Both answer the same problem -- a stage that cannot keep up. Shedding drops work that is already in hand; backpressure stops the work being produced in the first place. Backpressure is gentler whenever the producer can be slowed, because an item never produced costs nothing, while an item produced and then shed cost everything up to the point it was dropped. Real systems use both.'
+
+  - id: e-degradation-arithmetic
+    question: 'A request fans out to ten dependencies, each independently up 99.9% of the time, and you treat every one as required. Roughly how available is the request?'
+    options:
+      - text: 'About 99% -- availability is the product of all ten, 0.999^10, which is an order of magnitude worse than any single dependency'
+        correct: true
+      - '99.9%, the same as each dependency, because they run in parallel'
+      - '99.99%, because combining independent services averages out their downtime'
+      - '100%, because it is unlikely any of them is ever down'
+    explain: 'When every dependency must succeed, the request succeeds only if all of them do, so its availability is the product: 0.999^10 is about 0.990, roughly 1% unavailable versus 0.1% for any one service. Each mandatory dependency is another independent way for the whole request to fail, and they multiply. Graceful degradation breaks that multiplication by making most dependencies optional.'
+
+  - id: e-required-vs-optional
+    question: 'What is the first act of graceful degradation, and why is it a design-time decision?'
+    options:
+      - text: 'Drawing the line between dependencies the answer cannot do without and those it merely prefers; it is a product decision about what the response is for, often context-dependent -- inventory might be optional on a browse page and required at checkout -- and cannot be made during an incident'
+        correct: true
+      - 'Adding a catch block around every dependency call so failures are swallowed'
+      - 'Retrying every dependency harder so none of them is ever actually down'
+      - 'Caching every dependency''s response so the request never has to call them'
+    explain: 'Graceful degradation starts from a question answered before the outage: which parts of this response can I do without? The split between required and optional depends on what the response is for and is often not obvious, so it has to be designed in. None of it can be decided while the pager is going off, which is why it cannot be a catch block bolted on later.'
+
+  - id: e-optional-timeout
+    question: 'Why must the call to an optional dependency have a short timeout well inside the request''s overall budget?'
+    options:
+      - text: 'Otherwise a slow optional dependency consumes the whole budget and makes the entire response slow, so the optional call has quietly become required through latency rather than errors'
+        correct: true
+      - 'Because optional calls may not use the network for more than two seconds by protocol'
+      - 'Because a short timeout guarantees the optional call always succeeds'
+      - 'It is not necessary; optional calls can take as long as they like since their result is discarded'
+    explain: 'A slow-not-down optional dependency is the subtle trap. If its call can run to the full request budget before giving up, a degraded recommendations service drags every page down to its latency even though the strip it produces is throwaway -- it has become required via latency. A tight deadline, chosen from measured latency, lets the assembler abandon the slow optional call and serve the degraded answer fast.'
+
+  - id: e-cheap-fallback
+    question: 'What makes a fallback graceful rather than a second way to fail?'
+    options:
+      - text: 'It is cheap and does not depend on the thing that is down -- a static default, a stale cached value of known age, or the absence of the optional element -- so it works with the dependency entirely gone'
+        correct: true
+      - 'It retries the same dependency harder, since that path is already warmed up'
+      - 'It calls a second, identical instance of the struggling service as a backup'
+      - 'It does more work than the primary path to make up for the missing data'
+    explain: 'The dangerous fallback leans on the thing that is broken: another instance of the same sick service, a cache backed by it, or a "simple" path that is actually slower and more fragile, so it fails exactly when needed. A graceful fallback must be producible with the dependency completely gone -- a static default, a known-age stale value, or simply omitting the optional element.'
+
+  - id: e-honest-degrade
+    question: 'The degraded response still returns success. Why should it also record that it ran in degraded mode?'
+    options:
+      - text: 'So you can measure and alert on the rate of degradation; silent degradation hides a dependency that may have been down a long time with every page still looking fine'
+        correct: true
+      - 'So the client can retry the request until it gets the full answer'
+      - 'Because a response without a mode field is invalid HTTP'
+      - 'So the fallback value is cached for the next request automatically'
+    explain: 'Returning success is correct -- the user got a usable answer -- but success with no record of the fallback means no dashboard can see how often you are degrading. That is how a dependency stays broken for a week while the pages quietly serve without it. Recording the mode lets you alert on the rate of degradation, so a system that is always a little degraded does not become an outage you have trained yourself to ignore.'
+
+  - id: e-fallbacks-rot
+    question: 'Graceful degradation has a sharp edge: fallbacks are themselves a source of outages. Why?'
+    options:
+      - text: 'A fallback that is never exercised rots -- the static default goes stale, the cache it reads was invalidated, the "simple" path turns out to call three services of its own -- so it fails exactly when the dependency it covers is down'
+        correct: true
+      - 'A fallback always runs, so it doubles the load on every request'
+      - 'A fallback overwrites the primary response, so the full answer is lost even when the dependency is up'
+      - 'A fallback cannot return success, so every degraded request is counted as a failure'
+    explain: 'The worst fallbacks hide until the dependency is down, which is the one moment they must work. An unexercised fallback decays silently: the default ages, the cache is emptied, the supposedly simple path grows dependencies of its own. That is why a fallback has to be cheap and genuinely independent, and why you alert on how often you are degrading rather than trusting the fallback to be fine.'
+
+  - id: e-shedding-composes
+    question: 'How do bulkheads, circuit breakers, load shedding and graceful degradation divide the work under failure?'
+    options:
+      - text: 'A bulkhead contains one class so it cannot starve another; shedding decides within a saturated pool which requests to admit by value; a breaker sheds all calls to a dependency that is down; degradation serves a reduced answer when a piece of the response is simply gone'
+        correct: true
+      - 'They are four names for the same mechanism, so you only ever need one'
+      - 'A breaker and a bulkhead both enlarge the pool, while shedding and degradation both shrink it'
+      - 'They all drop the lowest-priority work, differing only in which log they write to'
+    explain: 'Each pattern acts at a different place. The bulkhead walls classes apart so one cannot sink another; shedding chooses, inside a saturated pool, which requests to serve by value; a circuit breaker stops calling a dependency that is down; graceful degradation serves the parts of the answer that remain when an optional piece is gone. Together they let a system degrade one feature at a time instead of all at once.'
+
+  - id: e-producer-reaction
+    question: 'A bounded queue refuses an enqueue and the producer receives the backpressure signal. What does the producer do with it?'
+    options:
+      - text: 'That is the design decision: block and wait for a slot, slow its own rate, shed the item, or propagate the pressure to its own upstream -- but it cannot do any of those until it is told, and the bound is what tells it'
+        correct: true
+      - 'It must always block until a slot frees; the other responses lose data'
+      - 'It retries the same enqueue immediately in a tight loop until it succeeds'
+      - 'It enlarges the queue so the item fits, which is why the bound is only advisory'
+    explain: 'The refusal is information, not a verdict. Once the producer learns the downstream cannot keep up, it can block for a slot, slow its rate, shed the item the way load shedding does, or push the pressure to its own upstream -- the right choice depends on the system. The one thing it cannot do is react before it is told, which is exactly what an unbounded queue denies it by swallowing the overload silently.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `cell` that the backend and the gateway share.'
+    accept:
+      - docker network create cell
+    pattern: '^docker network create cell$'
+    explain: 'The lab puts the backend and the gateway on one user-defined network so the gateway can reach the backend by name.'
+
+  - id: e-cmd-link-delay
+    kind: command
+    question: 'Create overload by slowing the link from the gateway to `svc` so each call takes two seconds.'
+    accept:
+      - netsim link gateway svc --delay 2000
+    pattern: '^netsim link gateway svc --delay 2000$'
+    explain: 'netsim link shapes the link with a 2000ms delay, so the backend is up but slow and in-flight requests hold their slots long enough to fill the pool.'
+
+  - id: e-cmd-wait-svc
+    kind: command
+    question: 'Before overloading it, wait up to 30 seconds for `svc` to answer through the gateway, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec gateway wget -q -T 2 -O- http://svc/" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec gateway wget -q -T 2 -O- http://svc/"'
+    pattern: '^wait-for ("docker exec gateway wget -q -T 2 -O- http://svc/" --timeout 30|--timeout 30 "docker exec gateway wget -q -T 2 -O- http://svc/")$'
+    explain: 'A fixed sleep bets on how fast the backend starts; wait-for polls for a real HTTP answer and fails loudly if it never comes.'
+
+  - id: e-cmd-queue-depth
+    kind: command
+    question: 'Measure the depth of the queue directory `q`, where each waiting item is a file.'
+    accept:
+      - find q -type f | wc -l
+    pattern: '^find q -type f \| wc -l$'
+    explain: 'The queue is a directory of files, so counting the regular files in it is the queue depth the bound is checked against.'
+
+  - id: e-cmd-cap-pushback
+    kind: command
+    question: 'Capture evidence that an enqueue was pushed back by the bound: event `bp_enqueue` with field `ok=0`.'
+    accept:
+      - cap bp_enqueue ok=0
+    pattern: '^cap bp_enqueue ok=0$'
+    explain: 'cap appends one JSON line per decision to /tmp/evidence.jsonl, so each refusal -- the backpressure signal -- is recorded for the checks to count.'
+
+  - id: e-cmd-assert-accepted
+    kind: command
+    question: 'Assert from the evidence that the bounded queue accepted exactly five items: event `bp_enqueue` where `ok=1`, counted.'
+    accept:
+      - assert-evidence bp_enqueue --where ok=1 --count 5
+    pattern: '^assert-evidence bp_enqueue --where ok=1 --count 5$'
+    explain: 'The five accepted and the rest refused is the invariant the bound guarantees, so the check asserts the count over the captured decisions rather than racing a live queue.'
+
+  - id: e-cmd-partition-recs
+    kind: command
+    question: 'Take the optional `recs` dependency down by dropping traffic in both directions between the gateway and it.'
+    accept:
+      - netsim partition gateway recs
+    pattern: '^netsim partition gateway recs$'
+    explain: 'netsim partition blocks traffic both ways, so every call from the gateway to recs hangs until it times out -- the dark optional dependency the assembler degrades around.'
+
+  - id: e-cmd-wget-core
+    kind: command
+    question: 'From the gateway, fetch the required `core` service over HTTP with a 3-second timeout, printing the body.'
+    accept:
+      - docker exec gateway wget -q -T 3 -O- http://core/
+    pattern: '^docker exec gateway wget -q -T 3 -O- http://core/$'
+    explain: 'core is the required dependency, so the assembler fetches it first and fails the whole request if it cannot get it; -q is quiet, -T 3 the timeout, -O- writes the body to stdout.'
+
+  - id: e-cmd-cap-degraded
+    kind: command
+    question: 'Capture the degraded page outcome: event `page` with fields `ok=1` and `mode=degraded`.'
+    accept:
+      - cap page ok=1 mode=degraded
+    pattern: '^cap page ok=1 mode=degraded$'
+    explain: 'The page succeeded but fell back, so it records ok=1 and mode=degraded, which the checks assert separately -- assert-evidence takes only one --where at a time.'
+
+  - id: e-cmd-reset
+    kind: command
+    question: 'Remove all the netsim rules at the end of the lab.'
+    accept:
+      - netsim reset
+    pattern: '^netsim reset$'
+    explain: 'netsim reset clears every partition and link shaping, returning the node to a clean network for the next item.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- an admission controller with a reserve in front of a slow
+    backend, a bounded queue against a stalled consumer, a page assembled from a required and an optional
+    service -- and captures the transient moment with `cap` so the checks assert an invariant rather than
+    racing the pool or the network.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-shed-cheap-work
+      title: "Shed the cheap work first"
+      goal: |
+        The setup has built a network `cell` with a slow backend `svc` (reached through a `gateway`
+        container, with a `netsim` delay already applied so each call is slow). Build an admission
+        controller that protects high-priority work under overload.
+
+        The pool has four slots and reserves two for high priority. Put two high-priority requests in
+        flight so they hold two slots against the slow backend, then make two admission decisions at that
+        moment:
+
+          - a low-priority request: admit it only if doing so still leaves at least the reserve free (only
+            if `occupancy + reserve < capacity`). Capture it as `shed_low` with `admitted=1` if you
+            admitted it, `admitted=0` if you shed it.
+          - a high-priority request: admit it if any slot is free at all (it may draw from the reserve). If
+            admitted, call the backend and capture `serve_high` with `ok=1` on success, `ok=0` on failure.
+
+        With occupancy two, a reserve of two and a capacity of four, the low-priority request must be shed
+        and the high-priority request served through the same loaded backend. Record with `cap` and let the
+        checks assert over the evidence.
+      hints:
+        - "Each slot is a directory: `mkdir pool/slotN` takes it, `rmdir pool/slotN` releases it. Take two with a backgrounded hung call that releases its slot when the call returns."
+        - "Count occupancy with `find pool -mindepth 1 -maxdepth 1 -type d | wc -l` after the two slots are taken -- the mkdir is synchronous, so the count is two."
+        - "Low priority admits only when `occupancy + reserve < capacity`; high priority admits when `occupancy < capacity`. End the script with `wait`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f svc gateway >/dev/null 2>&1 || true
+        docker network rm cell >/dev/null 2>&1 || true
+        docker network create cell >/dev/null
+        docker run -d --name svc --network cell --cap-add NET_ADMIN -w /www alpine:3.21 \
+          sh -c 'apk add --no-cache iproute2 iptables >/dev/null 2>&1; echo "svc ok" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name gateway --network cell --cap-add NET_ADMIN alpine:3.21 \
+          sh -c 'apk add --no-cache iproute2 iptables >/dev/null 2>&1; tail -f /dev/null' >/dev/null
+        wait-for "docker exec gateway wget -q -T 2 -O- http://svc/" --timeout 30
+        netsim link gateway svc --delay 2000
+      checks:
+        - name: "the low-priority request was shed"
+          run: assert-evidence shed_low --where admitted=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the high-priority request was served from the reserve"
+          run: assert-evidence serve_high --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the backend itself stayed up -- it still serves now"
+          run: docker exec gateway wget -q -T 6 -O- http://svc/
+          expect: svc ok
+          within: 20
+      solution: |
+        POOL=/home/learner/lab/exam-shedding/pool; CAP=4; RESERVE=2
+        rm -rf "$POOL"; mkdir -p "$POOL"
+        for s in 1 2; do
+          mkdir "$POOL/slot$s"
+          ( docker exec gateway wget -q -T 10 -O- http://svc/ >/dev/null 2>&1; rmdir "$POOL/slot$s" ) &
+        done
+        occ=$(find "$POOL" -mindepth 1 -maxdepth 1 -type d | wc -l)
+        if [ $((occ + RESERVE)) -lt "$CAP" ]; then
+          cap shed_low admitted=1
+        else
+          cap shed_low admitted=0
+        fi
+        if [ "$occ" -lt "$CAP" ]; then
+          mkdir "$POOL/slotH"
+          docker exec gateway wget -q -T 10 -O- http://svc/ >/dev/null 2>&1 && cap serve_high ok=1 || cap serve_high ok=0
+          rmdir "$POOL/slotH"
+        else
+          cap serve_high ok=0
+        fi
+        wait
+
+    - id: p-bound-and-push-back
+      title: "Bound the queue and push back"
+      goal: |
+        Work under `/home/learner/lab/exam-shedding/bp`. A producer must offer twelve items to a queue
+        whose consumer is stalled (do not run a consumer). Build two runs and record each with `cap`.
+
+        First, an UNBOUNDED queue: enqueue all twelve items with no limit, then capture the final depth as
+        the event `ub` with field `depth=<n>`.
+
+        Then a BOUNDED queue with capacity three: for each of twelve items, check the current depth first;
+        if it is below three, enqueue the item and capture `enq ok=1`; if it is at three, refuse the item
+        (this is the backpressure signal) and capture `enq ok=0`. After the twelve attempts, capture the
+        final depth as `fin depth=<n>`.
+
+        Because the consumer never drains, the unbounded depth reaches twelve, the bounded queue accepts
+        exactly three and refuses the other nine, and the bounded depth never exceeds three. The decisions
+        are recorded as they happen, so the checks assert the invariant over the evidence.
+      hints:
+        - "A queue is a directory; an item is a file. Enqueue with `: > \"$Q/item.$n\"`; measure depth with `find \"$Q\" -type f | wc -l`."
+        - "Unbounded: loop twelve times with no check, then `cap ub depth=$(find ... | wc -l)`."
+        - "Bounded: capacity three. Measure depth before each enqueue; below three means `cap enq ok=1` and enqueue, at three means `cap enq ok=0` and skip."
+      setup: |
+        : > /tmp/evidence.jsonl
+        rm -rf /home/learner/lab/exam-shedding/bp
+        mkdir -p /home/learner/lab/exam-shedding/bp
+      checks:
+        - name: "the unbounded queue grew to twelve"
+          run: assert-evidence ub --where depth=12 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the bounded queue accepted exactly three"
+          run: assert-evidence enq --where ok=1 --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the bounded queue pushed back on the other nine"
+          run: assert-evidence enq --where ok=0 --count 9 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the bounded depth never exceeded the cap"
+          run: assert-evidence fin --where depth=3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        UB=/home/learner/lab/exam-shedding/bp/unbounded; rm -rf "$UB"; mkdir -p "$UB"
+        n=1
+        while [ "$n" -le 12 ]; do : > "$UB/item.$n"; n=$((n+1)); done
+        cap ub depth="$(find "$UB" -type f | wc -l)"
+        BQ=/home/learner/lab/exam-shedding/bp/bounded; CAP=3; rm -rf "$BQ"; mkdir -p "$BQ"
+        n=1
+        while [ "$n" -le 12 ]; do
+          depth=$(find "$BQ" -type f | wc -l)
+          if [ "$depth" -lt "$CAP" ]; then
+            : > "$BQ/item.$n"
+            cap enq ok=1
+          else
+            cap enq ok=0
+          fi
+          n=$((n+1))
+        done
+        cap fin depth="$(find "$BQ" -type f | wc -l)"
+
+    - id: p-serve-degraded
+      title: "Serve the degraded answer"
+      goal: |
+        The setup has built a network `cell` with a required service `core` and an optional service `recs`,
+        a `gateway` container that reaches both, and it has already partitioned `recs` from the gateway so
+        every call to it hangs until it times out. `core` is untouched. Build an assembler that degrades
+        gracefully.
+
+        The assembler must:
+          - fetch `core` with a short timeout; if `core` fails, the whole request fails -- capture
+            `page ok=0` and stop.
+          - try `recs` with a short timeout (2 seconds is plenty). If it succeeds, use its body and set the
+            mode to `full`; if it fails, substitute a cheap fallback string and set the mode to `degraded`,
+            and do not fail the request.
+          - capture the outcome as event `page` with `ok=1` and `mode=<full|degraded>`.
+
+        Because `recs` is partitioned and `core` is healthy, the request must succeed in degraded mode. The
+        outcome is transient, so record it with `cap` and let the checks assert over the evidence.
+      hints:
+        - "Fetch core first: `core=$(docker exec gateway wget -q -T 3 -O- http://core/ 2>/dev/null) || { cap page ok=0; exit 0; }`."
+        - "Try recs with a short timeout and fall back on failure: `if recs=$(docker exec gateway wget -q -T 2 -O- http://recs/ 2>/dev/null); then mode=full; else recs='(none)'; mode=degraded; fi`."
+        - "`cap page ok=1 mode=\"$mode\"` records the outcome; assert ok=1 and mode=degraded in separate checks, since assert-evidence takes only one --where."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f core recs gateway >/dev/null 2>&1 || true
+        docker network rm cell >/dev/null 2>&1 || true
+        docker network create cell >/dev/null
+        docker run -d --name core --network cell --cap-add NET_ADMIN -w /www alpine:3.21 \
+          sh -c 'apk add --no-cache iproute2 iptables >/dev/null 2>&1; echo "PRODUCT-42" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name recs --network cell --cap-add NET_ADMIN -w /www alpine:3.21 \
+          sh -c 'apk add --no-cache iproute2 iptables >/dev/null 2>&1; echo "also-bought: 7,9,13" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name gateway --network cell --cap-add NET_ADMIN alpine:3.21 \
+          sh -c 'apk add --no-cache iproute2 iptables >/dev/null 2>&1; tail -f /dev/null' >/dev/null
+        wait-for "docker exec gateway wget -q -T 2 -O- http://core/" --timeout 30
+        wait-for "docker exec gateway wget -q -T 2 -O- http://recs/" --timeout 30
+        netsim partition gateway recs
+      checks:
+        - name: "the page was served even though recs was down"
+          run: assert-evidence page --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "it was served in degraded mode"
+          run: assert-evidence page --where mode=degraded >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the required core service was never down"
+          run: docker exec gateway wget -q -T 3 -O- http://core/
+          expect: PRODUCT-42
+          within: 15
+      solution: |
+        core=$(docker exec gateway wget -q -T 3 -O- http://core/ 2>/dev/null) || { cap page ok=0; exit 0; }
+        if recs=$(docker exec gateway wget -q -T 2 -O- http://recs/ 2>/dev/null); then
+          mode=full
+        else
+          recs="(no recommendations)"
+          mode=degraded
+        fi
+        printf 'product=%s | recs=%s\n' "$core" "$recs"
+        cap page ok=1 mode="$mode"

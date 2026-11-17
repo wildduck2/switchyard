@@ -1,0 +1,590 @@
+id: demonstrate-and-prevent-each-anomaly-on-postgres-exam
+title: "[[demonstrate-and-prevent-each-anomaly-on-postgres]] exam: Every anomaly on Postgres, then prevented"
+intro: |
+  This module builds a two-session harness from named pipes, steps it to reproduce each isolation
+  anomaly on demand, and then prevents each one and prices what the fix costs. The practical part
+  rebuilds those labs -- lose an update then stop it with a row lock, break the on-call rule then let
+  SERIALIZABLE stop it, and measure with pgbench what the stronger level costs on a hot row.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-two-sessions
+    question: 'Why can a single `psql -c "..."` call not reproduce an isolation anomaly on its own?'
+    options:
+      - text: 'An anomaly is what two concurrent transactions produce when their statements interleave in a particular order, so you need a second live session to interleave with and control over the order'
+        correct: true
+      - 'psql cannot run transactions, so you need a different client for BEGIN and COMMIT'
+      - 'A single call runs too fast, so adding a sleep inside it fixes the problem'
+      - 'Anomalies only happen over the network, so a local connection never sees them'
+    explain: 'An anomaly is not a mistake one transaction makes; it is the result of two correct transactions whose statements land in an order the isolation level failed to forbid. One statement run to completion has nothing to interleave with, so reproducing one reliably needs two sessions stepped in a fixed order.'
+
+  - id: e-no-sleep
+    question: 'What is wrong with putting a fixed `sleep 0.2` between two sessions'' statements to line up an anomaly?'
+    options:
+      - text: 'A fixed sleep is a bet on timing: under different load the statements land in a different order, so the anomaly reproduces on one machine and vanishes on another'
+        correct: true
+      - 'Nothing is wrong; a sleep is the standard way to order concurrent transactions'
+      - 'sleep is not available inside a container, so the command would fail'
+      - 'A sleep commits the open transaction automatically, which hides the anomaly'
+    explain: 'Sleeping guesses how long the other session''s work takes. Guess wrong and the interleave you wanted never happens, so the anomaly shows up at random and you can never tell whether you fixed it or got lucky. You advance only when the previous step is provably done.'
+
+  - id: e-blocked-step
+    question: 'In the harness, why does a step you expect to block (an UPDATE on a row another session has locked) use a lock-wait check instead of waiting for its completion marker?'
+    options:
+      - text: 'A blocked statement has not returned, so its marker will never print; the harness polls pg_stat_activity until that session shows wait_event_type = ''Lock'', which proves it has blocked'
+        correct: true
+      - 'Blocked statements print their marker twice, which confuses the grep'
+      - 'Lock waits are faster to detect than markers, so it is purely an optimisation'
+      - 'A blocked statement rolls back automatically, so there is no marker to wait for'
+    explain: 'When session B updates a row session A holds locked, B''s UPDATE does not finish -- it waits for A to commit or roll back -- so waiting for its marker would hang forever. A backend waiting on a heavyweight lock shows wait_event_type = ''Lock'' in pg_stat_activity, which is the signal to advance the holder.'
+
+  - id: e-nonrepeatable-rc
+    question: 'Under READ COMMITTED, one transaction''s two identical SELECTs returned different values. Why does that level allow it?'
+    options:
+      - text: 'Under READ COMMITTED each statement sees a fresh snapshot of everything committed so far, so a change another transaction commits between the two SELECTs becomes visible to the second one'
+        correct: true
+      - 'READ COMMITTED never takes any snapshot, so every read goes straight to disk and races'
+      - 'The two SELECTs ran in different transactions, which is why they disagree'
+      - 'READ COMMITTED allows reading another transaction''s uncommitted writes'
+    explain: 'READ COMMITTED takes a new snapshot at the start of each statement, not once per transaction. Both SELECTs were in one transaction, but the second ran after the other committed, so its fresh snapshot included the change. It never saw uncommitted data; the next level up, REPEATABLE READ, forbids this by freezing one snapshot for the whole transaction.'
+
+  - id: e-fifo-open
+    question: 'Why does the harness hold the write end of each session''s FIFO open from the shell with `exec 3>/tmp/a.in`?'
+    options:
+      - text: 'A psql reading a FIFO sees end-of-input and quits the moment the last writer closes the pipe, so holding the write end open keeps the session alive between steps'
+        correct: true
+      - 'It makes the FIFO writable, which it is not by default'
+      - 'It redirects the session''s output to the FIFO so the marker can be read'
+      - 'It is only cosmetic; the session would stay alive without it'
+    explain: 'A named pipe delivers end-of-input to its reader when the last writer closes. If the shell did not keep the write end open, psql would see EOF after the first statement and exit. The harness closes it (exec 3>&-) only in hstop, when the steps are done.'
+
+  - id: e-on-error-stop
+    question: 'The harness runs each session with `-v ON_ERROR_STOP=0`. Why keep it off when later lessons deliberately provoke a serialization error?'
+    options:
+      - text: 'With ON_ERROR_STOP on, the session would quit on the expected error; keeping it 0 lets the session survive, print the error, and let you read and capture the SQLSTATE'
+        correct: true
+      - 'ON_ERROR_STOP=0 makes the serialization error not happen at all'
+      - 'ON_ERROR_STOP is required to run inside a FIFO'
+      - 'It silences the banner so the marker is easier to grep'
+    explain: 'Later steps drive a statement that is supposed to fail with a 40001. With ON_ERROR_STOP on, psql would exit on that error and the long-lived session would be lost. Keeping it 0 means the session prints the error, stays alive, and the harness can read and capture it.'
+
+  - id: e-lost-update-def
+    question: 'What exactly is a lost update?'
+    options:
+      - text: 'Two transactions each read the same value, each compute a new value from it, and each write back; one write overwrites the other, so one change is silently gone'
+        correct: true
+      - 'A transaction''s write is rejected because another transaction holds a lock'
+      - 'A committed write is lost when the server crashes before it reaches disk'
+      - 'A transaction reads a value another transaction has written but not committed'
+    explain: 'A lost update is a read-modify-write collision: both read the same starting value, both decide what to write from that now-stale value, and the later write lands on top, so one increment or edit vanishes with no error. It is distinct from a crash-durability loss and from a dirty read, and READ COMMITTED does not prevent it.'
+
+  - id: e-rc-block-didnt-save
+    question: 'Under READ COMMITTED the second UPDATE blocked on a row lock and then proceeded, yet the update was still lost. Why didn''t the blocking save it?'
+    options:
+      - text: 'The second transaction had already read 100 and decided to write a literal 101; blocking only delayed that write, it did not make the transaction reconsider the value it computed from the stale read'
+        correct: true
+      - 'READ COMMITTED does not take any row locks, so nothing actually blocked'
+      - 'The block caused a deadlock that silently rolled back the first transaction'
+      - 'The first transaction''s commit was lost, not the second''s update'
+    explain: 'Row locks serialise the writes but the second transaction computed its new value before it blocked. When it unblocked it wrote that already-decided 101 over the first transaction''s 101. READ COMMITTED kept its promise -- no dirty read, writes ordered -- and the anomaly still occurred, because it does not promise to catch this.'
+
+  - id: e-for-update-fix
+    question: 'How does changing the read to SELECT ... FOR UPDATE prevent the lost update under READ COMMITTED?'
+    options:
+      - text: 'It locks the row at read time, so the second transaction cannot read until the first commits; when it finally reads it gets the fresh value and computes the correct result from it'
+        correct: true
+      - 'It makes the read return an error if the row is locked, which the application treats as success'
+      - 'It upgrades the whole transaction to SERIALIZABLE automatically'
+      - 'It caches the row so both transactions see the same value and agree'
+    explain: 'FOR UPDATE takes a row-level lock as part of the read, binding the read and the following write into one unit. The second transaction blocks until the first commits, and because FOR UPDATE under READ COMMITTED re-reads the latest committed version when it unblocks, it sees 101 and computes 102. The cost is contention: the read-modify-writes queue on the row.'
+
+  - id: e-rr-concurrent-update
+    question: 'Under REPEATABLE READ the second transaction''s UPDATE failed with SQLSTATE 40001 (``could not serialize access due to concurrent update``) instead of overwriting. What must the application do, and why is this not a bug?'
+    options:
+      - text: 'It must catch the serialization failure and retry the whole transaction, which on retry reads the current value; aborting the losing writer is how REPEATABLE READ keeps its promise without blocking'
+        correct: true
+      - 'It must lower the isolation level to READ COMMITTED, since 40001 means the level is too high'
+      - 'It must ignore the error, because the write succeeded anyway'
+      - 'Nothing; 40001 is a fatal error meaning the database is misconfigured'
+    explain: 'REPEATABLE READ gives each transaction a frozen snapshot and refuses to let it overwrite a row another changed and committed since that snapshot, aborting the second writer with 40001. The abort is the mechanism, not a failure. Code at REPEATABLE READ or higher must wrap transactions in a retry loop so the abort becomes an invisible retry.'
+
+  - id: e-atomic-update
+    question: 'Why does UPDATE acct SET balance = balance + 1 avoid the lost update even at READ COMMITTED, and when can''t you rely on it?'
+    options:
+      - text: 'It reads and writes in one statement, computing balance + 1 against the row under the lock it holds, so there is no stale value and no gap to race in; you can''t use it when the new value depends on application logic or another system a single SQL statement can''t express'
+        correct: true
+      - 'It runs outside any transaction, so isolation levels do not apply'
+      - 'It disables row locking, which removes the possibility of a conflict'
+      - 'It always reads the value from a cache, so both transactions compute the same result'
+    explain: 'An atomic read-modify-write has no window between reading and writing: the server evaluates balance + 1 against the current row while holding the row lock, so two of them queue and each adds one. Reach for it first; fall back to FOR UPDATE or a higher level only when the new value needs application logic, another table, or an external round trip.'
+
+  - id: e-for-update-vs-rr
+    question: 'SELECT FOR UPDATE and REPEATABLE READ both prevent the lost update. How do their costs differ?'
+    options:
+      - text: 'FOR UPDATE is pessimistic -- the second transaction waits, so contention becomes a lock queue and nobody redoes work; REPEATABLE READ is optimistic -- both run and the loser aborts and retries, so contention becomes retries and wasted work'
+        correct: true
+      - 'They are interchangeable and cost exactly the same under any contention'
+      - 'FOR UPDATE wastes work on retries, while REPEATABLE READ blocks'
+      - 'Both block, differing only in how long the lock is held'
+    explain: 'They make opposite trades. FOR UPDATE serialises the read-modify-writes into a queue -- a hot row waits but nobody restarts. REPEATABLE READ lets both run and aborts the one whose write would be lost, so the loser does its work twice. Pick by whether your hot rows are better served by waiting or by redoing.'
+
+  - id: e-ws-vs-lu
+    question: 'What distinguishes write skew from a lost update?'
+    options:
+      - text: 'In a lost update both transactions write the same row; in write skew they read an overlapping set but write different rows, so there is no write-write conflict for the database to catch'
+        correct: true
+      - 'Write skew happens only at READ COMMITTED, lost updates only at REPEATABLE READ'
+      - 'Write skew involves a crash during commit, a lost update does not'
+      - 'They are the same anomaly under two names'
+    explain: 'A lost update is the special case where two read-modify-writes hit the same row, so the database can catch the write-write conflict. Write skew is the general case: the transactions read an overlapping set to decide but write disjoint rows, so nothing conflicts and nothing blocks. That absence of a conflict is why it survives snapshot isolation.'
+
+  - id: e-ws-why-si-allows
+    question: 'Why does REPEATABLE READ (snapshot isolation on Postgres) allow the on-call write skew?'
+    options:
+      - text: 'Snapshot isolation gives each transaction a stable snapshot and prevents overwriting a row another changed, but the two transactions wrote different rows, so there was no conflict to detect -- each saw the other doctor still on call in its snapshot'
+        correct: true
+      - 'REPEATABLE READ does not take a snapshot, so both read uncommitted data'
+      - 'The invariant was never expressed as a CHECK constraint, so it was ignored'
+      - 'Snapshot isolation applies only to reads, not writes, so writes always race'
+    explain: 'Snapshot isolation makes two promises: each transaction reads a frozen snapshot, and no transaction overwrites a row another changed since that snapshot. Write skew violates neither -- each read a snapshot where the other was still on call, and each wrote a different row. The combined schedule is not serializable, but snapshot isolation never promised serializability.'
+
+  - id: e-ws-for-update-phantom
+    question: 'Why doesn''t SELECT ... FOR UPDATE on the rows each transaction reads reliably prevent write skew, the way it prevented the lost update?'
+    options:
+      - text: 'The lost update was a conflict on one shared row that FOR UPDATE could serialise; write skew''s conflict is a relationship across the read set, and often the deciding rows don''t exist yet (a phantom), so there is nothing to lock'
+        correct: true
+      - 'FOR UPDATE is not permitted inside a REPEATABLE READ transaction'
+      - 'FOR UPDATE releases its locks at the first COMMIT, so the second transaction is never blocked'
+      - 'FOR UPDATE locks only columns, not rows, so it cannot stop a row-level write'
+    explain: 'FOR UPDATE prevented the lost update because both contended on the same row. Write skew''s hazard is that each write invalidates the predicate the other read, and the general case is a predicate over rows that do not exist yet -- a phantom -- which you cannot row-lock. The reliable fix is to ask for serializability.'
+
+  - id: e-ws-serializable-message
+    question: 'Under SERIALIZABLE the second write-skew transaction aborted with a message about read/write dependencies. How does that differ from the lost-update abort, and what must you do?'
+    options:
+      - text: 'Neither transaction updated the other''s row; the conflict is a cycle of read-write dependencies -- A read a set B wrote into and vice versa -- so the message says read/write dependencies, not concurrent update; you retry the aborted transaction'
+        correct: true
+      - 'It means the two transactions deadlocked; you must lower the isolation level'
+      - 'It means the second tried to overwrite the first''s row; you must use FOR UPDATE'
+      - 'It means the server ran out of snapshot memory; you must add RAM'
+    explain: 'Serializable snapshot isolation records the read-write dependencies between transactions. Here A read the on-call set B wrote into and B read the set A wrote into -- a cycle no serial order could produce -- so Postgres aborted one with ``could not serialize access due to read/write dependencies``. The lost-update abort spoke of a concurrent update instead. As with every 40001, retry.'
+
+  - id: e-ws-cost
+    question: 'What does SERIALIZABLE cost, and when is that cost worth paying for write skew?'
+    options:
+      - text: 'It costs aborts that must be retried -- wasted work and a latency tail under high contention on overlapping read sets; it is worth paying when an invariant spans rows different transactions may write and the cheaper tools cannot protect it'
+        correct: true
+      - 'It costs nothing; SERIALIZABLE is always as fast as READ COMMITTED'
+      - 'It costs a permanent exclusive lock on every table, so only one transaction runs at a time'
+      - 'It costs extra disk, because every transaction is written twice'
+    explain: 'SERIALIZABLE is optimistic: no extra locks up front, an abort when the committed schedule would not be serializable. Under low contention aborts are rare and it is nearly free; under high contention on an overlapping read set they are frequent. For write skew you pay it anyway, because READ COMMITTED and REPEATABLE READ both let the skew through and locking the visible rows does not reliably stop it.'
+
+  - id: e-ci-procedure
+    question: 'What is the correct way to choose an isolation level for a transaction?'
+    options:
+      - text: 'List the anomalies the transaction cannot tolerate, pick the lowest Postgres level that forbids all of them, and add a retry loop if that level is above READ COMMITTED'
+        correct: true
+      - 'Always use SERIALIZABLE, since it is the only level that is truly safe'
+      - 'Always use READ COMMITTED, since it is the default and the fastest'
+      - 'Pick the level the team used last, to keep behaviour familiar'
+    explain: 'The level is a requirement-driven choice. Start from the anomalies this workload must forbid and pick the lowest level that forbids exactly those, since every rung up the ladder adds cost. SERIALIZABLE everywhere pays for retries you may not need; READ COMMITTED everywhere ships anomalies you may not tolerate. Any level above READ COMMITTED needs a retry loop.'
+
+  - id: e-ci-rc-no-failures
+    question: 'In the benchmark, READ COMMITTED produced zero serialization failures while SERIALIZABLE produced many on the same workload. Why?'
+    options:
+      - text: 'READ COMMITTED resolves conflicts by making transactions wait on locks rather than aborting them, so all commit; SERIALIZABLE aborts any transaction whose commit would make the schedule non-serializable'
+        correct: true
+      - 'SERIALIZABLE is simply buggy under contention and should not be used'
+      - 'READ COMMITTED skipped the conflicting transactions entirely'
+      - 'The pgbench script ran fewer transactions at READ COMMITTED'
+    explain: 'READ COMMITTED never raises a serialization failure: on a conflict it blocks one transaction until the other commits, so every one eventually succeeds -- which is why it is the default and why it allows the lost update. SERIALIZABLE is optimistic and aborts any transaction whose commit would produce a non-serializable schedule, so under heavy contention a large fraction abort. The failures are the measured price of the stronger guarantee.'
+
+  - id: e-ci-above-rc-retry
+    question: 'Why must any transaction running above READ COMMITTED be wrapped in a retry loop?'
+    options:
+      - text: 'REPEATABLE READ and SERIALIZABLE prevent anomalies by aborting a conflicting transaction with SQLSTATE 40001 rather than blocking it, so under concurrency an un-retried abort surfaces to the user as a failure'
+        correct: true
+      - 'Those levels are unstable and crash often, so retrying hides the crashes'
+      - 'A retry loop is what upgrades READ COMMITTED to REPEATABLE READ'
+      - 'Retrying is only needed for read-only transactions at those levels'
+    explain: 'The optimistic levels keep their guarantees by letting transactions run and aborting one whose commit would violate the level, returning a 40001. That abort is routine under contention, not a malfunction -- but un-retried it becomes a user-visible error exactly when load is highest. The contract is a bounded retry on the serialization-failure class.'
+
+  - id: e-ci-rr-allows-ws
+    question: 'A workload must protect an invariant that spans rows which different transactions may write -- at least one doctor on call. Which level do you need, and why not a lower one?'
+    options:
+      - text: 'SERIALIZABLE, because REPEATABLE READ (snapshot isolation) allows write skew: the transactions write different rows, so there is no conflict for a lower level to detect'
+        correct: true
+      - 'REPEATABLE READ, because it freezes a snapshot and that is enough for any invariant'
+      - 'READ COMMITTED with SELECT FOR UPDATE, which always covers cross-row invariants'
+      - 'Any level works as long as you add a CHECK constraint'
+    explain: 'Write skew survives snapshot isolation: two transactions read an overlapping set, write different rows, and break an invariant neither broke alone. Because the writes do not conflict, neither READ COMMITTED nor REPEATABLE READ has anything to detect, and FOR UPDATE on the visible rows does not reliably help. Only SERIALIZABLE tracks the read-write dependencies and aborts one.'
+
+  - id: e-ci-pgbench-measure
+    question: 'In the pgbench measurement, what is the point of asserting that READ COMMITTED had zero serialization failures and SERIALIZABLE had more than zero, rather than asserting the exact counts?'
+    options:
+      - text: 'The exact count varies run to run with scheduling, but the ordering -- READ COMMITTED absorbs contention by waiting, SERIALIZABLE refuses non-serializable schedules -- is the invariant the construction guarantees'
+        correct: true
+      - 'The exact counts are always identical, so asserting them would be redundant'
+      - 'pgbench cannot report an exact count, only whether any failures occurred'
+      - 'The counts are random, so no assertion about them is meaningful'
+    explain: 'How many transactions abort depends on timing and load, so a specific number would flake. What holds on any box is the shape of the trade: READ COMMITTED serialises by blocking and records zero failures, SERIALIZABLE serialises by aborting and records some. Assert the ordering, record the numbers.'
+
+  - id: e-ci-read-uncommitted
+    question: 'Postgres accepts the name READ UNCOMMITTED. How does it actually behave?'
+    options:
+      - text: 'Identically to READ COMMITTED -- Postgres never shows you uncommitted data, so there are three distinct levels, not four'
+        correct: true
+      - 'It shows dirty reads, so it is the weakest and fastest of the four levels'
+      - 'It is rejected with an error, since Postgres does not support it'
+      - 'It behaves like REPEATABLE READ with a per-statement snapshot'
+    explain: 'Postgres offers three distinct levels and accepts the SQL standard''s four names, but READ UNCOMMITTED is treated as READ COMMITTED: the engine never exposes a dirty read. So the ladder people reason about is READ COMMITTED, REPEATABLE READ, SERIALIZABLE.'
+
+  - id: e-ci-check-constraint
+    question: 'Could a CHECK constraint enforce the at-least-one-doctor-on-call invariant instead of raising the isolation level?'
+    options:
+      - text: 'No: a CHECK constraint can express only a single-row rule, not a cross-row count like how many doctors are on call, so it cannot catch write skew'
+        correct: true
+      - 'Yes: a CHECK constraint on the count column would reject the second update'
+      - 'Yes: CHECK constraints are evaluated serializably, so they prevent all anomalies'
+      - 'No, but only because CHECK constraints are disabled under REPEATABLE READ'
+    explain: 'A CHECK constraint validates one row against a predicate over that row''s own columns; it cannot see a count across other rows. The on-call rule is a cross-row invariant, which no single-row constraint can hold. Enforcing it under concurrency needs SERIALIZABLE, which tracks the read-write dependencies between the transactions.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start Postgres in the background, named `pg`, with password `pw`, from the `postgres:17-alpine` image.'
+    accept:
+      - docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine
+    pattern: '^docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine$'
+    explain: 'The anomaly labs run the alpine build of Postgres 17; -d detaches so the command returns, and POSTGRES_PASSWORD seeds the superuser the harness connects as.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 60 seconds for Postgres to accept connections, running pg_isready as the `postgres` OS user, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec -u postgres pg pg_isready -q"'
+    pattern: '^wait-for ("docker exec -u postgres pg pg_isready -q" --timeout 60|--timeout 60 "docker exec -u postgres pg pg_isready -q")$'
+    explain: 'The container runs psql as the postgres OS user over the unix socket, so pg_isready is run with -u postgres; wait-for polls it instead of betting a fixed sleep on startup time.'
+
+  - id: e-cmd-read-balance
+    kind: command
+    question: 'Print just the balance of `acct` row 1, as a bare value, as the `postgres` user.'
+    accept:
+      - docker exec -u postgres pg psql -tAc "SELECT balance FROM acct WHERE id=1"
+    pattern: '^docker exec -u postgres pg psql -tAc "SELECT balance FROM acct WHERE id=1"$'
+    explain: 'The -tAc flags print the single value with no header or alignment, which is how each lab reads back the final balance to decide whether an update was lost or kept.'
+
+  - id: e-cmd-reset-balance
+    kind: command
+    question: 'Reset `acct` row 1 back to a balance of 100 between runs, quietly, as the `postgres` user.'
+    accept:
+      - docker exec -u postgres pg psql -q -c "UPDATE acct SET balance = 100 WHERE id = 1"
+    pattern: '^docker exec -u postgres pg psql -q -c "UPDATE acct SET balance = 100 WHERE id = 1"$'
+    explain: 'Each prevention run starts from the same 100 so the final balance -- 101 lost, 102 kept -- is easy to read; -q keeps the command quiet.'
+
+  - id: e-cmd-atomic
+    kind: command
+    question: 'Increment `acct` row 1 in one atomic statement that computes from the current row, quietly, as the `postgres` user.'
+    accept:
+      - docker exec -u postgres pg psql -q -c "UPDATE acct SET balance = balance + 1 WHERE id = 1"
+    pattern: '^docker exec -u postgres pg psql -q -c "UPDATE acct SET balance = balance \+ 1 WHERE id = 1"$'
+    explain: 'balance = balance + 1 reads and writes under the row lock in one shot, so there is no stale value to overwrite and the lost update cannot form even at READ COMMITTED.'
+
+  - id: e-cmd-for-update
+    kind: command
+    question: 'Read `acct` row 1 while taking the row lock that makes a concurrent transaction wait, the pessimistic fix for the lost update.'
+    accept:
+      - SELECT balance FROM acct WHERE id=1 FOR UPDATE;
+      - SELECT balance FROM acct WHERE id = 1 FOR UPDATE;
+    pattern: '^SELECT balance FROM acct WHERE id ?= ?1 FOR UPDATE;$'
+    explain: 'FOR UPDATE locks the row at read time, so the second transaction cannot read until the first commits and then reads the fresh value -- closing the read-write gap the lost update needs.'
+
+  - id: e-cmd-begin-rr
+    kind: command
+    question: 'Open a transaction at the level that is snapshot isolation on Postgres, used to prevent the lost update by aborting rather than blocking.'
+    accept:
+      - BEGIN ISOLATION LEVEL REPEATABLE READ;
+    pattern: '^BEGIN ISOLATION LEVEL REPEATABLE READ;$'
+    explain: 'REPEATABLE READ freezes one snapshot for the whole transaction and aborts a writer whose row another changed since that snapshot, which stops the lost update at the cost of a 40001 you must retry.'
+
+  - id: e-cmd-pgbench-init
+    kind: command
+    question: 'Initialise pgbench''s tables at scale 1 in the `postgres` database, as the `postgres` user.'
+    accept:
+      - docker exec -u postgres pg pgbench -i -s 1 postgres
+      - docker exec -u postgres pg pgbench -i -s 1 -q postgres
+    pattern: '^docker exec -u postgres pg pgbench -i -s 1 (-q )?postgres$'
+    explain: 'pgbench -i builds the standard accounts and related tables; scale 1 is enough to hammer a single hot row, which is the contention that makes isolation expensive.'
+
+  - id: e-cmd-pgbench-run
+    kind: command
+    question: 'Run the READ COMMITTED script with 8 clients, 4 threads, 200 transactions each, breaking failures down by type, as the `postgres` user.'
+    accept:
+      - docker exec -u postgres pg pgbench -n -c 8 -j 4 -t 200 --failures-detailed -f /tmp/hot_rc.sql postgres
+    pattern: '^docker exec -u postgres pg pgbench -n -c 8 -j 4 -t 200 --failures-detailed -f /tmp/hot_rc\.sql postgres$'
+    explain: '--failures-detailed makes pgbench report serialization and deadlock failures separately, so you can read the serialization-failure count that distinguishes the levels off the summary.'
+
+  - id: e-cmd-rm-pg
+    kind: command
+    question: 'Tear the Postgres container down at the end of a lab.'
+    accept:
+      - docker rm -f pg
+    pattern: '^docker rm -f pg$'
+    explain: 'docker rm -f stops and removes the container in one step so the next lab starts from a clean node with no leftover `pg`.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module on the one sandbox node. The two harness tasks drive two
+    long-lived psql sessions through named pipes, stepped one statement at a time, and capture the
+    transient result with `cap`; the measurement task hammers a hot row with pgbench. The checks assert
+    the invariant on the capture -- the lost or kept balance, the preserved rule, the failure ordering --
+    not the live race.
+  setup: docker pull -q postgres:17-alpine
+  tasks:
+    - id: p-lost-update
+      title: "Lose an update, then prevent it with a lock"
+      goal: |
+        The setup has started Postgres in a container `pg`, seeded `acct (id int primary key, balance int
+        not null)` with the row `(1, 100)`, written the harness to `/tmp/harness.sh`, and truncated
+        `/tmp/evidence.jsonl`.
+
+        First reproduce a lost update, then prevent it with SELECT FOR UPDATE, capturing both outcomes.
+
+        1. `source /tmp/harness.sh` and `hstart`.
+        2. Reproduce the lost update: both sessions BEGIN, both read balance (100), session A writes 101
+           and commits, session B's write of 101 blocks on A's lock then lands, B commits. Read the final
+           balance and capture `cap naive final=<v> lost=<true|false>`, true when the balance is 101.
+        3. Reset the balance to 100.
+        4. Prevent it: both sessions BEGIN, A reads `FOR UPDATE`, B reads the same row `FOR UPDATE` (it
+           blocks), A writes 101 and commits, B's read unblocks and returns the fresh value, B writes the
+           value plus one and commits. Read the final balance and capture
+           `cap fixed final=<v> correct=<true|false>`, true when the balance is 102.
+        5. `hstop`.
+      hints:
+        - "Fire the blocking write with b_block \"UPDATE acct SET balance = 101 WHERE id = 1;\", release it by committing A, then resync B with b_sync <step>."
+        - "For the FOR UPDATE run, B's read is the statement that blocks: b_block \"SELECT balance FROM acct WHERE id=1 FOR UPDATE;\"."
+        - "Read the final balance with docker exec -u postgres pg psql -tAc \"SELECT balance FROM acct WHERE id=1\" and turn it into the verdict with [ \"$v\" = \"101\" ]."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg psql -q -c "CREATE TABLE acct (id int PRIMARY KEY, balance int NOT NULL)"
+        docker exec -u postgres pg psql -q -c "INSERT INTO acct VALUES (1, 100)"
+        cat > /tmp/harness.sh <<'HS'
+        CID=${CID:-pg}
+        set +m
+        hstart() {
+          rm -f /tmp/a.in /tmp/b.in /tmp/a.out /tmp/b.out
+          mkfifo /tmp/a.in /tmp/b.in
+          : > /tmp/a.out; : > /tmp/b.out
+          docker exec -i -e PGAPPNAME=sessA -u postgres "$CID" psql -X -q -At -v ON_ERROR_STOP=0 -d postgres >/tmp/a.out 2>&1 </tmp/a.in &
+          docker exec -i -e PGAPPNAME=sessB -u postgres "$CID" psql -X -q -At -v ON_ERROR_STOP=0 -d postgres >/tmp/b.out 2>&1 </tmp/b.in &
+          exec 3>/tmp/a.in
+          exec 4>/tmp/b.in
+          wait-for "docker exec -u postgres $CID psql -tAc \"select count(*) from pg_stat_activity where application_name in ('sessA','sessB')\" | grep -qx 2" --timeout 20
+        }
+        a() { printf '%s\n\\echo A_%s\n' "$2" "$1" >&3; wait-for "grep -qx A_$1 /tmp/a.out" --timeout 20; }
+        b() { printf '%s\n\\echo B_%s\n' "$2" "$1" >&4; wait-for "grep -qx B_$1 /tmp/b.out" --timeout 20; }
+        a_block() { printf '%s\n' "$1" >&3; waitlock sessA; }
+        b_block() { printf '%s\n' "$1" >&4; waitlock sessB; }
+        waitlock() { wait-for "docker exec -u postgres $CID psql -tAc \"select count(*) from pg_stat_activity where application_name='$1' and wait_event_type='Lock'\" | grep -qx 1" --timeout 20; }
+        a_sync() { printf '\\echo A_%s\n' "$1" >&3; wait-for "grep -qx A_$1 /tmp/a.out" --timeout 20; }
+        b_sync() { printf '\\echo B_%s\n' "$1" >&4; wait-for "grep -qx B_$1 /tmp/b.out" --timeout 20; }
+        hstop() {
+          exec 3>&- || true
+          exec 4>&- || true
+          docker exec -u postgres "$CID" psql -q -c "select pg_terminate_backend(pid) from pg_stat_activity where application_name in ('sessA','sessB')" >/dev/null 2>&1 || true
+          rm -f /tmp/a.in /tmp/b.in
+        }
+        HS
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the naive read-modify-write lost an update (final balance 101)"
+          run: assert-evidence naive --where lost=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "FOR UPDATE kept both increments (final balance 102)"
+          run: assert-evidence fixed --where correct=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the row really holds 102 at the end"
+          run: docker exec -u postgres pg psql -tAc "SELECT balance FROM acct WHERE id = 1"
+          expect: "102"
+          within: 20
+      solution: |
+        source /tmp/harness.sh
+        hstart
+        a t1 "BEGIN;"
+        b t1 "BEGIN;"
+        a t2 "SELECT 'A='||balance FROM acct WHERE id=1;"
+        b t2 "SELECT 'B='||balance FROM acct WHERE id=1;"
+        a t3 "UPDATE acct SET balance = 101 WHERE id = 1;"
+        b_block "UPDATE acct SET balance = 101 WHERE id = 1;"
+        a t4 "COMMIT;"
+        b_sync t5
+        b t6 "COMMIT;"
+        final=$(docker exec -u postgres pg psql -tAc "SELECT balance FROM acct WHERE id=1")
+        [ "$final" = "101" ] && cap naive final="$final" lost=true || cap naive final="$final" lost=false
+        hstop
+        docker exec -u postgres pg psql -q -c "UPDATE acct SET balance = 100 WHERE id = 1"
+        hstart
+        a u1 "BEGIN;"
+        b u1 "BEGIN;"
+        a u2 "SELECT 'A='||balance FROM acct WHERE id=1 FOR UPDATE;"
+        b_block "SELECT balance FROM acct WHERE id=1 FOR UPDATE;"
+        a u3 "UPDATE acct SET balance = 101 WHERE id = 1;"
+        a u4 "COMMIT;"
+        b_sync u5
+        b u6 "UPDATE acct SET balance = 102 WHERE id = 1;"
+        b u7 "COMMIT;"
+        final=$(docker exec -u postgres pg psql -tAc "SELECT balance FROM acct WHERE id=1")
+        [ "$final" = "102" ] && cap fixed final="$final" correct=true || cap fixed final="$final" correct=false
+        hstop
+
+    - id: p-write-skew
+      title: "Break the on-call rule, then make SERIALIZABLE stop it"
+      goal: |
+        The setup has started Postgres in a container `pg`, built `on_call (name text primary key,
+        on_call boolean not null)` with `('alice', true)` and `('bob', true)`, written the harness to
+        `/tmp/harness.sh`, and truncated `/tmp/evidence.jsonl`. The invariant is that at least one doctor
+        is on call.
+
+        Reproduce the write skew under REPEATABLE READ, then show SERIALIZABLE prevents it.
+
+        1. `source /tmp/harness.sh` and `hstart`.
+        2. Under REPEATABLE READ, both sessions BEGIN, each counts the on-call doctors (both see 2),
+           session A sets `alice` off call, session B sets `bob` off call, both COMMIT. Count the on-call
+           doctors and capture `cap skew oncall=<n> violated=<true|false>`, true when the count is 0.
+        3. Reset both doctors on call.
+        4. Under SERIALIZABLE, run the identical interleave. The second commit will be aborted. Capture
+           `cap ser abort=<true|false>` (true when `/tmp/b.out` contains `could not serialize access`),
+           and after that, count the on-call doctors and capture `cap ser oncall=<n> held=<true|false>`,
+           true when at least one is still on call.
+        5. `hstop`.
+      hints:
+        - "Begin a transaction at a level with a t1 \"BEGIN ISOLATION LEVEL REPEATABLE READ;\" and later \"BEGIN ISOLATION LEVEL SERIALIZABLE;\"."
+        - "The writes are to different rows, so use plain a t3 \"...\" and b t3 \"...\" -- neither one blocks; do not use b_block here."
+        - "Detect the abort from B's log: grep -q \"could not serialize access\" /tmp/b.out && cap ser abort=true || cap ser abort=false."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg psql -q -c "CREATE TABLE on_call (name text PRIMARY KEY, on_call boolean NOT NULL)"
+        docker exec -u postgres pg psql -q -c "INSERT INTO on_call VALUES ('alice', true), ('bob', true)"
+        cat > /tmp/harness.sh <<'HS'
+        CID=${CID:-pg}
+        set +m
+        hstart() {
+          rm -f /tmp/a.in /tmp/b.in /tmp/a.out /tmp/b.out
+          mkfifo /tmp/a.in /tmp/b.in
+          : > /tmp/a.out; : > /tmp/b.out
+          docker exec -i -e PGAPPNAME=sessA -u postgres "$CID" psql -X -q -At -v ON_ERROR_STOP=0 -d postgres >/tmp/a.out 2>&1 </tmp/a.in &
+          docker exec -i -e PGAPPNAME=sessB -u postgres "$CID" psql -X -q -At -v ON_ERROR_STOP=0 -d postgres >/tmp/b.out 2>&1 </tmp/b.in &
+          exec 3>/tmp/a.in
+          exec 4>/tmp/b.in
+          wait-for "docker exec -u postgres $CID psql -tAc \"select count(*) from pg_stat_activity where application_name in ('sessA','sessB')\" | grep -qx 2" --timeout 20
+        }
+        a() { printf '%s\n\\echo A_%s\n' "$2" "$1" >&3; wait-for "grep -qx A_$1 /tmp/a.out" --timeout 20; }
+        b() { printf '%s\n\\echo B_%s\n' "$2" "$1" >&4; wait-for "grep -qx B_$1 /tmp/b.out" --timeout 20; }
+        a_block() { printf '%s\n' "$1" >&3; waitlock sessA; }
+        b_block() { printf '%s\n' "$1" >&4; waitlock sessB; }
+        waitlock() { wait-for "docker exec -u postgres $CID psql -tAc \"select count(*) from pg_stat_activity where application_name='$1' and wait_event_type='Lock'\" | grep -qx 1" --timeout 20; }
+        a_sync() { printf '\\echo A_%s\n' "$1" >&3; wait-for "grep -qx A_$1 /tmp/a.out" --timeout 20; }
+        b_sync() { printf '\\echo B_%s\n' "$1" >&4; wait-for "grep -qx B_$1 /tmp/b.out" --timeout 20; }
+        hstop() {
+          exec 3>&- || true
+          exec 4>&- || true
+          docker exec -u postgres "$CID" psql -q -c "select pg_terminate_backend(pid) from pg_stat_activity where application_name in ('sessA','sessB')" >/dev/null 2>&1 || true
+          rm -f /tmp/a.in /tmp/b.in
+        }
+        HS
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "REPEATABLE READ let the write skew through (zero doctors on call)"
+          run: assert-evidence skew --where violated=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "SERIALIZABLE aborted the second transaction"
+          run: assert-evidence ser --where abort=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "under SERIALIZABLE the invariant held (at least one on call)"
+          run: assert-evidence ser --where held=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the table really has at least one doctor on call at the end"
+          run: docker exec -u postgres pg psql -tAc "SELECT count(*) >= 1 FROM on_call WHERE on_call"
+          expect: "t"
+          within: 20
+      solution: |
+        source /tmp/harness.sh
+        hstart
+        a t1 "BEGIN ISOLATION LEVEL REPEATABLE READ;"
+        b t1 "BEGIN ISOLATION LEVEL REPEATABLE READ;"
+        a t2 "SELECT 'A='||count(*) FROM on_call WHERE on_call;"
+        b t2 "SELECT 'B='||count(*) FROM on_call WHERE on_call;"
+        a t3 "UPDATE on_call SET on_call = false WHERE name = 'alice';"
+        b t3 "UPDATE on_call SET on_call = false WHERE name = 'bob';"
+        a t4 "COMMIT;"
+        b t4 "COMMIT;"
+        oncall=$(docker exec -u postgres pg psql -tAc "SELECT count(*) FROM on_call WHERE on_call")
+        [ "$oncall" -lt 1 ] && cap skew oncall="$oncall" violated=true || cap skew oncall="$oncall" violated=false
+        hstop
+        docker exec -u postgres pg psql -q -c "UPDATE on_call SET on_call = true"
+        hstart
+        a s1 "BEGIN ISOLATION LEVEL SERIALIZABLE;"
+        b s1 "BEGIN ISOLATION LEVEL SERIALIZABLE;"
+        a s2 "SELECT 'A='||count(*) FROM on_call WHERE on_call;"
+        b s2 "SELECT 'B='||count(*) FROM on_call WHERE on_call;"
+        a s3 "UPDATE on_call SET on_call = false WHERE name = 'alice';"
+        b s3 "UPDATE on_call SET on_call = false WHERE name = 'bob';"
+        a s4 "COMMIT;"
+        b s4 "COMMIT;"
+        grep -q "could not serialize access" /tmp/b.out && cap ser abort=true || cap ser abort=false
+        oncall=$(docker exec -u postgres pg psql -tAc "SELECT count(*) FROM on_call WHERE on_call")
+        [ "$oncall" -ge 1 ] && cap ser oncall="$oncall" held=true || cap ser oncall="$oncall" held=false
+        hstop
+
+    - id: p-measure-cost
+      title: "Put a number on the cost of SERIALIZABLE"
+      goal: |
+        The setup has started Postgres in a container `pg`, initialised pgbench's tables with
+        `pgbench -i -s 1`, written two read-modify-write scripts to the container -- `/tmp/hot_rc.sql`
+        (opens with BEGIN ISOLATION LEVEL READ COMMITTED) and `/tmp/hot_ser.sql` (opens with BEGIN
+        ISOLATION LEVEL SERIALIZABLE), each reading row `aid = 1` and then updating it -- and truncated
+        `/tmp/evidence.jsonl`.
+
+        Measure what the stronger level costs on a contended hot row.
+
+        1. Run pgbench with 8 clients over `/tmp/hot_rc.sql` using `--failures-detailed`, and pull the
+           serialization-failure count out of the summary.
+        2. Run the same over `/tmp/hot_ser.sql` and pull its serialization-failure count.
+        3. Capture `cap levels rc_failures=<n> ser_failures=<m> ordered=<true|false>`, where `ordered` is
+           true when READ COMMITTED had zero serialization failures and SERIALIZABLE had more than zero.
+
+        Assert the ordering, never the exact count, which varies run to run.
+      hints:
+        - "Run a script with docker exec -u postgres pg pgbench -n -c 8 -j 4 -t 200 --failures-detailed -f /tmp/hot_rc.sql postgres 2>&1."
+        - "The summary line reads like 'number of serialization failures: 37 (3.700%)'; isolate the count with grep -i 'serialization failures' | grep -oE '[0-9]+' | head -1."
+        - "A count can be empty if the line is absent; default it to 0 with ${rc:-0} before comparing."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg pgbench -i -s 1 -q postgres >/dev/null 2>&1
+        docker exec -u postgres pg sh -lc "printf '%s\n' 'BEGIN ISOLATION LEVEL READ COMMITTED;' 'SELECT abalance FROM pgbench_accounts WHERE aid = 1;' 'UPDATE pgbench_accounts SET abalance = abalance + 1 WHERE aid = 1;' 'END;' > /tmp/hot_rc.sql"
+        docker exec -u postgres pg sh -lc "printf '%s\n' 'BEGIN ISOLATION LEVEL SERIALIZABLE;' 'SELECT abalance FROM pgbench_accounts WHERE aid = 1;' 'UPDATE pgbench_accounts SET abalance = abalance + 1 WHERE aid = 1;' 'END;' > /tmp/hot_ser.sql"
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the failure ordering was captured: READ COMMITTED zero, SERIALIZABLE more than zero"
+          run: assert-evidence levels --where ordered=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "READ COMMITTED recorded zero serialization failures"
+          run: assert-evidence levels --where rc_failures=0 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        rc=$(docker exec -u postgres pg pgbench -n -c 8 -j 4 -t 200 --failures-detailed -f /tmp/hot_rc.sql postgres 2>&1 | grep -i "serialization failures" | grep -oE '[0-9]+' | head -1)
+        se=$(docker exec -u postgres pg pgbench -n -c 8 -j 4 -t 200 --failures-detailed -f /tmp/hot_ser.sql postgres 2>&1 | grep -i "serialization failures" | grep -oE '[0-9]+' | head -1)
+        rc=${rc:-0}
+        se=${se:-0}
+        if [ "$rc" = "0" ] && [ "$se" -gt 0 ]; then
+          cap levels rc_failures="$rc" ser_failures="$se" ordered=true
+        else
+          cap levels rc_failures="$rc" ser_failures="$se" ordered=false
+        fi

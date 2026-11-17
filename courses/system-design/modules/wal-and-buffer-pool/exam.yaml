@@ -1,0 +1,531 @@
+id: wal-and-buffer-pool-exam
+title: "[[wal-and-buffer-pool]] exam: The WAL and the buffer pool"
+intro: |
+  This module runs PostgreSQL to watch a committed write become durable in the log before its data page
+  is written, to measure a cold scan turning warm in the buffer pool, and to checkpoint the log and then
+  crash and recover. The practical part rebuilds those labs: it proves the log outruns the page, that a
+  warm scan reads nothing from disk, and that a checkpoint moves the recovery start forward while crash
+  recovery restores a row whose page never reached disk.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-torn-page
+    question: 'You edit a data page in place and write it back, and the power fails partway through the write. What is on disk afterwards?'
+    options:
+      - text: 'A torn page: the first sectors updated, the rest stale, a checksum that matches nothing -- the write was not atomic, so the page is now corrupt rather than either the old or the new version'
+        correct: true
+      - 'The old page, intact, because a half-written page is rejected and discarded by the disk'
+      - 'The new page, intact, because the OS buffers the whole page and writes it atomically'
+      - 'Nothing: an interrupted page write leaves the sector blank'
+    explain: 'A disk writes sectors, not whole pages, and power can fail between them, so an interrupted page write leaves a structurally broken page the engine cannot parse. That undetectable corruption is exactly what the write-ahead log exists to prevent.'
+
+  - id: e-wal-rule
+    question: 'What exactly does the write-ahead rule require?'
+    options:
+      - text: 'The log record describing a page change must reach durable storage before the changed page itself is written to disk'
+        correct: true
+      - 'Every data page must be written to disk before the transaction that changed it may commit'
+      - 'The log and the data page must be written together in a single atomic disk operation'
+      - 'The data page must be written first, and the log record kept only as a backup copy'
+    explain: 'The rule orders two writes: log first and durable, page afterwards and lazily. That ordering lets the page lag arbitrarily behind, because the log always holds enough to redo any change whose page write has not happened or was torn by a crash.'
+
+  - id: e-why-log
+    question: 'Why is appending to the WAL and fsyncing it cheaper and safer than writing the changed data pages in place at commit?'
+    options:
+      - text: 'The log is one sequential file, so a commit is one ordered append plus one fsync, and a half-written final record is small, checksummed and detectable -- whereas scattered page writes are random I/O and a torn page is undetectable corruption'
+        correct: true
+      - 'The log is kept in memory only, so it never needs an fsync at all'
+      - 'Data pages are larger than the disk can write, while log records are not'
+      - 'Writing pages in place cannot be made durable under any circumstances'
+    explain: 'Two wins travel together. Speed: one sequential log fsync replaces many random page fsyncs, and the page writes are deferred and batched. Safety: a small checksummed record torn by a crash is discarded, while a large page torn mid-write is silently corrupt.'
+
+  - id: e-commit-returns
+    question: '`COMMIT` has just returned with `synchronous_commit` on. What is true about where your change lives?'
+    options:
+      - text: 'The change is durable in the WAL on disk, but the data page holding the row may still be dirty in memory and not yet written to the data file'
+        correct: true
+      - 'Both the WAL record and the data page have been fsynced to disk'
+      - 'Only the data page is on disk; the WAL record is flushed later in the background'
+      - 'Nothing is on disk yet; durability happens at the next checkpoint'
+    explain: 'With synchronous_commit on, COMMIT does not return until the WAL up to its commit record is fsynced, so the change is durable in the log. The data page is a separate, lazily written thing, typically still dirty right after commit -- which pg_buffercache shows until a CHECKPOINT cleans it.'
+
+  - id: e-lsn-stable
+    question: 'Why should you never assert that an LSN equals a specific number across runs?'
+    options:
+      - text: 'An LSN is a byte offset into the log that only ever grows and differs run to run; the stable fact is the relationship between two positions -- that the log grew across a committed write'
+        correct: true
+      - 'LSNs are random 64-bit values with no meaning, so comparing them is pointless'
+      - 'An LSN resets to zero at every checkpoint, so it is never stable'
+      - 'LSNs are only valid inside one transaction and expire when it commits'
+    explain: 'The exact LSN, the exact byte count and the dirty-page count all wobble with the version and the box. What does not wobble is that a committed write makes the log grow and leaves its page dirty, so you capture two positions and assert the relationship.'
+
+  - id: e-wal-diff
+    question: 'What does `pg_wal_lsn_diff(after, before)` give you?'
+    options:
+      - text: 'The number of bytes of WAL between the two positions, which is positive when `after` is the later position'
+        correct: true
+      - 'The number of transactions committed between the two positions'
+      - 'The wall-clock seconds between the two commits'
+      - 'The number of data pages flushed between the two positions'
+    explain: 'An LSN is a byte offset into the logical log, so subtracting two LSNs gives the bytes written between them. A committed insert produced a heap record and a commit record, so the diff is their combined size -- a positive number proving the log grew.'
+
+  - id: e-redo-idempotent
+    question: 'During recovery the engine replays the log forward. Why can it safely replay a record whose change might already be on the page?'
+    options:
+      - text: 'Each page records the LSN of the last record applied to it, so redo compares LSNs and skips any record already reflected -- making replay idempotent even if recovery is itself interrupted and restarted'
+        correct: true
+      - 'The engine deletes every data page before recovery, so no change can already be present'
+      - 'Log records are removed as soon as their page is written, so a replayed record is never a duplicate'
+      - 'Recovery runs each record inside a transaction that rolls back on conflict'
+    explain: 'Redo must be idempotent because a crash can happen partway through recovery. Postgres stamps each page with the LSN of the last record applied, and redo applies a record only if the page is behind, so replaying twice yields the same result as replaying once.'
+
+  - id: e-data-file-cache
+    question: 'For durability, which is the authoritative copy of a change -- the data file or the WAL?'
+    options:
+      - text: 'The WAL: the data files are a lazily maintained cache of the log''s cumulative effect, allowed to lag and even hold torn pages, because the log can always rebuild them'
+        correct: true
+      - 'The data file, because it holds the row in its final on-disk form'
+      - 'Neither; durability lives only in the buffer pool until a checkpoint'
+      - 'Both equally, since they are always kept in sync at commit'
+    explain: 'Durability is a property of the log, not the page. The data file is derived from the log''s effect and may be arbitrarily behind, which is why a backup or replica taken without the WAL is an inconsistent snapshot.'
+
+  - id: e-bp-hit-miss
+    question: 'What is the difference between a buffer pool hit and a miss, and why does the hit rate dominate performance?'
+    options:
+      - text: 'A hit finds the page already in the pool and touches no disk; a miss must read the page from disk into a frame. Because a disk read is orders of magnitude slower than memory, a small drop in hit rate multiplies disk traffic and latency'
+        correct: true
+      - 'A hit reads from disk and a miss reads from memory; the hit rate matters because disk is faster'
+      - 'A hit and a miss both read from disk, but a hit reads fewer bytes'
+      - 'A miss is a query error; the hit rate is the fraction of queries that succeed'
+    explain: 'A hit is served from memory; a miss pays a disk read, roughly 10^5 to 10^7 times slower. Going from a 99.9% to a 95% hit rate turns one disk access per thousand into fifty, which is why sizing the pool so the hot set fits is the first lever you reach for.'
+
+  - id: e-bp-second-scan
+    question: 'You scan a table right after restarting the server, then scan it again. The first scan''s `heap_blks_read` is 300 and `heap_blks_hit` is 0; after the second, `heap_blks_read` is still 300 and `heap_blks_hit` is 300. What happened?'
+    options:
+      - text: 'The restart emptied the pool, so the first scan read all 300 pages from disk and warmed it; the second found all 300 resident and read nothing from disk, so the read count held while the hit count rose'
+        correct: true
+      - 'The second scan re-read every page from disk, which is why both counters are 300'
+      - 'The counters are per-scan, so the second scan read 300 from the pool and 0 from disk'
+      - 'The OS cached the table on disk, so neither scan touched the pool'
+    explain: 'The counters are cumulative, not per-scan. heap_blks_read staying at 300 means the second scan added zero disk reads; heap_blks_hit rising from 0 to 300 means it served all 300 from the pool. The restart was what made the first scan cold.'
+
+  - id: e-bp-restart
+    question: 'Why does the lab restart the server to observe a cold scan?'
+    options:
+      - text: 'The buffer pool is memory, so a restart empties it while leaving the table safely on disk; the first scan afterwards must read the pages back in, which is the cold state there is otherwise no way to see'
+        correct: true
+      - 'A restart deletes the table''s statistics so the planner must re-scan it'
+      - 'A restart compacts the table on disk, which is what makes the scan slow'
+      - 'A restart is the only way to drop an index that was warming the pool'
+    explain: 'Right after creating and populating a table its pages are already in the pool, so every read is a hit. Clearing shared_buffers with a restart leaves the table on disk but forces the next scan to fault every page in.'
+
+  - id: e-bp-dirty-evict
+    question: 'Why can a read miss sometimes cause a disk write?'
+    options:
+      - text: 'The pool is full, so the miss must evict a page to free a frame; if the victim is dirty it must be written back before its frame can be reused, so the read triggers a write'
+        correct: true
+      - 'Reading a page always updates its last-access timestamp on disk, which is a write'
+      - 'A miss logs an error to disk, and that log write is the write you see'
+      - 'Reads and writes are the same operation at the disk level, so one always implies the other'
+    explain: 'A clean victim can be dropped because disk already holds an identical copy, but a dirty victim holds an un-flushed change, so it must be written first. That is why read latency can quietly depend on how much dirty data eviction stumbles into.'
+
+  - id: e-bp-bgwriter
+    question: 'Why do databases run a background writer and checkpointer that flush dirty pages ahead of time, instead of letting eviction write them out as needed?'
+    options:
+      - text: 'So that when a miss needs a frame its victim is usually already clean and droppable, keeping the write work off the read path and out of query latency'
+        correct: true
+      - 'Because eviction is not allowed to write to disk at all'
+      - 'To keep the pool permanently empty so every read is predictable'
+      - 'Because dirty pages are never written unless a background process does it'
+    explain: 'If eviction were the only thing that flushed dirty pages, a read that picked a dirty victim would stall behind a write. Trickling dirty pages out in advance keeps victims clean, moving the write work off the latency-sensitive read path.'
+
+  - id: e-bp-working-set
+    question: 'A 20 GB database runs fine on a 4 GB buffer pool. Why, and what is the pool actually holding?'
+    options:
+      - text: 'The pool is a working-set cache: it needs to hold only the hot set -- the pages real queries keep touching -- not the whole database, and 4 GB is enough as long as that hot set fits'
+        correct: true
+      - 'The pool compresses the database fivefold, so 20 GB fits in 4 GB'
+      - 'The pool holds the whole database; the other 16 GB lives in the OS cache'
+      - 'The pool holds only indexes, which are always under 4 GB'
+    explain: 'A buffer pool is fixed size and holds the pages you are using, not every page that exists. The art of sizing it is making the hot set fit; giving too much RAM to the pool starves the OS and the rest of the system.'
+
+  - id: e-bp-coldcache
+    question: 'Why is a freshly failed-over or restarted replica slow for the first few minutes even on identical hardware?'
+    options:
+      - text: 'Its buffer pool is empty, so it serves every query from disk until the hot set is pulled back in; serious deployments pre-warm the pool before sending it production traffic'
+        correct: true
+      - 'Its WAL has to be replayed from the beginning before it can serve reads'
+      - 'Its statistics are stale, so the planner picks sequential scans for a while'
+      - 'Its disk is slower because the data was just copied onto it'
+    explain: 'The cold cache is an empty pool. Every query pays disk reads until the pages it needs are resident, which is why pre-warming -- replaying a representative read workload or restoring the resident page set -- matters before taking traffic.'
+
+  - id: e-cr-why-checkpoint
+    question: 'Without checkpoints, what two problems does a write-ahead log have?'
+    options:
+      - text: 'The log grows without bound because nothing lets old segments be discarded, and crash recovery must replay from the very beginning because nothing records how far the data files have caught up'
+        correct: true
+      - 'The log cannot be fsynced, and commits are therefore not durable'
+      - 'The log records stop being idempotent, so replay corrupts the data'
+      - 'The buffer pool cannot evict pages, so it fills up and the server stalls'
+    explain: 'A checkpoint solves both at once: by flushing all dirty pages and recording that the data files are caught up to a log position, it makes earlier WAL unnecessary (so segments recycle) and gives recovery a place to start other than the beginning.'
+
+  - id: e-cr-redo-location
+    question: 'You read `Latest checkpoint''s REDO location` from pg_controldata, run `CHECKPOINT`, and read it again. It is a larger LSN. What does that mean?'
+    options:
+      - text: 'The checkpoint flushed the dirty pages and recorded a new, later point recovery would start from, so a crash now replays less of the log and older WAL can be recycled'
+        correct: true
+      - 'The database grew, so the log file is bigger on disk'
+      - 'The checkpoint failed, because a successful one leaves the redo location unchanged'
+      - 'The LSN is random and the increase is meaningless'
+    explain: 'The REDO location is the earliest record recovery must replay. A checkpoint writes every dirty page out and stamps the control file with a redo point at the current position, so a larger value means recovery would start later and the WAL before it is free to recycle.'
+
+  - id: e-cr-freq
+    question: 'What is the trade-off in how often a database checkpoints?'
+    options:
+      - text: 'Checkpoint rarely and recovery is slow because there is a long log to replay; checkpoint often and you pay a steady stream of page writes even without memory pressure, losing the batching that made deferred writes cheap'
+        correct: true
+      - 'Checkpoint often and commits become slower; checkpoint rarely and they become faster'
+      - 'More frequent checkpoints make reads slower; less frequent ones make reads faster'
+      - 'There is no trade-off; more frequent checkpoints are strictly better'
+    explain: 'The tunables balance the two: Postgres checkpoints on a timer or a WAL-size threshold and spreads each checkpoint''s writes across the interval so the flush is a trickle rather than a spike.'
+
+  - id: e-cr-row-survives
+    question: 'A row was committed, then the server was hard-killed before any checkpoint wrote its page to disk. After restart the row is present. How?'
+    options:
+      - text: 'Its change was in the WAL, fsynced before the commit returned; crash recovery replayed that record forward from the last checkpoint and rebuilt the page the crash had lost'
+        correct: true
+      - 'The data page was secretly written to disk at commit time after all'
+      - 'The operating system kept the dirty page in its cache across the crash'
+      - 'The row was re-created from a backup taken automatically at the crash'
+    explain: 'This is the module''s payoff. synchronous_commit fsyncs the commit record before COMMIT returns, so the change is durable in the log even though the dirty page was discarded by the kill. Recovery replays from the last checkpoint''s redo location and rebuilds the page from the record.'
+
+  - id: e-cr-kill
+    question: 'Why does the lab crash the server with `docker kill` rather than `docker stop`?'
+    options:
+      - text: '`docker kill` sends SIGKILL, which cannot be caught, so Postgres dies instantly with no chance to flush anything -- the software equivalent of pulling the power, which is what leaves dirty pages lost'
+        correct: true
+      - '`docker kill` removes the container, so the data directory is reset'
+      - '`docker stop` is slower, so `docker kill` just saves time'
+      - '`docker kill` corrupts the WAL on purpose to test the checksums'
+    explain: 'A clean stop would flush dirty pages and write a shutdown checkpoint, leaving nothing to recover. SIGKILL gives no chance to flush, so the sentinel''s dirty page is genuinely lost and only the WAL can restore it.'
+
+  - id: e-cr-cluster-state
+    question: 'After a hard kill and restart, what does pg_controldata report for the cluster state, and what does the server do before accepting connections?'
+    options:
+      - text: 'It reads that the cluster was not properly shut down and enters automatic crash recovery, replaying the WAL from the last checkpoint, before it opens for connections'
+        correct: true
+      - 'It reads `in production` and opens immediately, since the kill changed nothing'
+      - 'It refuses to start and requires a manual restore from backup'
+      - 'It rebuilds every index from scratch before opening'
+    explain: 'A clean shutdown leaves the state `shut down` with nothing to replay; a crash leaves `not properly shut down`, so startup runs redo from the last checkpoint before opening. A restart that runs recovery is the system doing its job, not a bug.'
+
+  - id: e-cr-redo-undo
+    question: 'ARIES recovery has a redo phase and an undo phase. Why is PostgreSQL''s recovery almost entirely redo, with no separate undo pass?'
+    options:
+      - text: 'Its multi-version storage never overwrites a row, so an uncommitted transaction''s work is just row versions no committed transaction can see; visibility rules hide them and VACUUM reclaims them, so there is nothing to roll back'
+        correct: true
+      - 'PostgreSQL does not support rolling back transactions at all'
+      - 'PostgreSQL replays the log backward, which combines redo and undo into one pass'
+      - 'Undo is unnecessary because PostgreSQL never has uncommitted transactions at a crash'
+    explain: 'Redo makes the pages match the log; undo erases uncommitted work. An in-place engine like InnoDB needs both. Postgres writes a new version instead of overwriting, so a crashed transaction''s changes are simply invisible versions VACUUM later reclaims -- redo rebuilds the pages and there is no in-place overwrite to undo.'
+
+  - id: e-pool-gap
+    question: 'Where does the gap between log-durable and page-durable physically live?'
+    options:
+      - text: 'In the dirty pages of the buffer pool: committed changes that are durable in the WAL but not yet written to the data file, which is exactly what the checkpointer and recovery exist to handle'
+        correct: true
+      - 'In the WAL segment files, which hold changes the data file has already absorbed'
+      - 'In the control file, which stores the rows until a checkpoint moves them'
+      - 'On the client, which holds the change until the server confirms the page write'
+    explain: 'A dirty page is a committed change that is safe in the log but not yet in the data file. That is why the checkpointer carefully flushes them and why recovery has anything to do -- the pool is where the two durability milestones diverge.'
+
+  - id: e-checkpoint-bounds
+    question: 'A checkpoint is said to bound two things at once. Which two?'
+    options:
+      - text: 'The size of the log (earlier segments can be recycled once their changes are on disk) and the time to recover from it (recovery starts at the last checkpoint, not the beginning)'
+        correct: true
+      - 'The size of the buffer pool and the number of connections the server accepts'
+      - 'The commit latency and the number of indexes a table may have'
+      - 'The disk space of the data files and the memory used by the planner'
+    explain: 'By recording that the data files are caught up to a log position, the checkpoint lets the WAL before it be discarded and gives recovery a late starting point. One mechanism bounds both the log''s growth and the recovery time.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start PostgreSQL in the background, named `pg`, with password `pw`, from the `postgres:17-alpine` image.'
+    accept:
+      - docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine
+    pattern: '^docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine$'
+    explain: 'The server is detached with -d so the command returns; the module pins the alpine tag for its Postgres labs.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 60 seconds for Postgres to accept connections, polling with pg_isready rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec -u postgres pg pg_isready -q"'
+    pattern: '^wait-for ("docker exec -u postgres pg pg_isready -q" --timeout 60|--timeout 60 "docker exec -u postgres pg pg_isready -q")$'
+    explain: 'pg_isready returns success only once the server answers, so wait-for polls it and fails loudly if the server never comes up, instead of racing a fixed sleep.'
+
+  - id: e-cmd-buffercache
+    kind: command
+    question: 'Create the `pg_buffercache` extension so you can look inside the buffer pool.'
+    accept:
+      - docker exec -u postgres pg psql -q -c "CREATE EXTENSION IF NOT EXISTS pg_buffercache"
+    pattern: '^docker exec -u postgres pg psql -q -c "CREATE EXTENSION IF NOT EXISTS pg_buffercache"$'
+    explain: 'pg_buffercache exposes one row per buffer frame, including whether a relation''s pages are dirty, which is how the lab sees a committed change still sitting unwritten.'
+
+  - id: e-cmd-current-lsn
+    kind: command
+    question: 'Read the current WAL write position as a bare value from the `pg` database.'
+    accept:
+      - docker exec -u postgres pg psql -tAc "SELECT pg_current_wal_lsn()"
+    pattern: '^docker exec -u postgres pg psql -tAc "SELECT pg_current_wal_lsn\(\)"$'
+    explain: 'pg_current_wal_lsn reports the write position of the log; -tA strips headers and alignment so the LSN comes back bare for a shell variable.'
+
+  - id: e-cmd-checkpoint
+    kind: command
+    question: 'Force a checkpoint so every dirty page is written to the data files now.'
+    accept:
+      - docker exec -u postgres pg psql -q -c "CHECKPOINT"
+    pattern: '^docker exec -u postgres pg psql -q -c "CHECKPOINT"$'
+    explain: 'CHECKPOINT flushes all dirty pages and writes a checkpoint record, which drops the dirty-page count to zero and advances the redo location.'
+
+  - id: e-cmd-restart
+    kind: command
+    question: 'Restart the server to empty the buffer pool before the cold scan.'
+    accept:
+      - docker restart pg
+    pattern: '^docker restart pg$'
+    explain: 'The pool is memory, so a restart clears it while leaving the table on disk; the next scan must read every page back in.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'Crash the server with a hard kill that cannot be caught, the way the lab simulates pulling the power.'
+    accept:
+      - docker kill pg
+    pattern: '^docker kill pg$'
+    explain: 'docker kill sends SIGKILL, so Postgres dies instantly with no chance to flush, discarding every dirty page in the buffer pool.'
+
+  - id: e-cmd-start
+    kind: command
+    question: 'Bring the crashed server back up so it runs automatic crash recovery on startup.'
+    accept:
+      - docker start pg
+    pattern: '^docker start pg$'
+    explain: 'On start Postgres reads the control file, sees the cluster was not shut down cleanly, and replays the WAL from the last checkpoint before accepting connections.'
+
+  - id: e-cmd-controldata
+    kind: command
+    question: 'Read the control file to find the checkpoint''s redo location and the cluster state.'
+    accept:
+      - docker exec -u postgres pg pg_controldata /var/lib/postgresql/data
+    pattern: '^docker exec -u postgres pg pg_controldata /var/lib/postgresql/data$'
+    explain: 'pg_controldata prints the recovery state, including Latest checkpoint''s REDO location and the cluster state, which reads in production while running and not properly shut down after a crash.'
+
+  - id: e-cmd-rm-pg
+    kind: command
+    question: 'Tear the Postgres lab down before the next item, removing it even though it is running.'
+    accept:
+      - docker rm -f pg
+    pattern: '^docker rm -f pg$'
+    explain: 'The course runs one heavy system at a time; -f removes the running container so the next lab starts clean.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s Postgres labs and captures the transient positions as
+    evidence, so the checks assert the invariant -- the log grew, the warm scan read nothing, the redo
+    point advanced and the row survived -- rather than a version-dependent LSN or page count.
+  setup: docker pull -q postgres:17-alpine
+  tasks:
+    - id: p-wal-log-before-page
+      title: "Watch the log outrun the page"
+      goal: |
+        The setup has started PostgreSQL in a container named `pg`, created the `pg_buffercache`
+        extension and an empty table `ledger (id int primary key, amount int)`, and truncated
+        `/tmp/evidence.jsonl`.
+
+        Prove that a committed write is durable in the log before it is durable in its page.
+
+        1. Record the current WAL position with `pg_current_wal_lsn()` and capture it as
+           `cap wal pos=before lsn=<value>`.
+        2. Commit one `INSERT INTO ledger VALUES (1, 100)`.
+        3. Record the WAL position again and capture `cap wal pos=after lsn=<value>`.
+        4. Compute the bytes between the two positions with `pg_wal_lsn_diff` and capture
+           `cap verdict wal_grew=<true|false>`, true when the difference is greater than zero.
+        5. Without running a checkpoint, ask `pg_buffercache` how many pages of `ledger` are dirty and
+           capture `cap verdict page_still_dirty=<true|false>`, true when that count is greater than zero.
+
+        The LSN values are transient and version-dependent, so capture them and assert the relationship,
+        never a fixed number.
+      hints:
+        - "Run SQL with `docker exec -u postgres pg psql -tAc \"...\"`; -tA strips headers so you get the bare value."
+        - "Hold the before-LSN in a shell variable, insert, then read the after-LSN; `pg_wal_lsn_diff('$AFTER','$BEFORE')` is the byte count."
+        - "`SELECT count(*) FROM pg_buffercache WHERE relfilenode = pg_relation_filenode('ledger'::regclass) AND isdirty` counts this table''s dirty pages; do NOT run CHECKPOINT first."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg psql -q -c "CREATE EXTENSION IF NOT EXISTS pg_buffercache"
+        docker exec -u postgres pg psql -q -c "CREATE TABLE ledger (id int PRIMARY KEY, amount int)"
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the before position was captured"
+          run: assert-evidence wal --where pos=before >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the after position was captured"
+          run: assert-evidence wal --where pos=after >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the committed write made the log grow"
+          run: assert-evidence verdict --where wal_grew=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the page it changed is still dirty, unwritten to disk"
+          run: assert-evidence verdict --where page_still_dirty=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        PSQL="docker exec -u postgres pg psql -tAc"
+        BEFORE=$($PSQL "SELECT pg_current_wal_lsn()")
+        cap wal pos=before lsn="$BEFORE"
+        docker exec -u postgres pg psql -q -c "INSERT INTO ledger VALUES (1, 100)"
+        AFTER=$($PSQL "SELECT pg_current_wal_lsn()")
+        cap wal pos=after lsn="$AFTER"
+        BYTES=$($PSQL "SELECT pg_wal_lsn_diff('$AFTER', '$BEFORE')")
+        grew=$(awk -v d="$BYTES" 'BEGIN{print (d>0)?"true":"false"}')
+        cap verdict wal_grew="$grew"
+        DIRTY=$($PSQL "SELECT count(*) FROM pg_buffercache WHERE relfilenode = pg_relation_filenode('ledger'::regclass) AND isdirty")
+        dirty=$(awk -v d="$DIRTY" 'BEGIN{print (d>0)?"true":"false"}')
+        cap verdict page_still_dirty="$dirty"
+
+    - id: p-bp-cold-then-warm
+      title: "Cold scan, then warm"
+      goal: |
+        The setup has started PostgreSQL in a container named `pg`, created `pg_buffercache`, built a
+        table `big` with 50000 rows, reset statistics, and restarted the server so the buffer pool starts
+        empty. `/tmp/evidence.jsonl` is truncated.
+
+        Prove that the first scan reads from disk and the second is served entirely from the pool.
+
+        1. Run `SELECT count(*) FROM big` once (the cold scan). Read `heap_blks_read` and `heap_blks_hit`
+           for `big` from `pg_statio_user_tables` and capture `cap scan phase=cold read=<r> hit=<h>`.
+        2. Run the same scan again (the warm scan). Read the two counters again and capture
+           `cap scan phase=warm read=<r> hit=<h>`.
+        3. Capture `cap verdict cold_read_disk=<true|false>`, true when the cold scan''s `heap_blks_read`
+           is greater than zero.
+        4. Capture `cap verdict warm_from_pool=<true|false>`, true when the warm scan added no disk reads
+           (the warm `heap_blks_read` equals the cold one) and added hits (the warm `heap_blks_hit` is
+           greater than the cold one).
+
+        The counters are cumulative, so the warm read total staying equal to the cold total means the
+        warm scan itself read nothing from disk. Assert the relationship, never a specific count.
+      hints:
+        - "Read both counters at once: `docker exec -u postgres pg psql -tAF'|' -c \"SELECT heap_blks_read, heap_blks_hit FROM pg_statio_user_tables WHERE relname='big'\"` gives `r|h`."
+        - "pg_statio is cumulative, so take a reading after the cold scan and another after the warm scan; the warm read count minus the cold read count is what the warm scan itself read."
+        - "Build each verdict with awk comparing the two readings, then cap it; assert-evidence reads the capture, never a live scan."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg psql -q -c "CREATE EXTENSION IF NOT EXISTS pg_buffercache"
+        docker exec -u postgres pg psql -q -c "CREATE TABLE big AS SELECT g AS id, repeat('x', 200) AS payload FROM generate_series(1, 50000) g"
+        docker exec -u postgres pg psql -q -c "SELECT pg_stat_reset()"
+        docker restart pg >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the cold scan was captured"
+          run: assert-evidence scan --where phase=cold >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the warm scan was captured"
+          run: assert-evidence scan --where phase=warm >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the cold scan read pages from disk"
+          run: assert-evidence verdict --where cold_read_disk=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the warm scan was served entirely from the pool"
+          run: assert-evidence verdict --where warm_from_pool=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        read_io() { docker exec -u postgres pg psql -tAF'|' -c "SELECT heap_blks_read, heap_blks_hit FROM pg_statio_user_tables WHERE relname='big'"; }
+        docker exec -u postgres pg psql -q -c "SELECT count(*) FROM big"
+        COLD=$(read_io); cr=${COLD%%|*}; ch=${COLD##*|}
+        cap scan phase=cold read="$cr" hit="$ch"
+        docker exec -u postgres pg psql -q -c "SELECT count(*) FROM big"
+        WARM=$(read_io); wr=${WARM%%|*}; wh=${WARM##*|}
+        cap scan phase=warm read="$wr" hit="$wh"
+        coldread=$(awk -v r="$cr" 'BEGIN{print (r>0)?"true":"false"}')
+        cap verdict cold_read_disk="$coldread"
+        warmpool=$(awk -v wr="$wr" -v cr="$cr" -v wh="$wh" -v ch="$ch" 'BEGIN{print (wr==cr && wh>ch)?"true":"false"}')
+        cap verdict warm_from_pool="$warmpool"
+
+    - id: p-cr-checkpoint-and-crash
+      title: "Checkpoint the log, then crash and recover"
+      goal: |
+        The setup has started PostgreSQL in a container named `pg` and created a table `recov (id int
+        primary key, note text)` with 100 committed rows. `/tmp/evidence.jsonl` is truncated.
+
+        Prove a checkpoint moves the recovery start forward, and that crash recovery restores a committed
+        row whose page never reached disk.
+
+        1. Read `Latest checkpoint's REDO location` from `pg_controldata /var/lib/postgresql/data` and
+           capture it as `cap redo phase=before lsn=<value>`.
+        2. Run `CHECKPOINT`, read the REDO location again, and capture `cap redo phase=after lsn=<value>`.
+        3. Capture `cap verdict redo_advanced=<true|false>`, true when the after-LSN is greater than the
+           before-LSN (compare them with `pg_wal_lsn_diff`).
+        4. Insert a committed sentinel `INSERT INTO recov VALUES (999, 'survives the crash')`. Do NOT run
+           a checkpoint after it.
+        5. Crash the server with `docker kill pg`, restart it with `docker start pg`, and wait for it to
+           accept connections again.
+        6. Capture `cap verdict row_survived=<true|false>`, true when `SELECT count(*) FROM recov WHERE
+           id=999` is 1 after recovery.
+        7. Capture `cap verdict recovered_from_log=<true|false>`, true when `docker logs pg` contains a
+           line matching `not properly shut down` or `redo`.
+
+        Every assertion is a relationship or a presence, never a specific LSN or an exact log string.
+      hints:
+        - "Extract the LSN with awk: `... | grep 'REDO location' | awk '{print $NF}'` gives the bare LSN."
+        - "Compare two LSNs in SQL: `docker exec -u postgres pg psql -tAc \"SELECT pg_wal_lsn_diff('$AFTER','$BEFORE')\"` is positive when after is larger."
+        - "docker kill sends SIGKILL; after docker start, poll with `wait-for \"docker exec -u postgres pg pg_isready -q\" --timeout 60` before querying."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg psql -q -c "CREATE TABLE recov (id int PRIMARY KEY, note text)"
+        docker exec -u postgres pg psql -q -c "INSERT INTO recov SELECT g, 'row ' || g FROM generate_series(1, 100) g"
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the redo location before the checkpoint was captured"
+          run: assert-evidence redo --where phase=before >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the checkpoint moved the redo start forward"
+          run: assert-evidence verdict --where redo_advanced=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the committed row survived the crash"
+          run: assert-evidence verdict --where row_survived=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the server log shows recovery ran"
+          run: assert-evidence verdict --where recovered_from_log=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the row is actually present after recovery"
+          run: docker exec -u postgres pg psql -tAc "SELECT note FROM recov WHERE id = 999"
+          expect: "survives the crash"
+          within: 20
+      solution: |
+        redo_lsn() { docker exec -u postgres pg pg_controldata /var/lib/postgresql/data | grep "REDO location" | awk '{print $NF}'; }
+        BEFORE=$(redo_lsn)
+        cap redo phase=before lsn="$BEFORE"
+        docker exec -u postgres pg psql -q -c "CHECKPOINT"
+        AFTER=$(redo_lsn)
+        cap redo phase=after lsn="$AFTER"
+        DIFF=$(docker exec -u postgres pg psql -tAc "SELECT pg_wal_lsn_diff('$AFTER', '$BEFORE')")
+        adv=$(awk -v d="$DIFF" 'BEGIN{print (d>0)?"true":"false"}')
+        cap verdict redo_advanced="$adv"
+        docker exec -u postgres pg psql -q -c "INSERT INTO recov VALUES (999, 'survives the crash')"
+        docker kill pg
+        docker start pg
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        CNT=$(docker exec -u postgres pg psql -tAc "SELECT count(*) FROM recov WHERE id = 999")
+        surv=$(awk -v c="$CNT" 'BEGIN{print (c==1)?"true":"false"}')
+        cap verdict row_survived="$surv"
+        if docker logs pg 2>&1 | grep -iqE "not properly shut down|redo"; then rec=true; else rec=false; fi
+        cap verdict recovered_from_log="$rec"

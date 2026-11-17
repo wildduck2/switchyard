@@ -1,0 +1,653 @@
+id: mysql-replication-and-proxysql-exam
+title: "[[mysql-replication-and-proxysql]] exam: MySQL replication and ProxySQL"
+intro: |
+  This module ships MySQL's logical binary log to a replica by GTID, puts ProxySQL in front to split
+  writes from reads, and teaches the proxy to route around a lagging replica. The practical part
+  rebuilds that cluster: it replicates a write and proves the two GTID sets match, splits a write from
+  a read through the proxy, and keeps a deliberately lagged replica out of the read pool.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-binlog-logical
+    question: 'What does a MySQL source send a replica, and how does it differ from what a PostgreSQL leader streams?'
+    options:
+      - text: 'A logical binary log -- the row changes each transaction made, applied through the replica''s own SQL layer -- so the copies are equivalent but need not be byte-identical, while Postgres ships the physical WAL and the follower is a byte-exact mirror'
+        correct: true
+      - 'The physical on-disk pages in a different file format, identical to Postgres except for the header'
+      - 'The raw SQL text of every statement, which the replica recompiles into a query plan'
+      - 'A periodic full snapshot of every table, which the replica swaps in wholesale'
+    explain: 'MySQL replicates the binary log, a logical record of the row changes a transaction made, which the replica applies through its own engine. Because the record is logical the replica only has to reach an equivalent state, so it can differ in layout, indexes, or even version. Postgres streaming ships the physical WAL, so the follower is byte-for-byte identical.'
+
+  - id: e-why-row
+    question: 'Why does this cluster run binlog_format = ROW rather than STATEMENT?'
+    options:
+      - text: 'ROW records the actual row images that changed, so a non-deterministic statement like UPDATE ... SET t = NOW() lands the exact same data on the replica no matter when it is applied'
+        correct: true
+      - 'ROW is smaller on disk than STATEMENT, so it replicates with less bandwidth'
+      - 'STATEMENT cannot carry DDL, so ROW is required for CREATE TABLE to replicate'
+      - 'ROW lets the replica apply transactions out of order for more throughput'
+    explain: 'A replica must reach the same state, not merely run the same words. STATEMENT re-executes the SQL text, so NOW(), RAND(), or a LIMIT without ORDER BY can land different data and diverge the copies. ROW records the exact before/after images and is deterministic. It is actually larger on disk; determinism is worth the cost.'
+
+  - id: e-gtid-solves
+    question: 'What does a GTID give you that a binlog file-and-position coordinate does not?'
+    options:
+      - text: 'A global name for the transaction (source_uuid:number) that means the same thing on every server, so a replica states its executed set and any source computes what it is missing -- failover becomes repointing, not translating offsets'
+        correct: true
+      - 'A compressed binlog that uses less network bandwidth'
+      - 'A way for a replica to skip transactions it decides it does not need'
+      - 'A guarantee that the replica never falls behind the source'
+    explain: 'File-and-position is a coordinate in one server''s binlog; after a failover the new source has its own files and offsets, and translating every replica''s position by hand is the fragile part. A GTID names the transaction itself, globally, so a replica announces its executed set and the source answers with exactly the missing transactions. Repointing just works.'
+
+  - id: e-two-threads
+    question: 'On the replica the I/O thread''s Retrieved_Gtid_Set is ahead of the applier''s Executed_Gtid_Set. What does that mean?'
+    options:
+      - text: 'The replica has received transactions into its relay log that the applier has not run yet -- that gap is the replication-lag window'
+        correct: true
+      - 'The replica is corrupt, because the two sets must always be equal'
+      - 'The replica has applied writes of its own the source has not seen'
+      - 'The source is about to promote this replica to writer'
+    explain: 'MySQL decouples receiving from applying: the I/O thread pulls the binlog into the relay log (growing Retrieved_Gtid_Set) and a separate applier runs it (growing Executed_Gtid_Set). When the applier trails, the replica has durably received transactions it has not yet made visible to readers -- the lag window. Seconds_Behind_Source estimates its size.'
+
+  - id: e-auto-position
+    question: 'The replica is connected with SOURCE_AUTO_POSITION = 1. What does that setting do?'
+    options:
+      - text: 'The replica announces its executed GTID set on connect and the source streams exactly the transactions it is missing -- no binlog file name or offset is involved'
+        correct: true
+      - 'It makes the replica automatically promote itself to source if the source goes down'
+      - 'It tells the replica to pick the nearest source by network latency'
+      - 'It positions the replica by a file and offset the source chooses automatically'
+    explain: 'Auto-positioning is the GTID magic: instead of naming a file and byte offset, the replica sends its gtid_executed set and the source works out everything after it. That is what makes repointing a replica at a new host a one-line change rather than offset arithmetic under pressure.'
+
+  - id: e-positions-invariant
+    question: 'Why does the task assert that source and replica hold the identical @@global.gtid_executed set, rather than reading Seconds_Behind_Source?'
+    options:
+      - text: 'Equal executed GTID sets is an exact, portable statement that the replica holds precisely what the source holds; Seconds_Behind_Source is only an estimate and jumps around under load'
+        correct: true
+      - 'Seconds_Behind_Source cannot be read from a replica, only from the source'
+      - 'The two GTID sets are always equal, so the assertion can never fail'
+      - 'Comparing the sets is faster than reading one status field'
+    explain: 'Because GTIDs are global names, two equal executed sets mean the replica has run exactly the transactions the source has -- an exact invariant you can compare across the whole topology. Seconds_Behind_Source is computed from event timestamps and can read 0 the instant an apply batch finishes even with more queued, so it is a routing threshold, not a precise staleness clock.'
+
+  - id: e-super-read-only
+    question: 'Why is the replica started with super_read_only = ON?'
+    options:
+      - text: 'It structurally refuses writes from everyone, including SUPER users, and reports read_only = ON -- which is the signal ProxySQL reads to classify the node as a reader'
+        correct: true
+      - 'It makes the replica apply the binlog faster by skipping write locks'
+      - 'It is required for GTID mode to turn on'
+      - 'It encrypts the replication connection to the source'
+    explain: 'super_read_only is the structural read-only guarantee that mirrors a Postgres hot standby, and it is exactly the flag the proxy reads: a node reporting read_only = ON lands in the reader hostgroup. Clear it on a promoted replica and the proxy moves the node into the writer group on its next poll, with no proxy edit.'
+
+  - id: e-native-password
+    question: 'The cluster starts every server with --mysql-native-password=ON. Why is that needed on MySQL 8.4?'
+    options:
+      - text: '8.4 ships the mysql_native_password plugin disabled, so a replica or proxy account created with it cannot authenticate until the server enables it -- the sandbox turns it on to avoid wrestling TLS'
+        correct: true
+      - 'It is the only authentication plugin that supports replication at all'
+      - 'It makes passwords optional, so the replication user needs no password'
+      - 'It is required for binlog_format = ROW to work'
+    explain: '8.4 disables that plugin by default. The replica and ProxySQL accounts in this lab are created with mysql_native_password so they can log in without TLS, which only works when the server is started with --mysql-native-password=ON. Production should prefer caching_sha2_password over TLS instead.'
+
+  - id: e-server-id
+    question: 'Why must each server in the topology have a distinct server-id?'
+    options:
+      - text: 'Replication refuses to run without one and two nodes sharing an id will fight -- a replica can mistake the source''s events for its own and drop them, or a circular setup loops'
+        correct: true
+      - 'The server-id selects which hostgroup the proxy puts the node in'
+      - 'The server-id is the GTID counter, so duplicates would repeat transaction numbers'
+      - 'A shared server-id only slows replication down; it is otherwise harmless'
+    explain: 'server_id must be unique across the whole topology. A replica identifies the origin of each event by server_id, so two nodes with the same id can cause a replica to discard the source''s events as its own, or a circular topology to loop. Treat it as part of the node''s identity, like a hostname.'
+
+  - id: e-seconds-behind-estimate
+    question: 'How should you read Seconds_Behind_Source?'
+    options:
+      - text: 'As an estimate from the timestamp of the event the applier is running versus the replica''s clock -- good for a routing threshold, not as a precise staleness clock'
+        correct: true
+      - 'As the exact number of milliseconds the replica is behind, accurate to the clock tick'
+      - 'As the number of transactions the replica has yet to receive into its relay log'
+      - 'As a fixed property of the replica set when it is configured'
+    explain: 'It is computed from event timestamps and the gap between the I/O and SQL threads, so it can read 0 the instant an apply batch finishes even with more queued, and it jumps under bursty load. ProxySQL uses it only as a routing threshold. For precise staleness, compare the executed GTID sets.'
+
+  - id: e-why-proxy
+    question: 'Why put the read/write split in ProxySQL instead of giving the application a write connection and a read connection?'
+    options:
+      - text: 'Routing is one decision every client shares; centralising it means a failover or topology change needs no application change, and no call site can send a query to the wrong node'
+        correct: true
+      - 'A proxy is always faster than a direct connection because it caches every result'
+      - 'Applications are not allowed to open more than one database connection'
+      - 'The proxy encrypts the queries, which two connections cannot do'
+    explain: 'Two hand-chosen connection strings push the routing decision into every call site, where it is forgotten and has to be reconfigured across every service on a promotion. ProxySQL makes the split one shared policy: the app holds one connection and the proxy classifies each query and tracks the writer from read_only. A promotion moves the new writer automatically.'
+
+  - id: e-replication-hostgroups
+    question: 'With mysql_replication_hostgroups set for writer 10 / reader 20 by read_only, how does ProxySQL decide a node belongs in the reader hostgroup?'
+    options:
+      - text: 'Its monitor runs SELECT @@read_only on each backend; a node reporting read_only = ON lands in the reader hostgroup, one reporting OFF in the writer hostgroup'
+        correct: true
+      - 'It reads the server_id: even ids are readers, odd ids are writers'
+      - 'You list each reader by hand in mysql_servers and update it on every failover'
+      - 'It sends a test write to each node and whichever refuses becomes a reader'
+    explain: 'The mapping is driven by the read_only flag the monitor polls. A replica with super_read_only = ON reports read_only = ON and lands in the reader hostgroup; the source reports OFF and lands in the writer group. Clear a promoted replica''s read_only and the proxy moves it to the writer group on its next poll, no reconfiguration.'
+
+  - id: e-for-update
+    question: 'Why does the rule set send SELECT ... FOR UPDATE to the writer hostgroup while plain SELECT goes to the readers?'
+    options:
+      - text: 'SELECT ... FOR UPDATE takes locks and is the read half of a write, so it must run on the writable source; a read-only replica cannot grant those locks, and the data must be the row the transaction will modify'
+        correct: true
+      - 'FOR UPDATE queries are always slower, so they go to the less busy node'
+      - 'Replicas cannot execute any SELECT, only the source can'
+      - 'There is no real reason; the two rules are equivalent'
+    explain: 'A SELECT ... FOR UPDATE locks the rows it reads so the transaction can update them without a race. Those locks only mean anything on the node that will take the write, and a read-only replica cannot grant them. The ordered rules put the FOR UPDATE case first so it reaches the writer; the broader rule catches ordinary reads.'
+
+  - id: e-rule-order
+    question: 'The query rules are match_digest ^SELECT.*FOR UPDATE$ (to 10) then ^SELECT (to 20). Why that order and not the reverse?'
+    options:
+      - text: 'Rules match top to bottom, first match wins; if the broad ^SELECT came first it would swallow SELECT ... FOR UPDATE and send it to a read-only replica that cannot lock the rows'
+        correct: true
+      - 'The order is cosmetic; ProxySQL evaluates all rules and picks the most specific'
+      - 'Rule 1 must have the lower rule_id or ProxySQL rejects the config'
+      - 'The reverse order is actually correct; the lesson has them backwards'
+    explain: 'ProxySQL matches rules in order and the first match wins, so the specific rule (FOR UPDATE to the writer) must come above the general one (SELECT to the readers). Put the broad SELECT first and it catches the FOR UPDATE too, routing a locking read to a replica that cannot grant the locks.'
+
+  - id: e-default-hostgroup
+    question: 'An INSERT matches none of the SELECT rules. Where does ProxySQL send it, and why is that the safe default?'
+    options:
+      - text: 'To the user''s default_hostgroup, the writer (10); anything the rules are unsure about falls through to the one node that can handle writes, DDL and transactions'
+        correct: true
+      - 'To the reader hostgroup, since unmatched queries are assumed read-only'
+      - 'It is rejected, because every query must match a rule'
+      - 'To a random backend chosen by least connections'
+    explain: 'Everything that matches no rule -- INSERT, UPDATE, DELETE, DDL, BEGIN, a stored-procedure call -- falls to the user''s default hostgroup, the writer. That default is the safety net: a statement the proxy is unsure about goes to the one node that can do anything, which is correct for the common case.'
+
+  - id: e-users-on-backends
+    question: 'The monitor and app accounts are created on the source and replicate to the replica. Why must they exist on the real MySQL backends, not only in ProxySQL?'
+    options:
+      - text: 'ProxySQL holds no data; it logs in to the backends as the monitor user to probe them and as the app user to run queries, so missing accounts mean a backend marked down or every app query failing authentication'
+        correct: true
+      - 'ProxySQL stores a copy of the data and needs the accounts to encrypt it'
+      - 'The accounts are only needed so the proxy can display them in its admin tables'
+      - 'MySQL refuses to start a replica unless the proxy''s accounts exist'
+    explain: 'ProxySQL is a proxy, not a store: it authenticates to the real servers. The monitor account probes @@read_only and replica status; the app account runs the application''s queries. If either is missing on the backend, the monitor marks the node down or app queries fail to authenticate. Create them on the source and let replication carry them.'
+
+  - id: e-digest-capture
+    question: 'Why does the task read stats_mysql_query_digest to prove routing rather than checking live which node a query hit?'
+    options:
+      - text: 'The digest table is a stable after-the-fact ledger of which hostgroup served each query shape, so asserting against it is deterministic, whereas probing the live connection races whatever query ran most recently'
+        correct: true
+      - 'The admin interface is the only place that can run SELECT statements'
+      - 'Reading the digest table resets the routing rules, which the check needs'
+      - 'A live probe would route to the writer and corrupt the data'
+    explain: 'Routing is per query and ProxySQL may rebalance or reuse connections, so observing one live query is a race. stats_mysql_query_digest records, per query shape, the count and the hostgroup it was routed to -- a record that does not move once the queries ran. That capture-then-assert discipline is what the whole course uses for transient facts.'
+
+  - id: e-proxy-layers
+    question: 'ProxySQL is started with --initial and a config file. What are the three configuration layers, and what does --initial do?'
+    options:
+      - text: 'In-memory runtime, a working-memory layer you edit, and the on-disk database; a change takes effect after LOAD ... TO RUNTIME and survives a restart after SAVE ... TO DISK, and --initial seeds all three from the file on a fresh start'
+        correct: true
+      - 'A read layer, a write layer and a cache layer; --initial clears the cache'
+      - 'The runtime, the query rules and the hostgroups; --initial reloads only the rules'
+      - 'There is only one layer; --initial just names the config file'
+    explain: 'ProxySQL keeps an in-memory runtime, a working memory you edit, and an on-disk database. A live change needs LOAD ... TO RUNTIME to take effect and SAVE ... TO DISK to persist. The config file with --initial seeds all three at once on a fresh start, which is why the lab boots the whole topology from one file.'
+
+  - id: e-lag-stale-correctness
+    question: 'A replica in the reader hostgroup has fallen an hour behind. Why is leaving it in the read pool a correctness problem, not just a performance one?'
+    options:
+      - text: 'Reads routed to it return data as of an hour ago, so a user can commit a change and then read back the old value -- a wrong answer, not merely a slow one'
+        correct: true
+      - 'It steals network bandwidth from the other replicas'
+      - 'A lagging replica corrupts the rows it finally applies'
+      - 'It forces the source to keep extra binlog until the disk fills'
+    explain: 'A far-behind replica has applied an old version of the world, so a read sent to it returns that old version. A user who just committed a write can read back the pre-write value -- a read-your-writes violation and a plainly wrong answer. Lag routing is about correctness: the stale replica confidently returns the past.'
+
+  - id: e-source-delay
+    question: 'Why does the routing lesson create lag with SOURCE_DELAY instead of loading the replica with heavy writes?'
+    options:
+      - text: 'SOURCE_DELAY makes the applier hold each transaction a fixed number of seconds, giving a deterministic, repeatable lag the test can rely on, while the I/O thread still pulls every change'
+        correct: true
+      - 'SOURCE_DELAY is the only way a replica can ever fall behind in production'
+      - 'Heavy writes would permanently corrupt the delayed replica'
+      - 'SOURCE_DELAY disables the replica''s network so the proxy must shun it'
+    explain: 'A test needs reliable lag, not hopeful lag. SOURCE_DELAY tells the applier to wait a set number of seconds after each commit before applying it, so Seconds_Behind_Source climbs to about the delay and stays there. The I/O thread still pulls immediately, which is also why a delayed replica doubles as a recovery time machine.'
+
+  - id: e-delayed-receives
+    question: 'A replica is set to SOURCE_DELAY = 3600. Does it have the recent writes in its relay log?'
+    options:
+      - text: 'Yes -- SOURCE_DELAY delays the applier, not the receiver; the I/O thread pulls the binlog immediately, so the data is present and could be applied at once if the delay were cleared'
+        correct: true
+      - 'No -- the delay stops the I/O thread from pulling, so the replica has nothing until the delay elapses'
+      - 'Only the DDL arrives immediately; DML waits for the delay'
+      - 'It depends on the network; the delay only applies when the link is slow'
+    explain: 'The delay is on the apply step, not on receiving. The I/O thread pulls every change into the relay log right away, so the delayed replica holds all the writes and could apply them instantly if you cleared the delay. That is exactly why it works as a recovery tool: stop before a bad transaction lands.'
+
+  - id: e-shun
+    question: 'With max_replication_lag = 2 on a replica, what does ProxySQL do when the monitor measures its Seconds_Behind_Source above 2, and what happens later?'
+    options:
+      - text: 'It shuns the replica -- stops routing reads to it -- while continuing to monitor it, and automatically returns it to the pool once the lag falls back below the threshold'
+        correct: true
+      - 'It permanently removes the replica until an operator re-adds it'
+      - 'It promotes the replica to writer to reduce its load'
+      - 'It rewrites the query to run on the source and keeps the replica in the pool'
+    explain: 'max_replication_lag is a per-backend ceiling the monitor checks every monitor_replication_lag_interval. Over the ceiling, the replica is shunned so the reader hostgroup shrinks to the replicas still fresh enough. ProxySQL keeps measuring it and returns it to the pool when the lag drops back. The reaction is automatic and reversible.'
+
+  - id: e-threshold-tight
+    question: 'What goes wrong if max_replication_lag is set to 0 or 1 second on every reader?'
+    options:
+      - text: 'Normal lag spikes briefly under load, so a tight threshold flaps healthy replicas in and out of the pool and can empty it during a write burst, sending every read to the source'
+        correct: true
+      - 'ProxySQL ignores values below 2 and uses a built-in minimum'
+      - 'The replicas are promoted to writers to clear the lag'
+      - 'Nothing -- a tighter threshold is always safer'
+    explain: 'Every replica lags a little and lag spikes under load. A threshold of 0 or 1 will shun and restore replicas repeatedly and can drain the read pool during a write burst, dumping all reads on the source. Pick the threshold from what your reads can tolerate, with headroom over normal lag.'
+
+  - id: e-capture-reads
+    question: 'Why does the lag task read through the proxy many times and capture each (server_id, value), rather than asserting one live read is fresh?'
+    options:
+      - text: 'The shun is a timing-dependent reaction, so whether a single read hits the lagging replica is a race; capturing many reads gives a stable record to assert the invariant that every read came fresh from the caught-up replica'
+        correct: true
+      - 'cap is the only command allowed to connect to the proxy'
+      - 'A single read would heal the lag and invalidate the test'
+      - 'assert-evidence cannot evaluate a value returned by a live query'
+    explain: 'Routing and the moment of shunning are live and timing-dependent, so one read observed in isolation could pass or fail by luck. The course captures each transient result as evidence and then asserts a stable invariant across the whole set -- here that all the reads returned the fresh value from the caught-up replica and none came from the lagging node.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `mrepl` that the source, replica and proxy share.'
+    accept:
+      - docker network create mrepl
+    pattern: '^docker network create mrepl$'
+    explain: 'The whole cluster runs on one user-defined network so each node reaches the others by name (source, replica, proxysql).'
+
+  - id: e-cmd-wait-source
+    kind: command
+    question: 'Wait up to 90 seconds for the source MySQL to answer, polling mysqladmin ping for the word alive rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec source mysqladmin -uroot -prootpass ping 2>/dev/null | grep -q alive" --timeout 90'
+      - 'wait-for --timeout 90 "docker exec source mysqladmin -uroot -prootpass ping 2>/dev/null | grep -q alive"'
+    pattern: '^wait-for ("docker exec source mysqladmin -uroot -prootpass ping 2>/dev/null \| grep -q alive" --timeout 90|--timeout 90 "docker exec source mysqladmin -uroot -prootpass ping 2>/dev/null \| grep -q alive")$'
+    explain: 'MySQL takes tens of seconds to initialise; wait-for polls until mysqladmin reports the server alive and fails loudly if it never does, instead of guessing a sleep.'
+
+  - id: e-cmd-update-source
+    kind: command
+    question: 'On the source, update the row with id 1 in `app.account` to a balance of 200.'
+    accept:
+      - docker exec source mysql -uroot -prootpass 2>/dev/null -e "UPDATE app.account SET balance = 200 WHERE id = 1"
+    pattern: '^docker exec source mysql -uroot -prootpass (2>/dev/null )?-e "UPDATE app\.account SET balance = 200 WHERE id = 1"$'
+    explain: 'The write goes to the source, which appends it to the binlog and assigns it a GTID that the replica then replays.'
+
+  - id: e-cmd-gtid-executed
+    kind: command
+    question: 'Read the executed GTID set from the replica, with no column header.'
+    accept:
+      - docker exec replica mysql -uroot -prootpass 2>/dev/null -N -e "SELECT @@global.gtid_executed"
+    pattern: '^docker exec replica mysql -uroot -prootpass (2>/dev/null )?-N -e "SELECT @@global\.gtid_executed"$'
+    explain: 'gtid_executed is the portable, server-agnostic position: when the replica''s set equals the source''s, it holds exactly what the source holds. -N drops the header so the set prints bare.'
+
+  - id: e-cmd-read-balance
+    kind: command
+    question: 'Read the balance for id 1 from `app.account` on the replica, with no column header.'
+    accept:
+      - docker exec replica mysql -uroot -prootpass 2>/dev/null -N -e "SELECT balance FROM app.account WHERE id=1"
+    pattern: '^docker exec replica mysql -uroot -prootpass (2>/dev/null )?-N -e "SELECT balance FROM app\.account WHERE id=1"$'
+    explain: 'Reading the replicated row back from the replica -- a node no client wrote to -- is how the replication round trip is made visible.'
+
+  - id: e-cmd-source-delay
+    kind: command
+    question: 'Turn `replica2` into a delayed replica held an hour behind: stop it, set SOURCE_DELAY to 3600, and start it again.'
+    accept:
+      - docker exec replica2 mysql -uroot -prootpass 2>/dev/null -e "STOP REPLICA; CHANGE REPLICATION SOURCE TO SOURCE_DELAY=3600; START REPLICA;"
+    pattern: '^docker exec replica2 mysql -uroot -prootpass (2>/dev/null )?-e "STOP REPLICA; CHANGE REPLICATION SOURCE TO SOURCE_DELAY=3600; START REPLICA;"$'
+    explain: 'SOURCE_DELAY holds the applier 3600 seconds behind each commit, so Seconds_Behind_Source climbs to about an hour and stays there -- a deterministic lag for the routing test.'
+
+  - id: e-cmd-proxy-read
+    kind: command
+    question: 'Through the proxy traffic port 6033 as user `app`, run SELECT @@server_id on database `app` to see which backend served the read.'
+    accept:
+      - docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6033 -uapp -papppass 2>/dev/null app -N -e "SELECT @@server_id"
+    pattern: '^docker run --rm --network mrepl mysql:8\.4 mysql -hproxysql -P6033 -uapp -papppass (2>/dev/null )?app -N -e "SELECT @@server_id"$'
+    explain: 'SELECT @@server_id returns the server_id of whichever backend actually ran it, so it reports from inside the result where the proxy sent the query.'
+
+  - id: e-cmd-insert-proxy
+    kind: command
+    question: 'Through the proxy traffic port 6033 as user `app`, insert the row (5, 500) into `account` in database `app`.'
+    accept:
+      - docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6033 -uapp -papppass 2>/dev/null app -e "INSERT INTO account VALUES (5, 500)"
+    pattern: '^docker run --rm --network mrepl mysql:8\.4 mysql -hproxysql -P6033 -uapp -papppass (2>/dev/null )?app -e "INSERT INTO account VALUES \(5, 500\)"$'
+    explain: 'The INSERT matches no SELECT rule, so it falls to the default hostgroup -- the writer -- and lands on the source.'
+
+  - id: e-cmd-connpool-status
+    kind: command
+    question: 'From the proxy admin port 6032 as `admin`, read `replica2`''s status from stats_mysql_connection_pool, with no header.'
+    accept:
+      - docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6032 -uradmin -pradmin 2>/dev/null -N -e "SELECT status FROM stats_mysql_connection_pool WHERE srv_host='replica2'"
+    pattern: '^docker run --rm --network mrepl mysql:8\.4 mysql -hproxysql -P6032 -uradmin -pradmin (2>/dev/null )?-N -e "SELECT status FROM stats_mysql_connection_pool WHERE srv_host=''replica2''"$'
+    explain: 'stats_mysql_connection_pool shows each backend''s live state; a replica pulled out for lag shows a status that is no longer ONLINE.'
+
+  - id: e-cmd-digest-write
+    kind: command
+    question: 'From the proxy admin port 6032 as `admin`, read the hostgroup the INSERT shape was routed to from stats_mysql_query_digest, with no header.'
+    accept:
+      - docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6032 -uradmin -pradmin 2>/dev/null -N -e "SELECT hostgroup FROM stats_mysql_query_digest WHERE digest_text LIKE 'INSERT%' LIMIT 1"
+    pattern: '^docker run --rm --network mrepl mysql:8\.4 mysql -hproxysql -P6032 -uradmin -pradmin (2>/dev/null )?-N -e "SELECT hostgroup FROM stats_mysql_query_digest WHERE digest_text LIKE ''INSERT%'' LIMIT 1"$'
+    explain: 'The digest ledger records which hostgroup served each query shape; the INSERT shape shows hostgroup 10, the writer, proving the split as stable data.'
+
+practical:
+  intro: |
+    Each task rebuilds the module''s own cluster -- a MySQL 8.4 source and replica streaming by GTID, a
+    ProxySQL splitting the traffic, and a delayed replica the proxy must route around -- and captures the
+    transient routing and lag decisions with `cap` so the checks assert an invariant rather than racing
+    a live probe.
+  setup: docker pull -q mysql:8.4
+  tasks:
+    - id: p-positions-match
+      title: "Replicate a write and prove the positions match"
+      goal: |
+        The setup has built the network `mrepl`, a MySQL 8.4 source `source` (GTID mode on, a
+        replication user `repl`/`replpass`, database `app`, table `app.account` holding `(1, 100)`), and
+        a read-only replica `replica` streaming from it with SOURCE_AUTO_POSITION. It truncated
+        `/tmp/evidence.jsonl`.
+
+        Drive a change through the binlog and capture the invariant rather than racing the live stream.
+
+        1. On `source`, update the row with id 1 to `balance = 200`.
+        2. Wait for `replica` to apply it, then read `balance` from `replica`. Capture
+           `cap replicated value=<the balance the replica returns>`.
+        3. Read `@@global.gtid_executed` from both `source` and `replica`. Capture
+           `cap positions equal=<true|false>`, true when the two sets are identical.
+        4. Try `INSERT INTO app.account VALUES (9, 9)` on `replica`. It is refused. Capture
+           `cap writable ok=<true|false>`, false when the insert errors.
+
+        The replica trails the source for a brief window after the commit, so wait for the apply before
+        you compare -- do not sleep a fixed amount.
+      folder: /home/learner/lab/exam-mysql-repl
+      hints:
+        - "Run SQL with `docker exec source mysql -uroot -prootpass 2>/dev/null -N -e \"...\"`; -N drops the header so you get the bare value."
+        - "`wait-for \"docker exec replica mysql -uroot -prootpass 2>/dev/null -N -e 'SELECT balance FROM app.account WHERE id=1' | grep -qx 200\" --timeout 30` blocks until the replica has applied the update."
+        - "Compare the two GTID sets with shell variables: `[ \"$s\" = \"$r\" ] && cap positions equal=true || cap positions equal=false`; capture writability from the insert''s exit status."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-mysql-repl
+        docker rm -f source replica >/dev/null 2>&1 || true
+        docker network rm mrepl >/dev/null 2>&1 || true
+        docker network create mrepl >/dev/null
+        docker run -d --name source --network mrepl -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4 \
+          --server-id=1 --gtid-mode=ON --enforce-gtid-consistency=ON \
+          --log-bin=binlog --binlog-format=ROW --log-replica-updates=ON --mysql-native-password=ON >/dev/null
+        wait-for "docker exec source mysqladmin -uroot -prootpass ping 2>/dev/null | grep -q alive" --timeout 90
+        docker exec source mysql -uroot -prootpass 2>/dev/null -e "
+          CREATE USER 'repl'@'%' IDENTIFIED WITH mysql_native_password BY 'replpass';
+          GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%';
+          CREATE DATABASE app;
+          CREATE TABLE app.account (id INT PRIMARY KEY, balance INT);
+          INSERT INTO app.account VALUES (1, 100);"
+        docker run -d --name replica --network mrepl -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4 \
+          --server-id=2 --gtid-mode=ON --enforce-gtid-consistency=ON \
+          --log-bin=binlog --binlog-format=ROW --log-replica-updates=ON \
+          --mysql-native-password=ON >/dev/null
+        wait-for "docker exec replica mysqladmin -uroot -prootpass ping 2>/dev/null | grep -q alive" --timeout 90
+        docker exec replica mysql -uroot -prootpass 2>/dev/null -e "
+          RESET BINARY LOGS AND GTIDS; CHANGE REPLICATION SOURCE TO SOURCE_HOST='source', SOURCE_USER='repl',
+            SOURCE_PASSWORD='replpass', SOURCE_AUTO_POSITION=1;
+          START REPLICA; SET GLOBAL super_read_only=ON;"
+        wait-for "docker exec replica mysql -uroot -prootpass 2>/dev/null -e 'SHOW REPLICA STATUS\G' | grep -q 'Replica_SQL_Running: Yes'" --timeout 60
+        wait-for "docker exec replica mysql -uroot -prootpass 2>/dev/null -N -e 'SELECT balance FROM app.account WHERE id=1' | grep -qx 100" --timeout 60
+      checks:
+        - name: "the replica received the updated balance through the binlog"
+          run: assert-evidence replicated --where value=200 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the source and replica hold the identical executed GTID set"
+          run: assert-evidence positions --where equal=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the replica refused the direct write"
+          run: assert-evidence writable --where ok=false >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the replica really holds 200, applied from the source"
+          run: docker exec replica mysql -uroot -prootpass 2>/dev/null -N -e "SELECT balance FROM app.account WHERE id=1"
+          expect: "200"
+          within: 30
+      solution: |
+        docker exec source mysql -uroot -prootpass 2>/dev/null -e "UPDATE app.account SET balance = 200 WHERE id = 1"
+        wait-for "docker exec replica mysql -uroot -prootpass 2>/dev/null -N -e 'SELECT balance FROM app.account WHERE id=1' | grep -qx 200" --timeout 30
+        val=$(docker exec replica mysql -uroot -prootpass 2>/dev/null -N -e "SELECT balance FROM app.account WHERE id=1")
+        cap replicated value=$val
+        s=$(docker exec source  mysql -uroot -prootpass 2>/dev/null -N -e "SELECT @@global.gtid_executed")
+        r=$(docker exec replica mysql -uroot -prootpass 2>/dev/null -N -e "SELECT @@global.gtid_executed")
+        [ "$s" = "$r" ] && cap positions equal=true || cap positions equal=false
+        docker exec replica mysql -uroot -prootpass 2>/dev/null -e "INSERT INTO app.account VALUES (9,9)" \
+          && cap writable ok=true || cap writable ok=false
+
+    - id: p-split-the-traffic
+      title: "Prove the proxy split a write from a read"
+      goal: |
+        The setup has built the `mrepl` network, a MySQL 8.4 source (`server_id` 1, database `app`, table
+        `app.account` with `(1, 100)`), a read-only replica (`server_id` 2) streaming from it, the
+        `monitor` and `app` accounts on both, and a ProxySQL `proxysql` with writer hostgroup 10 (the
+        source), reader hostgroup 20 (the replica), and the two SELECT rules. It truncated
+        `/tmp/evidence.jsonl`.
+
+        Connect through the proxy and capture which hostgroup served each kind of query.
+
+        1. Through the traffic port 6033 as user `app`, run `INSERT INTO account VALUES (5, 500)`.
+        2. Through the traffic port, run `SELECT @@server_id`. Capture `cap read_server id=<the id>`.
+        3. From the admin port 6032 as `admin`, read `stats_mysql_query_digest`. Capture the hostgroup
+           for the `INSERT` shape as `cap write hg=<that hostgroup>` and the hostgroup for the
+           `SELECT @@server_id` shape as `cap readroute hg=<that hostgroup>`.
+
+        Routing is per query and the live connection can rebalance, so read the decision from the digest
+        ledger and capture it, rather than asserting on a live probe.
+      folder: /home/learner/lab/exam-mysql-proxy
+      hints:
+        - "Traffic client: `docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6033 -uapp -papppass 2>/dev/null app -N -e \"SELECT @@server_id\"`."
+        - "Admin client: `docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6032 -uradmin -pradmin 2>/dev/null -N -e \"...\"`."
+        - "The write hostgroup is `SELECT hostgroup FROM stats_mysql_query_digest WHERE digest_text LIKE 'INSERT%'` (10); the read hostgroup is the `SELECT @@server_id` shape (20). Store each in a variable, then cap it."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-mysql-proxy
+        docker rm -f source replica proxysql >/dev/null 2>&1 || true
+        docker network rm mrepl >/dev/null 2>&1 || true
+        docker network create mrepl >/dev/null
+        docker run -d --name source --network mrepl -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4 \
+          --server-id=1 --gtid-mode=ON --enforce-gtid-consistency=ON \
+          --log-bin=binlog --binlog-format=ROW --log-replica-updates=ON --mysql-native-password=ON >/dev/null
+        wait-for "docker exec source mysqladmin -uroot -prootpass ping 2>/dev/null | grep -q alive" --timeout 90
+        docker exec source mysql -uroot -prootpass 2>/dev/null -e "
+          CREATE USER 'repl'@'%' IDENTIFIED WITH mysql_native_password BY 'replpass';
+          GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%';
+          CREATE USER 'monitor'@'%' IDENTIFIED WITH mysql_native_password BY 'monitorpass';
+          GRANT REPLICATION CLIENT ON *.* TO 'monitor'@'%';
+          CREATE USER 'app'@'%' IDENTIFIED WITH mysql_native_password BY 'apppass';
+          GRANT ALL PRIVILEGES ON app.* TO 'app'@'%';
+          CREATE DATABASE app;
+          CREATE TABLE app.account (id INT PRIMARY KEY, balance INT);
+          INSERT INTO app.account VALUES (1, 100);"
+        docker run -d --name replica --network mrepl -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4 \
+          --server-id=2 --gtid-mode=ON --enforce-gtid-consistency=ON \
+          --log-bin=binlog --binlog-format=ROW --log-replica-updates=ON \
+          --mysql-native-password=ON >/dev/null
+        wait-for "docker exec replica mysqladmin -uroot -prootpass ping 2>/dev/null | grep -q alive" --timeout 90
+        docker exec replica mysql -uroot -prootpass 2>/dev/null -e "
+          RESET BINARY LOGS AND GTIDS; CHANGE REPLICATION SOURCE TO SOURCE_HOST='source', SOURCE_USER='repl',
+            SOURCE_PASSWORD='replpass', SOURCE_AUTO_POSITION=1;
+          START REPLICA; SET GLOBAL super_read_only=ON;"
+        wait-for "docker exec replica mysql -uroot -prootpass 2>/dev/null -N -e 'SELECT balance FROM app.account WHERE id=1' | grep -qx 100" --timeout 60
+        cat > /home/learner/lab/exam-mysql-proxy/proxysql.cnf <<'EOF'
+        datadir="/var/lib/proxysql"
+        admin_variables=
+        {
+            admin_credentials="admin:admin;radmin:radmin"
+            mysql_ifaces="0.0.0.0:6032"
+        }
+        mysql_variables=
+        {
+            interfaces="0.0.0.0:6033"
+            monitor_username="monitor"
+            monitor_password="monitorpass"
+        }
+        mysql_servers=
+        (
+            { address="source"  port=3306 hostgroup=10 },
+            { address="replica" port=3306 hostgroup=20 }
+        )
+        mysql_users=
+        (
+            { username="app" password="apppass" default_hostgroup=10 active=1 }
+        )
+        mysql_query_rules=
+        (
+            { rule_id=1 active=1 match_digest="^SELECT.*FOR UPDATE$" destination_hostgroup=10 apply=1 },
+            { rule_id=2 active=1 match_digest="^SELECT" destination_hostgroup=20 apply=1 }
+        )
+        mysql_replication_hostgroups=
+        (
+            { writer_hostgroup=10 reader_hostgroup=20 check_type="read_only" }
+        )
+        EOF
+        docker run -d --name proxysql --network mrepl \
+          -v /home/learner/lab/exam-mysql-proxy/proxysql.cnf:/etc/proxysql.cnf \
+          --entrypoint proxysql proxysql/proxysql:3.0.1 \
+          -f -c /etc/proxysql.cnf --initial --idle-threads -D /var/lib/proxysql >/dev/null
+        wait-for "docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6032 -uradmin -pradmin -N -e 'SELECT 1' 2>/dev/null | grep -qx 1" --timeout 60
+        wait-for "docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6033 -uapp -papppass app -N -e 'SELECT 1' 2>/dev/null | grep -qx 1" --timeout 60
+      checks:
+        - name: "a plain read was served by the replica (server_id 2)"
+          run: assert-evidence read_server --where id=2 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the write was routed to the writer hostgroup 10"
+          run: assert-evidence write --where hg=10 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the read was routed to the reader hostgroup 20"
+          run: assert-evidence readroute --where hg=20 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the write really landed on the source"
+          run: docker exec source mysql -uroot -prootpass 2>/dev/null -N -e "SELECT balance FROM app.account WHERE id=5"
+          expect: "500"
+          within: 20
+      solution: |
+        M="docker run --rm --network mrepl mysql:8.4 mysql"
+        $M -hproxysql -P6033 -uapp -papppass 2>/dev/null app -e "INSERT INTO account VALUES (5, 500)"
+        id=$($M -hproxysql -P6033 -uapp -papppass 2>/dev/null app -N -e "SELECT @@server_id")
+        cap read_server id=$id
+        whg=$($M -hproxysql -P6032 -uradmin -pradmin 2>/dev/null -N -e "SELECT hostgroup FROM stats_mysql_query_digest WHERE digest_text LIKE 'INSERT%' LIMIT 1")
+        cap write hg=$whg
+        rhg=$($M -hproxysql -P6032 -uradmin -pradmin 2>/dev/null -N -e "SELECT hostgroup FROM stats_mysql_query_digest WHERE digest_text LIKE 'SELECT @@server_id%' LIMIT 1")
+        cap readroute hg=$rhg
+
+    - id: p-no-stale-read
+      title: "Keep the lagging replica out of the read pool"
+      goal: |
+        The setup has built the `mrepl` network, a MySQL 8.4 source (`server_id` 1), two replicas
+        `replica1` (`server_id` 2, caught up) and `replica2` (`server_id` 3, delayed an hour with
+        SOURCE_DELAY), and a ProxySQL `proxysql` with both replicas in reader hostgroup 20 at
+        `max_replication_lag = 2`. The source row `account.id = 1` is `balance = 150`; `replica1` holds
+        `150`, `replica2` is stuck at `100`. It truncated `/tmp/evidence.jsonl`.
+
+        Prove the proxy routes reads away from the stale replica.
+
+        1. Wait until ProxySQL has shunned `replica2` -- its status in `stats_mysql_connection_pool` is
+           no longer `ONLINE`. Poll for the state; do not sleep a fixed amount.
+        2. Through the traffic port 6033 as `app`, read `SELECT @@server_id, balance FROM account WHERE id=1`
+           ten times. For each read capture `cap read server=<the server_id> value=<the balance>`.
+
+        The shun is a live reaction, so capture each read as evidence and let the checks assert the
+        invariant over the capture -- every read came fresh from the caught-up replica.
+      folder: /home/learner/lab/exam-mysql-lag
+      hints:
+        - "Poll for the shun: `wait-for \"docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6032 -uradmin -pradmin -N -e \\\"SELECT status FROM stats_mysql_connection_pool WHERE srv_host='replica2'\\\" 2>/dev/null | grep -qvx ONLINE\" --timeout 90`."
+        - "Each read prints two columns tab-separated: `docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6033 -uapp -papppass 2>/dev/null app -N -e \"SELECT @@server_id, balance FROM account WHERE id=1\"`."
+        - "Split the row into shell variables and `cap read server=$sid value=$bal` once per iteration, inside a `for i in $(seq 1 10)` loop."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-mysql-lag
+        docker rm -f source replica1 replica2 proxysql >/dev/null 2>&1 || true
+        docker network rm mrepl >/dev/null 2>&1 || true
+        docker network create mrepl >/dev/null
+        docker run -d --name source --network mrepl -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4 \
+          --server-id=1 --gtid-mode=ON --enforce-gtid-consistency=ON \
+          --log-bin=binlog --binlog-format=ROW --log-replica-updates=ON --mysql-native-password=ON >/dev/null
+        wait-for "docker exec source mysqladmin -uroot -prootpass ping 2>/dev/null | grep -q alive" --timeout 90
+        docker exec source mysql -uroot -prootpass 2>/dev/null -e "
+          CREATE USER 'repl'@'%' IDENTIFIED WITH mysql_native_password BY 'replpass';
+          GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%';
+          CREATE USER 'monitor'@'%' IDENTIFIED WITH mysql_native_password BY 'monitorpass';
+          GRANT REPLICATION CLIENT ON *.* TO 'monitor'@'%';
+          CREATE USER 'app'@'%' IDENTIFIED WITH mysql_native_password BY 'apppass';
+          GRANT ALL PRIVILEGES ON app.* TO 'app'@'%';
+          CREATE DATABASE app;
+          CREATE TABLE app.account (id INT PRIMARY KEY, balance INT);
+          INSERT INTO app.account VALUES (1, 100);"
+        for n in 1 2; do
+          sid=$((n+1))
+          docker run -d --name replica$n --network mrepl -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4 \
+            --server-id=$sid --gtid-mode=ON --enforce-gtid-consistency=ON \
+            --log-bin=binlog --binlog-format=ROW --log-replica-updates=ON \
+            --mysql-native-password=ON >/dev/null
+        done
+        for n in 1 2; do
+          wait-for "docker exec replica$n mysqladmin -uroot -prootpass ping 2>/dev/null | grep -q alive" --timeout 90
+          docker exec replica$n mysql -uroot -prootpass 2>/dev/null -e "
+            RESET BINARY LOGS AND GTIDS; CHANGE REPLICATION SOURCE TO SOURCE_HOST='source', SOURCE_USER='repl',
+              SOURCE_PASSWORD='replpass', SOURCE_AUTO_POSITION=1;
+            START REPLICA; SET GLOBAL super_read_only=ON;"
+          wait-for "docker exec replica$n mysql -uroot -prootpass 2>/dev/null -N -e 'SELECT balance FROM app.account WHERE id=1' | grep -qx 100" --timeout 60
+        done
+        docker exec replica2 mysql -uroot -prootpass 2>/dev/null -e "STOP REPLICA; CHANGE REPLICATION SOURCE TO SOURCE_DELAY=3600; START REPLICA;"
+        docker exec source mysql -uroot -prootpass 2>/dev/null -e "UPDATE app.account SET balance=150 WHERE id=1"
+        wait-for "docker exec replica1 mysql -uroot -prootpass 2>/dev/null -N -e 'SELECT balance FROM app.account WHERE id=1' | grep -qx 150" --timeout 30
+        cat > /home/learner/lab/exam-mysql-lag/proxysql.cnf <<'EOF'
+        datadir="/var/lib/proxysql"
+        admin_variables=
+        {
+            admin_credentials="admin:admin;radmin:radmin"
+            mysql_ifaces="0.0.0.0:6032"
+        }
+        mysql_variables=
+        {
+            interfaces="0.0.0.0:6033"
+            monitor_username="monitor"
+            monitor_password="monitorpass"
+            monitor_replication_lag_interval=1500
+        }
+        mysql_servers=
+        (
+            { address="source"   port=3306 hostgroup=10 },
+            { address="replica1" port=3306 hostgroup=20 max_replication_lag=2 },
+            { address="replica2" port=3306 hostgroup=20 max_replication_lag=2 }
+        )
+        mysql_users=
+        (
+            { username="app" password="apppass" default_hostgroup=10 active=1 }
+        )
+        mysql_query_rules=
+        (
+            { rule_id=1 active=1 match_digest="^SELECT.*FOR UPDATE$" destination_hostgroup=10 apply=1 },
+            { rule_id=2 active=1 match_digest="^SELECT" destination_hostgroup=20 apply=1 }
+        )
+        mysql_replication_hostgroups=
+        (
+            { writer_hostgroup=10 reader_hostgroup=20 check_type="read_only" }
+        )
+        EOF
+        docker run -d --name proxysql --network mrepl \
+          -v /home/learner/lab/exam-mysql-lag/proxysql.cnf:/etc/proxysql.cnf \
+          --entrypoint proxysql proxysql/proxysql:3.0.1 \
+          -f -c /etc/proxysql.cnf --initial --idle-threads -D /var/lib/proxysql >/dev/null
+        wait-for "docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6032 -uradmin -pradmin -N -e 'SELECT 1' 2>/dev/null | grep -qx 1" --timeout 60
+        wait-for "docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6033 -uapp -papppass app -N -e 'SELECT 1' 2>/dev/null | grep -qx 1" --timeout 60
+      checks:
+        - name: "ten reads were captured through the proxy"
+          run: assert-evidence read --min 10 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "every read returned the fresh value 150, never the stale 100"
+          run: assert-evidence read --where value=150 --min 10 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "every read was served by the caught-up replica (server_id 2), never the lagging one"
+          run: assert-evidence read --where server=2 --min 10 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        wait-for "docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6032 -uradmin -pradmin -N -e \"SELECT status FROM stats_mysql_connection_pool WHERE srv_host='replica2'\" 2>/dev/null | grep -qvx ONLINE" --timeout 90
+        for i in $(seq 1 10); do
+          row=$(docker run --rm --network mrepl mysql:8.4 mysql -hproxysql -P6033 -uapp -papppass 2>/dev/null app -N -e "SELECT @@server_id, balance FROM account WHERE id=1")
+          sid=$(printf '%s' "$row" | awk '{print $1}')
+          bal=$(printf '%s' "$row" | awk '{print $2}')
+          cap read server=$sid value=$bal
+        done

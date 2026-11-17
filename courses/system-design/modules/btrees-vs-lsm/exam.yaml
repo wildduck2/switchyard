@@ -1,0 +1,603 @@
+id: btrees-vs-lsm-exam
+title: "[[btrees-vs-lsm]] exam: B-trees vs LSM-trees"
+intro: |
+  This module traces a read and a write through a real B-tree with Postgres pageinspect, builds a tiny
+  log-structured store to watch newest-wins, and measures write, read and space amplification as ratios.
+  The practical part rebuilds those labs: it finds a multi-level B-tree and proves the read descends it,
+  drives the log store so an old version survives a newer one on disk, and measures the three
+  amplifications on the two toy stores.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-fanout
+    question: 'A B-tree index over a billion rows is only three or four levels tall. What keeps it that shallow?'
+    options:
+      - text: 'High fan-out: each fixed-size page holds a few hundred sorted keys and child pointers, so a few levels of a few-hundred-way branching already address tens of millions to billions of rows'
+        correct: true
+      - 'Each page holds two keys, so the tree is binary and its depth is log2 of the row count'
+      - 'The engine rebalances the tree to a fixed depth of three no matter how many rows it holds'
+      - 'Rows are compressed, so far more of them fit on each level than their raw size would allow'
+    explain: 'Depth is what a read pays, and fan-out is what collapses depth. An 8 KB page of 8-byte keys with downlinks holds hundreds of entries, so three levels reach tens of millions of rows and four reach billions. The binary-tree log2 figure is exactly what the high fan-out avoids.'
+
+  - id: e-read-cost
+    question: 'A table has a billion rows and a B-tree primary-key index four levels tall. How many index page reads does one point lookup by that key cost?'
+    options:
+      - text: 'Four, one page per level from the root down to the leaf, plus one heap page for the row, and it does not grow with the table'
+        correct: true
+      - 'About thirty, which is log2 of a billion'
+      - 'Up to a billion in the worst case, since the key could be anywhere'
+      - 'It depends on how fragmented the table is and cannot be predicted'
+    explain: 'A B-tree read descends one page per level and the tree is kept balanced, so the cost is the height -- four index pages here, plus the one heap page holding the row. That small, flat number not growing with the table is half the reason the B-tree is the OLTP default.'
+
+  - id: e-page-unit
+    question: 'Why does the engine read and write whole fixed-size pages (8 KB in Postgres, 16 KB in InnoDB) rather than individual rows?'
+    options:
+      - text: 'A page is the unit the engine reads from and writes to disk; it never reads half a page, and matching the database''s atom to the block the hardware and OS move is the cheapest design'
+        correct: true
+      - 'Rows are too small to address individually, so each one is padded up to a full page'
+      - 'SQL requires every table file to be a whole number of 8 KB blocks'
+      - 'Fixed pages exist only to make rows easier to compress and have nothing to do with the disk'
+    explain: 'Hardware moves blocks, not rows, so the engine aligns its reads, writes, caching and locking to the page. A row lives inside a page, which is why cost is counted in pages touched, not rows.'
+
+  - id: e-inplace
+    question: 'You update the same row a million times in a B-tree table. What happens to that key''s index entry on disk?'
+    options:
+      - text: 'The leaf page holding the key is rewritten in place each time, so one copy of the key remains and the index does not grow'
+        correct: true
+      - 'A new version of the key is appended each time and the old versions are cleaned up later by compaction'
+      - 'The key moves to a fresh leaf page on every update to keep the tree balanced'
+      - 'The index grows by one page per update until a vacuum reclaims the space'
+    explain: 'A B-tree overwrites the key''s existing page rather than appending a copy, so a hot key leaves exactly one index entry and the structure accumulates nothing. That in-place behaviour is the opposite of the LSM, which appends a new version on every write.'
+
+  - id: e-split
+    question: 'An insert lands on a leaf page that is already full. What does the B-tree do, and how can the tree ever get taller?'
+    options:
+      - text: 'It splits the leaf into two, moves the upper half of the keys to a new page, and inserts a downlink into the parent; if splits propagate all the way up and the root splits, the tree gains a level'
+        correct: true
+      - 'It overwrites the oldest key on the page, since the page is a fixed size'
+      - 'It appends the new key to the end of the file and records its location in the parent'
+      - 'It rebuilds the whole index from scratch to make room'
+    explain: 'A full leaf splits, pushing a new downlink into the parent, and the parent splits too if it is full. A root split is the only event that adds a level, which is exactly why every key stays the same depth.'
+
+  - id: e-split-wal
+    question: 'Why does a B-tree engine write a split to a write-ahead log before touching the pages?'
+    options:
+      - text: 'A split is several page writes that must survive a crash together; a crash after the new leaf is written but before the parent''s downlink would leave a page the index cannot reach, so the change is logged first to replay or roll back'
+        correct: true
+      - 'The WAL makes the split faster by batching the page writes into one sequential write'
+      - 'A split changes the tree height, and only the WAL is allowed to record a height change'
+      - 'The WAL replaces the split entirely, so the pages are never actually rewritten'
+    explain: 'A torn split is corruption: an unreachable page or a dangling downlink. Writing the change to the log first lets recovery replay or undo a split that a crash interrupted, which is why a B-tree''s crash-correctness is bought with the WAL.'
+
+  - id: e-why-oltp
+    question: 'Why is the B-tree the default storage structure for OLTP -- small reads, in-place updates, a tight latency target?'
+    options:
+      - text: 'Point reads cost a small predictable number of page reads, updates and deletes touch the key in place with no accumulation, and sorted range scans come free from the chained leaves'
+        correct: true
+      - 'It writes fewer bytes to disk per modification than any other structure'
+      - 'It never needs a write-ahead log, so its writes are cheaper than a log-structured store''s'
+      - 'It stores data compressed, so it always uses less space than the alternatives'
+    explain: 'The B-tree''s strengths line up with OLTP: flat read latency, in-place updates that never accumulate obsolete copies, and ordered scans from the sorted leaf chain. What it is not is write-cheap -- a page-sized write per modification plus a WAL -- which is where the LSM beats it.'
+
+  - id: e-range-scan
+    question: 'How does a B-tree serve ORDER BY and BETWEEN without a separate sort?'
+    options:
+      - text: 'Its leaf pages are chained left-to-right in sorted key order, so a range scan reads them in order without ever climbing back up the tree'
+        correct: true
+      - 'It re-sorts the matching rows in memory after fetching them from random pages'
+      - 'It keeps a second copy of every row sorted by each column it might be ordered on'
+      - 'It scans the whole heap and discards the rows outside the range'
+    explain: 'Sorted order falls out of the structure: the leaves hold keys in order and are linked, so a range is a sequential sweep of leaves. That is why ORDER BY, BETWEEN and merge joins all lean on the same index.'
+
+  - id: e-metap-level
+    question: 'bt_metap reports level 2 for an index. What does that level mean?'
+    options:
+      - text: 'It is the height above the leaves: 0 means the root is itself a leaf (a one-page index), 1 means root plus a layer of leaves, 2 means root, an internal layer, then leaves'
+        correct: true
+      - 'It is the number of rows in the table, in millions'
+      - 'It is how many times the index has been rebuilt since it was created'
+      - 'It is the block number where the root page lives'
+    explain: 'The metapage records where the root is and how tall the tree is. A level of 2 means a point read descends three index pages -- root, internal, leaf -- before the heap fetch, which is why the index addresses so many rows at such a shallow depth.'
+
+  - id: e-lsm-write-path
+    question: 'What exactly happens on a single write to an LSM-tree, before any flush?'
+    options:
+      - text: 'The key and value are appended to the write-ahead log (sequential, durable now) and inserted into the in-memory memtable; nothing on disk is read or overwritten'
+        correct: true
+      - 'The engine descends to the correct on-disk page and rewrites it in place, as a B-tree does'
+      - 'The key is written directly to a brand-new SSTable, one file per write'
+      - 'The key is held only in memory with no durability until the next flush'
+    explain: 'A write is one sequential log append plus one in-memory insert -- no seek, no page rewrite. The WAL makes it durable immediately even though it is not yet in any sorted file; the memtable keeps it sorted and fast to read.'
+
+  - id: e-lsm-flush
+    question: 'The memtable fills and is flushed. What is written to disk, and why is it cheap?'
+    options:
+      - text: 'The entire sorted memtable is written out as one immutable SSTable in a single sequential sweep, which is the fastest access pattern a disk offers'
+        correct: true
+      - 'Each key is written to its correct position in an existing on-disk tree'
+      - 'Only the keys changed since the last flush are written, scattered across existing files'
+      - 'The memtable is merged into the newest SSTable in place, rewriting that file''s pages'
+    explain: 'A flush turns the whole memtable into a new immutable file written first key to last in one contiguous write. Because it was already sorted, the file is sorted, and because it is never modified it can be packed with an index and a Bloom filter.'
+
+  - id: e-newest-wins
+    question: 'A key was written v1, flushed, written v2, flushed again. A read returns v2. Where is v1, and how did the read avoid it?'
+    options:
+      - text: 'v1 is still on disk in the older SSTable; the read checks locations newest-first and stops at the first hit, so it finds v2 in the newer file and never consults the older one'
+        correct: true
+      - 'v1 was overwritten in place when v2 was written, so it is gone'
+      - 'v1 was deleted at the second flush, which is why the read is correct'
+      - 'Both versions are returned and the engine keeps the larger value'
+    explain: 'The LSM never overwrites, so v1 physically remains until compaction. Correctness comes from search order: memtable, then SSTables newest to oldest, stopping at the first version found, which is the newest. v1 lingering is space amplification.'
+
+  - id: e-tombstone
+    question: 'How does an LSM-tree delete a key, given it never modifies data in place?'
+    options:
+      - text: 'It writes a tombstone -- a marker that the key is gone -- which a read finds before any older live value, and which occupies space until compaction removes it and the versions it shadows'
+        correct: true
+      - 'It finds the key''s SSTable and erases the entry from that file'
+      - 'It removes the key from the memtable, which propagates to disk on the next flush'
+      - 'It cannot delete; keys live forever in an LSM-tree'
+    explain: 'There is nothing to overwrite, so a delete is itself a write. Because reads go newest-first and stop at the first hit, the tombstone correctly shadows older live versions, and a flood of deletes can even raise space usage until compaction catches up.'
+
+  - id: e-compaction-job
+    question: 'What does compaction do, and why is it sequential work off the hot path?'
+    options:
+      - text: 'It reads several SSTables, merges their already-sorted contents, keeps only the newest version of each key, drops tombstoned keys, writes the result as new SSTables and deletes the inputs -- a streaming sequential merge'
+        correct: true
+      - 'It rewrites each SSTable in place to defragment it, seeking across the file'
+      - 'It copies the memtable to disk more often so flushes stay small'
+      - 'It deletes the oldest SSTable outright without reading the others'
+    explain: 'Compaction stops files from accumulating, reads from touching ever more files, and dead versions from wasting space. Because the inputs are sorted, the merge is sequential reads and writes, and it is itself the LSM''s deferred write amplification.'
+
+  - id: e-bloom
+    question: 'Why does a real LSM keep a Bloom filter and a min/max key range per SSTable?'
+    options:
+      - text: 'To cut read amplification: the Bloom filter lets a read skip a file that certainly lacks the key, and the key range lets it skip a file whose range excludes the key, so a read probes far fewer files'
+        correct: true
+      - 'To compress the SSTable so it takes less disk'
+      - 'To keep the SSTables sorted as new writes arrive'
+      - 'To decide which SSTable the next flush should overwrite'
+    explain: 'A read may otherwise probe the memtable and several SSTables, or check all of them to prove a key absent. The Bloom filter and per-file key range are the standard tools that buy that read amplification back down.'
+
+  - id: e-lsm-why-writes
+    question: 'In one sentence, why does an LSM-tree favour writes?'
+    options:
+      - text: 'It converts the worst disk access pattern -- small random writes -- into the best one, sequential log appends and whole-file flushes, with no random page overwrite'
+        correct: true
+      - 'It writes every key to memory only and never persists it, so writes never touch disk'
+      - 'It skips writing keys that already have a value, so repeated writes are free'
+      - 'It writes smaller records because it compresses every value before storing it'
+    explain: 'Random writes are the slowest thing a disk does; the LSM turns individual writes into appends to the WAL tail and batches into whole-file flushes, coalescing many logical writes into one large contiguous write. That conversion is its whole write advantage.'
+
+  - id: e-write-amp-def
+    question: 'A store writes 8192 bytes to disk to persist a single 50-byte row update. What is its write amplification for that update, and what causes it?'
+    options:
+      - text: 'About 164 -- it rewrote a whole 8 KB page to change 50 bytes, which is the B-tree''s in-place page-write behaviour'
+        correct: true
+      - 'About 164, caused by compaction rewriting the row as it merges down levels'
+      - '1, because only the 50 bytes that changed were written'
+      - '0.006, because write amplification is logical bytes over physical bytes'
+    explain: 'Write amplification is physical bytes written over logical bytes written: 8192 / 50 is about 164. The cause here is in-place page writing -- the unit of write is the whole page. Compaction is the LSM''s source of write amplification, not this one.'
+
+  - id: e-overwrite-gap
+    question: 'For 20,000 updates spread over just 100 keys, why does the append-only log store write far fewer bytes than the in-place page store?'
+    options:
+      - text: 'The log appends a small record (about 74 bytes) per update regardless of how often a key is overwritten, while the in-place store rewrites a full 4 KB page on every update'
+        correct: true
+      - 'The log store skips writes to keys that already have a value, so repeated updates are free'
+      - 'The log store compresses each record, which the page store cannot do'
+      - 'The page store writes every key on every update, not just the one that changed'
+    explain: 'Each update is one small append in the log store and one full-page rewrite in the page store, a roughly 55x gap at the write. Heavy overwriting neither helps the page store nor hurts the log store''s write cost, which is why update-heavy workloads are where the LSM''s write advantage is largest.'
+
+  - id: e-space-read
+    question: 'After those 20,000 updates over 100 keys, the log store''s segment is about 1.5 MB but only about 7 KB is live. What two costs does that show, and what fixes the first?'
+    options:
+      - text: 'Space amplification (dead versions on disk) and read amplification (an unindexed point read scans the whole live segment); compaction rewrites the segment down to the live records, fixing the space cost'
+        correct: true
+      - 'Only space amplification; reads are unaffected because the log is sorted'
+      - 'Write amplification and read amplification; a larger memtable fixes the space cost'
+      - 'Only read amplification; the space is reclaimed automatically on the next write'
+    explain: 'The segment holds all 20,000 records while 100 keys are live, so space amplification is about 200 until compaction keeps one record per key. Meanwhile an index-free point read scans the live segment to return 64 bytes. Real LSMs cut the read cost with Bloom filters; the space cost is inherent to never overwriting.'
+
+  - id: e-rum
+    question: 'The RUM conjecture says an access method can optimise at most two of read, update and memory overhead. Where do the B-tree and the LSM sit?'
+    options:
+      - text: 'The B-tree optimises read and memory (space) and pays in write; the LSM optimises write and pays in read and space -- and compaction is the dial that trades between them'
+        correct: true
+      - 'The B-tree optimises all three, which is why it is the default; the LSM optimises only write'
+      - 'Both optimise read and write and differ only in space usage'
+      - 'The LSM optimises read and memory; the B-tree optimises write'
+    explain: 'The B-tree takes the read and memory corners -- a few page reads and near-one space -- at the cost of a page-sized write per update. The LSM takes the update corner with tiny sequential writes, paying in reads that probe several files and space held by dead versions. No setting lowers all three.'
+
+  - id: e-compaction-dial
+    question: 'Your LSM reads too slowly and uses too much disk, but writes are fine. Which compaction change helps, and what does it cost?'
+    options:
+      - text: 'Switch toward leveled compaction: it keeps fewer overlapping files, lowering read and space amplification, at the cost of higher write amplification'
+        correct: true
+      - 'Switch toward size-tiered compaction, which merges less often and lowers read amplification'
+      - 'Disable compaction entirely so the engine spends no IO on merging'
+      - 'Nothing in compaction affects reads; add more memtables instead'
+    explain: 'Leveled compaction keeps few non-overlapping files per level, so a read probes fewer files and dead versions are reclaimed sooner, paid for by rewriting data more often. Since writes are fine and reads and space are the problem, spending write amplification to buy them back is exactly right.'
+
+  - id: e-choose-ts
+    question: 'A workload ingests 500,000 sensor readings per second, keeps them 30 days, and reads them only as range scans over the last few hours. Which structure, and why?'
+    options:
+      - text: 'An LSM-tree: the workload is overwhelmingly write-heavy, so low write amplification matters most, and recent-range reads hit the newest few files, so the deferred read cost is rarely paid'
+        correct: true
+      - 'A B-tree, because a time-series workload needs predictable read latency above all'
+      - 'A B-tree, because 500,000 writes per second needs in-place updates to keep the index small'
+      - 'Either works equally well; the ingest rate does not favour one structure'
+    explain: 'This is the textbook LSM workload. Writes dominate by orders of magnitude, so cheap sequential writes win, and recent-range scans touch the newest SSTables, where recent data lives, so the LSM''s read amplification is mostly avoided. InfluxDB and Cassandra are LSMs for exactly this.'
+
+  - id: e-choose-oltp
+    question: 'An account service does 95% point reads by primary key and 5% in-place updates, with a hard 10 ms p99 on reads and a tight storage budget. Which structure?'
+    options:
+      - text: 'A B-tree: reads dominate and need a flat, predictable latency, updates are in place with no accumulation, and near-one space amplification fits the budget'
+        correct: true
+      - 'An LSM-tree, so the 5% of writes are optimised with cheap sequential appends'
+      - 'An LSM-tree, because a hard p99 is easier to hit with a memtable serving recent reads'
+      - 'Either; at 95% reads the structure does not matter'
+    explain: 'Reads dominate and carry a hard tail target, the B-tree''s home: every point read is the same tree height, so the p99 is flat, whereas an LSM''s read latency varies with how many files a key forces it to probe. Optimising the 5% of writes at the cost of the 95% of reads is the wrong trade.'
+
+  - id: e-mistake-popularity
+    question: 'What is the mistake in "we will use Cassandra because it is web-scale and fast" for a transactional account ledger with heavy point reads and a strict p99?'
+    options:
+      - text: 'It picks an LSM by reputation rather than by workload; a read-heavy, latency-sensitive, in-place-update workload is a B-tree workload, and the LSM''s variable read tail and space overhead work against it'
+        correct: true
+      - 'There is no mistake; an LSM is faster than a B-tree at everything'
+      - 'The mistake is Cassandra specifically; any other LSM would be correct here'
+      - 'The mistake is using a database at all for a ledger'
+    explain: 'The reasoning substitutes popularity for the only thing that matters, the workload shape. A read-heavy, latency-sensitive ledger is the B-tree''s corner. An LSM''s strength is write throughput, which this workload does not need, and its weaknesses -- a variable read tail and space held by dead versions -- are the costs it cannot afford.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start the B-tree lab Postgres in the background, named `btree`, with password `pw`, from the `postgres:17` image.'
+    accept:
+      - docker run -d --name btree -e POSTGRES_PASSWORD=pw postgres:17
+    pattern: '^docker run -d --name btree -e POSTGRES_PASSWORD=pw postgres:17$'
+    explain: 'The server is detached with -d so the command returns; the password env var is how the official image initialises its superuser.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Wait up to 60 seconds for Postgres to answer a query as the `postgres` user, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec -u postgres btree psql -q -c ''select 1''" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec -u postgres btree psql -q -c ''select 1''"'
+    pattern: '^wait-for ("docker exec -u postgres btree psql -q -c ''select 1''" --timeout 60|--timeout 60 "docker exec -u postgres btree psql -q -c ''select 1''")$'
+    explain: 'A fixed sleep is a bet on how fast Postgres boots; wait-for polls until `select 1` actually returns and fails loudly if it never does.'
+
+  - id: e-cmd-pageinspect
+    kind: command
+    question: 'Create the `pageinspect` extension in the `btree` database so the raw index pages can be read.'
+    accept:
+      - docker exec -u postgres btree psql -c "CREATE EXTENSION IF NOT EXISTS pageinspect"
+    pattern: '^docker exec -u postgres btree psql -c "CREATE EXTENSION IF NOT EXISTS pageinspect"$'
+    explain: 'pageinspect ships with the official image and exposes bt_metap, bt_page_stats and bt_page_items, which decode the metapage and the real index pages.'
+
+  - id: e-cmd-create-table
+    kind: command
+    question: 'Create the table `t (id int PRIMARY KEY, v text)` whose primary key builds the B-tree index.'
+    accept:
+      - docker exec -u postgres btree psql -c "CREATE TABLE t (id int PRIMARY KEY, v text)"
+    pattern: '^docker exec -u postgres btree psql -c "CREATE TABLE t \(id int PRIMARY KEY, v text\)"$'
+    explain: 'Declaring the primary key is what creates the `t_pkey` B-tree index behind the table; loading enough rows then gives it more than one level.'
+
+  - id: e-cmd-metap
+    kind: command
+    question: 'Read the metapage of the index `t_pkey` to see the root block and the tree''s level.'
+    accept:
+      - docker exec -u postgres btree psql -c "SELECT root, level FROM bt_metap('t_pkey')"
+    pattern: '^docker exec -u postgres btree psql -c "SELECT root, level FROM bt_metap\(''t_pkey''\)"$'
+    explain: 'The metapage (block 0) records where the root is and how tall the tree is; a level above 0 means the root is not itself a leaf.'
+
+  - id: e-cmd-compile-lsm
+    kind: command
+    question: 'Compile the log-structured store `lsm.rs` to a binary named `lsm` with optimisation on, using rustc directly.'
+    accept:
+      - rustc -O lsm.rs -o lsm
+    pattern: '^rustc -O lsm\.rs -o lsm$'
+    explain: 'The rust add-on gives a compiler; the store has no dependencies and no network, so rustc -O builds it straight to a binary.'
+
+  - id: e-cmd-compile-amp
+    kind: command
+    question: 'Compile the two-store amplification program `amp.rs` to a binary named `amp` with optimisation on.'
+    accept:
+      - rustc -O amp.rs -o amp
+    pattern: '^rustc -O amp\.rs -o amp$'
+    explain: 'One program holds both the in-place page store and the append-only log store; rustc -O builds it so the byte counts can be measured.'
+
+  - id: e-cmd-amp-inplace
+    kind: command
+    question: 'Run the in-place page store over 20000 updates across 100 keys with 64-byte values, into the data directory `data`.'
+    accept:
+      - ./amp inplace data 20000 100 64
+    pattern: '^\./amp inplace data 20000 100 64$'
+    explain: 'The in-place store rewrites a full 4096-byte page per update, so its WROTE line is about 82 MB -- the B-tree''s write amplification laid bare.'
+
+  - id: e-cmd-amp-log
+    kind: command
+    question: 'Run the append-only log store over the same workload -- 20000 updates, 100 keys, 64-byte values -- into the data directory `data`.'
+    accept:
+      - ./amp log data 20000 100 64
+    pattern: '^\./amp log data 20000 100 64$'
+    explain: 'The log store appends about a 74-byte record per update, so its WROTE line is about 1.5 MB, and its SIZE_BEFORE over SIZE_AFTER shows the space compaction would reclaim.'
+
+  - id: e-cmd-rm-btree
+    kind: command
+    question: 'Tear the B-tree lab Postgres down before the next item, removing it even though it is running.'
+    accept:
+      - docker rm -f btree
+    pattern: '^docker rm -f btree$'
+    explain: 'The course runs one heavy system at a time; -f removes the running container so the next lab starts clean.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s labs -- a real B-tree in Postgres, the tiny log-structured
+    store, and the two toy stores that measure amplification -- and asserts an invariant that holds on
+    any box rather than a value that varies with it.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-btree-height
+      title: "Find the tree''s height and prove the read uses it"
+      goal: |
+        The setup has started a Postgres container `btree_lab`, created `pageinspect`, and built a table
+        `t (id int PRIMARY KEY, v text)` with 200000 rows, so its primary-key index `t_pkey` is a
+        multi-level B-tree. Work in `/home/learner/lab/exam-btree`.
+
+        Look at the real index and write three files:
+
+        1. `multilevel.txt`: one line, the result of `SELECT (level >= 1) FROM bt_metap('t_pkey')` -- `t`
+           when the root is not itself a leaf, i.e. the tree has more than one level.
+        2. `rootnotleaf.txt`: one line, the result of
+           `SELECT (type <> 'l') FROM bt_page_stats('t_pkey', (SELECT root FROM bt_metap('t_pkey')))` --
+           `t` when the root page is an internal or root page rather than a leaf.
+        3. `plan.txt`: the full plan of `EXPLAIN (COSTS OFF) SELECT v FROM t WHERE id = 150000`.
+
+        Use `docker exec -u postgres btree_lab psql -At -c "..."` for the two boolean queries so the
+        output is a bare `t`, and a plain `-c` for the plan so the node names are on their own lines.
+      folder: /home/learner/lab/exam-btree
+      hints:
+        - "bt_metap('t_pkey') returns a row with a level column; wrap the comparison in the SELECT so psql prints t or f."
+        - "The root block is (SELECT root FROM bt_metap('t_pkey')); pass it to bt_page_stats as the second argument."
+        - "A primary-key equality lookup on 200000 rows plans as an Index Scan; capture it into plan.txt with a plain docker exec ... psql -c."
+      setup: |
+        mkdir -p /home/learner/lab/exam-btree
+        rm -f /home/learner/lab/exam-btree/*.txt
+        docker rm -f btree_lab >/dev/null 2>&1 || true
+        docker run -d --name btree_lab -e POSTGRES_PASSWORD=pw postgres:17 >/dev/null
+        wait-for "docker exec -u postgres btree_lab psql -q -c 'select 1'" --timeout 60
+        docker exec -u postgres btree_lab psql -q -c "CREATE EXTENSION IF NOT EXISTS pageinspect"
+        docker exec -u postgres btree_lab psql -q -c "CREATE TABLE t (id int PRIMARY KEY, v text)"
+        docker exec -u postgres btree_lab psql -q -c "INSERT INTO t SELECT g, repeat('x', 40) FROM generate_series(1, 200000) g"
+      checks:
+        - name: "the tree has more than one level"
+          run: cd /home/learner/lab/exam-btree && test -s multilevel.txt && cat multilevel.txt
+          expect: "t"
+        - name: "the root page is not a leaf"
+          run: cd /home/learner/lab/exam-btree && test -s rootnotleaf.txt && cat rootnotleaf.txt
+          expect: "t"
+        - name: "the point lookup descends the index"
+          run: cd /home/learner/lab/exam-btree && test -s plan.txt && grep -q "Index Scan" plan.txt && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-btree
+        docker exec -u postgres btree_lab psql -At -c "SELECT (level >= 1) FROM bt_metap('t_pkey')" > multilevel.txt
+        docker exec -u postgres btree_lab psql -At -c "SELECT (type <> 'l') FROM bt_page_stats('t_pkey', (SELECT root FROM bt_metap('t_pkey')))" > rootnotleaf.txt
+        docker exec -u postgres btree_lab psql -c "EXPLAIN (COSTS OFF) SELECT v FROM t WHERE id = 150000" > plan.txt
+
+    - id: p-lsm-newest-wins
+      title: "Prove the newest version wins while the old one stays on disk"
+      goal: |
+        The setup has written and compiled the small log-structured store `lsm` in
+        `/home/learner/lab/exam-lsm`. It reads commands on standard input: `put k v`, `flush`, and
+        `get k`. A flush writes the current memtable to the next numbered SSTable (`seg-0001.sst`,
+        `seg-0002.sst`, ...) in the data directory named as its first argument.
+
+        Drive it so key `k` is written `v1`, flushed, written `v2`, flushed again, then read, using the
+        data directory `run`. Write one file into `/home/learner/lab/exam-lsm`:
+
+        1. `out.txt`: the full standard output of that run.
+
+        The store itself writes `run/seg-0001.sst` and `run/seg-0002.sst`. The invariants: the read of
+        `k` returns `v2` and names the newer segment, and the older segment `run/seg-0001.sst` still
+        physically holds the line `k v1` -- newest-wins plus the space cost of an obsolete version left
+        on disk.
+      folder: /home/learner/lab/exam-lsm
+      hints:
+        - "Feed the commands on stdin: printf 'put k v1\\nflush\\nput k v2\\nflush\\nget k\\n' | ./lsm run > out.txt"
+        - "The get line prints the value and the segment it came from; it should read k=v2 from seg-0002.sst."
+        - "The old value is not erased: grep for 'k v1' in run/seg-0001.sst."
+      setup: |
+        mkdir -p /home/learner/lab/exam-lsm
+        cd /home/learner/lab/exam-lsm
+        rm -f out.txt
+        rm -rf run
+        cat > lsm.rs <<'EOF'
+        use std::collections::BTreeMap;
+        use std::env;
+        use std::fs::{self, File, OpenOptions};
+        use std::io::{BufRead, BufReader, Write};
+        fn main() {
+            let dir = env::args().nth(1).unwrap_or_else(|| "lsmdata".into());
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            let wal_path = format!("{}/wal.log", dir);
+            let mut wal = OpenOptions::new().create(true).append(true).open(&wal_path).unwrap();
+            let mut memtable: BTreeMap<String, String> = BTreeMap::new();
+            let mut seg: u32 = 0;
+            let mut segs: Vec<String> = Vec::new();
+            let stdin = std::io::stdin();
+            for line in stdin.lock().lines() {
+                let line = line.unwrap();
+                let p: Vec<&str> = line.split_whitespace().collect();
+                match p.as_slice() {
+                    ["put", k, v] => {
+                        writeln!(wal, "{} {}", k, v).unwrap();
+                        memtable.insert(k.to_string(), v.to_string());
+                        println!("put {}={}  (appended to WAL, inserted into memtable)", k, v);
+                    }
+                    ["flush"] => {
+                        seg += 1;
+                        let name = format!("seg-{:04}.sst", seg);
+                        let path = format!("{}/{}", dir, name);
+                        let mut f = File::create(&path).unwrap();
+                        for (k, v) in &memtable { writeln!(f, "{} {}", k, v).unwrap(); }
+                        f.sync_all().unwrap();
+                        segs.insert(0, path);
+                        println!("flush -> {} ({} keys, sorted)", name, memtable.len());
+                        memtable.clear();
+                    }
+                    ["get", k] => {
+                        if let Some(v) = memtable.get(*k) {
+                            println!("get {}={}  (served from memtable)", k, v); continue;
+                        }
+                        let mut hit: Option<(String, String)> = None;
+                        for path in &segs {
+                            let f = BufReader::new(File::open(path).unwrap());
+                            for l in f.lines() {
+                                let l = l.unwrap();
+                                let mut it = l.splitn(2, ' ');
+                                let kk = it.next().unwrap();
+                                let vv = it.next().unwrap_or("");
+                                if kk == *k { hit = Some((vv.to_string(),
+                                    path.rsplit('/').next().unwrap().to_string())); }
+                            }
+                            if let Some((vv, name)) = &hit {
+                                println!("get {}={}  (served from {})", k, vv, name); break;
+                            }
+                        }
+                        if hit.is_none() { println!("get {}=<absent>", k); }
+                    }
+                    [] => {}
+                    _ => eprintln!("unknown: {}", line),
+                }
+            }
+        }
+        EOF
+        rustc -O lsm.rs -o lsm
+      checks:
+        - name: "the read returned the newest value"
+          run: cd /home/learner/lab/exam-lsm && test -s out.txt && grep -q "get k=v2" out.txt && echo PASS
+          expect: "PASS"
+        - name: "the newest value came from the newer segment"
+          run: cd /home/learner/lab/exam-lsm && grep -q "get k=v2  (served from seg-0002.sst)" out.txt && echo PASS
+          expect: "PASS"
+        - name: "the obsolete version is still on disk in the older segment"
+          run: cd /home/learner/lab/exam-lsm && grep -qx "k v1" run/seg-0001.sst && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-lsm
+        printf 'put k v1\nflush\nput k v2\nflush\nget k\n' | ./lsm run > out.txt
+
+    - id: p-amp-measure
+      title: "Measure the three amplifications and prove the trade"
+      goal: |
+        The setup has compiled the two-store program `amp` in `/home/learner/lab/exam-amp`. It takes a
+        mode (`inplace` or `log`), a data directory, and the workload `N K VLEN`. `inplace` prints
+        `WROTE <bytes>` and `GET <bytes>`; `log` prints `WROTE <bytes>`, `SIZE_BEFORE <bytes>`,
+        `SIZE_AFTER <bytes>` and `GET <bytes>`.
+
+        Run the same workload -- `20000 100 64` -- through both stores, into the data directory `data`,
+        and record a verdict with three booleans using `cap verdict ...`:
+
+        1. `write_amp_lower` is true when the log store''s WROTE is less than the in-place store''s WROTE.
+        2. `space_reclaimed` is true when the log store''s SIZE_BEFORE is greater than its SIZE_AFTER.
+        3. `read_amp_higher` is true when the log store''s GET is greater than the in-place store''s GET.
+
+        All three hold on any machine because they follow from the structures. Capture the verdict with
+        `cap` and let the checks assert it, rather than matching exact byte counts.
+      folder: /home/learner/lab/exam-amp
+      hints:
+        - "Capture one field with awk, e.g. ipw=$(./amp inplace data 20000 100 64 | awk '/^WROTE/{print $2}')."
+        - "Run log once into variables: lw/sb/sa/lg from WROTE/SIZE_BEFORE/SIZE_AFTER/GET of ./amp log data 20000 100 64."
+        - "Turn a comparison into a boolean with awk 'BEGIN{print (a<b)?\"true\":\"false\"}' and pass all three to one cap verdict call."
+      setup: |
+        mkdir -p /home/learner/lab/exam-amp
+        cd /home/learner/lab/exam-amp
+        : > /tmp/evidence.jsonl
+        rm -rf data
+        cat > amp.rs <<'EOF'
+        use std::env;
+        use std::fs::{self, File, OpenOptions};
+        use std::io::{Seek, SeekFrom, Write};
+        const PAGE: u64 = 4096;
+        fn inplace(dir: &str, n: u64, k: u64) {
+            let path = format!("{}/inplace.db", dir);
+            let mut f = OpenOptions::new().create(true).read(true).write(true)
+                .truncate(true).open(&path).unwrap();
+            f.set_len(PAGE * k).unwrap();
+            let page = vec![b'x'; PAGE as usize];
+            let mut written: u64 = 0;
+            for i in 0..n {
+                let slot = i % k;
+                f.seek(SeekFrom::Start(slot * PAGE)).unwrap();
+                f.write_all(&page).unwrap();
+                written += PAGE;
+            }
+            f.sync_all().unwrap();
+            println!("WROTE {}", written);
+            println!("GET {}", PAGE);
+        }
+        fn logstore(dir: &str, n: u64, k: u64, vlen: u64) {
+            let path = format!("{}/log.seg", dir);
+            let mut f = OpenOptions::new().create(true).write(true)
+                .truncate(true).open(&path).unwrap();
+            let rec = 8 + 2 + vlen;
+            let mut buf = vec![b'x'; rec as usize];
+            let mut written: u64 = 0;
+            for i in 0..n {
+                let slot = (i % k).to_le_bytes();
+                buf[..8].copy_from_slice(&slot);
+                buf[8..10].copy_from_slice(&(vlen as u16).to_le_bytes());
+                f.write_all(&buf).unwrap();
+                written += rec;
+            }
+            f.sync_all().unwrap();
+            let size_before = fs::metadata(&path).unwrap().len();
+            let size_after = rec * k;
+            println!("WROTE {}", written);
+            println!("SIZE_BEFORE {}", size_before);
+            println!("SIZE_AFTER {}", size_after);
+            println!("GET {}", size_before);
+        }
+        fn main() {
+            let a: Vec<String> = env::args().collect();
+            let mode = a.get(1).map(|s| s.as_str()).unwrap_or("");
+            let dir = a.get(2).cloned().unwrap_or_else(|| ".".into());
+            let n: u64 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(20000);
+            let k: u64 = a.get(4).and_then(|s| s.parse().ok()).unwrap_or(100);
+            let vlen: u64 = a.get(5).and_then(|s| s.parse().ok()).unwrap_or(64);
+            fs::create_dir_all(&dir).unwrap();
+            match mode {
+                "inplace" => inplace(&dir, n, k),
+                "log" => logstore(&dir, n, k, vlen),
+                _ => eprintln!("usage: amp <inplace|log> <dir> [n] [k] [vlen]"),
+            }
+        }
+        EOF
+        rustc -O amp.rs -o amp
+      checks:
+        - name: "the log store wrote fewer bytes (lower write amplification)"
+          run: assert-evidence verdict --where write_amp_lower=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "compaction would reclaim obsolete versions (space amplification)"
+          run: assert-evidence verdict --where space_reclaimed=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the unindexed log read scanned more than one page (higher read amplification)"
+          run: assert-evidence verdict --where read_amp_higher=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-amp
+        ipw=$(./amp inplace data 20000 100 64 | awk '/^WROTE/{print $2}')
+        ipg=$(./amp inplace data 20000 100 64 | awk '/^GET/{print $2}')
+        out=$(./amp log data 20000 100 64)
+        lw=$(echo "$out" | awk '/^WROTE/{print $2}')
+        sb=$(echo "$out" | awk '/^SIZE_BEFORE/{print $2}')
+        sa=$(echo "$out" | awk '/^SIZE_AFTER/{print $2}')
+        lg=$(echo "$out" | awk '/^GET/{print $2}')
+        wal=$(awk -v a="$lw" -v b="$ipw" 'BEGIN{print (a<b)?"true":"false"}')
+        spc=$(awk -v a="$sb" -v b="$sa" 'BEGIN{print (a>b)?"true":"false"}')
+        rda=$(awk -v a="$lg" -v b="$ipg" 'BEGIN{print (a>b)?"true":"false"}')
+        cap verdict write_amp_lower="$wal" space_reclaimed="$spc" read_amp_higher="$rda"

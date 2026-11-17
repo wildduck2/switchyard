@@ -1,0 +1,499 @@
+id: two-phase-locking-exam
+title: "[[two-phase-locking]] exam: Two-phase locking"
+intro: |
+  This module's lessons drive the real two-phase lock modes by hand on Postgres -- a writer blocking a
+  writer, a reader blocking a writer, the lock table that names who waits on whom -- then stop a phantom
+  with InnoDB's next-key lock, and finally weigh the cost: a deterministic deadlock and the 40P01 it
+  raises, and a hot row that collapses throughput. The practical part rebuilds those labs and captures
+  the transient block, the gap-lock wait and the deadlock victim as evidence to assert on.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-two-phases
+    question: 'What exactly are the two phases in two-phase locking?'
+    options:
+      - text: 'A growing phase that only acquires locks, followed by a shrinking phase that only releases them; once any lock is released, no new lock may be acquired'
+        correct: true
+      - 'A read phase where all shared locks are taken, followed by a write phase where all exclusive locks are taken'
+      - 'A phase before commit and a phase after commit, each lasting half the transaction'
+      - 'A phase that locks rows and a phase that locks tables, in that order'
+    explain: 'The two phases are about acquisition versus release, not reads versus writes. The moment a transaction releases its first lock it may never acquire another, which is what guarantees conflict-serializability.'
+
+  - id: e-strict-2pl
+    question: 'What does strict 2PL add over plain 2PL, and why does nearly every real system use it?'
+    options:
+      - text: 'It collapses the shrinking phase to a single instant, holding every lock until commit, which makes rollback safe because no other transaction could have read the uncommitted writes'
+        correct: true
+      - 'It releases read locks early to raise concurrency, keeping only write locks'
+      - 'It takes table locks instead of row locks to reduce bookkeeping'
+      - 'It drops the growing phase, acquiring all locks at commit'
+    explain: 'Strict 2PL holds all locks to the end and drops them at commit, so uncommitted state is never visible and a rollback cannot invalidate another transaction that already read it.'
+
+  - id: e-serializable-guarantee
+    question: 'What is provable about any schedule produced by transactions that all obey the two-phase rule?'
+    options:
+      - text: 'It is conflict-serializable: there is some serial order of the transactions that would have produced the identical result, so you never have to reason about interleavings'
+        correct: true
+      - 'It is deadlock-free, since the lock order prevents cycles'
+      - 'It runs at the full speed of the hardware, since locks add no overhead'
+      - 'It permits dirty reads but no lost updates'
+    explain: 'Grow-then-shrink is the whole theorem: the locking forces every schedule to be equivalent to some serial execution. It does not prevent deadlock, and it costs concurrency.'
+
+  - id: e-compat-matrix
+    question: 'Under 2PL, which pair of lock requests on the same row can both be granted at the same time?'
+    options:
+      - text: 'Two shared (read) locks -- shared is compatible with shared'
+        correct: true
+      - 'A shared lock and an exclusive lock, since the reader does not modify the row'
+      - 'Two exclusive locks, as long as they write different columns'
+      - 'An exclusive lock and a shared lock, if the exclusive one was taken first'
+    explain: 'Shared is compatible only with shared; exclusive is compatible with nothing. Two readers do not conflict; every combination involving an exclusive lock conflicts, in either order.'
+
+  - id: e-reads-block-writes
+    question: 'Under a true 2PL system, what does "reads block writes" mean, and why is it the cost that drove the industry toward MVCC?'
+    options:
+      - text: 'A transaction that merely read a row holds a shared lock on it until commit, so a long report that reads half the table stalls every writer touching those rows for as long as it runs'
+        correct: true
+      - 'A reader aborts any writer that touches a row it read'
+      - 'A read and a write to different rows always serialise'
+      - 'Writes are queued and applied only after all reads finish globally'
+    explain: 'The shared lock a reader holds to commit conflicts with any writer''s exclusive lock, so a long read freezes writers. MVCC exists to break that coupling, giving readers a snapshot instead of a lock.'
+
+  - id: e-pg-select-nolock
+    question: 'You run a plain SELECT on a row in PostgreSQL while another transaction is updating that same row. What happens?'
+    options:
+      - text: 'The SELECT does not block -- Postgres gives reads an MVCC snapshot instead of a shared lock, so it returns the last committed version immediately'
+        correct: true
+      - 'The SELECT blocks until the UPDATE commits, because a read takes a shared lock'
+      - 'The SELECT fails with a lock-timeout error'
+      - 'The SELECT returns the uncommitted new value'
+    explain: 'Postgres is a multi-version system for ordinary reads: a plain SELECT takes no row lock and never blocks a writer. The 2PL rule applies only when you ask for FOR SHARE/FOR UPDATE or run a lock-based engine.'
+
+  - id: e-for-share-for-update
+    question: 'How do you drive the real 2PL lock modes by hand in PostgreSQL?'
+    options:
+      - text: 'SELECT ... FOR SHARE takes a shared (S) row lock; SELECT ... FOR UPDATE, and any UPDATE or DELETE, takes an exclusive (X) row lock'
+        correct: true
+      - 'SELECT ... FOR SHARE takes an exclusive lock; FOR UPDATE takes a shared one'
+      - 'Both FOR SHARE and FOR UPDATE take the same shared lock'
+      - 'Only a table-level LOCK statement can take row locks'
+    explain: 'Those clauses make Postgres behave exactly like the compatibility matrix for the rows you name; a true 2PL system takes these locks automatically on every read and write.'
+
+  - id: e-blocked-writer-waits
+    question: 'A writer''s UPDATE is blocked on a row another transaction locked. What is its state, and when does it end?'
+    options:
+      - text: 'It is suspended, not failing -- it waits indefinitely by default, ending only when the lock holder commits or aborts, a deadlock is detected, or a lock_timeout or statement_timeout fires'
+        correct: true
+      - 'It is retrying in a loop and will eventually get the lock by luck'
+      - 'It has already failed and returned an error to the client'
+      - 'It times out automatically after one second'
+    explain: 'A query waiting on a lock is a healthy suspended transaction, often stuck behind a lock someone forgot to commit. Read pg_locks and pg_blocking_pids before killing anything.'
+
+  - id: e-pg-blocking-pids
+    question: 'Two transactions each hold a FOR SHARE lock on the same row and a third issues an UPDATE on it. What does pg_blocking_pids report for the UPDATE?'
+    options:
+      - text: 'Both reader pids -- the writer''s exclusive request conflicts with every shared lock, so it waits for all of them to release'
+        correct: true
+      - 'Only the pid of the reader that took its lock first'
+      - 'An empty array, because FOR SHARE locks do not block writes'
+      - 'The writer''s own pid, since it is blocking itself'
+    explain: 'An exclusive lock is incompatible with a shared lock, and both readers hold one, so the writer waits for both to commit. pg_blocking_pids returns the full set of pids whose locks a backend is waiting on.'
+
+  - id: e-not-granted
+    question: 'In pg_locks, what is the signature of a blocked lock request?'
+    options:
+      - text: 'A row with granted = false -- a transaction stuck in a growing phase that cannot grow, waiting for an incompatible lock to be released'
+        correct: true
+      - 'A row with granted = true and mode = AccessShareLock'
+      - 'A missing row, since blocked requests are not recorded'
+      - 'A row whose locktype is advisory'
+    explain: 'pg_locks has one row per lock held or requested; granted is false exactly for the requests that are waiting. That ungranted request is how you catch the block in the lock table.'
+
+  - id: e-writer-blocks-writer-outcome
+    question: 'Row 1 starts at 100. One transaction subtracts 10 and holds the lock; a second subtracts 5 and blocks until the first commits. What is the final balance, and what did the lock buy?'
+    options:
+      - text: '85 -- the lock forced the two writes into an order, so neither was lost and they did not interleave into nonsense'
+        correct: true
+      - '90 -- the second write was discarded because it blocked'
+      - '95 -- only the first write applied'
+      - '85, but only because the two writes happened to commute'
+    explain: 'The row started at 100, the first took 10, the second took 5, serialised by the lock. That both writes land, in order, is the whole value of 2PL in one number.'
+
+  - id: e-phantom-rowlock
+    question: 'What is a phantom, and why can no row lock prevent it?'
+    options:
+      - text: 'A transaction reads a set of rows matching a condition and another inserts a new matching row, changing the first''s result set; a row lock cannot help because the new row did not exist to be locked when the read happened'
+        correct: true
+      - 'A row that is read and then deleted mid-transaction, which row locks cannot protect'
+      - 'A transaction seeing its own uncommitted writes'
+      - 'Two transactions updating the same row and losing one update'
+    explain: 'A phantom is about the set of rows matching a predicate, not any existing row. You can lock every row your query returned and still be blindsided by one inserted into the range afterward.'
+
+  - id: e-predicate-lock
+    question: 'What is a predicate lock, and why does no mainstream engine use general predicate locks for blocking?'
+    options:
+      - text: 'It locks a condition rather than rows, so any write of a row that would match must wait -- it locks the future -- but checking every write against arbitrary held predicates is too expensive to enforce by blocking'
+        correct: true
+      - 'It locks the primary key only, which is cheap but cannot stop phantoms'
+      - 'It locks the whole table, which is correct but never used because it is slow'
+      - 'It is a lock on a cached query result that expires after one second'
+    explain: 'A predicate lock is the exact tool for phantoms, but enforcing it means testing every insert, update and delete against every held condition, which is impractical for arbitrary predicates.'
+
+  - id: e-next-key-lock
+    question: 'What is an index-range (next-key) lock, and how does it approximate a predicate lock cheaply?'
+    options:
+      - text: 'It locks a stretch of the index -- a record lock plus a gap lock on the empty space before it -- reusing the already-sorted index to lock a range of values, at the cost of sometimes locking more than the predicate strictly covers'
+        correct: true
+      - 'It locks every row in the table one at a time until the range is covered'
+      - 'It locks only rows that already exist in the range, never the gaps'
+      - 'It is exact where a predicate lock is approximate, so it allows more concurrency'
+    explain: 'The index already orders rows by value, so locking a contiguous range of entries plus the gaps between them is cheap. The trade is coarser locking than the predicate strictly needs.'
+
+  - id: e-innodb-rr-gap
+    question: 'Under which InnoDB isolation level does a ranged SELECT ... FOR UPDATE take the gap locks that stop a phantom, and what does the other common level do?'
+    options:
+      - text: 'REPEATABLE READ (InnoDB''s default) takes next-key locks including gap locks; under READ COMMITTED InnoDB takes no gap locks, only record locks on rows that exist, so a new row can still be inserted into the range'
+        correct: true
+      - 'READ COMMITTED takes the gap locks; REPEATABLE READ takes none'
+      - 'Both levels take identical gap locks'
+      - 'Only SERIALIZABLE takes any locks at all in InnoDB'
+    explain: 'The isolation level decides whether gap locks are taken. A ranged FOR UPDATE under READ COMMITTED locks only existing rows, so the phantom gets in; REPEATABLE READ locks the gaps too.'
+
+  - id: e-gap-blocks-insert
+    question: 'Under InnoDB REPEATABLE READ a transaction runs SELECT * FROM t WHERE id BETWEEN 11 AND 19 FOR UPDATE on a table with rows only at 10, 20, 30. Another tries INSERT INTO t VALUES (15, ...). What happens?'
+    options:
+      - text: 'The insert blocks -- the range read took a next-key lock that includes a gap lock on the empty space between 10 and 20, so a new row cannot be inserted there until the first transaction commits'
+        correct: true
+      - 'The insert succeeds immediately, because there are no rows between 11 and 19 to lock'
+      - 'The insert fails with a duplicate-key error'
+      - 'The insert blocks only if a row already exists at id 15'
+    explain: 'The gap between 10 and 20 is locked, so an insert of 15 lands in a locked gap and must wait. That is the phantom-prevention a row lock cannot give you.'
+
+  - id: e-pg-vs-innodb-phantom
+    question: 'How does PostgreSQL''s SERIALIZABLE prevent the same phantom, compared to InnoDB''s next-key lock?'
+    options:
+      - text: 'Postgres uses MVCC plus lightweight predicate locks (SIReadLocks) that detect a dangerous read-write pattern and abort one transaction, rather than blocking the insert with a range lock'
+        correct: true
+      - 'Postgres takes the identical gap locks as InnoDB, so the insert blocks the same way'
+      - 'Postgres cannot prevent phantoms, which is why it has no SERIALIZABLE level'
+      - 'Postgres locks the whole table on any ranged SELECT'
+    explain: 'InnoDB prevents the phantom pessimistically by blocking; Postgres prevents it optimistically by tracking read-write dependencies and aborting a participant with a serialization failure for the application to retry.'
+
+  - id: e-gap-lock-cost
+    question: 'Why can gap locks be a hidden concurrency sink even when no two transactions touch the same row?'
+    options:
+      - text: 'A gap lock blocks every insert into a stretch of index values, so it serialises many transactions that touch only the same gap -- near-zero same-row contention can coexist with heavy gap contention'
+        correct: true
+      - 'Gap locks are free because the gap holds no rows'
+      - 'Gap locks only slow down reads, never writes'
+      - 'Gap locks escalate to a table lock after a few rows'
+    explain: 'On a hot range the gap lock serialises inserts that never share a row. Look at data_locks for GAP modes and data_lock_waits, not just row-lock counts, to see the full picture.'
+
+  - id: e-throughput-hot-row
+    question: 'A 2PL workload on a 16-core machine has every transaction update the same hot row. Why does adding cores or connections not increase throughput?'
+    options:
+      - text: 'Every transaction needs the same row''s exclusive lock, so they serialise through it one at a time regardless of cores -- the bottleneck is the lock, not compute'
+        correct: true
+      - 'Postgres caps the number of locks a single row can grant'
+      - 'More cores increase lock-manager overhead faster than they add capacity'
+      - 'The CPU cache for the hot row thrashes across cores'
+    explain: '2PL destroys parallelism exactly where transactions conflict. If everything wants one row in a conflicting mode, the workload runs at the rate of a single client, and extra cores sit idle.'
+
+  - id: e-deadlock-def
+    question: 'What is a deadlock under 2PL, and why can a transaction not escape one on its own by timing out and retrying?'
+    options:
+      - text: 'It is a cycle in the wait-for graph -- each transaction holds a lock the other needs -- and retrying in the same lock order just re-forms the cycle, so an outside party must detect it and abort a victim'
+        correct: true
+      - 'It is one transaction waiting too long for a lock, which a longer timeout always resolves'
+      - 'It is two transactions writing the same row, fixed by the second one''s retry'
+      - 'It is a transaction deadlocking against itself by taking a lock twice'
+    explain: 'A deadlock is a cycle: A holds what B wants and B holds what A wants. The only general solution is for the system to see the cycle and abort one transaction, releasing its locks.'
+
+  - id: e-40p01
+    question: 'Postgres aborts a transaction with SQLSTATE 40P01, "deadlock detected". What should the application do, and what is true of the database state?'
+    options:
+      - text: 'Retry the transaction from the beginning; the victim was rolled back entirely, so no half-applied effect remains and serializability is preserved'
+        correct: true
+      - 'Treat it as data corruption and stop writing until an administrator intervenes'
+      - 'Reconnect, because 40P01 means the connection was lost'
+      - 'Ignore it, because the transaction actually committed'
+    explain: '40P01 is error class 40, transaction rollback: the victim was rolled back completely, leaving a consistent serializable state with exactly one conflicting transaction applied. Deadlock aborts are a normal, expected outcome under blocking serializability.'
+
+  - id: e-deadlock-prevention
+    question: 'What actually prevents deadlocks, and why are timeouts not the primary defence?'
+    options:
+      - text: 'Making every transaction acquire locks in a consistent global order -- for example always lock the lower account id first -- makes a cycle impossible; a timeout only turns a deadlock into a slow failure and uniform backoff in the same order re-forms it'
+        correct: true
+      - 'Setting a short lock_timeout, which removes deadlocks entirely'
+      - 'Raising the isolation level to SERIALIZABLE, which cannot deadlock'
+      - 'Disabling the deadlock detector so transactions never abort'
+    explain: 'A consistent lock order makes the wait-for graph acyclic. Timeouts are a backstop, not a prevention, because the same lock order rebuilds the same cycle on retry.'
+
+  - id: e-serializable-held-victim
+    question: 'After a deadlock, both rows of the two-row acct table read 99 and one transaction got 40P01. What does that show about serializability?'
+    options:
+      - text: 'It held -- exactly one of the two conflicting transactions committed and decremented both rows, while the victim''s partial work was rolled back cleanly; the price of safety was one transaction''s work thrown away for retry'
+        correct: true
+      - 'It failed -- a deadlock always leaves the data inconsistent'
+      - 'Both transactions committed, so the rows are 98'
+      - 'The victim''s half-done write stayed, leaving one row at 99 and one at 100'
+    explain: 'The system refused to produce a non-serializable result: one transaction applied in full, the other rolled back entirely. Safety is preserved, and progress is paid for with a retry.'
+
+  - id: e-ssi-contrast
+    question: 'Given 2PL''s two costs -- throughput collapse under contention and deadlocks -- what question does serializable snapshot isolation pose as an alternative?'
+    options:
+      - text: 'Whether the same serializability guarantee can be had without blocking -- by letting transactions run on snapshots and aborting only the ones that turn out to have conflicted -- and when that optimistic trade beats blocking'
+        correct: true
+      - 'Whether locks can be made fast enough that contention no longer matters'
+      - 'Whether giving up serializability entirely is always the right call'
+      - 'Whether deadlock detection can be turned off to improve throughput'
+    explain: '2PL is pessimistic: it blocks to prevent conflicts, which serialises contended work and risks deadlock. SSI is optimistic: run and maybe abort. SSI tends to win under low-to-moderate contention and can lose under heavy contention.'
+
+  - id: e-cmd-run-pg2pl
+    kind: command
+    question: 'Start the Postgres `pg2pl` from the `postgres:17` image with trust auth and user postgres, detached.'
+    accept:
+      - docker run -d --name pg2pl -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17
+    pattern: '^docker run -d --name pg2pl -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17$'
+    explain: 'Trust auth lets the lab clients connect without a password; it is never a production setting.'
+
+  - id: e-cmd-wait-pg2pl
+    kind: command
+    question: 'Wait up to 60 seconds for `pg2pl` to accept connections, polling rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 60 -- docker exec pg2pl pg_isready -U postgres -q'
+      - 'wait-for "docker exec pg2pl pg_isready -U postgres -q" --timeout 60'
+    pattern: '^wait-for (--timeout 60 -- docker exec pg2pl pg_isready -U postgres -q|"docker exec pg2pl pg_isready -U postgres -q" --timeout 60)$'
+    explain: 'pg_isready reports readiness; wait-for polls it instead of betting on a fixed startup time.'
+
+  - id: e-cmd-ungranted
+    kind: command
+    question: 'Count the ungranted lock requests on `pg2pl` -- the signature of a blocked writer -- printing just the number.'
+    accept:
+      - docker exec pg2pl psql -U postgres -tAc "SELECT count(*) FROM pg_locks WHERE NOT granted"
+    pattern: '^docker exec pg2pl psql -U postgres -tAc "SELECT count\(\*\) FROM pg_locks WHERE NOT granted"$'
+    explain: 'pg_locks has one row per lock; granted = false marks a request that is waiting, which is a transaction stuck in a growing phase.'
+
+  - id: e-cmd-read-bal
+    kind: command
+    question: 'Read the balance of row 1 of `acct` on `pg2pl`, printing just the value.'
+    accept:
+      - docker exec pg2pl psql -U postgres -tAc "SELECT bal FROM acct WHERE id = 1"
+    pattern: '^docker exec pg2pl psql -U postgres -tAc "SELECT bal FROM acct WHERE id = 1"$'
+    explain: 'After both writes serialise through the lock, row 1 reads 85 -- proof neither update was lost.'
+
+  - id: e-cmd-run-rng
+    kind: command
+    question: 'Start the MySQL 8.4 server named `rng` with root password `rootpass`, detached, for the range-lock lab.'
+    accept:
+      - docker run -d --name rng -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4
+    pattern: '^docker run -d --name rng -e MYSQL_ROOT_PASSWORD=rootpass mysql:8\.4$'
+    explain: 'The phantom lab uses InnoDB because it takes real next-key range locks under REPEATABLE READ.'
+
+  - id: e-cmd-lock-waits
+    kind: command
+    question: 'Count the lock waits InnoDB is tracking in the `lab` database on `rng`, printing just the number.'
+    accept:
+      - docker exec rng mysql -uroot -prootpass -N lab -e "SELECT count(*) FROM performance_schema.data_lock_waits"
+    pattern: '^docker exec rng mysql -uroot -prootpass -N lab -e "SELECT count\(\*\) FROM performance_schema\.data_lock_waits"$'
+    explain: 'data_lock_waits has one row per blocked request; a wait appears here when the insert hits the locked gap, and -N drops the header.'
+
+  - id: e-cmd-run-pg3
+    kind: command
+    question: 'Start the Postgres `pg3` from the `postgres:17` image with trust auth and user postgres, detached, for the deadlock lab.'
+    accept:
+      - docker run -d --name pg3 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17
+    pattern: '^docker run -d --name pg3 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17$'
+    explain: 'The same Postgres image hosts the deadlock and the pgbench throughput runs.'
+
+  - id: e-cmd-pgbench-hot
+    kind: command
+    question: 'Run the hot-row pgbench workload on `pg3`: eight clients for five seconds against /tmp/hot.sql, with no vacuum.'
+    accept:
+      - docker exec pg3 pgbench -U postgres -n -c 8 -T 5 -f /tmp/hot.sql postgres
+    pattern: '^docker exec pg3 pgbench -U postgres -n -c 8 -T 5 -f /tmp/hot\.sql postgres$'
+    explain: 'Every transaction in hot.sql updates row 1, so the eight clients serialise through one lock and the tps collapses next to the spread run.'
+
+  - id: e-cmd-cap-deadlock
+    kind: command
+    question: 'Record to evidence that the deadlock was raised as SQLSTATE 40P01, as event `deadlock` with field `code`.'
+    accept:
+      - cap deadlock code=40P01
+    pattern: '^cap deadlock code=40P01$'
+    explain: 'cap records the transient error code so the check asserts the invariant rather than racing the live sessions.'
+
+  - id: e-cmd-assert-survivor
+    kind: command
+    question: 'Assert from the evidence that the surviving transaction left row 1 at 99, recorded as event `survivor_r1`.'
+    accept:
+      - assert-evidence survivor_r1 --where bal=99
+    pattern: '^assert-evidence survivor_r1 --where bal=99$'
+    explain: 'Exactly one transaction committed and decremented both rows; the victim''s partial work was rolled back, so serializability held.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's own labs -- a writer blocking a writer on Postgres, InnoDB's
+    next-key lock stopping a phantom insert, and a deterministic deadlock whose victim is rolled back --
+    waiting on the lock state with `wait-for` and capturing the transient block, wait or abort with `cap`
+    so the checks assert an invariant rather than a live moment.
+  setup: docker pull -q postgres:17 && docker pull -q mysql:8.4
+  tasks:
+    - id: p-writer-blocks
+      title: "Hold a lock, watch a writer stall, read the lock table"
+      goal: |
+        The setup has started a Postgres container `pg2pl` with `acct (id int primary key, bal int)`
+        holding `(1, 100)` and `(2, 100)`, and has truncated `/tmp/evidence.jsonl`.
+
+        Make one writer block another on the same row, capture that it blocked, and prove both writes
+        still landed in order.
+
+        1. Open a transaction that takes an exclusive lock on row 1 (an UPDATE subtracting 10) and holds
+           it open with pg_sleep, detached so your shell returns.
+        2. Wait until that transaction is active and holding the lock.
+        3. Send a second UPDATE at row 1 subtracting 5, detached -- it will block.
+        4. Wait until a lock request is ungranted, then capture `writer_blocked n=<number of ungranted
+           locks>`.
+        5. Wait until row 1 reads 85, then capture `final bal=<the balance of row 1>`.
+
+        The block is a transient race against the lock manager, so wait for the lock state and capture it
+        rather than asserting on the live moment.
+      hints:
+        - "Hold a transaction open with: `docker exec -d pg2pl psql -U postgres -c \"BEGIN; UPDATE acct SET bal = bal - 10 WHERE id = 1; SELECT pg_sleep(8); COMMIT;\"`."
+        - "A backend sleeping inside a transaction shows state = 'active'; wait for one whose pid is not your own with `wait-for 'docker exec pg2pl psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE state = '\\''active'\\'' AND pid <> pg_backend_pid()\" | grep -qx 1' --timeout 15`."
+        - "A blocked writer leaves a row in pg_locks with granted = false; wait for `SELECT count(*) FROM pg_locks WHERE NOT granted` to be 1, then for row 1 to reach 85 (100 - 10 - 5)."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg2pl >/dev/null 2>&1
+        docker run -d --name pg2pl -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        wait-for --timeout 60 -- docker exec pg2pl pg_isready -U postgres -q
+        docker exec pg2pl psql -U postgres -c "CREATE TABLE acct (id int PRIMARY KEY, bal int); INSERT INTO acct VALUES (1, 100), (2, 100)" >/dev/null
+      checks:
+        - name: "a writer was blocked while the lock was held"
+          run: assert-evidence writer_blocked --where n=1 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "both writes landed in order, so row 1 is 85"
+          run: assert-evidence final --where bal=85 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the table really holds 85 -- no update was lost"
+          run: docker exec pg2pl psql -U postgres -tAc "SELECT bal FROM acct WHERE id = 1"
+          expect: "85"
+          within: 20
+      solution: |
+        docker exec -d pg2pl psql -U postgres -c "BEGIN; UPDATE acct SET bal = bal - 10 WHERE id = 1; SELECT pg_sleep(8); COMMIT;"
+        wait-for 'docker exec pg2pl psql -U postgres -tAc "SELECT count(*) FROM pg_stat_activity WHERE state = '\''active'\'' AND pid <> pg_backend_pid()" | grep -qx 1' --timeout 15
+        docker exec -d pg2pl psql -U postgres -c "UPDATE acct SET bal = bal - 5 WHERE id = 1"
+        wait-for 'docker exec pg2pl psql -U postgres -tAc "SELECT count(*) FROM pg_locks WHERE NOT granted" | grep -qx 1' --timeout 15
+        BLOCKED=$(docker exec pg2pl psql -U postgres -tAc "SELECT count(*) FROM pg_locks WHERE NOT granted")
+        cap writer_blocked n=$BLOCKED
+        wait-for 'docker exec pg2pl psql -U postgres -tAc "SELECT bal FROM acct WHERE id = 1" | grep -qx 85' --timeout 25
+        FINAL=$(docker exec pg2pl psql -U postgres -tAc "SELECT bal FROM acct WHERE id = 1")
+        cap final bal=$FINAL
+
+    - id: p-stop-phantom
+      title: "Let a phantom in, then lock the range to stop it"
+      goal: |
+        The setup has started a MySQL container `rng` with database `lab` and a table
+        `t (id int primary key, v int)` holding rows at id 10, 20 and 30, and has truncated
+        `/tmp/evidence.jsonl`.
+
+        Show that a next-key range lock stops a phantom insert that a point lock could not.
+
+        1. Open a transaction under REPEATABLE READ that runs `SELECT * FROM t WHERE id BETWEEN 11 AND 19
+           FOR UPDATE` and holds it open with SLEEP, detached. This takes a gap lock on the empty range
+           between 10 and 20.
+        2. Wait until InnoDB is holding a record/gap lock on `t`.
+        3. Send `INSERT INTO t VALUES (15, 150)` detached -- it must block on the locked gap.
+        4. Wait until exactly one lock wait exists, then capture `insert_blocked n=<rows in
+           performance_schema.data_lock_waits>`.
+        5. Wait until the first transaction has committed and the insert has landed (row 15 exists), and
+           capture `inserted id=15`.
+
+        The block is a transient race, so wait for the lock-wait state and capture it rather than
+        asserting on the live moment.
+      hints:
+        - "Hold the range lock open with: `docker exec -d rng mysql -uroot -prootpass lab -e \"SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; START TRANSACTION; SELECT * FROM t WHERE id BETWEEN 11 AND 19 FOR UPDATE; SELECT SLEEP(8); COMMIT;\"`."
+        - "Wait for the gap lock with `wait-for 'docker exec rng mysql -uroot -prootpass -N lab -e \"SELECT count(*) FROM performance_schema.data_locks WHERE lock_type = '\\''RECORD'\\''\" 2>/dev/null | grep -vqx 0' --timeout 15`."
+        - "A blocked insert shows up as one row in performance_schema.data_lock_waits; wait for that count to be 1, then wait for `SELECT count(*) FROM t WHERE id = 15` to be 1 before capturing."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f rng >/dev/null 2>&1
+        docker run -d --name rng -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4 >/dev/null
+        wait-for "docker exec rng mysqladmin -uroot -prootpass ping 2>/dev/null | grep -q alive" --timeout 90
+        docker exec rng mysql -uroot -prootpass 2>/dev/null -e "CREATE DATABASE lab; USE lab; CREATE TABLE t (id int PRIMARY KEY, v int); INSERT INTO t VALUES (10, 100), (20, 200), (30, 300)"
+      checks:
+        - name: "the insert blocked on the locked range"
+          run: assert-evidence insert_blocked --where n=1 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "after the range lock released, the insert landed"
+          run: assert-evidence inserted --where id=15 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the row really exists now"
+          run: docker exec rng mysql -uroot -prootpass -N lab -e "SELECT count(*) FROM t WHERE id = 15" 2>/dev/null
+          expect: "1"
+          within: 20
+      solution: |
+        docker exec -d rng mysql -uroot -prootpass lab -e "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; START TRANSACTION; SELECT * FROM t WHERE id BETWEEN 11 AND 19 FOR UPDATE; SELECT SLEEP(8); COMMIT;"
+        wait-for 'docker exec rng mysql -uroot -prootpass -N lab -e "SELECT count(*) FROM performance_schema.data_locks WHERE lock_type = '\''RECORD'\''" 2>/dev/null | grep -vqx 0' --timeout 15
+        docker exec -d rng mysql -uroot -prootpass lab -e "INSERT INTO t VALUES (15, 150)"
+        wait-for 'docker exec rng mysql -uroot -prootpass -N lab -e "SELECT count(*) FROM performance_schema.data_lock_waits" 2>/dev/null | grep -qx 1' --timeout 15
+        WAITS=$(docker exec rng mysql -uroot -prootpass -N lab -e "SELECT count(*) FROM performance_schema.data_lock_waits" 2>/dev/null)
+        cap insert_blocked n=$WAITS
+        wait-for 'docker exec rng mysql -uroot -prootpass -N lab -e "SELECT count(*) FROM t WHERE id = 15" 2>/dev/null | grep -qx 1' --timeout 20
+        cap inserted id=15
+
+    - id: p-deadlock
+      title: "Force a deadlock and prove exactly one transaction survived"
+      goal: |
+        The setup has started a Postgres container `pg3` with `acct (id int primary key, bal int)` holding
+        `(1, 100)` and `(2, 100)`, and has truncated `/tmp/evidence.jsonl`.
+
+        Force a deadlock by having two transactions lock the two rows in opposite order, capture the
+        SQLSTATE of the abort, and prove serializability held.
+
+        1. Launch two detached sessions. A: BEGIN, update row 1, pg_sleep(2), update row 2, COMMIT. B: the
+           same but row 2 first, then row 1. Run each with `-v VERBOSITY=verbose` and redirect its output
+           to a file inside the container (`/tmp/sA.out`, `/tmp/sB.out`).
+        2. Wait until `deadlock detected` appears in either output file.
+        3. Read the SQLSTATE the loser reported (it is 40P01) and capture `deadlock code=<the SQLSTATE>`.
+        4. Wait until both sessions have ended, then read the balances. Exactly one transaction committed,
+           so both rows are now 99. Capture `survivor_r1 bal=<row 1>` and `survivor_r2 bal=<row 2>`.
+
+        The deadlock and abort are a transient race, so wait for the evidence in the files and capture it
+        rather than asserting on the live sessions.
+      hints:
+        - "Launch a session detached with output to a file: `docker exec -d pg3 sh -c \"psql -U postgres -v VERBOSITY=verbose -c \\\"BEGIN; UPDATE acct SET bal = bal - 1 WHERE id = 1; SELECT pg_sleep(2); UPDATE acct SET bal = bal - 1 WHERE id = 2; COMMIT;\\\" > /tmp/sA.out 2>&1\"` and the mirror for B with ids 2 then 1."
+        - "Wait for the deadlock with `wait-for 'docker exec pg3 sh -c \"cat /tmp/sA.out /tmp/sB.out 2>/dev/null\" | grep -q \"deadlock detected\"' --timeout 25`, then pull the code with `CODE=$(docker exec pg3 sh -c \"cat /tmp/sA.out /tmp/sB.out\" | grep -o 40P01 | head -1)`."
+        - "Wait for both sessions to end (`state = 'active'` count 0), then read bal for id 1 and id 2 -- both are 99 -- and cap each."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg3 >/dev/null 2>&1
+        docker run -d --name pg3 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        wait-for --timeout 60 -- docker exec pg3 pg_isready -U postgres -q
+        docker exec pg3 psql -U postgres -c "CREATE TABLE acct (id int PRIMARY KEY, bal int); INSERT INTO acct VALUES (1, 100), (2, 100)" >/dev/null
+      checks:
+        - name: "the deadlock was raised as SQLSTATE 40P01"
+          run: assert-evidence deadlock --where code=40P01 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "exactly one transaction's effect survived on row 1"
+          run: assert-evidence survivor_r1 --where bal=99 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "exactly one transaction's effect survived on row 2"
+          run: assert-evidence survivor_r2 --where bal=99 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the table is serializable: both rows are 99"
+          run: docker exec pg3 psql -U postgres -tAc "SELECT bal FROM acct ORDER BY id" | tr '\n' ' '
+          expect: "99 99 "
+          within: 20
+      solution: |
+        docker exec -d pg3 sh -c "psql -U postgres -v VERBOSITY=verbose -c \"BEGIN; UPDATE acct SET bal = bal - 1 WHERE id = 1; SELECT pg_sleep(2); UPDATE acct SET bal = bal - 1 WHERE id = 2; COMMIT;\" > /tmp/sA.out 2>&1"
+        docker exec -d pg3 sh -c "psql -U postgres -v VERBOSITY=verbose -c \"BEGIN; UPDATE acct SET bal = bal - 1 WHERE id = 2; SELECT pg_sleep(2); UPDATE acct SET bal = bal - 1 WHERE id = 1; COMMIT;\" > /tmp/sB.out 2>&1"
+        wait-for 'docker exec pg3 sh -c "cat /tmp/sA.out /tmp/sB.out 2>/dev/null" | grep -q "deadlock detected"' --timeout 25
+        CODE=$(docker exec pg3 sh -c "cat /tmp/sA.out /tmp/sB.out" | grep -o 40P01 | head -1)
+        cap deadlock code=$CODE
+        wait-for 'docker exec pg3 psql -U postgres -tAc "SELECT count(*) FROM pg_stat_activity WHERE state = '\''active'\'' AND pid <> pg_backend_pid()" | grep -qx 0' --timeout 20
+        R1=$(docker exec pg3 psql -U postgres -tAc "SELECT bal FROM acct WHERE id = 1")
+        R2=$(docker exec pg3 psql -U postgres -tAc "SELECT bal FROM acct WHERE id = 2")
+        cap survivor_r1 bal=$R1
+        cap survivor_r2 bal=$R2
