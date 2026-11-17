@@ -1,0 +1,467 @@
+id: config-management-and-testing-exam
+title: "[[config-management-and-testing]] exam: Config management and testing"
+intro: |
+  The theory part asks how to lay out and share configuration, why nginx has no configuration-time variables and how templates fill the gap, what crossplane, nginx -t and gixy-ng catch and miss, how HTTP tests, CI and a deploy script fit together, and what to distrust in a generated configuration. The practical part asks you to split a configuration into sites and a snippet, render a template without damaging nginx's variables, and bring a hand edit on the server back into the repository and deploy it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-layout
+    question: 'nginx.org''s stock `nginx.conf` ends its `http` block with `include /etc/nginx/conf.d/*.conf;`. You copy a site into `/etc/nginx/sites-available/` and link it from `/etc/nginx/sites-enabled/`. What does nginx load?'
+    options:
+      - text: 'Nothing from either directory, until an include names sites-enabled'
+        correct: true
+      - 'The linked site, because nginx scans every directory under /etc/nginx'
+      - 'Both copies, with a conflicting server name warning'
+      - 'The file in sites-available only'
+    explain: 'Debian''s layout works only where its `nginx.conf` includes `sites-enabled`; on nginx.org''s layout a site goes in `conf.d`.'
+
+  - id: e-mask
+    question: 'An include reads `sites-enabled/*`, and someone saves `shop.example.test.conf.bak` there before an edit. What happens at the next `nginx -t`?'
+    options:
+      - text: 'The backup is loaded too: a warning about a conflicting server name, exit 0, and whichever file sorts first serves the site'
+        correct: true
+      - 'nginx skips files that do not end in .conf'
+      - 'nginx -t fails with a duplicate server error'
+      - 'Nothing: backups are ignored'
+    explain: 'With `*.conf` a file is in the configuration only when its name says so.'
+
+  - id: e-dangling
+    question: 'A site''s file is deleted from sites-available, and its symlink stays in sites-enabled. What does `nginx -t` do?'
+    options:
+      - text: 'Fails: the mask matches the link, and opening it fails'
+        correct: true
+      - 'Skips the link silently'
+      - 'Warns and continues'
+      - 'Loads the last version it read'
+    explain: 'Every test and reload fails until the link goes; disable a site by removing its link, not its file.'
+
+  - id: e-inherit
+    question: 'A server includes a snippet with `add_header X-Content-Type-Options nosniff always;`. One of its locations adds `add_header Cache-Control no-store;`. Which headers does that location send?'
+    options:
+      - text: 'Only Cache-Control, unless it includes the snippet again or sets `add_header_inherit merge;`'
+        correct: true
+      - 'Both: add_header lists add up across levels'
+      - 'Only X-Content-Type-Options'
+      - 'Neither'
+    explain: 'A level with one `add_header` of its own drops the inherited list; `add_header_inherit merge` (1.29.3) changes that.'
+
+  - id: e-novars
+    question: 'A server has `set $snippet security-headers;` and then `include snippets/$snippet.conf;`. What happens?'
+    options:
+      - text: 'nginx -t fails: include looks for a file literally named `$snippet.conf`'
+        correct: true
+      - 'nginx includes snippets/security-headers.conf'
+      - 'nginx includes the file at the first request'
+      - 'nginx warns and skips the include'
+    explain: '`set` runs at request time; `include` reads its argument as text while loading. Text that differs comes from a template.'
+
+  - id: e-bare
+    question: 'A template contains `proxy_set_header Host $host;` and `server_name ${SITE};`. It is rendered with a bare `envsubst < site.template > site.conf`, with SITE set. What is wrong with the result?'
+    options:
+      - text: '`$host` was replaced too, by the empty value of an unset `host` variable, leaving `proxy_set_header Host ;`'
+        correct: true
+      - 'Nothing: envsubst only replaces the ${NAME} form'
+      - 'envsubst refuses to run on a file containing $'
+      - 'SITE is left as ${SITE}'
+    explain: 'Give envsubst the list of variables to replace: `envsubst ''${SITE} ${BACKEND}''`.'
+
+  - id: e-image
+    question: 'The official nginx Docker image renders `/etc/nginx/templates/site.conf.template` at start. Which statement is true?'
+    options:
+      - text: 'It writes `/etc/nginx/conf.d/site.conf`, replacing only variables that are defined in the container''s environment'
+        correct: true
+      - 'It replaces every `$name` in the file'
+      - 'It renders templates only when NGINX_ENVSUBST_FILTER is set'
+      - 'It renders into /etc/nginx/templates in place'
+    explain: 'The entrypoint builds the list from the environment, so `$host` survives because no variable is called `host`.'
+
+  - id: e-strict
+    question: 'Why render nginx configuration with Jinja2''s `StrictUndefined`?'
+    options:
+      - text: 'A missing value raises an error instead of rendering as an empty string'
+        correct: true
+      - 'It escapes nginx''s `$` variables'
+      - 'It checks the result with nginx -t'
+      - 'It sorts the sites by name'
+    explain: 'An empty `server_name` or `proxy_pass` may still load; a render that fails cannot reach the server.'
+
+  - id: e-xp-exit
+    question: 'A CI step runs `crossplane parse /etc/nginx/nginx.conf > out.json` and relies on its exit status. A file has a syntax error. What happens?'
+    options:
+      - text: 'The step passes: crossplane parse exits 0, and the error is in the payload''s status and errors fields'
+        correct: true
+      - 'The step fails with exit 1'
+      - 'crossplane prints nothing'
+      - 'crossplane runs nginx -t and fails with its status'
+    explain: 'Test the payload: `jq -e ''.status == "ok"''`.'
+
+  - id: e-xp-strict
+    question: '`crossplane parse --strict` reports `unknown directive "http2"` on a valid 1.31.8 configuration. Why?'
+    options:
+      - text: 'crossplane''s directive table dates from its 2022 release and lacks newer directives'
+        correct: true
+      - '`http2` is not a directive in 1.31.8'
+      - '--strict checks only the main context'
+      - 'The configuration is invalid'
+    explain: 'Use crossplane for structure and audits; leave validity to the nginx binary you run.'
+
+  - id: e-t-misses
+    question: 'Which of these does `nginx -t` NOT catch? Choose all that apply.'
+    options:
+      - text: 'A port that another process holds'
+        correct: true
+      - text: 'A redirect that points to the wrong place'
+        correct: true
+      - text: 'A location that loses its server''s security headers'
+        correct: true
+      - text: 'A certificate file that does not exist'
+        why: 'It opens every certificate and key, and fails.'
+      - text: 'A directive in the wrong context'
+        why: 'That is a syntax error it reports.'
+    explain: 'It checks syntax and opens files; behaviour, ports and back ends need other checks.'
+
+  - id: e-warn
+    question: '`sudo nginx -t` prints `[warn] conflicting server name "shop.example.test" on 0.0.0.0:80, ignored` and "test is successful". A CI step runs `nginx -t`. Does it fail?'
+    options:
+      - text: 'No: warnings exit 0, so the step must fail on any output from `nginx -t -q`'
+        correct: true
+      - 'Yes: any warning exits 1'
+      - 'Yes: -t treats warnings as errors in CI'
+      - 'No, and the warning is harmless'
+    explain: '`-q` suppresses only the success lines, so any output left is a problem.'
+
+  - id: e-private
+    question: 'The HTTP tests start a private nginx with `nginx -p DIR -c nginx.conf -e logs/error.log` on 127.0.0.1:8092. Why not test against the system nginx?'
+    options:
+      - text: 'The tests start, test and stop their own instance from the repository''s files, without touching what is serving'
+        correct: true
+      - 'The system nginx cannot serve test requests'
+      - 'Port 80 is not reachable with curl'
+      - 'Private instances skip nginx -t'
+    explain: 'The site file includes a small listen file, so the same file runs on 8092 in tests and on 80 in production.'
+
+  - id: e-ci-image
+    question: 'Why run the CI job in the `nginx:1.31.8` image rather than `nginx:latest`?'
+    options:
+      - text: 'The checks then test the version production runs, and the image does not move under you'
+        correct: true
+      - '`latest` has no nginx -t'
+      - 'Only versioned tags include curl'
+      - 'GitHub Actions refuses unversioned images'
+    explain: 'A configuration can pass on one version and warn or fail on another.'
+
+  - id: e-verify
+    question: 'A deploy script runs `nginx -t`, then `nginx -s reload`, then polls `/config-version` until it answers the commit it deployed. What does that poll catch that the other two do not?'
+    options:
+      - text: 'A reload the master refused, for example because a port was taken'
+        correct: true
+      - 'A syntax error'
+      - 'A site that answers 503'
+      - 'A missing certificate file'
+    explain: 'A refused reload leaves the old configuration running; only what nginx serves shows it. A smoke test then checks that the site works.'
+
+  - id: e-drift
+    question: 'Someone edits `/etc/nginx/conf.d/shop.conf` by hand and does not reload. Which statement is true?'
+    options:
+      - text: '`nginx -T` shows the edit, but requests are still served by the configuration loaded before it'
+        correct: true
+      - '`nginx -T` shows the running configuration, without the edit'
+      - 'nginx applies the edit within a minute'
+      - 'The next deploy keeps the edit'
+    explain: 'Compare the repository with the disk, and the served version with the repository.'
+
+  - id: e-generated
+    question: 'A generated configuration has `listen 443 ssl http2;` and `ssl_stapling on;` for a Let''s Encrypt certificate. What does nginx 1.31.8 say?'
+    options:
+      - text: 'Two warnings: listen ... http2 is deprecated, and ssl_stapling is ignored for want of an OCSP responder URL'
+        correct: true
+      - 'An error: http2 is not a listen parameter'
+      - 'Nothing: both are current'
+      - 'One warning about OCSP; http2 on listen is current'
+    explain: 'Write `listen 443 ssl;` and `http2 on;`, and drop stapling and its resolver: Let''s Encrypt ended OCSP in 2025.'
+
+  - id: e-caddy
+    question: 'Which server rolls back to the previous configuration by itself, and reports the failure to the caller, when a new configuration fails to load?'
+    options:
+      - text: 'Caddy, through its admin API''s POST /load'
+        correct: true
+      - 'nginx, through `nginx -s reload`'
+      - 'HAProxy, through `haproxy -c`'
+      - 'Apache httpd, through IncludeOptional'
+    explain: 'nginx also keeps the old configuration after a refused reload, but the command has already returned 0.'
+
+  - id: e-cmd-quiet
+    kind: command
+    question: 'Test the system nginx''s configuration so that it prints only warnings and errors, nothing when all is well.'
+    accept:
+      - sudo nginx -t -q
+    pattern: '^(sudo )?nginx (-t -q|-q -t|-tq|-qt)$'
+    explain: '`-q` suppresses the "syntax is ok" and "test is successful" lines.'
+
+  - id: e-cmd-dump
+    kind: command
+    question: 'Save the full effective configuration of the system nginx, every included file, to `~/lab/before.conf`.'
+    accept:
+      - sudo nginx -T > ~/lab/before.conf
+    pattern: '^(sudo )?nginx (-q )?-T( -q)?( 2> ?/dev/null)? > ?(~|/home/learner)/lab/before\.conf( 2> ?/dev/null)?$'
+    explain: 'Take one before a change and one after, and `diff -u` them.'
+
+practical:
+  intro: |
+    Three tasks on the node, each from its own starting point, all on the system nginx with sudo.
+  tasks:
+    - id: p-snippet
+      title: Two sites and one snippet
+      goal: |
+        `/etc/nginx/conf.d/sites.conf` holds two sites, `shop.example.test` and `api.example.test`, with the same two security headers typed out three times. Reorganise it:
+
+        - one file per site, named after it: `/etc/nginx/conf.d/shop.example.test.conf` and `/etc/nginx/conf.d/api.example.test.conf`, and no `sites.conf`;
+        - the two headers written once, in `/etc/nginx/snippets/security-headers.conf`;
+        - `http://shop.example.test/`, `http://api.example.test/` and `http://api.example.test/v1/` all send `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`, and `/v1/` still sends `X-Api-Version: 1`;
+        - `sudo nginx -t -q` prints nothing.
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/shop.example.test.conf /etc/nginx/conf.d/api.example.test.conf /etc/nginx/snippets/security-headers.conf
+        sudo tee /etc/nginx/conf.d/sites.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            add_header X-Content-Type-Options nosniff always;
+            add_header Referrer-Policy strict-origin-when-cross-origin always;
+            return 200 "shop\n";
+        }
+
+        server {
+            listen 80;
+            server_name api.example.test;
+            add_header X-Content-Type-Options nosniff always;
+            add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+            location / {
+                return 200 "api\n";
+            }
+
+            location /v1/ {
+                add_header X-Content-Type-Options nosniff always;
+                add_header Referrer-Policy strict-origin-when-cross-origin always;
+                add_header X-Api-Version 1 always;
+                return 200 "api v1\n";
+            }
+        }
+        EOF
+        sudo nginx -t -q 2>/dev/null && sudo nginx -s reload
+      hints:
+        - "A relative include is read from /etc/nginx: `include snippets/security-headers.conf;`."
+        - "In the `/v1/` location, either include the snippet again next to `X-Api-Version`, or write `add_header_inherit merge;` there."
+      checks:
+        - name: one file per site, and sites.conf is gone
+          run: |
+            d=/etc/nginx/conf.d
+            echo "shop $([ -f $d/shop.example.test.conf ] && echo yes || echo no), api $([ -f $d/api.example.test.conf ] && echo yes || echo no), sites.conf $([ -e $d/sites.conf ] && echo present || echo gone)"
+          expect: "shop yes, api yes, sites.conf gone"
+        - name: the headers are written once, in the snippet
+          run: |
+            n=$(sudo nginx -T 2>/dev/null | grep -cE '^[[:space:]]*add_header[[:space:]]+X-Content-Type-Options')
+            s=$(grep -c 'X-Content-Type-Options' /etc/nginx/snippets/security-headers.conf 2>/dev/null)
+            echo "loaded $n, snippet ${s:-0}"
+          expect: "loaded 1, snippet 1"
+        - name: all three URLs send both headers
+          run: |
+            out=""
+            for u in http://shop.example.test/ http://api.example.test/ http://api.example.test/v1/; do
+                out="$out $(curl -sS -m 5 -o /dev/null -w '%header{x-content-type-options},%header{referrer-policy}' "$u" 2>&1)"
+            done
+            echo $out
+          expect: "nosniff,strict-origin-when-cross-origin nosniff,strict-origin-when-cross-origin nosniff,strict-origin-when-cross-origin"
+          within: 30
+        - name: /v1/ still sends X-Api-Version 1
+          run: curl -sS -m 5 -o /dev/null -w '%header{x-api-version}' http://api.example.test/v1/ 2>&1
+          expect: "1"
+          within: 30
+        - name: sudo nginx -t -q prints nothing
+          run: |
+            out=$(sudo nginx -t -q 2>&1); code=$?
+            echo "exit $code [$out]"
+          expect: "exit 0 []"
+      solution: |
+        sudo mkdir -p /etc/nginx/snippets
+        sudo tee /etc/nginx/snippets/security-headers.conf > /dev/null <<'EOF'
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        EOF
+        sudo tee /etc/nginx/conf.d/shop.example.test.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            include snippets/security-headers.conf;
+            return 200 "shop\n";
+        }
+        EOF
+        sudo tee /etc/nginx/conf.d/api.example.test.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+            include snippets/security-headers.conf;
+
+            location / {
+                return 200 "api\n";
+            }
+
+            location /v1/ {
+                add_header_inherit merge;
+                add_header X-Api-Version 1 always;
+                return 200 "api v1\n";
+            }
+        }
+        EOF
+        sudo rm /etc/nginx/conf.d/sites.conf
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-render
+      title: Render a template without breaking nginx's variables
+      goal: |
+        `~/lab/render/site.conf.template` has three placeholders, `${SITE}`, `${BACKEND}` and `${ENV_NAME}`, and uses nginx's own `$host` and `$request_uri`. Render it into `/etc/nginx/conf.d/api.example.test.conf` with `SITE=api.example.test`, `BACKEND=127.0.0.1:8082` and `ENV_NAME=production`, leaving nginx's variables alone, then test and reload.
+
+        Afterwards `http://api.example.test/` reaches app2 with the `Host` header `api.example.test` and `X-Env: production`, and `http://api.example.test/old/x` redirects with 301 to `http://api.example.test/new/old/x`.
+      setup: |
+        nlab backends 2 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/api.example.test.conf
+        sudo nginx -s reload
+        mkdir -p ~/lab/render
+        cat > ~/lab/render/site.conf.template <<'EOF'
+        server {
+            listen 80;
+            server_name ${SITE};
+
+            location / {
+                proxy_pass http://${BACKEND};
+                proxy_set_header Host $host;
+                proxy_set_header X-Env ${ENV_NAME};
+            }
+
+            location /old/ {
+                return 301 http://$host/new$request_uri;
+            }
+        }
+        EOF
+      hints:
+        - "envsubst replaces only the variables named in its first argument: `envsubst '${SITE} ${BACKEND} ${ENV_NAME}'`."
+        - "Variables set in front of a command apply to that command only: `SITE=... BACKEND=... ENV_NAME=... envsubst '...' < template | sudo tee FILE > /dev/null`."
+      checks:
+        - name: the rendered file has no placeholders left and keeps $host and $request_uri
+          run: |
+            f=/etc/nginx/conf.d/api.example.test.conf
+            echo "placeholders $(grep -c '\${' $f 2>&1), host $(grep -o '\$host' $f 2>/dev/null | wc -l), request_uri $(grep -c '\$request_uri' $f 2>&1)"
+          expect: "placeholders 0, host 2, request_uri 1"
+        - name: http://api.example.test/ reaches app2 with Host and X-Env
+          run: curl -sS -m 5 http://api.example.test/ 2>&1 | jq -r '"\(.app) \(.headers.Host) \(.headers["X-Env"])"' 2>&1
+          expect: "app2 api.example.test production"
+          within: 30
+        - name: /old/x redirects to /new/old/x on the same host
+          run: curl -sS -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' http://api.example.test/old/x 2>&1
+          expect: "301 http://api.example.test/new/old/x"
+          within: 30
+      solution: |
+        SITE=api.example.test BACKEND=127.0.0.1:8082 ENV_NAME=production envsubst '${SITE} ${BACKEND} ${ENV_NAME}' < ~/lab/render/site.conf.template | sudo tee /etc/nginx/conf.d/api.example.test.conf > /dev/null
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-drift
+      title: Bring a hand edit home
+      goal: |
+        `~/lab/site` is a git repository with `conf.d/www.example.test.conf` and the deploy script from this module, and its commit was deployed. Since then someone fixed the site by hand on the server: `/etc/nginx/conf.d/www.example.test.conf` now answers `www v2 hotfix`, and the repository still says `www v1`, so the next deploy would undo the fix.
+
+        Make the fix part of the repository with a new commit, and deploy it with `sh ~/lab/site/deploy.sh`. Afterwards `http://www.example.test/` answers `www v2 hotfix`, nginx serves the commit at HEAD on `http://127.0.0.1:8080/config-version`, nothing is uncommitted, and the files in `/etc/nginx/conf.d` match the repository.
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/www.example.test.conf /etc/nginx/conf.d/config-version.conf
+        rm -rf ~/lab/site
+        mkdir -p ~/lab/site/conf.d
+        cat > ~/lab/site/conf.d/www.example.test.conf <<'EOF'
+        server {
+            listen 80;
+            server_name www.example.test;
+            default_type text/plain;
+            return 200 "www v1\n";
+        }
+        EOF
+        cat > ~/lab/site/deploy.sh <<'EOF'
+        # deploy.sh: deploy the committed conf.d files, test, reload, check the served version
+        P=$(cd "$(dirname "$0")" && pwd)
+        cd "$P" || exit 2
+        if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            echo "refusing to deploy uncommitted changes"
+            exit 1
+        fi
+        want=$(git rev-parse --short HEAD)
+        backup=$(mktemp -d)
+        trap 'sudo rm -rf "$backup"' EXIT
+        sudo cp -a /etc/nginx/conf.d "$backup/"
+        rollback() {
+            echo "rolling back"
+            sudo rm -rf /etc/nginx/conf.d
+            sudo cp -a "$backup/conf.d" /etc/nginx/
+            sudo nginx -t -q && sudo nginx -s reload
+        }
+        served() {
+            curl -sS -m 2 http://127.0.0.1:8080/config-version 2>/dev/null
+        }
+        sudo cp conf.d/*.conf /etc/nginx/conf.d/
+        printf 'server {\n    listen 127.0.0.1:8080;\n    location = /config-version {\n        return 200 "%s\\n";\n    }\n}\n' "$want" | sudo tee /etc/nginx/conf.d/config-version.conf > /dev/null
+        out=$(sudo nginx -t -q 2>&1)
+        if [ $? -ne 0 ] || [ -n "$out" ]; then
+            printf '%s\n' "$out"
+            rollback
+            exit 1
+        fi
+        sudo nginx -s reload
+        i=0
+        until [ "$(served)" = "$want" ] || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+        if [ "$(served)" = "$want" ]; then
+            echo "serving $want"
+        else
+            echo "nginx is not serving $want; the reload was refused"
+            rollback
+            exit 1
+        fi
+        EOF
+        git init -q -b main ~/lab/site
+        git -C ~/lab/site config user.name learner
+        git -C ~/lab/site config user.email learner@example.test
+        git -C ~/lab/site add -A
+        git -C ~/lab/site commit -qm "www v1 and deploy script"
+        sh ~/lab/site/deploy.sh > /dev/null 2>&1
+        sudo sed -i 's/www v1/www v2 hotfix/' /etc/nginx/conf.d/www.example.test.conf
+        sudo nginx -s reload
+        i=0; until [ "$(curl -sS -m 2 http://www.example.test/ 2>/dev/null)" = "www v2 hotfix" ] || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+      hints:
+        - "The server's file is readable without sudo: `cp /etc/nginx/conf.d/www.example.test.conf ~/lab/site/conf.d/`, then `git diff` shows the fix."
+        - "deploy.sh refuses uncommitted changes: commit first with `git -C ~/lab/site commit -qam \"...\"`."
+      checks:
+        - name: http://www.example.test/ answers www v2 hotfix
+          run: curl -sS -m 5 http://www.example.test/ 2>&1
+          expect: "www v2 hotfix"
+          within: 30
+        - name: nginx serves the commit at HEAD, and there is a new commit
+          run: |
+            want=$(git -C ~/lab/site rev-parse --short HEAD 2>&1)
+            got=$(curl -sS -m 5 http://127.0.0.1:8080/config-version 2>&1)
+            n=$(git -C ~/lab/site rev-list --count HEAD 2>&1)
+            if [ "$got" = "$want" ]; then echo "serving HEAD, $n commits"; else echo "serving [$got], HEAD is [$want], $n commits"; fi
+          match: '^serving HEAD, ([2-9]|[1-9][0-9]+) commits$'
+          within: 30
+        - name: nothing is uncommitted
+          run: echo "$(git -C ~/lab/site status --porcelain 2>&1 | wc -l) uncommitted"
+          expect: "0 uncommitted"
+        - name: /etc/nginx/conf.d matches the repository
+          run: |
+            cd ~/lab/site || exit 0
+            d=0
+            for f in conf.d/*.conf; do cmp -s "$f" "/etc/nginx/$f" || { echo "drift: $f"; d=1; }; done
+            [ $d = 0 ] && echo "no drift"
+          expect: "no drift"
+      solution: |
+        cp /etc/nginx/conf.d/www.example.test.conf ~/lab/site/conf.d/
+        git -C ~/lab/site diff --stat
+        git -C ~/lab/site commit -qam "www: keep the hotfix made on the server"
+        sh ~/lab/site/deploy.sh
