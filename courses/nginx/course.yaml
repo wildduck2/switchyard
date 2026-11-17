@@ -704,15 +704,69 @@ modules:
   - id: modules-and-building-from-source
     part: "Beyond HTTP"
     title: "Modules and building from source"
-    lessons: []
+    outcome: "Know nginx as a set of modules and change which ones it runs: tell static modules from dynamic ones (1.9.11), read what nginx.org's package compiled in and what its module packages add, find the module behind a directive and read unknown directive, load modules with load_module in the main context and read every error it gives (not allowed here, specified too late, dlopen, version, not binary compatible, already loaded), verify and build nginx 1.31.8 from source with configure and make into a private prefix and run it beside the packaged one, build a third-party module (headers-more) against the packaged nginx with --with-compat and make modules, check module signatures before loading, know how nginx.org, Debian and Ubuntu package modules and why they must not be mixed, keep custom modules patched, and read the development guide's module anatomy through a small hello module of your own; with a comparison of extension models in Apache httpd, HAProxy, Caddy, Traefik, Envoy, OpenResty and Angie."
+    lessons:
+      - id: static-and-dynamic-modules
+        title: "Static and dynamic modules"
+        objective: "Say what a module is and name the module types, tell static modules from dynamic ones and say what 1.9.11 added, read configure's kinds of module (built by default, --with, =dynamic, --add-module and --add-dynamic-module), list what the lab's nginx compiled in and what each module package installed and needs, and find the module behind a directive when nginx -t calls it unknown."
+      - id: loading-modules
+        title: "load_module and its errors"
+        objective: "Read load_module's reference entry, resolve its path against the prefix, place it where nginx accepts it and recognise not allowed here and specified too late, know when modules are loaded and unloaded and how to replace a .so file safely, and read the four checks nginx makes on a module: dlopen, the version number, the signature and a module loaded twice, seen safely in a private nginx."
+      - id: building-from-source
+        title: "Building nginx from source"
+        objective: "Decide when a source build is worth owning, download 1.31.8 and verify its PGP signature with the developers' keys, install the build dependencies and read what configure says without them, read ./configure --help and configure.html (paths, --with and --without, =dynamic, the library options), configure, make and make install into a private prefix, read objs/, run the result on a private port without touching the packaged nginx, and know the Windows build and sys_errlist pages."
+      - id: third-party-dynamic-modules
+        title: "Dynamic modules for a packaged nginx"
+        objective: "Explain --with-compat (1.11.5) and the module signature, build headers-more 0.41 against the packaged nginx with ./configure --with-compat --add-dynamic-module and make modules, install and load it and use it to set the Server header (the open-source way to Plus's server_tokens string), test a module in a throwaway configuration before loading it, and know how nginx.org, pkg-oss, Debian and Ubuntu package modules, why not to mix them, and how to keep a custom module patched."
+      - id: inside-a-module
+        title: "Inside a module"
+        objective: "Read the development guide's module anatomy: the source layout, ngx_module_t and NGX_MODULE_V1, the context, the ngx_command_t table and its slots, configuration structures created and merged, a content handler, the eleven phases, header and body filters and the config file, write a small hello module and its config file and build it as a dynamic module, know the guide's pitfalls and how changes reach nginx, and compare extension models in Apache httpd, HAProxy, Caddy, Traefik, Envoy, OpenResty and Angie."
   - id: performance-tuning
     part: "Operations"
     title: "Performance tuning"
-    lessons: []
+    outcome: "Tune nginx by measuring first: read wrk, hey, h2load and ab output line by line, tell a closed load model from an open one, see coordinated omission hide a stall that the maximum shows, and keep numbers honest on a small shared node; size worker_processes against a CPU quota and not the host's count, pin and renice workers with worker_cpu_affinity and worker_priority, and know timer_resolution, pcre_jit and the connection processing methods; count what uses worker_connections, raise the open-file limit with worker_rlimit_nofile and read both failures in the error log; accept connections with EPOLLEXCLUSIVE, accept_mutex, multi_accept or reuseport, watch the backlog fill and the kernel drop SYNs, and read the kernel's queue and port settings without changing them; send files with sendfile, sendfile_max_chunk, tcp_nopush, output_buffers, directio and aio threads in pools of your own, and read the open file cache's counters; measure keep-alive to clients and to back ends, buffer memory, gzip levels, TLS handshakes and HTTP/2 multiplexing as costs; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: measuring-honestly
+        title: "Measuring before tuning"
+        objective: "Run wrk, hey, h2load and ab against nginx and explain every line they print, tell closed load generators from open ones, show coordinated omission hiding a two-second stall behind a fast 99th percentile, warm up, read percentiles instead of averages, change one thing at a time, and say what one small node on loopback cannot show."
+      - id: workers-and-cpus
+        title: "Workers and CPUs"
+        objective: "Name the connection processing methods and why use is rarely needed, set worker_processes against a CPU quota that auto does not see, pin workers with worker_cpu_affinity and lower their priority with worker_priority, see timer_resolution coarsen the clock, turn on pcre_jit, and know google_perftools_profiles is for developers."
+      - id: connections-and-open-files
+        title: "Connections and open files"
+        objective: "Count what takes a slot in worker_connections, read the warning when it exceeds the open-file limit, raise the workers' limit with worker_rlimit_nofile and read it in /proc, provoke worker_connections are not enough and Too many open files on a private nginx, and relate both to ulimit -n, systemd's LimitNOFILE and the kernel's file limits."
+      - id: accepting-connections
+        title: "Accepting connections"
+        objective: "Explain the thundering herd and nginx's answers to it, accept_mutex, accept_mutex_delay, lock_file, EPOLLEXCLUSIVE and reuseport, set multi_accept, see reuseport spread connections and strand them behind a stopped worker, fill a small backlog and watch the kernel drop SYNs, and read somaxconn, the SYN backlog, the local port range and tcp_tw_reuse without changing them."
+      - id: sending-files
+        title: "Sending files"
+        objective: "Bound sendfile with sendfile_max_chunk, cork with tcp_nopush and know when tcp_nodelay applies, size output_buffers and know postpone_output, send_lowat and read_ahead, turn sendfile off for large files with directio, move reads into a thread pool of your own with aio threads, know aio_write, worker_aio_requests and kernel TLS, read the open file cache's counters, and measure the cache against run-to-run noise."
+      - id: keepalive-buffers-and-cpu
+        title: "Keep-alive, buffers and CPU"
+        objective: "Measure keep-alive to clients with ab and ss, keep connections to back ends with an upstream group and see the TIME-WAIT and thread cost of not doing so, count buffer memory per connection and per request, measure gzip levels, TLS handshakes and HTTP/2 multiplexing as CPU costs, and compare tuning in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: observability
     part: "Operations"
     title: "Observability"
-    lessons: []
+    outcome: "See what nginx is doing from the outside: publish stub_status on a loopback port and read every counter, move each one on purpose and keep the page to yourself with allow and deny; turn it into Prometheus metrics with prometheus-nginx-exporter and read nginx_up, the counters and the gauges; log what each request and upstream timer measures, read retries and internal redirects in the comma and colon lists, and tell a slow back end from a slow client; compute rate, errors, latency percentiles and cache hit ratio from a JSON access log, count the error log by level, and know where syslog, rotation and the debug log fit; carry request IDs and W3C trace context through nginx with the OpenTelemetry module's four propagation modes and correlate log lines with traces; export spans over OTLP/gRPC with otel_exporter, name and annotate them, sample by ratio or by the caller's decision, watch them arrive at a stand-in collector; know what NGINX Plus's API and dashboard add, and how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs expose the same."
+    lessons:
+      - id: stub-status
+        title: "stub_status: the counters nginx keeps"
+        objective: "Publish stub_status in a server that listens on 127.0.0.1 only, read Active connections, accepts, handled, requests, Reading, Writing and Waiting, move each counter on purpose with bash's /dev/tcp, curl and a slow back end, see that the counters survive a reload, log the $connections_ variables, protect the page with allow and deny and know why that fails with return, and name what NGINX Plus's api module, status_zone, its dashboard and the old status module add."
+      - id: prometheus-exporter
+        title: "Prometheus metrics from stub_status"
+        objective: "Explain Prometheus's pull model, find prometheus-nginx-exporter's package files and flags, run it as the learner on 127.0.0.1:9113 against a stub_status page, read the exposition format and each nginx_ metric with its type, watch the counters rise under load, read nginx_up 0 and the exporter's error on a failed scrape, add a constant label, and know what a Prometheus server, PromQL's rate() and alerting add and how the exporter is run and secured in production."
+      - id: timing-variables
+        title: "Request and upstream timing variables"
+        objective: "Say where $request_time and each $upstream_ timer starts and stops, log them with $request_length, $bytes_sent, $body_bytes_sent, $connection, $connection_requests, $msec, $pipe and $upstream_cache_status in a JSON format, tell a slow back end from a streaming one and from a slow client in either direction, read retries in comma lists and internal redirects in colon lists, and see why a cache hit has no upstream timing."
+      - id: metrics-from-logs
+        title: "Metrics from the logs"
+        objective: "Compute request rate, the 5xx ratio, nearest-rank latency percentiles, per-back-end counts and the cache hit ratio from a JSON access log with jq, count the error log by level, name the tools that turn log lines into metrics continuously, and know where syslog, logrotate with USR1 and the debug log fit and what each costs."
+      - id: trace-context-and-request-ids
+        title: "Trace context and request IDs"
+        objective: "Give every request an ID that the back end, the client and the log share and keep a valid incoming one with map, read a W3C traceparent field by field, load the OpenTelemetry module once at the top of nginx.conf, compare otel_trace_context ignore, extract, inject and propagate on what the back end receives, and log $otel_trace_id, $otel_span_id and $otel_parent_id to join log lines and traces."
+      - id: tracing-with-opentelemetry
+        title: "Tracing with the OpenTelemetry module"
+        objective: "Turn on spans with otel_trace and see why it needs otel_exporter, set the endpoint, interval and batches, name the service and resources with otel_service_name and otel_resource_attr and the spans with otel_span_name and otel_span_attr, watch exports fail with nothing listening and arrive at a stand-in OTLP receiver built from nginx, find a span's strings and trace ID in the export body, sample by ratio with split_clients and by the caller's decision with $otel_parent_sampled, know what a collector adds, and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: reloads-and-upgrades
     part: "Operations"
     title: "Reloads and upgrades"
