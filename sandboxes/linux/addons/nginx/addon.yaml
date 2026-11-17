@@ -46,7 +46,7 @@ install: |
   packages install nginx=$v nginx-module-njs=1.31.8+1.0.2-1~resolute nginx-module-otel=1.31.8+0.1.2-1~resolute \
     nginx-module-acme=1.31.8+0.4.2-1~resolute nginx-module-image-filter=$v nginx-module-xslt=$v nginx-module-geoip=$v \
     nghttp2-client wrk hey apache2-utils testssl.sh prometheus-nginx-exporter python3-venv \
-    certbot python3-certbot-nginx acme.sh
+    certbot python3-certbot-nginx acme.sh gettext-base
   # held, so an upgrade in a node keeps the version the lessons were captured on
   apt-mark hold nginx nginx-module-njs nginx-module-otel nginx-module-acme nginx-module-image-filter \
     nginx-module-xslt nginx-module-geoip >/dev/null
@@ -180,7 +180,7 @@ remove: |
     nginx-module-xslt nginx-module-geoip >/dev/null 2>&1 || true
   packages remove nginx nginx-module-njs nginx-module-otel nginx-module-acme nginx-module-image-filter \
     nginx-module-xslt nginx-module-geoip nghttp2-client wrk hey apache2-utils testssl.sh prometheus-nginx-exporter python3-venv \
-    certbot python3-certbot-nginx acme.sh
+    certbot python3-certbot-nginx acme.sh gettext-base
   rm -f /etc/apt/keyrings/nginx.asc /etc/apt/sources.list.d/nginx.sources /etc/apt/preferences.d/99nginx
   rm -f /usr/local/bin/pebble /usr/local/bin/pebble-challtestsrv /usr/local/bin/gixy /usr/local/bin/crossplane \
     /usr/local/bin/testssl.sh
