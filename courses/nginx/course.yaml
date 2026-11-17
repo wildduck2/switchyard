@@ -793,7 +793,26 @@ modules:
   - id: troubleshooting
     part: "Operations"
     title: "Troubleshooting"
-    lessons: []
+    outcome: "Find out why nginx misbehaves, in order and with evidence: reproduce one request with curl -v, follow it through an access log with timing and upstream fields and an error log at the right level, find the file and line of the directive in nginx -T and tell the files on disk from the configuration that is running; read the error log line by line and follow a connection by its id; switch the master to nginx-debug and limit debug output to one client with debug_connection, then read phases, location matching and upstream steps and know what the debug log costs; reproduce 502 (refused, prematurely closed, invalid header), 504, 499, a back end's own 502, 413, 400 (never 431), three kinds of 403, a 404 from a wrong root, a 500 from a redirection cycle and a 503 from a limit, and name each one's message and level; go below nginx with ss, /proc, strace, lsof and the journal, find a process that holds a port nginx -t cannot see, recognise SELinux and AppArmor denials, prepare workers for core files with worker_rlimit_core and working_directory, and know what debug_points, NGINX Plus's stall_threshold, perf, bpftrace and DTrace offer; and keep a catalogue of eleven misconfigurations that pass nginx -t, each with its symptom, evidence and fix, compared with how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs report the same failures."
+    lessons:
+      - id: a-method
+        title: "A method for any failure"
+        objective: "Follow five steps for any failure: reproduce one request with curl -v, -D - and -w, read it in an access log format with $request_time and the $upstream_ fields, read the error log at the right level, find the file and line of a directive in nginx -T with awk and tell the files on disk from the configuration that is running, then go to the system with ss; fix a wrong port in an included snippet and prove the fix with the back end's own header."
+      - id: reading-the-logs
+        title: "The error log and the debug log, in anger"
+        objective: "Read an error log line field by field and follow a connection by its *N id across requests, choose a level from emerg to debug and know which messages the stock notice level hides, switch the master to nginx-debug, limit debug output to one client with debug_connection in a private nginx, read the phases, location tests, proxy header dump and upstream steps of a request in the debug log, and weigh what the debug log costs."
+      - id: proxy-errors
+        title: "502, 504 and 499, reproduced"
+        objective: "Reproduce a refused connection, a back end that closes early, an invalid response header, a read timeout, a client that gives up and a back end's own 502, read each one's error log message, level and upstream timing fields, tell who decided on the status, and fix a slow report while logging the clients that leave."
+      - id: request-errors
+        title: "413, 400, 403, 404, 500 and 503, reproduced"
+        objective: "Reproduce a body too large, a request without Host, a header too long, three kinds of 403, a 404 from a misspelled root, a 500 from an internal redirection cycle and a 503 from a limit, name each message and level, walk a path the way the workers do with namei -l and sudo -u nginx, and fix a site with three of these faults."
+      - id: system-tools
+        title: "Below nginx: sockets, processes and system calls"
+        objective: "List nginx's sockets and connection states with ss, read a worker's descriptors, limits, wait channel and state in /proc, recover the space of a deleted log with a reopen, read strace, lsof and journal output, find the process that holds a port when nginx -t passes and the reload cannot bind, recognise SELinux and AppArmor denials, prepare workers to leave core files with worker_rlimit_core and working_directory, and know what debug_points, NGINX Plus's stall_threshold, perf, bpftrace and DTrace offer."
+      - id: misconfigurations
+        title: "A catalogue of misconfigurations"
+        objective: "Reproduce eleven misconfigurations that pass nginx -t (the proxy_pass slash, root against alias, a looping try_files, a regex location over a prefix, an if that drops try_files, the Host a back end gets, a server_name typo, add_header inheritance, a variable with no resolver, return before allow and deny, TLS and HTTP/2 on the wrong listen), read the evidence each leaves, fix them all, and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs report the same failures."
   - id: config-management-and-testing
     part: "Operations"
     title: "Config management and testing"
