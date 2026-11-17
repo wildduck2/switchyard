@@ -770,7 +770,26 @@ modules:
   - id: reloads-and-upgrades
     part: "Operations"
     title: "Reloads and upgrades"
-    lessons: []
+    outcome: "Change a running nginx without dropping a connection: follow a reload through the master's steps, poll for its effect with a bound, and tell the failures nginx -t catches from those only a reload finds, a port another program holds or a certificate that went missing; know which state survives a reload, shared memory zones kept on the same name, kind and size, refused when a limit_req key or cache path changes, upstream zones rebuilt, and certificates inherited by ssl_object_cache_inheritable; watch old workers finish long downloads, bound them with worker_shutdown_timeout, choose between quit, stop, reopen, systemctl reload and restart, and keep QUIC connections through reloads with quic_bpf and eBPF; upgrade the nginx program in place with USR2, nginx.pid.oldbin, WINCH and QUIT, read how nginx.org's package does it, and roll an upgrade back with HUP and QUIT or TERM; then deploy with a script that tests, reloads, checks the answer and puts the old file back, reload through the 1.31.5 control API, take a back end and nginx itself out of rotation, and compare reloads and program upgrades in Apache httpd, HAProxy, Caddy, Traefik, Envoy, Kubernetes and cloud load balancers."
+    lessons:
+      - id: what-a-reload-does
+        title: "What a reload does, and when it fails"
+        objective: "List the master's steps during a reload and what each can fail on, show that nginx -s reload returns before the new workers serve and poll for the change with a bound, tell the failures nginx -t catches from a port another program holds and a certificate removed after the test, read a refused reload in the error log, and write a reload script that tests, reloads, waits for the new workers and fails when the master refused."
+      - id: what-survives-a-reload
+        title: "What survives a reload"
+        objective: "Sort nginx's state into per-worker memory, shared memory zones and files read per request, state the rule that keeps a zone across a reload, show a limit_req zone keeping its counts and starting over when renamed or resized, read the reload-only errors for a changed zone key or cache path and the in-file errors nginx -t catches, say what happens to session tickets, stub_status counters and upstream zones, and show ssl_object_cache_inheritable keeping a certificate whose file kept its time and inode."
+      - id: old-workers-and-shutdown
+        title: "Old workers, graceful shutdown and QUIC"
+        objective: "Watch an old worker finish a download after a reload and find it with ps and ss, pile up generations of old workers, bound them with worker_shutdown_timeout knowing which workers it applies to and what a cut client sees, choose between nginx -s quit, stop, reload and reopen and between systemctl reload and restart in nginx.org's unit, and explain why a reload can reset QUIC connections and what quic_bpf changes and requires."
+      - id: binary-upgrade
+        title: "Upgrading the binary in place"
+        objective: "Say what a reload cannot change, put a new program in place of a running one with a copy and a rename and test with it, upgrade the lab's nginx to nginx-debug by hand with USR2, nginx.pid.oldbin, WINCH and QUIT while a download finishes, list what an upgrade starts over that a reload keeps, and read the postinst and init script that nginx.org's package runs on apt upgrade."
+      - id: rolling-back-an-upgrade
+        title: "Rolling back an upgrade"
+        objective: "Run a private nginx that can be upgraded, roll an upgrade back gracefully with HUP to the old master and QUIT to the new and fast with TERM, follow the pid files through it, and recognise failed and ignored upgrades: execve() failed for a master started without a path, a second USR2 while two masters run, and a master that is not a daemon."
+      - id: zero-downtime-deploys
+        title: "Zero-downtime deploys"
+        objective: "Write a deploy script that tests, reloads, checks the answer and puts the previous file back on failure, reload with a synchronous result through the 1.31.5 control API and keep it private, take a back end out of an upstream group and wait until nginx no longer uses it, take nginx out of a load balancer with a health page, say what reloads do to health checks, and compare Apache httpd, HAProxy, Caddy, Traefik, Envoy, Kubernetes and cloud load balancers."
   - id: troubleshooting
     part: "Operations"
     title: "Troubleshooting"
@@ -778,7 +797,26 @@ modules:
   - id: config-management-and-testing
     part: "Operations"
     title: "Config management and testing"
-    lessons: []
+    outcome: "Treat nginx's configuration as code: choose between nginx.org's conf.d layout and Debian's sites-available and sites-enabled with symlinks, give each site one file named after it, keep http-wide settings in one place, share security headers, proxy headers and TLS settings through snippets without losing them to add_header and proxy_set_header inheritance, and diff the full effective configuration from nginx -T before and after a change; know that nginx has no configuration-time variables, so repeated text comes from includes or templates, render templates with envsubst and an explicit variable list so $host survives, know how the official Docker image renders its templates, and generate whole sites with Jinja2 and StrictUndefined, with Ansible, Chef, Puppet and Salt named; parse the configuration into JSON with crossplane, audit it with jq and Python, build it back, round-trip it, lex, format and minify it, and know where its 2022 directive table falls short; lint with nginx -t and treat its warnings as failures, run gixy-ng and a formatter, test behaviour with curl against a private nginx on ports 8092 to 8099 that a small runner starts and stops, and know nginx-tests and OpenResty's Test::Nginx; run the same checks in a CI job on the production version, keep the configuration in git, deploy with a script that tests, reloads, verifies the served version and rolls back, and find drift; read a generated configuration from nginxconfig.io critically and fix what it gets wrong for 1.31; and compare with how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs manage and test their configuration."
+    lessons:
+      - id: layouts-and-snippets
+        title: "Layouts, snippets and the effective configuration"
+        objective: "Compare nginx.org's conf.d layout with Debian's sites-available and sites-enabled, build the Debian layout on the node with relative symlinks, enable and disable sites, see what a dangling link and a `*` mask that catches backups do, name one file per site, keep http-wide settings in one file, write snippets for security headers, proxy headers and TLS and keep them through inheritance, know why nginx has no configuration variables, and diff the effective configuration from nginx -T before and after a change."
+      - id: templates-and-envsubst
+        title: "Templates with envsubst and Jinja2"
+        objective: "Render a configuration from a template with envsubst, watch a bare envsubst empty $host and $request_uri and see which of the results nginx -t catches, give the variable list that keeps nginx's variables, guard against unset values, know how the official Docker image renders /etc/nginx/templates, and generate several sites from data with Jinja2, loops and StrictUndefined, with Ansible, Chef, Puppet and Salt named."
+      - id: crossplane
+        title: "crossplane: the configuration as JSON"
+        objective: "Parse the loaded configuration with crossplane and read its payload, audit it with jq for names, back ends and missing headers with --combine, write a Python audit that flags proxy_pass to a bare address, build text back from JSON without overwriting /etc/nginx, round-trip a configuration and compare it by meaning, use lex, format and minify, and know its limits: a 2022 directive table, --strict, and an exit status that is always 0."
+      - id: linting-and-http-tests
+        title: "Linting, and HTTP tests on a private nginx"
+        objective: "Say what nginx -t checks and what it lets through, fail a check on its warnings, place gixy-ng, formatters and editor support, build a project whose site file runs unchanged in production and in a private nginx on 127.0.0.1:8092, write a test runner that starts it, asserts status, headers, redirects and proxying with curl, and stops it, and know nginx-tests and Test::Nginx and why tests run the production version."
+      - id: ci-and-safe-deploys
+        title: "CI, version control and safe deploys"
+        objective: "Gather the checks into one script, run it in a CI job on the official image of the production version, keep the configuration in git and know etckeeper, deploy with a script that refuses uncommitted files, tests, reloads, waits for the served version, smoke-tests and rolls back, watch it catch a reload the master refused, and find drift between the repository, the disk and the running server."
+      - id: generated-configs-read-critically
+        title: "Generated configurations, read critically"
+        objective: "Read what nginxconfig.io generates line by line, find what is out of date for nginx 1.31 (listen http2, OCSP stapling after Let's Encrypt ended OCSP, X-XSS-Protection, interest-cohort, proxy_http_version), what is risky (headers lost in a location, a wildcard redirect on the wrong certificate, hard-coded public resolvers, a dhparam file to make) and what does not fit nginx.org's layout, modernise a generated site until nginx -t is silent, and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: nginx-in-containers
     part: "Operations"
     title: "Nginx in containers"
