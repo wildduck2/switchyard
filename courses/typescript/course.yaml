@@ -786,7 +786,7 @@ modules:
         objective: "Capture variables in a closure, and keep private state with one."
       - id: the-loop-variable-trap
         title: "The loop-variable trap"
-        objective: "Fix the classic `var`-in-a-loop closure bug with `let`."
+        objective: "Fix the closure bug that `var` causes in a loop by switching to `let`."
       - id: iife-and-module-scope
         title: "IIFE and module scope"
         objective: "Isolate code with an IIFE and with module scope."

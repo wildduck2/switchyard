@@ -1,13 +1,13 @@
 ---
 id: lexical-scope
 title: "Lexical scope"
-summary: "Scope is the set of names a piece of code can see, and in JavaScript it is *lexical*, fixed by where you write the code, not by how it runs. This lesson traces variable lookup outward through nested functions and blocks along the scope chain, shows shadowing when an inner name reuses an outer one, draws the line between the block scope of `let`/`const` and the function scope of `var`, and watches the compiler reject a name used outside the scope that declares it with `TS2304`."
+summary: "Scope is the set of names that a piece of code can see. In JavaScript it is lexical, which means that it is fixed by where you write the code, not by how the code runs. This lesson traces variable lookup outward through nested functions and blocks along the scope chain, and shows shadowing, where an inner name reuses an outer one. It separates the block scope of `let` and `const` from the function scope of `var`, and shows the compiler rejecting a name used outside the scope that declares it with `TS2304`."
 minutes: 24
 objectives:
   - "Define lexical scope and the scope chain"
   - "Trace a name lookup outward through nested functions"
   - "Explain shadowing when an inner declaration reuses an outer name"
-  - "Distinguish the block scope of `let`/`const` from the function scope of `var`"
+  - "Tell the block scope of `let` and `const` apart from the function scope of `var`"
   - "Recognize `TS2304` when a name is used outside the scope that declares it"
 sources:
   - title: "MDN: Scope"
@@ -17,23 +17,23 @@ sources:
   - title: "MDN: Block statement"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/block
 resources:
-  - title: "MDN: Closures (scope chain)"
+  - title: "MDN: Closures (Lexical Scoping and Closure Scope Chain)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Closures
     kind: docs
-    note: "The guide that names the scope chain and lexical environment this lesson traces by hand. The next lesson on hoisting and the one on closures both build on it."
+    note: "The guide's Lexical Scoping section shows an inner function reading a variable from its parent, and its Closure Scope Chain section follows the chain of scopes that this lesson traces by hand. The closures lesson later in this module builds on the same page."
   - title: "MDN: let"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let
     kind: reference
-    note: "The declaration whose block scope this lesson contrasts with `var`. The reference spells out exactly which enclosing block a `let` binding belongs to."
+    note: "The declaration whose block scope this lesson contrasts with `var`. The reference lists the braces that can own a `let` binding, such as a block, a `switch`, a `for` header and a function body, and says that it falls back to the module or the global scope when none of them encloses it."
 ---
 
 ## Scope is fixed by where you write code
 
-**Scope** is the set of names (variables, functions, parameters) that a given piece of code can see. JavaScript uses **lexical scope** (also called static scope): a name's scope is decided by *where it appears in the source text*, before the program ever runs. You can read a function and know what it can see without running it, just by looking at what encloses it.
+*Scope* is the set of names, such as variables, functions and parameters, that a piece of code can see. JavaScript uses *lexical scope*, also called static scope. The scope of a name is decided by where it appears in the source text, before the program runs. You can read a function and know what it can see by looking at what encloses it, without running it.
 
-The rule for a lookup is simple. When code uses a name, the engine looks in the current scope; if the name is not there, it looks in the enclosing scope, then the one enclosing that, outward until it reaches the global scope. That chain of enclosing scopes is the **scope chain**. The first match wins; if nothing matches, it is an error.
+When code uses a name, the engine looks in the current scope. If the name is not there, it looks in the enclosing scope, then in the scope that encloses that one, and so on out to the global scope. That chain of enclosing scopes is the *scope chain*. The first match wins, and if nothing matches, the engine throws a `ReferenceError`.
 
-Watch a lookup walk outward. `inner` uses two names it never declares:
+Watch a lookup walk outward. In this file, `inner` uses two names that it never declares:
 
 ```console runnable
 $ mkdir -p ~/lab/closures-and-scope/lexical
@@ -56,11 +56,11 @@ $ node scope.ts
 hello Earth
 ```
 
-`inner` has neither `greeting` nor `planet` of its own. Looking up `greeting`, the engine checks `inner` (absent), then `outer` (found: `"hello"`). Looking up `planet`, it checks `inner` (absent), `outer` (absent), then the global scope (found: `"Earth"`). Both resolve outward along the chain, and the program prints `hello Earth`. Nothing about *how* `inner` was called mattered; only where it was written.
+`inner` has neither `greeting` nor `planet` of its own. To look up `greeting`, the engine checks `inner`, does not find it, and finds `"hello"` in `outer`. To look up `planet`, it checks `inner` and `outer` without a match, and finds `"Earth"` in the global scope. Both names resolve outward along the chain, so the program prints `hello Earth`. How `inner` was called did not matter, only where it was written.
 
 ## Shadowing: the nearest declaration wins
 
-Because lookup stops at the first match, an inner scope can declare a name that an outer scope already uses. The inner one **shadows** the outer: inside that scope, the name refers to the inner declaration, and the outer value is untouched.
+Because lookup stops at the first match, an inner scope can declare a name that an outer scope already uses. The inner declaration *shadows* the outer one. Inside that scope, the name refers to the inner declaration, and the outer value is untouched.
 
 ```console runnable
 $ cat > shadow.ts <<'EOF'
@@ -78,23 +78,23 @@ inner
 outer
 ```
 
-Inside `show`, the lookup for `label` finds the local `const label = "inner"` and stops, so it prints `inner`. The `console.log(label)` at the top level is outside `show` entirely, so it finds the global `label` and prints `outer`. There are two separate bindings named `label`; the inner one exists only inside `show`. Shadowing is legal and sometimes useful, but a name that shadows one from an enclosing scope is easy to misread, so reach for it deliberately.
+Inside `show`, the lookup for `label` finds the local `const label = "inner"` and stops, so the first line is `inner`. The `console.log(label)` at the top level is outside `show`, so it finds the top-level `label` and prints `outer`. There are two separate bindings named `label`, and the inner one exists only inside `show`. Shadowing is legal and sometimes useful, but a name that shadows one from an enclosing scope is easy to misread, so use it on purpose or not at all.
 
 ```quiz
 id: ls-chain
 question: "A function `inner` uses a name it does not declare. Where does JavaScript look for it?"
 options:
-  - text: "Outward through each enclosing scope (the scope chain) until it finds the name or reaches global"
+  - text: "Outward through each enclosing scope until it finds the name or reaches the global scope, because lookup follows where the code is written"
     correct: true
-  - "Only in the global scope"
-  - "In whatever function called `inner`, following the call stack"
-  - "Nowhere; using an undeclared name is always an error"
-explain: "Lexical scope resolves a name by looking in the current scope, then each enclosing scope outward to global, the scope chain. It follows where the code is written, not which function called it."
+  - "Only in the global scope, because a name that is not local must be global"
+  - "In the function that called `inner`, because lookup follows the call stack"
+  - "Nowhere, because using a name that a function does not declare is always an error"
+explain: "Lexical scope resolves a name by looking in the current scope and then in each enclosing scope out to the global scope. That chain is the scope chain. It follows where the code is written, not which function called it."
 ```
 
-## Blocks scope `let` and `const`; `var` ignores them
+## Blocks scope `let` and `const`, but not `var`
 
-A pair of braces `{ ... }` (the body of an `if`, a loop, or a bare block) is its own scope for `let` and `const`. A binding declared with `let` or `const` inside a block exists only inside that block and vanishes at the closing brace:
+A pair of braces `{ ... }`, such as the body of an `if`, the body of a loop or a bare block, is its own scope for `let` and `const`. A binding declared with `let` or `const` inside a block exists only inside that block and is gone after the closing brace. This file declares `secret` in a bare block and reads it on both sides of the brace:
 
 ```console runnable
 $ cat > block.ts <<'EOF'
@@ -110,13 +110,13 @@ $ node block.ts
 undefined
 ```
 
-Inside the block, `secret` is visible and prints `42`. After the block, `secret` is gone, and `typeof secret` is `"undefined"` rather than a crash only because `typeof` is the one operator allowed to name a variable that does not exist. The `const` was scoped to the block and did not leak out.
+Inside the block, `secret` is visible, so the first line is `42`. After the block, `secret` is gone. `typeof secret` gives the string `"undefined"` instead of throwing, because `typeof` is the one operator that can name a variable that does not exist without a `ReferenceError`. The `const` was scoped to the block and did not leak out. `node` runs this file because it removes the types without checking anything. `tsc` rejects the last line with `TS2304`, as the next section shows.
 
-The older `var` keyword does **not** respect block scope: a `var` is scoped to the whole enclosing *function* (or to global), no matter how deep the block. That mismatch is the source of a classic bug you will fix later in this module, in the loop-variable trap. For now the rule is: prefer `const`, use `let` when you must reassign, and avoid `var`.
+The older `var` keyword does not respect block scope. A `var` is scoped to the whole enclosing function, or to the global scope, however deep the block. That mismatch causes a well-known bug, which a later lesson in this module, the-loop-variable-trap, fixes. For now the rule is to prefer `const`, to use `let` when you must reassign and to avoid `var`.
 
 ## The compiler enforces scope
 
-Everything above is JavaScript's runtime behavior, but TypeScript checks it statically: a name used outside the scope that declares it is a compile error, caught before the program runs. Reach for a function-local binding from the top level and the compiler stops you:
+Everything above is runtime behavior, but TypeScript also checks scope before the program runs. A name used outside the scope that declares it is a compile error. In this file, a top-level line reads a binding that is local to a function:
 
 ```console runnable
 $ cat > outofscope.ts <<'EOF'
@@ -131,25 +131,25 @@ $ tsc --noEmit outofscope.ts
 outofscope.ts(5,13): error TS2304: Cannot find name 'inside'.
 ```
 
-`inside` is declared inside `makeLabel`, so at the top level it is not in scope. `TS2304: Cannot find name 'inside'` is the compiler walking the same scope chain you did and finding no binding, the static-analysis version of the `undefined` you saw with `typeof secret`, but an error you cannot ship. The value `inside` holds is only reachable by *returning* it, which is exactly what the next lessons on closures are about.
+The position `(5,13)` points at `inside` in the `console.log` call. `inside` is declared inside `makeLabel`, so it is not in scope at the top level. `TS2304: Cannot find name 'inside'` means that the compiler walked the same scope chain that you did and found no binding. At runtime this line would throw `ReferenceError: inside is not defined`, and the compiler catches it before anything runs. The only way to get the value of `inside` out of the function is to return it, and the closures lessons build on that.
 
 ```quiz
 id: ls-block
 question: "A `const` declared inside `{ ... }` is referenced after the closing brace. What happens?"
 options:
-  - text: "It is out of scope: the compiler reports `TS2304`, because `const` is block-scoped"
+  - text: "It is out of scope, and the compiler reports `TS2304`, because `const` is block-scoped"
     correct: true
   - "It is visible, because `const` is function-scoped like `var`"
-  - "It is visible everywhere, because `const` is global"
-  - "The value is `null` outside the block"
-explain: "`let` and `const` are block-scoped: they exist only inside the braces that declare them. Used outside, the name is not in scope, and the compiler reports `TS2304`. `var`, by contrast, is function-scoped and would leak out."
+  - "It is visible everywhere, because `const` declares a global"
+  - "Its value is `null` outside the block, because the binding is cleared at the closing brace"
+explain: "`let` and `const` are block-scoped, so they exist only inside the braces that declare them. Outside, the name is not in scope, and the compiler reports `TS2304`. A `var` is function-scoped and would leak out of the block."
 ```
 
 ```mistakes
-- **Thinking scope follows the call, not the code.** Lexical scope is fixed by where a function is *written*, not by who calls it. A function sees the variables around its definition, never the caller's locals.
-- **Expecting a `let`/`const` to leak out of its block.** It is block-scoped and gone at the closing brace. Only `var` leaks to the enclosing function, a reason to avoid it.
-- **Shadowing a name by accident.** Reusing an enclosing name in an inner scope hides the outer one inside that scope. Harmless when deliberate, confusing when not.
-- **Reading `TS2304` as a typo-only error.** It also fires when a name is real but out of scope. Check *where* the name is declared, not just how it is spelled.
+- **Thinking scope follows the call, not the code.** Lexical scope is fixed by where a function is written, not by who calls it. A function sees the variables around its definition, never the local variables of its caller.
+- **Expecting a `let` or `const` to leak out of its block.** It is block-scoped and gone after the closing brace. Only `var` leaks to the enclosing function, which is one reason to avoid it.
+- **Shadowing a name by accident.** Reusing an enclosing name in an inner scope hides the outer one inside that scope. It is harmless when deliberate and confusing when not.
+- **Reading `TS2304` as an error only for typos.** It also appears when a name is real but out of scope. Check where the name is declared, not only how it is spelled.
 ```
 
 ## Practice
@@ -158,9 +158,13 @@ explain: "`let` and `const` are block-scoped: they exist only inside the braces 
 id: ls-trace
 title: Trace a lookup through two scopes
 goal: |
-  Work in `~/lab/closures-and-scope/lexical`. Write `nest.ts` with a top-level `const base = 10`, a function `middle` that declares `const step = 5`, and inside it a function `deep` that prints `base + step`. Call `deep` from inside `middle`, and call `middle` at the top level.
+  Work in `~/lab/closures-and-scope/lexical`. Write `nest.ts` with three parts:
 
-  The output must be exactly:
+  - The top-level constant `const base = 10`.
+  - A function `middle` that declares `const step = 5`, defines a function `deep` that prints `base + step`, and calls `deep()`.
+  - A top-level call to `middle()`.
+
+  The output of `node nest.ts` must be exactly:
 
   ```
   15
@@ -168,8 +172,8 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/closures-and-scope/lexical
 hints:
-  - '`deep` declares neither `base` nor `step`; it finds them up the scope chain.'
-  - '`base` is global, `step` is in `middle`. `deep` sees both.'
+  - '`deep` declares neither `base` nor `step`, and it finds them up the scope chain.'
+  - '`base` is at the top level and `step` is in `middle`, so `deep` sees both.'
   - 'Call `deep()` inside `middle`, then `middle()` at the top level.'
 checks:
   - name: It prints the summed value found up the chain
@@ -195,15 +199,15 @@ solution: |
 id: ls-out-of-scope
 title: Catch an out-of-scope name
 goal: |
-  Still in `~/lab/closures-and-scope/lexical`, write `leak.ts` with a function `box` that declares `const hidden = "inside"` and does nothing else, then a top-level line `console.log(hidden)` that tries to read `hidden` from outside `box`.
+  Work in `~/lab/closures-and-scope/lexical`. Write `leak.ts` with a function `box` that declares `const hidden = "inside"` and does nothing else, and a top-level line `console.log(hidden)` that tries to read `hidden` from outside `box`. The compiler rejects the read.
 
-  Confirm the compiler rejects it. Running `tsc --noEmit leak.ts` must report `TS2304`.
+  The check runs `tsc --noEmit leak.ts`, and its output must contain `TS2304`.
 setup: |
   mkdir -p /home/learner/lab/closures-and-scope/lexical
 hints:
   - 'Declare `hidden` inside `box` only.'
   - 'The top-level `console.log(hidden)` is outside `box`, so `hidden` is not in scope.'
-  - 'A clean way to confirm the error code is `tsc --noEmit leak.ts 2>&1 | grep -q TS2304`.'
+  - 'The check searches the `tsc` output for `TS2304`.'
 checks:
   - name: The out-of-scope reference is a TS2304 error
     run: cd /home/learner/lab/closures-and-scope/lexical && tsc --noEmit leak.ts 2>&1 | grep -q 'TS2304' && echo caught

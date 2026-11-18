@@ -1,7 +1,7 @@
 ---
 id: iife-and-module-scope
 title: "IIFE and module scope"
-summary: "Two ways to keep code from leaking into shared scope: the immediately-invoked function expression (IIFE), a function you define and call in one breath to run setup once inside a private scope, and module scope, the modern replacement, where every file's top-level names belong to that file alone. This lesson builds an IIFE that computes a value and hides its intermediate variables, explains the module pattern it powered before ES modules existed, and then shows that a top-level `const` in a module is genuinely private (invisible to other modules and absent from `globalThis`), which is why you reach for an IIFE far less often now."
+summary: "There are two ways to keep code from leaking into a shared scope. An immediately invoked function expression, or IIFE, is a function that you define and call at once, so that setup runs one time inside a private scope. Module scope is the modern replacement, where the top-level names of each file belong to that file alone. This lesson builds an IIFE that computes a value and hides its intermediate variables, and explains the module pattern that IIFEs made possible before ES modules existed. Then it shows that two modules can declare the same top-level name without a clash, and that a module's top-level `const` does not become a property of `globalThis`. That is why you need an IIFE far less often now."
 minutes: 25
 objectives:
   - "Write an IIFE and explain that it runs once in a private scope"
@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "MDN: IIFE"
     url: https://developer.mozilla.org/en-US/docs/Glossary/IIFE
-  - title: "MDN: JavaScript modules"
+  - title: "MDN: JavaScript Modules"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules
   - title: "TypeScript Handbook: Modules"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html
@@ -20,16 +20,16 @@ resources:
   - title: "MDN: globalThis"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/globalThis
     kind: reference
-    note: "The single global object this lesson checks to prove a module's top-level `const` is not a global. Reading `globalThis.x` and getting `undefined` is the test."
-  - title: "MDN: Grouping functions with an IIFE"
-    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/function#immediately_invoked_function_expressions
+    note: "The reference for the global object. This lesson reads a property from it to show that a module's top-level `const` did not become a property of the global object."
+  - title: "MDN: function Expression (Using an Immediately Invoked Function Expression)"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/function#using_an_immediately_invoked_function_expression_iife
     kind: docs
-    note: "The function-expression operator reference, with the parenthesized call form this lesson uses. Shows why the wrapping parentheses turn a declaration into an expression that can be invoked."
+    note: "The reference for function expressions. It notes that a statement cannot begin with the `function` keyword, which is why an IIFE needs its wrapping parentheses, and its examples include the module pattern and the `var` loop fix from the-loop-variable-trap lesson."
 ---
 
 ## An IIFE runs once in its own scope
 
-An **immediately-invoked function expression** is a function you define and call in the same expression. The parentheses around the function turn it into an expression, and the `()` after calls it on the spot:
+An *immediately invoked function expression*, or IIFE, is a function that you define and call in the same expression. The parentheses around the function make it an expression, and the `()` after them calls it at once:
 
 ```console runnable
 $ mkdir -p ~/lab/closures-and-scope/iife
@@ -49,27 +49,27 @@ $ node iife.ts
 localhost:8080
 ```
 
-The arrow function runs immediately, and `config` holds its return value, `{ url: "localhost:8080" }`. The point is what happens to `host` and `port`: they live only inside the IIFE's scope and are gone the moment it returns. Nothing outside can see them: the surrounding scope gains exactly one name, `config`, and none of the intermediate variables used to build it. An IIFE is a disposable private room for setup work.
+The arrow function runs at once, and `config` holds its return value, `{ url: "localhost:8080" }`, so the output is `localhost:8080`. What matters is what happens to `host` and `port`. They live only inside the scope of the IIFE and are gone as soon as it returns. Nothing outside can see them, so the surrounding scope gains one name, `config`, and none of the intermediate variables used to build it. An IIFE is a private scope for setup work that you use once and throw away.
 
-The classic form uses a plain `function` wrapped in parentheses, `(function () { ... })()`; the arrow version above is the same idea in modern syntax. Both define a function and call it once.
+The older form wraps a plain `function` in parentheses, `(function () { ... })()`, and the arrow version above is the same idea in modern syntax. Both define a function and call it once.
 
 ```quiz
 id: im-iife-scope
 question: "After the IIFE runs, which names exist in the surrounding scope?"
 options:
-  - text: "Only `config`: `host` and `port` were local to the IIFE and are gone"
+  - text: "Only `config`, because `host` and `port` were local to the IIFE and are gone"
     correct: true
-  - "`config`, `host`, and `port`: all three leak out"
-  - "None; an IIFE returns nothing"
-  - "`host` and `port`, but not `config`"
-explain: "The IIFE's body is its own scope. `host` and `port` exist only inside it and vanish when it returns. The surrounding scope gains just `config`, the value the IIFE returned: the privacy an IIFE exists to provide."
+  - "`config`, `host` and `port`, because an IIFE runs in the surrounding scope"
+  - "None, because an IIFE returns nothing"
+  - "`host` and `port` but not `config`, because the IIFE's locals are hoisted out of it"
+explain: "The body of the IIFE is its own scope. `host` and `port` exist only inside it and are gone when it returns. The surrounding scope gains only `config`, the value that the IIFE returned, which is the privacy an IIFE exists to provide."
 ```
 
 ## The module pattern it enabled
 
-Before JavaScript had modules, every script shared one global scope, and an IIFE was the standard way to carve out privacy. You would wrap a library in one, keep its internals as local variables, and return a single object of public methods, the **module pattern**:
+Before JavaScript had modules, every script shared one global scope, and an IIFE was the standard way to get privacy. You wrapped a library in one, kept its internals as local variables and returned a single object of public methods. That is the *module pattern*:
 
-```console
+```ts
 const Calculator = (() => {
   let total = 0
   return {
@@ -79,11 +79,11 @@ const Calculator = (() => {
 })()
 ```
 
-`total` is private: closed over by the returned methods, unreachable from outside, exactly the closure privacy shown in the earlier closures lesson. `Calculator` is the one global the library adds. For two decades this is how serious JavaScript avoided polluting the global namespace. You will meet it constantly in older code.
+`total` is private. The returned methods closed over it, and nothing outside can reach it, which is the closure privacy from the closures lesson. `Calculator` is the one global that the library adds. For years before ES modules arrived in 2015, this was how libraries kept their names out of the global scope, and you will see it often in older code.
 
 ## Module scope replaces it
 
-Modern JavaScript gives every file its own scope for free. In an ES module, **top-level declarations are local to that module**, not global, and not shared with any other file unless you explicitly `export` and `import` them. Two modules can declare the same name with no collision:
+Modern JavaScript gives every file its own scope. In an ES module, top-level declarations are local to that module. They are not global, and no other file can see them unless you `export` and `import` them. Two modules can declare the same name with no clash:
 
 ```console runnable
 $ cat > mod-a.ts <<'EOF'
@@ -105,9 +105,9 @@ module A-1.0
 here B-2.0
 ```
 
-Both files declare `const version`, and nothing clashes. `mod-a`'s `label` closed over *its* `version` (`"A-1.0"`), while `mod-b`'s own `version` is a separate binding (`"B-2.0"`). Each module's top level is private to it, the same isolation an IIFE gave by hand, now built into the file. (This runs with `tsx` rather than `node` because the relative `import "./mod-a"` needs the full module resolution `tsx` provides, the detail from [[modules]].)
+Both files declare `const version`, and nothing clashes. `label` in `mod-a` closed over the `version` of its own file, `"A-1.0"`, while the `version` in `mod-b` is a separate binding, `"B-2.0"`. The top level of each module is private to it. That is the isolation an IIFE gave by hand, now built into the file. The example runs with `tsx` instead of `node`, because `node` needs the full file name in a relative import and fails on `"./mod-a"` with `ERR_MODULE_NOT_FOUND`. [[modules]] covers that detail.
 
-You can prove the top-level name is not a global by asking the one global object, `globalThis`, for it:
+`globalThis` is the global object. Asking it for a top-level name shows whether the name became a property of the global object:
 
 ```console runnable
 $ cat > modglobal.ts <<'EOF'
@@ -120,25 +120,27 @@ $ node modglobal.ts
 undefined
 ```
 
-`secret` is a top-level `const` in a module, and `globalThis.secret` is `undefined`. The binding never touched the global object. (The `export {}` is what marks the file as a module rather than a plain script; without it, the file would be treated as a script and the rules differ.) This is why the IIFE wrapper is rarely needed now: the module *is* the private scope. Reach for an IIFE today only for a one-off inline computation like the first example, not to isolate a whole file. The file already is isolated.
+`secret` is a top-level `const` in a module, and `globalThis.secret` is `undefined`, so the binding did not become a property of the global object. This check alone does not prove that the name is private, because a top-level `const` never becomes a property of `globalThis`, even in a script. `node` prints `undefined` for this file without the `export {}` line too. What makes the name private is that the file is a module. The `export {}` line marks it as one for TypeScript, which treats a file with no `import` or `export` as a script. All script files share one global scope, so two script files that both declare `const version` fail to compile with `TS2451: Cannot redeclare block-scoped variable 'version'`. [[modules]] covers the rule that tells a module from a script.
+
+This is why the IIFE wrapper is rarely needed now, because the module itself is the private scope. Use an IIFE today only for a one-off inline computation like the first example, not to isolate a whole file, which is already isolated.
 
 ```quiz
 id: im-module-scope
 question: "Two ES modules each declare `const version` at the top level. What happens?"
 options:
-  - text: "Nothing: each module's top-level scope is its own, so the two `version` bindings are independent"
+  - text: "Nothing goes wrong, because the top-level scope of each module is its own, so the two `version` bindings are independent"
     correct: true
-  - "A redeclaration error, because `const` names must be globally unique"
-  - "The second module overwrites the first module's `version`"
-  - "Both become properties of `globalThis`"
-explain: "Module scope makes every file's top level private to that file. The two `version` declarations are separate bindings in separate scopes, invisible to each other unless exported and imported, and neither is a global."
+  - "A redeclaration error, because `const` names must be unique across the program"
+  - "The second module overwrites the first one's `version`, because the later import wins"
+  - "Both become properties of `globalThis`, because top-level names are global"
+explain: "Module scope makes the top level of every file private to that file. The two `version` declarations are separate bindings in separate scopes. They cannot see each other unless they are exported and imported, and neither is a global."
 ```
 
 ```mistakes
-- **Forgetting the wrapping parentheses on an IIFE.** `function () {}()` is a syntax error; the function must be an *expression* first: `(function () {})()` or `(() => {})()`.
-- **Wrapping a whole module in an IIFE out of habit.** The module is already its own scope. The wrapper adds nothing now; keep IIFEs for small inline computations.
-- **Expecting a module's top-level `const` to be a global.** It is local to the module. `globalThis` will not have it, and other files cannot see it without an `import`.
-- **Running a module with relative imports under bare `node`.** Use `tsx`, or compile first. `node file.ts` strip mode does not resolve `./other` the way a full loader does.
+- **Forgetting the wrapping parentheses on an IIFE.** `function () {}()` is a syntax error, because a statement cannot begin with the `function` keyword. Wrap the function to make it an expression, as in `(function () {})()` or `(() => {})()`.
+- **Wrapping a whole module in an IIFE out of habit.** The module is already its own scope, so the wrapper adds nothing. Keep IIFEs for small inline computations.
+- **Expecting a module's top-level `const` to be a global.** It is local to the module. `globalThis` does not have it, and other files cannot see it without an `import`.
+- **Running a module with extensionless relative imports under bare `node`.** `node` needs the full file name, so `import { label } from "./mod-a"` fails with `ERR_MODULE_NOT_FOUND`. Use `tsx`, or compile first.
 ```
 
 ## Practice
@@ -147,9 +149,9 @@ explain: "Module scope makes every file's top level private to that file. The tw
 id: im-iife
 title: Hide setup work in an IIFE
 goal: |
-  Work in `~/lab/closures-and-scope/iife`. Write `setup.ts` that assigns to a `const settings` the result of an IIFE. Inside the IIFE, declare two locals (`const name = "switchyard"` and `const level = 3`) and return `{ tag: name + "-v" + level }`. Then print `settings.tag`.
+  Work in `~/lab/closures-and-scope/iife`. Write `setup.ts` with a `const settings` that holds the result of an IIFE. Inside the IIFE, declare two local constants, `const name = "switchyard"` and `const level = 3`, and return `{ tag: name + "-v" + level }`. Then print `settings.tag`. Only `settings` exists outside the IIFE.
 
-  Only `settings` should exist outside the IIFE. The output must be exactly:
+  The output of `node setup.ts` must be exactly:
 
   ```
   switchyard-v3
@@ -158,7 +160,7 @@ setup: |
   mkdir -p /home/learner/lab/closures-and-scope/iife
 hints:
   - 'Wrap an arrow function in parentheses and call it: `(() => { ... })()`.'
-  - 'Declare `name` and `level` inside the IIFE; they stay private.'
+  - 'Declare `name` and `level` inside the IIFE, so that they stay private.'
   - 'Return `{ tag: name + "-v" + level }` and read `settings.tag`.'
 checks:
   - name: The IIFE result prints the tag
@@ -181,9 +183,13 @@ solution: |
 id: im-module-private
 title: Prove a module const is not global
 goal: |
-  Still in `~/lab/closures-and-scope/iife`, write `priv.ts` that declares a top-level `const token = "abc"`, then prints the `typeof` of `token` as read off `globalThis`: `typeof (globalThis as Record<string, unknown>).token`. End the file with `export {}` so it is treated as a module.
+  Work in `~/lab/closures-and-scope/iife`. Write `priv.ts` with three parts:
 
-  Because module top-level names are not globals, the output must be exactly:
+  - A top-level `const token = "abc"`.
+  - A line that prints `typeof (globalThis as Record<string, unknown>).token`.
+  - The line `export {}` at the end, so that the file is a module.
+
+  A module's top-level names never become properties of the global object, so the output of `node priv.ts` must be exactly:
 
   ```
   undefined
@@ -192,8 +198,8 @@ setup: |
   mkdir -p /home/learner/lab/closures-and-scope/iife
 hints:
   - 'Declare `const token = "abc"` at the top level.'
-  - 'Read it off the global object: `(globalThis as Record<string, unknown>).token`.'
-  - 'Add `export {}` at the end to mark the file a module.'
+  - 'Read it from the global object with `(globalThis as Record<string, unknown>).token`.'
+  - 'Add `export {}` at the end to mark the file as a module.'
 checks:
   - name: The module const is absent from globalThis
     run: cd /home/learner/lab/closures-and-scope/iife && node priv.ts
