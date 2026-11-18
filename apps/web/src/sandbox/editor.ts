@@ -52,25 +52,29 @@ export interface EditorView {
 
 const KEY = "switchyard.editor"
 
-/** the view a reload opens on: the editor or a terminal as the dock last showed, the frame made only to show it */
+/**
+ * The view a reload opens on: always a terminal, which is where a lesson's commands run, and no
+ * frame until the editor is picked. The folder and file it had are kept, so picking it goes back
+ * to them.
+ */
 function savedView(store: Store): EditorView {
   const v = readJson(KEY, store)
-  if (!isRecord(v) || typeof v.shown !== "boolean") return { shown: false, opened: false }
+  if (!isRecord(v)) return { shown: false, opened: false }
   return {
-    shown: v.shown,
-    opened: v.shown,
+    shown: false,
+    opened: false,
     ...(typeof v.folder === "string" && { folder: v.folder }),
     ...(typeof v.file === "string" && { file: v.file }),
   }
 }
 
-/** the view, kept in `store` so a reload shows what the dock showed */
+/** the view, its folder and file kept in `store` for the editor after a reload */
 export function createEditorStore(store: Store = browserStore) {
   let view = savedView(store)
   const listeners = new Set<() => void>()
   const set = (next: EditorView) => {
     view = next
-    writeJson(KEY, { shown: next.shown, folder: next.folder, file: next.file }, store)
+    writeJson(KEY, { folder: next.folder, file: next.file }, store)
     for (const l of listeners) l()
   }
   return {
