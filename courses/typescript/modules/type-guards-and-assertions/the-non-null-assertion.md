@@ -144,7 +144,7 @@ $ node safe.ts
 20
 ```
 
-`scores.get("ada") ?? 0` is also `number`, prints `20`, and if the key were missing it would quietly use `0` instead of crashing. The other alternative is a narrowing check: `const v = scores.get("ada"); if (v !== undefined) { ... }`, which the [[narrowing]] module covers. Reach for `!` only when neither a default nor a check makes sense and you are certain the value is there; everywhere else, handling the absence beats promising it away.
+`scores.get("ada") ?? 0` is also `number`, prints `20`, and if the key were missing it would quietly use `0` instead of crashing. The other alternative is a narrowing check: `const v = scores.get("ada"); if (v !== undefined) { ... }`, which [[narrowing]] covers. Reach for `!` only when neither a default nor a check makes sense and you are certain the value is there; everywhere else, handling the absence beats promising it away.
 
 ```quiz
 id: nn-prefer

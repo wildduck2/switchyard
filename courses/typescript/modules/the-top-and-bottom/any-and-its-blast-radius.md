@@ -121,7 +121,7 @@ $ node leak.ts
 TypeError: n.toFixed is not a function
 ```
 
-This is the key difference from the safe top type you meet next. The module [[values-and-primitive-types]] showed assignment usually guards against exactly this kind of mismatch; `any` is the type that switches that guard off in both directions.
+This is the key difference from the safe top type you meet next. [[values-and-primitive-types]] showed assignment usually guards against exactly this kind of mismatch; `any` is the type that switches that guard off in both directions.
 
 ## The implicit any
 

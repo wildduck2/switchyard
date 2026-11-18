@@ -121,7 +121,7 @@ $ node units.ts
 
 A **nominal** type system (Java, C#, Rust for its named types) decides compatibility by *identity*, not shape. A `UserId` there is assignable only to a `UserId`, because it was declared with that name; an `OrderId`, however identical its contents, is a different type and the swap is a compile error. That identity is exactly what would have caught both bugs above.
 
-TypeScript does not offer nominal types directly. The structural rule is deep in the language and, for the common case, correct and convenient. What it offers instead is enough machinery to *simulate* a nominal type when you need one: attach a tag to a shape that nothing else reproduces by accident, so two "strings" stop being interchangeable. That technique is **branding**, and building it up (with intersections, then unique symbols, then validating constructors, then opaque modules) is the rest of this module. The module [[assignability-and-variance]] is the full account of the structural rule this lesson works against.
+TypeScript does not offer nominal types directly. The structural rule is deep in the language and, for the common case, correct and convenient. What it offers instead is enough machinery to *simulate* a nominal type when you need one: attach a tag to a shape that nothing else reproduces by accident, so two "strings" stop being interchangeable. That technique is **branding**, and building it up (with intersections, then unique symbols, then validating constructors, then opaque modules) is the rest of this module. [[assignability-and-variance]] is the full account of the structural rule this lesson works against.
 
 ```quiz
 id: wnt-nominal

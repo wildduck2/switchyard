@@ -125,7 +125,7 @@ All promises were rejected
 A failed, B failed
 ```
 
-Both promises reject, so `Promise.any` gives up and rejects with an `AggregateError`. Its `.message` is the runtime's own `All promises were rejected`, and its `.errors` holds the two underlying failures in input order. This is the shape you handle whenever `Promise.any` can fail, the subject of the [[promises]] module's combinator lesson. (The `.catch` here is used instead of top-level `await`, which this script form does not allow.)
+Both promises reject, so `Promise.any` gives up and rejects with an `AggregateError`. Its `.message` is the runtime's own `All promises were rejected`, and its `.errors` holds the two underlying failures in input order. This is the shape you handle whenever `Promise.any` can fail, the subject of the combinator lesson in [[promises]]. (The `.catch` here is used instead of top-level `await`, which this script form does not allow.)
 
 ```quiz
 id: eca-promise-any

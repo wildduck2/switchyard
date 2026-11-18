@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: reference
-    note: "A mapped type is almost always written over a type parameter `T`, so the generic is doing the real work. The module [[generics]] is the background; here `T` is just the type being mapped."
+    note: "A mapped type is almost always written over a type parameter `T`, so the generic is doing the real work. [[generics]] is the background; here `T` is just the type being mapped."
   - title: "TypeScript Handbook: Utility Types"
     url: https://www.typescriptlang.org/docs/handbook/utility-types.html
     kind: docs

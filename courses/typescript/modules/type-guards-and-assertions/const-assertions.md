@@ -69,7 +69,7 @@ declare const roles: readonly ["admin", "editor", "viewer"];
 type Role = typeof roles[number];
 ```
 
-`typeof roles` is the tuple type; indexing it by `number` asks "what is the type of any numeric index?", which is the union `"admin" | "editor" | "viewer"`. Add a role to the array and the `Role` type grows with it. You never maintain the list twice. This pattern recurs throughout the [[enums-and-const]] and [[unions-and-literals]] modules; `as const` is what makes it possible.
+`typeof roles` is the tuple type; indexing it by `number` asks "what is the type of any numeric index?", which is the union `"admin" | "editor" | "viewer"`. Add a role to the array and the `Role` type grows with it. You never maintain the list twice. This pattern recurs throughout [[enums-and-const]] and [[unions-and-literals]]; `as const` is what makes it possible.
 
 ```quiz
 id: ca-union-from-array

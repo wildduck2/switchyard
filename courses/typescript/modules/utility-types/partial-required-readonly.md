@@ -22,12 +22,12 @@ resources:
   - title: "TypeScript source: lib.es5.d.ts"
     url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
     kind: reference
-    note: "The one-line definitions of `Partial`, `Required` and `Readonly` as mapped types. The module [[mapped-types]] rebuilt them; here you use them."
+    note: "The one-line definitions of `Partial`, `Required` and `Readonly` as mapped types. [[mapped-types]] rebuilt them; here you use them."
 ---
 
 ## Three utilities that rewrite modifiers
 
-A utility type is a generic type the standard library ships for you, ready to use with no import. The first three are the modifier utilities, and they do one job each: take an object type and flip the optional (`?`) or read-only flag on every member. `Partial<T>` adds `?`, `Required<T>` removes it, and `Readonly<T>` adds `readonly`. The module [[mapped-types]] showed these are each a one-line mapped type; this module is about reaching for them fluently.
+A utility type is a generic type the standard library ships for you, ready to use with no import. The first three are the modifier utilities, and they do one job each: take an object type and flip the optional (`?`) or read-only flag on every member. `Partial<T>` adds `?`, `Required<T>` removes it, and `Readonly<T>` adds `readonly`. [[mapped-types]] showed these are each a one-line mapped type; this module is about reaching for them fluently.
 
 Start with `Partial<T>`. It makes every member optional, which is exactly the shape a patch or update function wants. A caller should be able to send just the fields they are changing:
 

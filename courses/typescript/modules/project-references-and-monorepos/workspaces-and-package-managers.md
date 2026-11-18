@@ -29,7 +29,7 @@ resources:
 
 A monorepo asks for two things that sound alike but are not. When `@acme/app` writes `import { greet } from "@acme/core"`, two different questions have to be answered:
 
-1. **At resolution time**: where on disk is `@acme/core`? That is the **package manager's** job. A workspace install symlinks the sibling into `node_modules/@acme/core`, so the name resolves to the local folder. The module [[the-project-layout]] built exactly this: a root `package.json` with a `workspaces` field, one `npm install`, and siblings importable by name.
+1. **At resolution time**: where on disk is `@acme/core`? That is the **package manager's** job. A workspace install symlinks the sibling into `node_modules/@acme/core`, so the name resolves to the local folder. [[the-project-layout]] built exactly this: a root `package.json` with a `workspaces` field, one `npm install`, and siblings importable by name.
 2. **At build time**: in what order do the projects compile, and does `app` type-check against `core`'s real surface? That is **TypeScript's** job, and the answer is project **references**. A reference makes `tsc --build` build `core` first and check `app` against `core`'s emitted declarations.
 
 Neither tool does the other's job. Workspaces know nothing about build order or type-checking; references know nothing about installing packages or resolving a bare name at runtime. A real monorepo uses both at once: the workspace so the name resolves and `node` can run the output, the references so the compiler builds and checks in the right order.
@@ -156,7 +156,7 @@ Because a reference is a TypeScript concept, it does not care which tool manages
 
 In all three, the sibling ends up resolvable by name, which is all the compiler and `node` need. `tsc --build` reads the `references`, not the lockfile, so the exact same reference graph builds identically under any of them. (This sandbox has npm, so the runnable examples use it; the pnpm and bun equivalents differ only in the install command and where the workspace list lives.)
 
-The division of labor is the thing to hold onto. Reach for the package manager's workspace feature to make names resolve and to install once; reach for TypeScript's references to order the build and check across the seams. The module [[module-resolution]] covers how a bare name like `@acme/core` turns into a file in the first place: the resolution half that the workspace symlink plugs into.
+The division of labor is the thing to hold onto. Reach for the package manager's workspace feature to make names resolve and to install once; reach for TypeScript's references to order the build and check across the seams. [[module-resolution]] covers how a bare name like `@acme/core` turns into a file in the first place: the resolution half that the workspace symlink plugs into.
 
 ```mistakes
 - **Depending on a sibling but forgetting to reference it.** The `dependencies` entry makes the name resolve at runtime; it does not order the build. Add the `references` entry too, or `tsc --build` may compile the dependent before its dependency exists.

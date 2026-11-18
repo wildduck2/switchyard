@@ -75,7 +75,7 @@ shout.ts(2,12): error TS2339: Property 'toUpperCase' does not exist on type 'str
 
 `toUpperCase` is a string method; a `number` has no such thing. The compiler reports `TS2339` and, on the second line, tells you exactly which member of the union fails: `number`. This is not the compiler being difficult: if it let the call through and `x` happened to be `7` at runtime, the program would crash. The union forces you to prove which type you hold before you use type-specific behaviour.
 
-The way to prove it is **narrowing**: a `typeof x === "string"` check, for instance, after which the compiler knows `x` is a `string` inside that branch and lets you call `toUpperCase`. Narrowing is the whole of the module [[narrowing]]; here, just see the wall the union puts up, and why.
+The way to prove it is **narrowing**: a `typeof x === "string"` check, for instance, after which the compiler knows `x` is a `string` inside that branch and lets you call `toUpperCase`. Narrowing is the whole of [[narrowing]]; here, just see the wall the union puts up, and why.
 
 ```quiz
 id: ut-shared-members

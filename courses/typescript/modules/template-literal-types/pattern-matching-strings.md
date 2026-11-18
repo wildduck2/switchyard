@@ -27,7 +27,7 @@ resources:
 
 ## Matching a pattern inside a string
 
-The module [[infer-and-inference]] showed `infer` capturing a type out of an array or a promise. Inside a template literal type it does the same job on a string: the template is the pattern, and each `infer` names a slot to capture. Where a `${string}` placeholder *accepts* any string, an `${infer A}` placeholder *captures* whatever matched it.
+[[infer-and-inference]] showed `infer` capturing a type out of an array or a promise. Inside a template literal type it does the same job on a string: the template is the pattern, and each `infer` names a slot to capture. Where a `${string}` placeholder *accepts* any string, an `${infer A}` placeholder *captures* whatever matched it.
 
 Split a dated string at its dash and capture both sides:
 

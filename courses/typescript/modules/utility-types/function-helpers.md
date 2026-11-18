@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript source: lib.es5.d.ts"
     url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
     kind: reference
-    note: "All four are conditional types using `infer`. `ReturnType<T> = T extends (...args: any) => infer R ? R : any`. The module [[infer-and-inference]] is the background for how they pull a piece out of a function type."
+    note: "All four are conditional types using `infer`. `ReturnType<T> = T extends (...args: any) => infer R ? R : any`. [[infer-and-inference]] is the background for how they pull a piece out of a function type."
   - title: "TypeScript Handbook: Indexed Access Types"
     url: https://www.typescriptlang.org/docs/handbook/2/indexed-access-types.html
     kind: docs

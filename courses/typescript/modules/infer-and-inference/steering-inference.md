@@ -22,7 +22,7 @@ resources:
   - title: "TypeScript Handbook: Using Type Parameters Explicitly"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html#generic-types
     kind: reference
-    note: "The `f<Type>(arg)` syntax that skips inference. The module [[generics]] introduced it; here it becomes a deliberate steering tool, not just a fallback for when inference fails."
+    note: "The `f<Type>(arg)` syntax that skips inference. [[generics]] introduced it; here it becomes a deliberate steering tool, not just a fallback for when inference fails."
 ---
 
 ## The leak: every site contributes

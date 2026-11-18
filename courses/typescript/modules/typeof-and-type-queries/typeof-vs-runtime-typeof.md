@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: reference
-    note: "The runtime `typeof` earns its keep as a type guard, where a `typeof x === \"string\"` test narrows a union. The module [[narrowing]] is the full story; here you only need that the runtime operator returns a string."
+    note: "The runtime `typeof` earns its keep as a type guard, where a `typeof x === \"string\"` test narrows a union. [[narrowing]] is the full story; here you only need that the runtime operator returns a string."
   - title: "MDN: Expressions and operators"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators
     kind: docs
@@ -75,7 +75,7 @@ explain: "The right-hand side of an assignment is an expression position, so thi
 
 ## The runtime operator returns one of a few strings
 
-JavaScript's `typeof` always returns a string, and only ever one of a fixed set: `"string"`, `"number"`, `"boolean"`, `"bigint"`, `"symbol"`, `"undefined"`, `"object"`, or `"function"`. That is its whole job: a coarse, runtime label for a value. It is the tool you reach for to **narrow** a union at runtime, which the module [[narrowing]] covers in depth. It knows nothing about your interfaces or type aliases; `typeof someUser` at runtime is just `"object"`.
+JavaScript's `typeof` always returns a string, and only ever one of a fixed set: `"string"`, `"number"`, `"boolean"`, `"bigint"`, `"symbol"`, `"undefined"`, `"object"`, or `"function"`. That is its whole job: a coarse, runtime label for a value. It is the tool you reach for to **narrow** a union at runtime, which [[narrowing]] covers in depth. It knows nothing about your interfaces or type aliases; `typeof someUser` at runtime is just `"object"`.
 
 The type-level operator is the opposite: it knows everything the compiler knows about a value's type (the exact object shape, the literal, the function signature) and none of it survives to runtime.
 

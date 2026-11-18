@@ -53,7 +53,7 @@ fulfilled with 42
 rejected with no good
 ```
 
-The first promise calls `resolve(42)`, so it fulfils with `42` and its `.then` receives it. The second calls `reject(new Error("no good"))`, so it rejects, and its `.catch` receives the error. The type argument, `Promise<number>`, says what the fulfilled value is; `resolve` will only accept a `number`. The reason passed to `reject` is conventionally an `Error`, but the type system does not force that (the module [[errors-and-result-types]] looks at why `catch` reasons are hard to type).
+The first promise calls `resolve(42)`, so it fulfils with `42` and its `.then` receives it. The second calls `reject(new Error("no good"))`, so it rejects, and its `.catch` receives the error. The type argument, `Promise<number>`, says what the fulfilled value is; `resolve` will only accept a `number`. The reason passed to `reject` is conventionally an `Error`, but the type system does not force that ([[errors-and-result-types]] looks at why `catch` reasons are hard to type).
 
 One thing surprises people: the executor runs **synchronously**, the instant you call `new Promise`, not later. Watch where `"inside executor"` prints:
 

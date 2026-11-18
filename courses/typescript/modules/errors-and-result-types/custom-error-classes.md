@@ -76,7 +76,7 @@ message: not found: grace
 is Error: true
 ```
 
-`lookup("ada")` succeeds; `lookup("grace")` throws a `NotFoundError`. The catch narrows with `instanceof NotFoundError` and then has the full typed error: `err.key` is the structured field, `err.message` is the string passed to `super`, `err.name` is what we set, and `err instanceof Error` is `true`. A `NotFoundError` *is* an `Error`, so every generic `Error` handler still catches it. Note the field is declared and assigned explicitly (`this.key = key`), not with a `constructor(public key: string)` parameter property: a parameter property is non-erasable syntax that `node` cannot run, as the [[classes]] module showed.
+`lookup("ada")` succeeds; `lookup("grace")` throws a `NotFoundError`. The catch narrows with `instanceof NotFoundError` and then has the full typed error: `err.key` is the structured field, `err.message` is the string passed to `super`, `err.name` is what we set, and `err instanceof Error` is `true`. A `NotFoundError` *is* an `Error`, so every generic `Error` handler still catches it. Note the field is declared and assigned explicitly (`this.key = key`), not with a `constructor(public key: string)` parameter property: a parameter property is non-erasable syntax that `node` cannot run, as [[classes]] showed.
 
 ## Why set this.name
 

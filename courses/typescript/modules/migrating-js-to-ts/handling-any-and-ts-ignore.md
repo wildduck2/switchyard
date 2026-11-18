@@ -164,7 +164,7 @@ $ tsx safe.ts
 0
 ```
 
-Inside the `typeof x === "string"` guard, `x` is narrowed to `string`, so `x.length` is allowed; outside it, the function falls back. The untyped value entered as `unknown`, got checked once at the edge, and became a known type for the rest of the function, the untyped-ness contained to a single guard instead of spreading. When you must keep an `any` (and occasionally you must), isolate it behind a function that returns a real type, so the `any` lives on one line and everything around it stays checked. The [[narrowing]] module covers the guards in full, and [[the-top-and-bottom]] contrasts `any`, `unknown`, and `never` as types.
+Inside the `typeof x === "string"` guard, `x` is narrowed to `string`, so `x.length` is allowed; outside it, the function falls back. The untyped value entered as `unknown`, got checked once at the edge, and became a known type for the rest of the function, the untyped-ness contained to a single guard instead of spreading. When you must keep an `any` (and occasionally you must), isolate it behind a function that returns a real type, so the `any` lives on one line and everything around it stays checked. [[narrowing]] covers the guards in full, and [[the-top-and-bottom]] contrasts `any`, `unknown`, and `never` as types.
 
 ```mistakes
 - **Using `@ts-ignore` by habit.** It never complains, so it outlives the bug it covered and can mask a new one on the same line. Default to `@ts-expect-error`, which forces its own removal.

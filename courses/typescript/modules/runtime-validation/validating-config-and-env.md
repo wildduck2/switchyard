@@ -151,7 +151,7 @@ $ tsc --noEmit env.ts
 env.ts(11,28): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
 ```
 
-`tsx` runs the file because the Node runtime provides `process` at execution time, but the compiler has no built-in knowledge of Node's globals: those live in a separate types package, as the [[typing-node]] module covered. Install it and tell the compiler to use it:
+`tsx` runs the file because the Node runtime provides `process` at execution time, but the compiler has no built-in knowledge of Node's globals: those live in a separate types package, as [[typing-node]] covered. Install it and tell the compiler to use it:
 
 ```console
 $ npm install -D @types/node

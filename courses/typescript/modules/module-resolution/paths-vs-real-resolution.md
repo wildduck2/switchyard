@@ -108,7 +108,7 @@ $ tsx main.ts
 hi from lib
 ```
 
-Same files, same `@lib` import, but `tsx` read the `paths` table from `tsconfig.json`, mapped `@lib` to `./lib.ts`, and the program printed `hi from lib`. That is the rule to carry out of this lesson: **`paths` needs a bundler or a runtime loader that honors it.** Use it freely in a project that is bundled or run through such a loader; do not use it in code meant to run under plain Node with no build step, because there the alias has nothing to resolve it. The [[building-and-bundling]] module shows the bundler side of that remap.
+Same files, same `@lib` import, but `tsx` read the `paths` table from `tsconfig.json`, mapped `@lib` to `./lib.ts`, and the program printed `hi from lib`. That is the rule to carry out of this lesson: **`paths` needs a bundler or a runtime loader that honors it.** Use it freely in a project that is bundled or run through such a loader; do not use it in code meant to run under plain Node with no build step, because there the alias has nothing to resolve it. [[building-and-bundling]] shows the bundler side of that remap.
 
 ## baseUrl is gone
 

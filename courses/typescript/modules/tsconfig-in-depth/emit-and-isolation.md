@@ -196,7 +196,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Now every construct in the file is pure type annotation plus plain JavaScript, so stripping the types is enough. This is the same style the module [[enums-and-const]] recommends on its own merits. `erasableSyntaxOnly` turns that preference into a rule the compiler enforces.
+Now every construct in the file is pure type annotation plus plain JavaScript, so stripping the types is enough. This is the same style [[enums-and-const]] recommends on its own merits. `erasableSyntaxOnly` turns that preference into a rule the compiler enforces.
 
 ```quiz
 id: emit-erasable

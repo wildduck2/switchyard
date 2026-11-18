@@ -140,7 +140,7 @@ $ node compact.ts
 6
 ```
 
-`isPresent<T>(x: T | null): x is T` narrows a `(number | null)[]` to `number[]`, a `(string | null)[]` to `string[]`, and so on. Because the predicate is explicit, the helper narrows where the `: boolean` version did not. This little guard is worth keeping in a project's utilities; it is the type-safe `compact`. The generic machinery behind `<T>` is the subject of the [[generics]] module.
+`isPresent<T>(x: T | null): x is T` narrows a `(number | null)[]` to `number[]`, a `(string | null)[]` to `string[]`, and so on. Because the predicate is explicit, the helper narrows where the `: boolean` version did not. This little guard is worth keeping in a project's utilities; it is the type-safe `compact`. The generic machinery behind `<T>` is the subject of [[generics]].
 
 ## One more that does not narrow
 

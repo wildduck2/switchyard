@@ -140,7 +140,7 @@ $ cat tsconfig.json
 }
 ```
 
-Read that top to bottom and you have the shape of a modern project: `module: nodenext` and `target: esnext` so emit assumes a current runtime, `strict: true` on by default, `verbatimModuleSyntax` and `isolatedModules` so each file can be compiled alone, `types: []` so ambient `@types` packages are opt-in rather than swept in automatically, and a couple of the stricter checks (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) turned on with the merely-stylistic ones left commented for you to choose. The commented `File Layout` block shows where `rootDir` and `outDir` go when you want a `src` → `dist` tree. The next lessons dig into these defaults; the point here is that `tsc --init` is the honest starting template, written by the compiler you will build with. The module [[tsconfig-in-depth]] walks the individual options.
+Read that top to bottom and you have the shape of a modern project: `module: nodenext` and `target: esnext` so emit assumes a current runtime, `strict: true` on by default, `verbatimModuleSyntax` and `isolatedModules` so each file can be compiled alone, `types: []` so ambient `@types` packages are opt-in rather than swept in automatically, and a couple of the stricter checks (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) turned on with the merely-stylistic ones left commented for you to choose. The commented `File Layout` block shows where `rootDir` and `outDir` go when you want a `src` → `dist` tree. The next lessons dig into these defaults; the point here is that `tsc --init` is the honest starting template, written by the compiler you will build with. [[tsconfig-in-depth]] walks the individual options.
 
 ```quiz
 id: tsc-init-defaults

@@ -27,7 +27,7 @@ resources:
 
 ## Renaming a key as you map
 
-The module [[mapped-types]] showed a mapped type copying each key of a type, and the `as` clause renaming it. A template literal in that `as` clause lets you *compute* the new name from the old one. The headline use is generating getters: for every field, a method named `get` plus the capitalized field name.
+[[mapped-types]] showed a mapped type copying each key of a type, and the `as` clause renaming it. A template literal in that `as` clause lets you *compute* the new name from the old one. The headline use is generating getters: for every field, a method named `get` plus the capitalized field name.
 
 ```console runnable
 $ cd ~/lab/template-literal-types

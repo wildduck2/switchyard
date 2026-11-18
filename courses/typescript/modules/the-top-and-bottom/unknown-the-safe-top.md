@@ -122,7 +122,7 @@ number 42.0
 something else
 ```
 
-Inside `if (typeof x === "string")`, `x` is a `string`, so `x.length` is allowed and safe; inside the number branch, `x.toFixed(1)` is allowed. The narrowing is ordinary (the same `typeof` logic the [[narrowing]] module covers) but now it is doing real work: it is the toll you pay to get a usable type out of `unknown`. A parameter typed `unknown` forces every caller's value through a check before use, which is exactly what you want at the untyped edges of a program.
+Inside `if (typeof x === "string")`, `x` is a `string`, so `x.length` is allowed and safe; inside the number branch, `x.toFixed(1)` is allowed. The narrowing is ordinary (the same `typeof` logic [[narrowing]] covers) but now it is doing real work: it is the toll you pay to get a usable type out of `unknown`. A parameter typed `unknown` forces every caller's value through a check before use, which is exactly what you want at the untyped edges of a program.
 
 ```quiz
 id: unknown-narrow

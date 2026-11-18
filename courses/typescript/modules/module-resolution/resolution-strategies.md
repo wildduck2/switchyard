@@ -142,7 +142,7 @@ The decision follows what runs your code:
 - **App code that always goes through a bundler** (a Vite or Next.js front end) → `bundler`. The bundler owns resolution, so you get the relaxed rules.
 - **An old project on `node` or `classic`** → migrate it; those modes do not understand the `exports` field and will mis-resolve modern packages.
 
-`module` travels with the choice: `nodenext` pairs with `module: nodenext`, and `bundler` pairs with an ESM `module` like `esnext` or `preserve`. The handbook's guide, linked in the resources, maps every combination to a project type, and the [[building-and-bundling]] module picks up the bundler pipeline from here.
+`module` travels with the choice: `nodenext` pairs with `module: nodenext`, and `bundler` pairs with an ESM `module` like `esnext` or `preserve`. The handbook's guide, linked in the resources, maps every combination to a project type, and [[building-and-bundling]] picks up the bundler pipeline from here.
 
 ```mistakes
 - **Confusing `module` with `moduleResolution`.** One sets the emitted syntax, the other the lookup algorithm. You can type-check with `bundler` resolution and still emit any module format.

@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Classes"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html
     kind: docs
-    note: "The full classes chapter. This lesson uses only `implements`; the module [[classes]] covers fields, modifiers, inheritance and the rest."
+    note: "The full classes chapter. This lesson uses only `implements`; [[classes]] covers fields, modifiers, inheritance and the rest."
   - title: "TypeScript Handbook: Objects"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html#property-modifiers
     kind: reference

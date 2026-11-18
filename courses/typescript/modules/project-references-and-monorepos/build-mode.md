@@ -197,7 +197,7 @@ $ tsc -b --watch
 6:14:52 PM - Found 0 errors. Watching for file changes.
 ```
 
-It holds the terminal open until you stop it with `Ctrl-C`; the module [[building-and-bundling]] uses watch mode as part of a real edit loop.
+It holds the terminal open until you stop it with `Ctrl-C`; [[building-and-bundling]] uses watch mode as part of a real edit loop.
 
 ## Build mode versus a plain compile
 

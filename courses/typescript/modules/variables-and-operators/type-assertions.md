@@ -115,7 +115,7 @@ declare const point: {
 };
 ```
 
-Without `as const`, `point` would be `{ x: number; y: number }`. With it, each property is `readonly` and typed as its exact literal, so `x` is `1`, not `number`. Use it to turn a literal into a fixed, precise value, such as a lookup table, a tuple of allowed strings or a configuration object you never change. Unlike the assertions above, `as const` cannot lie. The types it produces are the literal values you wrote, so there is no claim about the runtime value that could turn out false. The module [[type-guards-and-assertions]] covers `as const` in more depth.
+Without `as const`, `point` would be `{ x: number; y: number }`. With it, each property is `readonly` and typed as its exact literal, so `x` is `1`, not `number`. Use it to turn a literal into a fixed, precise value, such as a lookup table, a tuple of allowed strings or a configuration object you never change. Unlike the assertions above, `as const` cannot lie. The types it produces are the literal values you wrote, so there is no claim about the runtime value that could turn out false. [[type-guards-and-assertions]] covers `as const` in more depth.
 
 ## as unknown as: the double assertion
 

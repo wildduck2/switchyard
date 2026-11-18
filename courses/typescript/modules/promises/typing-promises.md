@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: The unknown type"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#unknown
     kind: docs
-    note: "Why `Promise<unknown>` is safer than `Promise<any>`: `unknown` forces a narrowing check before use, where `any` disables checking entirely. The module [[the-top-and-bottom]] covers the pair in full."
+    note: "Why `Promise<unknown>` is safer than `Promise<any>`: `unknown` forces a narrowing check before use, where `any` disables checking entirely. [[the-top-and-bottom]] covers the pair in full."
   - title: "TypeScript lib: Promise and PromiseLike"
     url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
     kind: reference

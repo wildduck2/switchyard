@@ -22,7 +22,7 @@ resources:
   - title: "TypeScript Handbook: Conditional Types"
     url: https://www.typescriptlang.org/docs/handbook/2/conditional-types.html
     kind: docs
-    note: "The mechanism behind all three helpers. The module [[conditional-types]] covers distribution in full; here you use the three ready-made ones."
+    note: "The mechanism behind all three helpers. [[conditional-types]] covers distribution in full; here you use the three ready-made ones."
 ---
 
 ## Filtering a union

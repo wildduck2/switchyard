@@ -29,7 +29,7 @@ resources:
 
 ## Two ways to name a closed set
 
-Suppose a value must be one of four directions. You have met both tools that can express that. The last two lessons built enums; the module [[unions-and-literals]] built unions of literal types. Here they are, modelling the same set:
+Suppose a value must be one of four directions. You have met both tools that can express that. The last two lessons built enums; [[unions-and-literals]] built unions of literal types. Here they are, modelling the same set:
 
 ```text
 enum DirectionEnum {

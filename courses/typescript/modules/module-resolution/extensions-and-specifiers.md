@@ -143,7 +143,7 @@ explain: "Emitting a `./util.ts` import would leave a reference to a file that d
 
 Specifiers also resolve folders. Under the Node modes, importing a directory does **not** automatically find its `index.js` the way the old CommonJS algorithm did. An ESM import of a folder needs the folder's `package.json` to point at an entry, or you name the file directly. Under `bundler` (and classic CommonJS), a bare folder import still falls back to `index`. This is one more way the Node modes are stricter: they ask you to be explicit where a bundler guesses.
 
-The rule to carry out of this lesson is a single sentence: a module specifier is written for the runtime, so under Node's ESM rules it is explicit, a real extension, `.js` for emitted output or `.ts` for a TypeScript-aware runtime, and a named file rather than a bare directory. The [[modules]] module covers the import and export syntax these specifiers carry.
+The rule to carry out of this lesson is a single sentence: a module specifier is written for the runtime, so under Node's ESM rules it is explicit, a real extension, `.js` for emitted output or `.ts` for a TypeScript-aware runtime, and a named file rather than a bare directory. [[modules]] covers the import and export syntax these specifiers carry.
 
 ```mistakes
 - **Writing `./util` and expecting it to resolve under Node ESM.** It raises `TS2835`. Add the extension the runtime needs.

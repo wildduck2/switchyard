@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Mapped Types"
     url: https://www.typescriptlang.org/docs/handbook/2/mapped-types.html
     kind: reference
-    note: "`Record<K, V>` is a mapped type over `K`, which is why its `keyof` is `K` exactly and not `string | number`. The module [[mapped-types]] is the full story; this lesson only needs the one consequence."
+    note: "`Record<K, V>` is a mapped type over `K`, which is why its `keyof` is `K` exactly and not `string | number`. [[mapped-types]] is the full story; this lesson only needs the one consequence."
   - title: "MDN: Property accessors"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Property_accessors
     kind: docs

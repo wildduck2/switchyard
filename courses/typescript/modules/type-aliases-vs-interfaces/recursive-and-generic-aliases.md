@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: docs
-    note: "The generics chapter in full. This lesson uses only type parameters on an alias; the module [[generics]] covers generic functions, classes, inference and constraints."
+    note: "The generics chapter in full. This lesson uses only type parameters on an alias; [[generics]] covers generic functions, classes, inference and constraints."
   - title: "TypeScript Handbook: Creating Types from Types"
     url: https://www.typescriptlang.org/docs/handbook/2/types-from-types.html
     kind: reference
@@ -109,7 +109,7 @@ declare const b: Box<string>;
 declare const p: Pair<number, boolean>;
 ```
 
-The declaration file keeps the parameters: `Box<T>` and `Pair<A, B>` are generic, and `b` and `p` are the specific instances `Box<string>` and `Pair<number, boolean>`. You supply the type arguments at the use site, exactly as you pass values to a function. These are types passed to a type. This lesson only shows the alias syntax; the full machinery of generics (inference, constraints, defaults, generic functions and classes) is the module [[generics]] and the ones after it.
+The declaration file keeps the parameters: `Box<T>` and `Pair<A, B>` are generic, and `b` and `p` are the specific instances `Box<string>` and `Pair<number, boolean>`. You supply the type arguments at the use site, exactly as you pass values to a function. These are types passed to a type. This lesson only shows the alias syntax; the full machinery of generics (inference, constraints, defaults, generic functions and classes) is [[generics]] and the ones after it.
 
 ## Recursive and generic together
 

@@ -116,7 +116,7 @@ $ npx eslint save.ts
 ✖ 2 problems (2 errors, 0 warnings)
 ```
 
-`no-floating-promises` at `6:3` is the important one: it saw that `save("ada")` has type `Promise<void>` and is used as a statement, with nothing awaiting or catching it. The fix is to `await` it (and make `handler` async), or, if you truly mean to ignore it, to mark it with `void save("ada")`. `require-await` is a bonus. It noticed `save` is declared `async` but never awaits anything, so the `async` is misleading. Neither finding is reachable without the types. The module [[promises]] covers why a floating promise is dangerous in the first place.
+`no-floating-promises` at `6:3` is the important one: it saw that `save("ada")` has type `Promise<void>` and is used as a statement, with nothing awaiting or catching it. The fix is to `await` it (and make `handler` async), or, if you truly mean to ignore it, to mark it with `void save("ada")`. `require-await` is a bonus. It noticed `save` is declared `async` but never awaits anything, so the `async` is misleading. Neither finding is reachable without the types. [[promises]] covers why a floating promise is dangerous in the first place.
 
 ## The cost, named plainly
 

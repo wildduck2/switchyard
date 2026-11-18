@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Generic Functions"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#generic-functions
     kind: docs
-    note: "The function-chapter view of the same idea. The module [[functions-as-types]] gave a first taste of a generic function; this lesson treats the type parameter itself, across functions, types and classes."
+    note: "The function-chapter view of the same idea. [[functions-as-types]] gave a first taste of a generic function; this lesson treats the type parameter itself, across functions, types and classes."
   - title: "TypeScript Handbook: Type Inference"
     url: https://www.typescriptlang.org/docs/handbook/type-inference.html
     kind: reference

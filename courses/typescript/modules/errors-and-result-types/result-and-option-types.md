@@ -29,7 +29,7 @@ resources:
 
 ## Failure as a value
 
-Throwing is not the only way to report failure. A function can *return* it, as a value the type system tracks. The tool is a **discriminated union** (the pattern from the [[unions-and-literals]] module) with one variant for success and one for failure, told apart by a shared tag. The conventional name is `Result<T, E>`: a success carrying a `T`, or a failure carrying an `E`.
+Throwing is not the only way to report failure. A function can *return* it, as a value the type system tracks. The tool is a **discriminated union** (the pattern from [[unions-and-literals]]) with one variant for success and one for failure, told apart by a shared tag. The conventional name is `Result<T, E>`: a success carrying a `T`, or a failure carrying an `E`.
 
 ```console runnable
 $ mkdir -p ~/lab/errors-and-result-types/result

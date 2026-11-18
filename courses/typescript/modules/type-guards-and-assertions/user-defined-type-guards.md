@@ -29,7 +29,7 @@ resources:
 
 ## The problem a guard solves
 
-The compiler narrows a union all on its own when you use a check it understands: `typeof`, `===`, `in`, `instanceof`. That is the subject of the [[narrowing]] module. But sometimes the check you need lives in a function: a reusable `isUser`, a validator that inspects three fields, a test the built-in operators cannot express in one line. If you write that check as an ordinary function returning `boolean`, the compiler runs it but learns nothing from the result. A **user-defined type guard** fixes that: it is a function you mark so the compiler narrows the value when the function returns `true`.
+The compiler narrows a union all on its own when you use a check it understands: `typeof`, `===`, `in`, `instanceof`. That is the subject of [[narrowing]]. But sometimes the check you need lives in a function: a reusable `isUser`, a validator that inspects three fields, a test the built-in operators cannot express in one line. If you write that check as an ordinary function returning `boolean`, the compiler runs it but learns nothing from the result. A **user-defined type guard** fixes that: it is a function you mark so the compiler narrows the value when the function returns `true`.
 
 The mark is the return type. Instead of `boolean`, you write a **type predicate**: `x is T`, where `x` is the name of a parameter and `T` is the type you are claiming it has.
 

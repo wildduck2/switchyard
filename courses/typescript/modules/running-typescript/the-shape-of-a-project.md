@@ -134,7 +134,7 @@ console.log(greet("TypeScript"))
 EOF
 ```
 
-Look at the import: `index.ts` imports from `"./greet.js"`, with a `.js` extension, even though the file on disk is `greet.ts`. Under `nodenext`, an import path names the output file that will exist at run time. It looks odd at first, and the [[module-resolution]] module explains why. For now, import your own files with a `.js` extension.
+Look at the import: `index.ts` imports from `"./greet.js"`, with a `.js` extension, even though the file on disk is `greet.ts`. Under `nodenext`, an import path names the output file that will exist at run time. It looks odd at first, and [[module-resolution]] explains why. For now, import your own files with a `.js` extension.
 
 Now compile the whole project with a bare `tsc`, no file names:
 

@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: reference
-    note: "The full treatment of type parameters and constraints that this helper leans on. The module [[generic-constraints-and-defaults]] goes deeper into `K extends keyof T` and its relatives."
+    note: "The full treatment of type parameters and constraints that this helper leans on. [[generic-constraints-and-defaults]] goes deeper into `K extends keyof T` and its relatives."
   - title: "MDN: Array.prototype.map"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map
     kind: docs

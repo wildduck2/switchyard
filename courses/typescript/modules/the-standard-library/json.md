@@ -143,9 +143,9 @@ $ tsc --noEmit safe.ts
 safe.ts(2,13): error TS18046: 'data' is of type 'unknown'.
 ```
 
-Now the compiler stops you. `TS18046`: you declared `data` as `unknown`, so you cannot read `.id` off it until you have proved it is an object with an `id`. That proof is a runtime check. The difference between `any` and `unknown` is the difference between the compiler assuming you are right and the compiler making you show your work. `unknown` is covered fully in the module [[the-top-and-bottom]].
+Now the compiler stops you. `TS18046`: you declared `data` as `unknown`, so you cannot read `.id` off it until you have proved it is an object with an `id`. That proof is a runtime check. The difference between `any` and `unknown` is the difference between the compiler assuming you are right and the compiler making you show your work. `unknown` is covered fully in [[the-top-and-bottom]].
 
-What does the check look like? At its simplest, `typeof` and property tests (the subject of [[narrowing]]) and for anything non-trivial, a schema validator that parses the `unknown` into a typed value and throws on bad data, which is the module [[runtime-validation]]. The rule to carry out of here: **data from `JSON.parse` is `unknown` until you check it.** Never let it in as `any`.
+What does the check look like? At its simplest, `typeof` and property tests (the subject of [[narrowing]]) and for anything non-trivial, a schema validator that parses the `unknown` into a typed value and throws on bad data, which is [[runtime-validation]]. The rule to carry out of here: **data from `JSON.parse` is `unknown` until you check it.** Never let it in as `any`.
 
 ```quiz
 id: json-parse-any

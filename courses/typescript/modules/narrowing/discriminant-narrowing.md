@@ -115,7 +115,7 @@ $ tsc --noEmit area-broken.ts
 area-broken.ts(12,13): error TS2322: Type '{ kind: "triangle"; base: number; height: number; }' is not assignable to type 'never'.
 ```
 
-With every case handled, the value reaching `default` is `never` and the assignment compiles; the moment the unhandled `"triangle"` can reach `default`, `s` there is the triangle member, which is not assignable to `never`, and `TS2322` points at the exact line that needs a new branch. This turns "I forgot a case" from a silent runtime bug into a compile error. The [[control-flow]] module's exhaustiveness lesson builds this pattern step by step. Here it is the natural close to narrowing: the tag lets you handle each member, and `never` proves you handled them all.
+With every case handled, the value reaching `default` is `never` and the assignment compiles; the moment the unhandled `"triangle"` can reach `default`, `s` there is the triangle member, which is not assignable to `never`, and `TS2322` points at the exact line that needs a new branch. This turns "I forgot a case" from a silent runtime bug into a compile error. The exhaustiveness lesson in [[control-flow]] builds this pattern step by step. Here it is the natural close to narrowing: the tag lets you handle each member, and `never` proves you handled them all.
 
 ```quiz
 id: dn-what-is

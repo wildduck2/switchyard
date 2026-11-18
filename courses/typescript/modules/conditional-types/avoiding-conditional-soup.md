@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript Handbook: Mapped Types"
     url: https://www.typescriptlang.org/docs/handbook/2/mapped-types.html
     kind: reference
-    note: "When a conditional chain is really transforming every key of an object, a mapped type says it in one line. The module [[mapped-types]] is the tool this lesson points you toward."
+    note: "When a conditional chain is really transforming every key of an object, a mapped type says it in one line. [[mapped-types]] is the tool this lesson points you toward."
   - title: "TypeScript Handbook: Type Aliases"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-aliases
     kind: docs

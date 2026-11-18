@@ -87,7 +87,7 @@ $ node tree.ts
 
 `children: TreeNode[]` is the self-reference: a `TreeNode` contains an array of `TreeNode`. The compiler is happy to let a type mention itself. The recursion *terminates* because a leaf has `children: []`, an empty array, so there is nothing more to descend into. The `sum` function mirrors the shape: it adds the node's own `value` to the sum of its children, calling itself on each child. The total is `1 + 2 + 3 + 4`, which is `10`.
 
-The thing that makes a recursive shape safe is a way to *stop*: an array that can be empty, or an optional member that can be absent (`parent?: TreeNode`). Without a base case the data would have to be infinite. The deep end of self-referential types (JSON values, linked lists, type-level recursion) is the [[recursive-and-variadic-types]] module; here the point is simply that a shape may name itself.
+The thing that makes a recursive shape safe is a way to *stop*: an array that can be empty, or an optional member that can be absent (`parent?: TreeNode`). Without a base case the data would have to be infinite. The deep end of self-referential types (JSON values, linked lists, type-level recursion) is [[recursive-and-variadic-types]]; here the point is simply that a shape may name itself.
 
 ```quiz
 id: nrs-recursion-terminates

@@ -41,7 +41,7 @@ source text   -->  lexer  -->  tokens  -->  parser  -->  syntax tree  -->  evalu
  FROM users"           From, Ident, EOF]        one column)
 ```
 
-This module builds the first arrow: **source text to tokens**. The [[a-parser]] module takes the token stream and builds the tree; [[evaluating-the-ast]] walks the tree and produces an answer. Splitting the work this way is the whole trick: the parser never has to think about whitespace or how a number is spelled, because by the time it runs, those decisions are already made and frozen into tokens.
+This module builds the first arrow: **source text to tokens**. [[a-parser]] takes the token stream and builds the tree; [[evaluating-the-ast]] walks the tree and produces an answer. Splitting the work this way is the whole trick: the parser never has to think about whitespace or how a number is spelled, because by the time it runs, those decisions are already made and frozen into tokens.
 
 ## Why not just split on spaces?
 

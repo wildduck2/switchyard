@@ -22,7 +22,7 @@ resources:
   - title: "TypeScript Handbook: Global Augmentation"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html#global-augmentation
     kind: reference
-    note: "The intended use of the merge behaviour: deliberately adding members to a library's or the global's types. The full story, including module augmentation, is the module [[declaration-merging-and-augmentation]]."
+    note: "The intended use of the merge behaviour: deliberately adding members to a library's or the global's types. The full story, including module augmentation, is [[declaration-merging-and-augmentation]]."
 ---
 
 ## Same name, one merged interface
@@ -122,7 +122,7 @@ element.ts(5,7): error TS2740: Type '{ sku: string; }' is missing the following 
 
 `Element` is a DOM type the standard library already defines. Your `interface Element { sku: string }` did not replace it or shadow it. It *merged* with it, so `Element` now means "the entire DOM element plus `sku`." The object with just `sku` is missing `attributes`, `classList`, and **183 more** inherited members. The fix is simply to pick a name that is not already a global: `Product`, `CatalogItem`, anything of your own. An alias would have caught this instantly with a duplicate-identifier error instead; the interface quietly absorbed the global.
 
-This is the same machinery that, used on purpose, lets you add members to a library's types or the global scope, a real and useful technique. The full treatment, including module augmentation and `declare global`, is the module [[declaration-merging-and-augmentation]]. For now the lesson is the trade-off: interfaces are open, which you want for public, extensible API surfaces and must guard against for everyday local shapes.
+This is the same machinery that, used on purpose, lets you add members to a library's types or the global scope, a real and useful technique. The full treatment, including module augmentation and `declare global`, is [[declaration-merging-and-augmentation]]. For now the lesson is the trade-off: interfaces are open, which you want for public, extensible API surfaces and must guard against for everyday local shapes.
 
 ```mistakes
 - **Assuming same-name interfaces collide.** They merge silently. If you did not mean to, you now have one shape requiring both sets of members, and the error points at a member you thought lived elsewhere.

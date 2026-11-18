@@ -29,7 +29,7 @@ resources:
 
 ## this is set by the call
 
-In a regular `function`, `this` is not fixed when you write the function. It is decided when the function is called, by how it is called. Call it as `obj.method()` and `this` is `obj`. Call the same function bare and `this` is `undefined` in strict mode, or the global object outside it. This dynamic binding causes a whole category of JavaScript bugs, and the [[this-prototypes-and-mixins]] module covers it in depth. What TypeScript adds is a way to declare what `this` is supposed to be, so the compiler can check it.
+In a regular `function`, `this` is not fixed when you write the function. It is decided when the function is called, by how it is called. Call it as `obj.method()` and `this` is `obj`. Call the same function bare and `this` is `undefined` in strict mode, or the global object outside it. This dynamic binding causes a whole category of JavaScript bugs, and [[this-prototypes-and-mixins]] covers it in depth. What TypeScript adds is a way to declare what `this` is supposed to be, so the compiler can check it.
 
 You do that with a first parameter named `this` that has a type. It exists only at compile time. It is not a real argument, the caller never passes it, and it disappears when the types are erased.
 

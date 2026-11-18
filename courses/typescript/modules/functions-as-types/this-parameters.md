@@ -20,7 +20,7 @@ resources:
   - title: "MDN: this"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this
     kind: reference
-    note: "The runtime rules for what `this` is in every calling style. The behaviour this lesson types; the module [[this-prototypes-and-mixins]] goes deeper into the mechanics."
+    note: "The runtime rules for what `this` is in every calling style. The behaviour this lesson types; [[this-prototypes-and-mixins]] goes deeper into the mechanics."
   - title: "TypeScript: strictBindCallApply"
     url: https://www.typescriptlang.org/tsconfig/#strictBindCallApply
     kind: docs

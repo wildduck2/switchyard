@@ -104,7 +104,7 @@ $ node sync-fallback.ts
 30
 ```
 
-`[slow(1), slow(2), slow(3)]` is an array of three `Promise<number>`. The loop takes each with the array's ordinary iterator, awaits it, and binds the resolved `number`, so `v` is `10`, then `20`, then `30`, not three pending promises. This is the everyday way to await a fixed list of promises *in order*, one after another. (To await them *concurrently* and get them all at once you would reach for `Promise.all` instead. The module [[async-await-and-concurrency]] draws that line.)
+`[slow(1), slow(2), slow(3)]` is an array of three `Promise<number>`. The loop takes each with the array's ordinary iterator, awaits it, and binds the resolved `number`, so `v` is `10`, then `20`, then `30`, not three pending promises. This is the everyday way to await a fixed list of promises *in order*, one after another. (To await them *concurrently* and get them all at once you would reach for `Promise.all` instead. [[async-await-and-concurrency]] draws that line.)
 
 ## Only inside an async function
 

@@ -173,7 +173,7 @@ $ tsc
 main.ts(1,24): error TS2307: Cannot find module 'greet/secret' or its corresponding type declarations.
 ```
 
-`secret.d.ts` is right there in the package folder, but `greet/secret` is `TS2307`: not found. The `exports` map lists only `.`, so `.` is the only thing importable; the subpath is sealed off. This is the feature working as intended: a package author uses `exports` to publish a deliberate surface and keep internal files private, so consumers cannot reach past the front door into files that might change without warning. The [[publishing-a-package]] module returns to writing an `exports` map for a package of your own.
+`secret.d.ts` is right there in the package folder, but `greet/secret` is `TS2307`: not found. The `exports` map lists only `.`, so `.` is the only thing importable; the subpath is sealed off. This is the feature working as intended: a package author uses `exports` to publish a deliberate surface and keep internal files private, so consumers cannot reach past the front door into files that might change without warning. [[publishing-a-package]] returns to writing an `exports` map for a package of your own.
 
 ```mistakes
 - **Listing `import` or `default` before `types`.** The first match wins, so a broad condition placed first steals the resolution and the declarations are never found. Put `types` first.

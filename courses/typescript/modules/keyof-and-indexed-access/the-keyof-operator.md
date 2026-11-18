@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: reference
-    note: "`keyof` earns its keep inside a generic, where `K extends keyof T` ties a key parameter to a type parameter. The module [[generics]] is the background; here you only produce the key union itself."
+    note: "`keyof` earns its keep inside a generic, where `K extends keyof T` ties a key parameter to a type parameter. [[generics]] is the background; here you only produce the key union itself."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs

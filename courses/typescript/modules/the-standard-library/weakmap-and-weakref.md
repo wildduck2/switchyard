@@ -179,7 +179,7 @@ $ node finreg.ts
 registered
 ```
 
-Notice what prints: `registered`, and nothing else. The program ends before the collector ever runs, so the cleanup callback never fires, and that is not a bug, it is the contract. **A finalization callback is not guaranteed to run at all**, and never at a predictable time. If the program exits, if the collector decides not to run, the callback is simply skipped. So you use `FinalizationRegistry` only for best-effort cleanup of external resources, never for logic your program depends on. For something that must happen, close it explicitly, the subject of the module [[resource-management]].
+Notice what prints: `registered`, and nothing else. The program ends before the collector ever runs, so the cleanup callback never fires, and that is not a bug, it is the contract. **A finalization callback is not guaranteed to run at all**, and never at a predictable time. If the program exits, if the collector decides not to run, the callback is simply skipped. So you use `FinalizationRegistry` only for best-effort cleanup of external resources, never for logic your program depends on. For something that must happen, close it explicitly, the subject of [[resource-management]].
 
 ```mistakes
 - **Using a `WeakMap` to cache things you want to keep.** Weak means the entry can vanish whenever the key is collected. If you need the data to stay, use a `Map`. A `WeakMap` is for data that *should* disappear with its key.

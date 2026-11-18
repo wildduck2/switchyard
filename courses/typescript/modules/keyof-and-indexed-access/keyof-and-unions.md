@@ -24,7 +24,7 @@ resources:
   - title: "TypeScript Handbook: Narrowing a union"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions
     kind: reference
-    note: "The companion idea: a union value exposes only shared members until you narrow it. The module [[narrowing]] is where that is developed; this lesson connects it to `keyof`."
+    note: "The companion idea: a union value exposes only shared members until you narrow it. [[narrowing]] is where that is developed; this lesson connects it to `keyof`."
 ---
 
 ## A union keeps only the shared keys

@@ -22,7 +22,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: reference
-    note: "`Map<K, V>` and `Set<T>` are generic types. They take the key and value types as parameters. The full story of that `<...>` syntax is the module [[generics]]; here you only read the types the compiler fills in."
+    note: "`Map<K, V>` and `Set<T>` are generic types. They take the key and value types as parameters. The full story of that `<...>` syntax is [[generics]]; here you only read the types the compiler fills in."
 ---
 
 ## Why not just an object?
@@ -94,7 +94,7 @@ declare const found: number | undefined;
 declare const missing: number | undefined;
 ```
 
-Look at the type of `found`: not `number`, but `number | undefined`. The compiler cannot know, from the types alone, whether a given key is present, so it tells the truth. Even `found`, which you and I can see was just set, is typed `number | undefined`, because the type system does not track that `"ada"` is a live key. This is the compiler protecting you: before you can treat the result as a `number`, you have to deal with the `undefined` case, which is exactly the bug a plain-object lookup would let you walk into. The module [[narrowing]] is all about handling that `| undefined` cleanly.
+Look at the type of `found`: not `number`, but `number | undefined`. The compiler cannot know, from the types alone, whether a given key is present, so it tells the truth. Even `found`, which you and I can see was just set, is typed `number | undefined`, because the type system does not track that `"ada"` is a live key. This is the compiler protecting you: before you can treat the result as a `number`, you have to deal with the `undefined` case, which is exactly the bug a plain-object lookup would let you walk into. [[narrowing]] is all about handling that `| undefined` cleanly.
 
 ```quiz
 id: ms-get-undefined

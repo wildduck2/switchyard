@@ -22,7 +22,7 @@ resources:
   - title: "TypeScript Handbook: Generic Constraints"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html#generic-constraints
     kind: reference
-    note: "When there is no inference site, a constrained parameter can fall back to its constraint. The module [[generic-constraints-and-defaults]] is the full treatment; here it is just the fallback."
+    note: "When there is no inference site, a constrained parameter can fall back to its constraint. [[generic-constraints-and-defaults]] is the full treatment; here it is just the fallback."
 ---
 
 ## What an inference site is

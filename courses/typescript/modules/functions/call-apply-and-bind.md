@@ -83,7 +83,7 @@ $ node maxapply.ts
 9
 ```
 
-`Math.max.apply(null, nums)` spreads the array through `apply`, with `null` for `this` because `Math.max` does not use it. `Math.max(...nums)` spreads it with `...`. Both find `9`. The spread form is clearer and needs no placeholder `this`, so it is the one to write. `apply` still reads well in a wrapper that forwards both its `this` and its arguments to another function, as in `fn.apply(this, args)`, although `fn.call(this, ...args)` does the same. For spreading a known array, use `...`. The [[this-prototypes-and-mixins]] module covers `this` across methods, prototypes and mixins in depth.
+`Math.max.apply(null, nums)` spreads the array through `apply`, with `null` for `this` because `Math.max` does not use it. `Math.max(...nums)` spreads it with `...`. Both find `9`. The spread form is clearer and needs no placeholder `this`, so it is the one to write. `apply` still reads well in a wrapper that forwards both its `this` and its arguments to another function, as in `fn.apply(this, args)`, although `fn.call(this, ...args)` does the same. For spreading a known array, use `...`. [[this-prototypes-and-mixins]] covers `this` across methods, prototypes and mixins in depth.
 
 ```mistakes
 - **Confusing `call` and `apply`.** `call` takes arguments one by one, and `apply` takes them in an array. `fn.call(obj, 1, 2)` does the same as `fn.apply(obj, [1, 2])`.

@@ -45,7 +45,7 @@ $ node probe.mjs
 
 Both packages import, and both report a version, but only the 6.x one carries the API. `typescript@7` gives you `version` and not the functions a tool reaches for; `typescript6` (an alias for `typescript@6`) gives you `createProgram`, `transpileModule`, the lot, and the last line proves it works. It transpiled `const x: number = 1` down to `const x = 1;` in-process. A tool built on that API runs against the 6.x package and finds nothing to call in the 7.x one.
 
-This is why a typed linter is the usual thing that breaks. typescript-eslint builds a *program* with the compiler API so its rules can ask the type-checker real questions ("is this value possibly null?"). Point it at TypeScript 7 and it cannot find the API it needs; it refuses rather than lint half-blind. The module [[linting-and-formatting]] sets this exact situation up and resolves it, and [[the-compiler-api]] is a whole module on writing against the library this lesson is talking about.
+This is why a typed linter is the usual thing that breaks. typescript-eslint builds a *program* with the compiler API so its rules can ask the type-checker real questions ("is this value possibly null?"). Point it at TypeScript 7 and it cannot find the API it needs; it refuses rather than lint half-blind. [[linting-and-formatting]] sets this exact situation up and resolves it, and [[the-compiler-api]] is a whole module on writing against the library this lesson is talking about.
 
 ```quiz
 id: alongside-why

@@ -141,7 +141,7 @@ Native fields, native operators, identical to the `es2022` run. The modern defau
 
 ## target implies a lib, and ES5 is gone
 
-Setting `target` has a second effect: when you do not set `lib`, the `target` picks a default `lib` to match. An older target implies an older library, so newer built-in methods disappear from the types. The module [[ambient-and-global-types]] covers `lib` in depth, including how `lib` overrides the default that `target` implies; the short version is that `target` governs *emitted syntax* while `lib` governs *which built-in types exist*, and you can set them independently.
+Setting `target` has a second effect: when you do not set `lib`, the `target` picks a default `lib` to match. An older target implies an older library, so newer built-in methods disappear from the types. [[ambient-and-global-types]] covers `lib` in depth, including how `lib` overrides the default that `target` implies; the short version is that `target` governs *emitted syntax* while `lib` governs *which built-in types exist*, and you can set them independently.
 
 One target you cannot ask for is `ES5`. For most of TypeScript's history `ES5` was the default, so output ran on very old engines. TypeScript 7 removes it entirely:
 

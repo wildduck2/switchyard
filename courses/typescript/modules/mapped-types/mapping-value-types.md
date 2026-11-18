@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: reference
-    note: "Value transforms are written over a generic `T` so they apply to any input type. The module [[generics]] is the background for the `<T>` wrapping each of these helpers."
+    note: "Value transforms are written over a generic `T` so they apply to any input type. [[generics]] is the background for the `<T>` wrapping each of these helpers."
   - title: "TypeScript Handbook: More on Functions"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html
     kind: docs

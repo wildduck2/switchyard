@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript Handbook: Exclude and Extract"
     url: https://www.typescriptlang.org/docs/handbook/utility-types.html#excludeuniontype-excludedmembers
     kind: reference
-    note: "`Exclude` and `Extract` are nothing but a distributive conditional. After this lesson their one-line definitions read as obvious; the module [[utility-types]] is where they are used in anger."
+    note: "`Exclude` and `Extract` are nothing but a distributive conditional. After this lesson their one-line definitions read as obvious; [[utility-types]] is where they are used in anger."
   - title: "TypeScript Handbook: The never type"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#the-never-type
     kind: docs

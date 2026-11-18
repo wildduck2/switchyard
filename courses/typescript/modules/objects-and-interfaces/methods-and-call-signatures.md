@@ -75,7 +75,7 @@ $ node callsig.ts
 Hi, Ada!
 ```
 
-`(name: string): string` with no member name is the call signature: it says a `Greeter` is a thing you call with a `string` to get a `string` back. So `greet` is a function, and `greet("Ada")` runs it. Why not just write `(name: string) => string`? Because a call signature lives in an object type, you can give a callable *extra named members too*, a function that also has properties, like `greet.lang = "en"`. That is exactly how you type a function object, the pattern the [[functions-as-types]] module builds on.
+`(name: string): string` with no member name is the call signature: it says a `Greeter` is a thing you call with a `string` to get a `string` back. So `greet` is a function, and `greet("Ada")` runs it. Why not just write `(name: string) => string`? Because a call signature lives in an object type, you can give a callable *extra named members too*, a function that also has properties, like `greet.lang = "en"`. That is exactly how you type a function object, the pattern [[functions-as-types]] builds on.
 
 ## Construct signatures: a shape you call with new
 

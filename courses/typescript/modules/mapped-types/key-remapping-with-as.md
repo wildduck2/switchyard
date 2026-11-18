@@ -20,11 +20,11 @@ resources:
   - title: "TypeScript Handbook: Intrinsic String Types"
     url: https://www.typescriptlang.org/docs/handbook/2/template-literal-types.html#uppercasestringtype
     kind: reference
-    note: "`Capitalize`, `Uppercase`, `Lowercase` and `Uncapitalize` are the built-in string transforms the `as` clause uses to compute a new key name. Full template-literal-type machinery is the module [[template-literal-types]]."
+    note: "`Capitalize`, `Uppercase`, `Lowercase` and `Uncapitalize` are the built-in string transforms the `as` clause uses to compute a new key name. Full template-literal-type machinery is [[template-literal-types]]."
   - title: "TypeScript Handbook: The never type"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#the-never-type
     kind: docs
-    note: "Remapping a key to `never` removes it. `never` as a key means \"no key at all,\" which is why it is the filter. The module [[the-top-and-bottom]] covers `never` in full."
+    note: "Remapping a key to `never` removes it. `never` as a key means \"no key at all,\" which is why it is the filter. [[the-top-and-bottom]] covers `never` in full."
 ---
 
 ## Renaming keys

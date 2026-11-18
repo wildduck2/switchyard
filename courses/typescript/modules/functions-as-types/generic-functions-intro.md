@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: docs
-    note: "The full generics chapter. This lesson is a first taste; constraints, defaults and the deeper patterns are the module [[generics]] and the rest of the type-system part."
+    note: "The full generics chapter. This lesson is a first taste; constraints, defaults and the deeper patterns are [[generics]] and the rest of the type-system part."
   - title: "TypeScript Handbook: Type Inference"
     url: https://www.typescriptlang.org/docs/handbook/type-inference.html
     kind: reference

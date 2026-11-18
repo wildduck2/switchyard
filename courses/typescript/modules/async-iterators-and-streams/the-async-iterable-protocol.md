@@ -29,7 +29,7 @@ resources:
 
 ## A sequence that arrives over time
 
-A synchronous iterable (the module [[iterators-and-generators]]) answers one question: *give me the next value, now.* But some sequences cannot answer *now*: lines read from a file, rows streamed from a database, messages arriving on a socket. Each next value is a `Promise`, settled whenever the data turns up. That is what an **async iterable** is for.
+A synchronous iterable ([[iterators-and-generators]]) answers one question: *give me the next value, now.* But some sequences cannot answer *now*: lines read from a file, rows streamed from a database, messages arriving on a socket. Each next value is a `Promise`, settled whenever the data turns up. That is what an **async iterable** is for.
 
 The contract mirrors the synchronous one exactly, shifted by one `Promise`. A value is async-iterable if it has a method keyed by the built-in symbol `Symbol.asyncIterator`. That method returns an **async iterator**: an object with a `next()` that returns a `Promise<IteratorResult<T>>` rather than a bare `IteratorResult<T>`. The consumer awaits each `next()`, reads `value`, and stops at `done: true`, just as before.
 

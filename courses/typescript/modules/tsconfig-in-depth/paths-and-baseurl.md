@@ -121,7 +121,7 @@ console.log((0, money_1.format)(2599));
 
 The emitted `require("@app/money")` is the alias verbatim, exactly what you wrote. At runtime Node has never heard of `@app`, so this file throws `Cannot find module '@app/money'` the moment it runs. `tsc` checked your types against the real file and then handed the alias straight through. An alias only works at runtime if something *else* resolves it: a bundler that rewrites imports, Node's own `imports` field in `package.json` (subpath imports, the `#app/*` form), or a runtime loader. `paths` by itself makes the type checker happy and the program broken.
 
-This is the single most common `paths` mistake, and the module [[modules]] covers how real resolution works at runtime. The rule to carry out of here: `paths` is for the compiler's eyes; give the alias a runtime resolver too, or use a relative import and skip the alias.
+This is the single most common `paths` mistake, and [[modules]] covers how real resolution works at runtime. The rule to carry out of here: `paths` is for the compiler's eyes; give the alias a runtime resolver too, or use a relative import and skip the alias.
 
 ```quiz
 id: paths-no-rewrite

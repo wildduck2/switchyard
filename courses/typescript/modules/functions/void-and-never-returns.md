@@ -83,7 +83,7 @@ declare function boom(msg: string): void;
 declare const boomArrow: (msg: string) => never;
 ```
 
-`boom` always throws, yet its inferred return type is `void`. `boomArrow` has the same body, and its type is `(msg: string) => never`. The compiler infers `never` for an arrow function or function expression whose end cannot be reached, but a function declaration whose body only throws gets `void`. A declaration that never returns therefore has to be annotated, as `fail` was. This matters because a `never`-returning helper is what makes exhaustiveness checks work. You call it in the "impossible" branch of a `switch`, which the [[control-flow]] module and later [[the-top-and-bottom]] build on.
+`boom` always throws, yet its inferred return type is `void`. `boomArrow` has the same body, and its type is `(msg: string) => never`. The compiler infers `never` for an arrow function or function expression whose end cannot be reached, but a function declaration whose body only throws gets `void`. A declaration that never returns therefore has to be annotated, as `fail` was. This matters because a `never`-returning helper is what makes exhaustiveness checks work. You call it in the "impossible" branch of a `switch`, which [[control-flow]] and later [[the-top-and-bottom]] build on.
 
 ```quiz
 id: vn-void-vs-never

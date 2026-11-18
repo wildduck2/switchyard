@@ -19,7 +19,7 @@ resources:
   - title: "TypeScript Handbook: Interfaces vs Intersections"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#differences-between-type-aliases-and-interfaces
     kind: docs
-    note: "Extending an interface and intersecting a type alias both compose shapes; this section compares the two, and the module [[type-aliases-vs-interfaces]] takes it further."
+    note: "Extending an interface and intersecting a type alias both compose shapes; this section compares the two, and [[type-aliases-vs-interfaces]] takes it further."
   - title: "TypeScript Handbook: The never type"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#the-never-type
     kind: reference
@@ -47,7 +47,7 @@ $ node person.ts
 Ada 36
 ```
 
-`Person` is `Named & Aged`: an object that has both a `name` and an `age`. The value `{ name: "Ada", age: 36 }` satisfies both halves, so it is a valid `Person`, and both properties are available on `p`. This is composition: define small shapes once, then intersect them into the larger shapes a program needs. It is the type-alias counterpart to extending an interface, which the module [[type-aliases-vs-interfaces]] compares head to head.
+`Person` is `Named & Aged`: an object that has both a `name` and an `age`. The value `{ name: "Ada", age: 36 }` satisfies both halves, so it is a valid `Person`, and both properties are available on `p`. This is composition: define small shapes once, then intersect them into the larger shapes a program needs. It is the type-alias counterpart to extending an interface, which [[type-aliases-vs-interfaces]] compares head to head.
 
 Read `&` as "and", and `|` as "or". A `Named | Aged` would be a value that is *either* named *or* aged, giving you access only to what they share (nothing, here). A `Named & Aged` is a value that is *both*, giving you access to everything. They are opposites, and mixing them up is a common early error.
 

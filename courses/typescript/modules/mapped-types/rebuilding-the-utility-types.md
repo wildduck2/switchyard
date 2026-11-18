@@ -24,7 +24,7 @@ resources:
   - title: "TypeScript Handbook: keyof Type Operator"
     url: https://www.typescriptlang.org/docs/handbook/2/keyof-types.html
     kind: docs
-    note: "`Pick<T, K extends keyof T>` leans on `keyof` for its constraint. The module [[keyof-and-indexed-access]] is the background for why `K` must extend `keyof T`."
+    note: "`Pick<T, K extends keyof T>` leans on `keyof` for its constraint. [[keyof-and-indexed-access]] is the background for why `K` must extend `keyof T`."
 ---
 
 ## Three utility types, three mapped types

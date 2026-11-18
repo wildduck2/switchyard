@@ -69,7 +69,7 @@ tsconfig.json(1,24): error TS5102: Option 'baseUrl' has been removed. Please rem
   Use '"paths": {"*": ["./*"]}' instead.
 ```
 
-`TS5101` deprecates, `TS5102` removes, and the 6.0 message points you at `https://aka.ms/ts6`, the migration guide, while the 7.0 message gives the concrete fix inline: replace `baseUrl` with a `paths` entry. The module [[module-resolution]] covers why `paths` is the modern way to express that mapping.
+`TS5101` deprecates, `TS5102` removes, and the 6.0 message points you at `https://aka.ms/ts6`, the migration guide, while the 7.0 message gives the concrete fix inline: replace `baseUrl` with a `paths` entry. [[module-resolution]] covers why `paths` is the modern way to express that mapping.
 
 One more, so the codes are unmistakable, turning interop *off*, which 7 no longer permits:
 

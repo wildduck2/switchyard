@@ -83,7 +83,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-`a` is typed `Age`, yet it assigns straight to a `number` with no complaint, and a `number` expression assigns straight back to `Age`. There is no conversion and no distinction: `Age` *is* `number`, just spelled differently. This matters: an alias documents intent and saves typing, but it gives you no extra type safety on its own. (The module [[branded-and-nominal-types]] shows the trick for making an alias that the compiler *does* treat as distinct.)
+`a` is typed `Age`, yet it assigns straight to a `number` with no complaint, and a `number` expression assigns straight back to `Age`. There is no conversion and no distinction: `Age` *is* `number`, just spelled differently. This matters: an alias documents intent and saves typing, but it gives you no extra type safety on its own. ([[branded-and-nominal-types]] shows the trick for making an alias that the compiler *does* treat as distinct.)
 
 ```quiz
 id: ta-synonym
@@ -115,7 +115,7 @@ $ node shapes.ts
 hi Ada
 ```
 
-`User` names an object shape; `Greet` names a function that takes a string and returns one. Both are things you *could* also write as an interface (an interface can hold a call signature: the module [[functions-as-types]] covers that). When the choice is a plain object shape, alias or interface is largely a style decision, and the "when to use which" lesson later in this module gives the rule of thumb. For anything that is *not* an object shape, the alias is your only option.
+`User` names an object shape; `Greet` names a function that takes a string and returns one. Both are things you *could* also write as an interface (an interface can hold a call signature: [[functions-as-types]] covers that). When the choice is a plain object shape, alias or interface is largely a style decision, and the "when to use which" lesson later in this module gives the rule of thumb. For anything that is *not* an object shape, the alias is your only option.
 
 ## An alias is closed
 

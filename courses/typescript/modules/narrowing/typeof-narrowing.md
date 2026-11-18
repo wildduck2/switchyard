@@ -47,7 +47,7 @@ describe-broken.ts(2,12): error TS2339: Property 'toUpperCase' does not exist on
   Property 'toUpperCase' does not exist on type 'number'.
 ```
 
-Read the two lines. `TS2339` is "property does not exist", and the second line pinpoints *why*: `toUpperCase` is missing on `number`, one arm of the union. The compiler is refusing to let you call a method that would crash the moment `x` is a number. The module [[unions-and-literals]] is where unions come from; this lesson is about getting *out* of one safely.
+Read the two lines. `TS2339` is "property does not exist", and the second line pinpoints *why*: `toUpperCase` is missing on `number`, one arm of the union. The compiler is refusing to let you call a method that would crash the moment `x` is a number. [[unions-and-literals]] is where unions come from; this lesson is about getting *out* of one safely.
 
 ## typeof splits the union
 

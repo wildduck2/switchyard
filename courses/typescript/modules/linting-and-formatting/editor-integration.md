@@ -117,7 +117,7 @@ A hook can be skipped with `git commit --no-verify`, so the real backstop is CI,
     npx eslint .
 ```
 
-This is the same pair of commands from your editor and your hook, now enforced on every push and pull request. The module [[testing]] builds out the rest of that CI job (running the test suite and measuring coverage), and the three layers together mean unclean code is caught early for the author's convenience and, if it slips through, blocked at the gate for everyone's.
+This is the same pair of commands from your editor and your hook, now enforced on every push and pull request. [[testing]] builds out the rest of that CI job (running the test suite and measuring coverage), and the three layers together mean unclean code is caught early for the author's convenience and, if it slips through, blocked at the gate for everyone's.
 
 ```mistakes
 - **Relying on the editor alone.** Format-on-save only helps contributors who configured it. The pre-commit hook and CI are what make the standard apply to everyone, including the person who just cloned the repo.

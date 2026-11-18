@@ -86,7 +86,7 @@ Everything looks right: `config.dir` is `"left"`, and `move` accepts `"left"`. B
 
 ## as const stops the widening
 
-The fix is to tell the compiler not to widen. The `as const` assertion (met in the module [[type-guards-and-assertions]]) infers the narrowest type instead of the widest. Literals stay literal, and object properties become `readonly` literals:
+The fix is to tell the compiler not to widen. The `as const` assertion (met in [[type-guards-and-assertions]]) infers the narrowest type instead of the widest. Literals stay literal, and object properties become `readonly` literals:
 
 ```console runnable
 $ cat > fixed.ts <<'EOF'

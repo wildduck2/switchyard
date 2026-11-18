@@ -93,7 +93,7 @@ $ tsc --noEmit wrong.ts
 wrong.ts(6,14): error TS2339: Property 'side' does not exist on type 'Circle'.
 ```
 
-After `s.kind === "circle"`, the compiler has narrowed `s` to `Circle`, which has `radius` but no `side`. Reading `s.side` there is `TS2339`: the error names the narrowed type, `Circle`, so you can see exactly what the compiler thinks you hold. This is the discriminated union working as designed: it does not merely let you reach the right fields, it actively prevents you reaching the wrong ones. The checking you get is the whole reason to tag the union in the first place. Narrowing in general (`typeof`, `in`, equality, and the tag checks you saw here) is the subject of the module [[narrowing]].
+After `s.kind === "circle"`, the compiler has narrowed `s` to `Circle`, which has `radius` but no `side`. Reading `s.side` there is `TS2339`: the error names the narrowed type, `Circle`, so you can see exactly what the compiler thinks you hold. This is the discriminated union working as designed: it does not merely let you reach the right fields, it actively prevents you reaching the wrong ones. The checking you get is the whole reason to tag the union in the first place. Narrowing in general (`typeof`, `in`, equality, and the tag checks you saw here) is the subject of [[narrowing]].
 
 ```quiz
 id: du-wrong-member

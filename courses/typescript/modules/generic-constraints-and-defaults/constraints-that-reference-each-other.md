@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript Handbook: Indexed access types"
     url: https://www.typescriptlang.org/docs/handbook/2/indexed-access-types.html
     kind: docs
-    note: "The `T[K]` syntax this lesson returns. `keyof` and indexed access are a pair, and the module [[keyof-and-indexed-access]] gives both their own chapter; here you use just enough to constrain a key."
+    note: "The `T[K]` syntax this lesson returns. `keyof` and indexed access are a pair, and [[keyof-and-indexed-access]] gives both their own chapter; here you use just enough to constrain a key."
   - title: "MDN: Property accessors"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Property_accessors
     kind: reference
@@ -120,7 +120,7 @@ explain: "`T[K]` is an indexed access type: the type of the member at key `K`. B
 ```mistakes
 - **Typing the key as `string` instead of `keyof T`.** `key: string` accepts any string, so a typo compiles and the return type collapses to the union of all fields. `K extends keyof T` catches the typo and keeps the per-field type.
 - **Writing the return as `T` or a value-type union.** The whole point is `T[K]`: the one field's type. Returning `T` gives back the whole object type; returning `string | number` makes the caller narrow.
-- **Expecting `keyof` to give value types.** `keyof T` is the *keys*. The values are an indexed access, `T[keyof T]`, which the module [[keyof-and-indexed-access]] covers.
+- **Expecting `keyof` to give value types.** `keyof T` is the *keys*. The values are an indexed access, `T[keyof T]`, which [[keyof-and-indexed-access]] covers.
 - **Forgetting that `keyof` includes number and symbol keys.** For an object with numeric or symbol keys, `keyof` includes those too; for a plain record of string keys it is a union of string literals, as here.
 ```
 

@@ -89,7 +89,7 @@ explain: "A modern TypeScript project is strict by default. `noImplicitAny` (`TS
 
 ## `types: []`, ambient packages are opt-in
 
-The generated config from the previous lesson set `"types": []`, and that is a meaningful default. Historically, `tsc` pulled *every* `@types/*` package in `node_modules` into the global scope automatically: install `@types/node` anywhere in the dependency tree and `process`, `Buffer`, and friends appeared as globals in every file, whether that file wanted them or not. The modern default, `types: []`, stops that: ambient type packages are included only when you list them. If your code uses Node globals, you say so (`"types": ["node"]`) and if it does not, nothing leaks in. This keeps a file's global surface equal to what the project actually declares, which is both faster to check and less surprising. The module [[declaration-files]] covers where ambient types come from and how `types` selects among them.
+The generated config from the previous lesson set `"types": []`, and that is a meaningful default. Historically, `tsc` pulled *every* `@types/*` package in `node_modules` into the global scope automatically: install `@types/node` anywhere in the dependency tree and `process`, `Buffer`, and friends appeared as globals in every file, whether that file wanted them or not. The modern default, `types: []`, stops that: ambient type packages are included only when you list them. If your code uses Node globals, you say so (`"types": ["node"]`) and if it does not, nothing leaks in. This keeps a file's global surface equal to what the project actually declares, which is both faster to check and less surprising. [[declaration-files]] covers where ambient types come from and how `types` selects among them.
 
 ## `rootDir` and `outDir` shape the output tree
 
@@ -110,7 +110,7 @@ dist/geometry/rect.js
 dist/index.js
 ```
 
-`dist` reproduces `src` exactly: `src/geometry/rect.ts` became `dist/geometry/rect.js` at the same relative path. Set `rootDir` wrong (too high, or left to be inferred across scattered files) and the output tree gains extra nesting to preserve the common ancestor; set it to the real root of your sources and the tree stays clean. The module [[building-and-bundling]] uses this to lay out a package's `dist`.
+`dist` reproduces `src` exactly: `src/geometry/rect.ts` became `dist/geometry/rect.js` at the same relative path. Set `rootDir` wrong (too high, or left to be inferred across scattered files) and the output tree gains extra nesting to preserve the common ancestor; set it to the real root of your sources and the tree stays clean. [[building-and-bundling]] uses this to lay out a package's `dist`.
 
 ## `erasableSyntaxOnly`, code that a type-stripper can run
 
@@ -174,7 +174,7 @@ $ echo "exit: $?"
 exit: 0
 ```
 
-`erasableSyntaxOnly` is not on by default, but it is the option to set the day you want your `.ts` to run under Node's native type stripping without a build step. The replacements are ordinary: a union of string literals or a `const` object instead of an `enum`, a module instead of a `namespace`, an explicit field and assignment instead of a parameter property. The modules [[enums-and-const]] and [[namespaces]] show those forms. See `TS1294` and the fix is always "write the erasable version".
+`erasableSyntaxOnly` is not on by default, but it is the option to set the day you want your `.ts` to run under Node's native type stripping without a build step. The replacements are ordinary: a union of string literals or a `const` object instead of an `enum`, a module instead of a `namespace`, an explicit field and assignment instead of a parameter property. [[enums-and-const]] and [[namespaces]] show those forms. See `TS1294` and the fix is always "write the erasable version".
 
 ```quiz
 id: defaults-erasable

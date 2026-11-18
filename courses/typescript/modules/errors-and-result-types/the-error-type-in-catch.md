@@ -48,7 +48,7 @@ $ tsc --noEmit catchraw.ts
 catchraw.ts(4,15): error TS18046: 'err' is of type 'unknown'.
 ```
 
-`TS18046`: the same error the [[the-top-and-bottom]] module showed for any bare `unknown`. The compiler will not let you read `.message`, because nothing proves the caught value has one. It does not matter that you can see `JSON.parse` throws a `SyntaxError`; the *type* of a catch variable is `unknown`, flat, every time. This is `useUnknownInCatchVariables` at work: a strict-family flag that replaced the old, dangerous default where the variable was `any` and `err.message` compiled silently, ready to be `undefined` at runtime for any non-`Error` throw.
+`TS18046`: the same error [[the-top-and-bottom]] showed for any bare `unknown`. The compiler will not let you read `.message`, because nothing proves the caught value has one. It does not matter that you can see `JSON.parse` throws a `SyntaxError`; the *type* of a catch variable is `unknown`, flat, every time. This is `useUnknownInCatchVariables` at work: a strict-family flag that replaced the old, dangerous default where the variable was `any` and `err.message` compiled silently, ready to be `undefined` at runtime for any non-`Error` throw.
 
 ## You cannot annotate it Error
 

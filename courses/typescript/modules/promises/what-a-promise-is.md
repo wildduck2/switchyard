@@ -20,7 +20,7 @@ resources:
   - title: "MDN: Microtask guide"
     url: https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide
     kind: docs
-    note: "The short version of why a promise callback runs before a timer: settled promises queue their reactions on the microtask queue, which drains completely between macrotasks. The module [[the-event-loop]] takes this apart in full."
+    note: "The short version of why a promise callback runs before a timer: settled promises queue their reactions on the microtask queue, which drains completely between macrotasks. [[the-event-loop]] takes this apart in full."
   - title: "TC39: Promise objects (ECMAScript specification)"
     url: https://tc39.es/ecma262/#sec-promise-objects
     kind: reference
@@ -115,7 +115,7 @@ microtask
 timer
 ```
 
-Read the order. `"start"` and `"end"` print first because they are plain synchronous code: the whole script runs top to bottom before anything deferred happens. Then the microtask queue drains: `"microtask"` runs. Only after every microtask is done does the runtime take a task from the timer queue, so `"timer"` is last, even though the timer was `0` milliseconds. **A promise callback always beats a `setTimeout(0)`.** Keep that picture; the module [[the-event-loop]] builds the whole scheduler around it.
+Read the order. `"start"` and `"end"` print first because they are plain synchronous code: the whole script runs top to bottom before anything deferred happens. Then the microtask queue drains: `"microtask"` runs. Only after every microtask is done does the runtime take a task from the timer queue, so `"timer"` is last, even though the timer was `0` milliseconds. **A promise callback always beats a `setTimeout(0)`.** Keep that picture; [[the-event-loop]] builds the whole scheduler around it.
 
 ```quiz
 id: wap-microtask

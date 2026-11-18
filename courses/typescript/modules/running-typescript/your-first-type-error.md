@@ -116,7 +116,7 @@ $ tsc --noEmit greet.ts
 greet.ts(4,1): error TS2554: Expected 2 arguments, but got 1.
 ```
 
-`greet` has two required parameters, and you passed one. TypeScript checks the count exactly, so either pass the second argument or make the parameter optional (`last?: string`), as the [[functions]] module shows.
+`greet` has two required parameters, and you passed one. TypeScript checks the count exactly, so either pass the second argument or make the parameter optional (`last?: string`), as [[functions]] shows.
 
 **TS18048: a value might be undefined.** You used a value that could be missing without first checking:
 

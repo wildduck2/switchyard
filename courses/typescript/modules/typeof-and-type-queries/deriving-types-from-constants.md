@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: keyof Type Operator"
     url: https://www.typescriptlang.org/docs/handbook/2/keyof-types.html
     kind: reference
-    note: "`typeof OBJ[keyof typeof OBJ]` leans on `keyof`, covered fully in the module [[keyof-and-indexed-access]]. This is the one place in this module where the two operators combine."
+    note: "`typeof OBJ[keyof typeof OBJ]` leans on `keyof`, covered fully in [[keyof-and-indexed-access]]. This is the one place in this module where the two operators combine."
   - title: "TypeScript Handbook: Literal Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types
     kind: docs
@@ -48,7 +48,7 @@ declare const ROLES: readonly ["admin", "editor", "guest"];
 declare const plain: string[];
 ```
 
-With `as const`, `ROLES` is `readonly ["admin", "editor", "guest"]`, a readonly tuple that remembers each exact string. Without it, `plain` is just `string[]`, the specific values gone. The frozen version is the one worth deriving from. (The module [[enums-and-const]] covers `as const` objects as a whole pattern; here the goal is to turn one into a union.)
+With `as const`, `ROLES` is `readonly ["admin", "editor", "guest"]`, a readonly tuple that remembers each exact string. Without it, `plain` is just `string[]`, the specific values gone. The frozen version is the one worth deriving from. ([[enums-and-const]] covers `as const` objects as a whole pattern; here the goal is to turn one into a union.)
 
 ## The element union of an array
 

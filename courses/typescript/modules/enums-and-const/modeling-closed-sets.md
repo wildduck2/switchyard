@@ -24,7 +24,7 @@ resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: reference
-    note: "The `never` check works because the compiler narrows the value away case by case. The mechanism of that narrowing is the module [[narrowing]]."
+    note: "The `never` check works because the compiler narrows the value away case by case. The mechanism of that narrowing is [[narrowing]]."
 ---
 
 ## Which tool for a closed set

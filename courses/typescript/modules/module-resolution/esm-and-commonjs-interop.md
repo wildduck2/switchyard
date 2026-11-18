@@ -29,7 +29,7 @@ resources:
 
 ## Two module systems, one program
 
-JavaScript has two module systems that do not naturally speak to each other. **CommonJS** (CJS) is the older one (`require()` to import, `module.exports =` to export), and it is still what a large share of npm ships. **ES modules** (ESM) is the standard (`import` and `export`), and it is what new code is written in. Your TypeScript sits on top of both: you write ESM, the syntax the [[modules]] module covered, and you import packages that might be either.
+JavaScript has two module systems that do not naturally speak to each other. **CommonJS** (CJS) is the older one (`require()` to import, `module.exports =` to export), and it is still what a large share of npm ships. **ES modules** (ESM) is the standard (`import` and `export`), and it is what new code is written in. Your TypeScript sits on top of both: you write ESM, the syntax [[modules]] covered, and you import packages that might be either.
 
 The friction is the default import. A CommonJS module assigns one value to `module.exports`, which has no notion of a "default export." When you write `import express from "express"` against such a module, something has to map that single `module.exports` value onto the default binding your ESM code expects. That mapping is **interop**, and the compiler option that governs it is `esModuleInterop`.
 

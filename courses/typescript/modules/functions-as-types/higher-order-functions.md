@@ -24,7 +24,7 @@ resources:
   - title: "TypeScript Handbook: Type Compatibility"
     url: https://www.typescriptlang.org/docs/handbook/type-compatibility.html
     kind: docs
-    note: "The structural rules for when one function type is assignable to another, including why callback parameter counts compare the way they do. The deep version is the module [[assignability-and-variance]]."
+    note: "The structural rules for when one function type is assignable to another, including why callback parameter counts compare the way they do. The deep version is [[assignability-and-variance]]."
 ---
 
 ## A function that returns a function

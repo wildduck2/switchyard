@@ -22,7 +22,7 @@ resources:
   - title: "TypeScript Handbook: Utility Types"
     url: https://www.typescriptlang.org/docs/handbook/utility-types.html
     kind: docs
-    note: "`NoInfer` joins the built-in utility types. The module [[utility-types]] covers the family; this lesson needs only this one, and only in an argument position."
+    note: "`NoInfer` joins the built-in utility types. [[utility-types]] covers the family; this lesson needs only this one, and only in an argument position."
 ---
 
 ## A parameter in two positions infers from both

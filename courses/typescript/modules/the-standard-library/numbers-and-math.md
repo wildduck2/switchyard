@@ -121,7 +121,7 @@ true
 false
 ```
 
-`Number.isInteger(5.5)` is `false`. `Number.MAX_SAFE_INTEGER` is `9007199254740991`, the largest integer a float can hold without rounding. `9007199254740993`, two past it, is *not* a safe integer, so `isSafeInteger` returns `false`; a float cannot tell it apart from its neighbor. When you need exact integers past that limit, that is what `bigint` is for. You met it in the module [[values-and-primitive-types]].
+`Number.isInteger(5.5)` is `false`. `Number.MAX_SAFE_INTEGER` is `9007199254740991`, the largest integer a float can hold without rounding. `9007199254740993`, two past it, is *not* a safe integer, so `isSafeInteger` returns `false`; a float cannot tell it apart from its neighbor. When you need exact integers past that limit, that is what `bigint` is for. You met it in [[values-and-primitive-types]].
 
 ## Formatting for display: returns a string
 

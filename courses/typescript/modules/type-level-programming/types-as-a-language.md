@@ -114,7 +114,7 @@ $ tsc --noEmit mapped.ts
 mapped.ts(5,34): error TS2322: Type 'number' is not assignable to type 'boolean'.
 ```
 
-`InStock<Stock>` walked `keyof Stock` (`"apples"` then `"pears"`) and set each property's type to `boolean`, the way a `for` loop would rewrite each entry of a record. The result type is `{ apples: boolean; pears: boolean }`, which is why assigning `0` to `pears` is rejected: the loop turned it into a `boolean` slot. The module [[mapped-types]] is the full treatment; here it is simply the language's iteration construct.
+`InStock<Stock>` walked `keyof Stock` (`"apples"` then `"pears"`) and set each property's type to `boolean`, the way a `for` loop would rewrite each entry of a record. The result type is `{ apples: boolean; pears: boolean }`, which is why assigning `0` to `pears` is rejected: the loop turned it into a `boolean` slot. [[mapped-types]] is the full treatment; here it is simply the language's iteration construct.
 
 ## The string operator
 

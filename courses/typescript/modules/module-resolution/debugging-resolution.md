@@ -99,7 +99,7 @@ The failing trace distinguishes causes that `TS2307` alone blurs together. Learn
 | `Entering conditional exports` then no condition matches | The `exports` map has no entry for this subpath/condition | Import a listed subpath, or the package is missing a `types` condition |
 | A relative candidate with no extension, in ESM mode | A missing file extension (`TS2835`) | Add `.js` (or `.ts`) to the specifier |
 
-The same flag answers the question whichever way it failed, and when the real question is "why is this file even in my program" rather than "how did this import resolve," its companion `--explainFiles` lists every file the compiler included and the reason it was pulled in. Between the two, a resolution mystery is always answerable from evidence. The `@types` case here is the subject of the [[typing-an-untyped-library]] module, if a trace sends you looking for declarations that do not exist.
+The same flag answers the question whichever way it failed, and when the real question is "why is this file even in my program" rather than "how did this import resolve," its companion `--explainFiles` lists every file the compiler included and the reason it was pulled in. Between the two, a resolution mystery is always answerable from evidence. The `@types` case here is the subject of [[typing-an-untyped-library]], if a trace sends you looking for declarations that do not exist.
 
 ```mistakes
 - **Guessing at a `TS2307` instead of tracing it.** The one-line error hides the cause; `--traceResolution` shows exactly where the compiler looked and why it stopped.

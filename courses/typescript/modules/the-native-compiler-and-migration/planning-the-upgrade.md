@@ -33,7 +33,7 @@ You can install TypeScript 7 over a 5.x project and start deleting errors, but y
 1. **5.x → 6.0.** Bump to the last JavaScript-based release. It still accepts everything 5.x did, but it turns every option 7 removes into a *deprecation*: a labelled, line-numbered list of exactly what you must change, often with a link or an inline fix. Nothing breaks yet; you are collecting the work.
 2. **6.0 → 7.0.** Once 6.0 is green with no deprecations left, install 7. The options are already gone from your config, so 7 has nothing to remove, and you inherit the native compiler's speed on a project that was proven clean on the bridge.
 
-The value of the middle step is that 6.0 and 7.0 agree on *what* is wrong (same option, same line) and differ only in whether you are warned or refused. Fix it under the warning and the refusal never happens. The module [[migrating-js-to-ts]] covers the earlier, separate journey of adding types to JavaScript; this is the narrower task of moving an already-typed project across the 7 boundary.
+The value of the middle step is that 6.0 and 7.0 agree on *what* is wrong (same option, same line) and differ only in whether you are warned or refused. Fix it under the warning and the refusal never happens. [[migrating-js-to-ts]] covers the earlier, separate journey of adding types to JavaScript; this is the narrower task of moving an already-typed project across the 7 boundary.
 
 ## Run the sequence
 
@@ -113,7 +113,7 @@ The sequence above is the core; a real upgrade wraps a little process around it.
 1. **Pin the versions.** Set an exact `typescript` version for the migration so your machine and CI move together, not on different days. Upgrade one package, not the world.
 2. **Get green on 6.0.** Install 6.0, run `tsc`, and read every `TS51xx` line. Each is a removed-in-7 option. Fix the code or the config; the message usually names the replacement.
 3. **Clear `ignoreDeprecations` if you used it.** It is fine to set `"ignoreDeprecations": "6.0"` to keep CI green *while* you work the list, but the migration is not done until that flag and everything it hid are gone.
-4. **Run your tests on 6.0.** A green type-check is not a green build. The module [[testing]] is your safety net here: if the suite passes on 6.0 with the new config, the behaviour did not shift.
+4. **Run your tests on 6.0.** A green type-check is not a green build. [[testing]] is your safety net here: if the suite passes on 6.0 with the new config, the behaviour did not shift.
 5. **Install 7 and build.** With the deprecations cleared, 7 should compile with nothing to remove. If it reports a removal, you missed one on step 2. Go back; the fix is the same.
 6. **Re-check the API-bound tools.** The native compiler ships no in-process API, so typed linting and similar tools may still need a 6.x `typescript` aliased in, as the previous lesson showed. Confirm each tool runs, and keep the `typescript6` alias only for the ones that still need it.
 7. **In a monorepo, go package by package.** Composite builds let you upgrade and verify one project at a time rather than flipping everything at once; [[project-references-and-monorepos]] covers the build graph that makes that safe.

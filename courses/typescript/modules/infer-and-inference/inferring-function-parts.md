@@ -107,7 +107,7 @@ builtin.ts(2,7): error TS2322: Type '[string, number, number]' is not assignable
 builtin.ts(3,7): error TS2322: Type 'number' is not assignable to type 'boolean'.
 ```
 
-`Parameters<typeof send>` is `[url: string, retries: number]` and `ReturnType<typeof send>` is `boolean`, the same results your hand-written versions would give, from types the library maintains. The `typeof send` turns the *value* `send` into its function type first; the module [[typeof-and-type-queries]] is where that type query comes from.
+`Parameters<typeof send>` is `[url: string, retries: number]` and `ReturnType<typeof send>` is `boolean`, the same results your hand-written versions would give, from types the library maintains. The `typeof send` turns the *value* `send` into its function type first; [[typeof-and-type-queries]] is where that type query comes from.
 
 Because a captured parameter list is a real tuple type, you can hold the arguments in a value and spread them into the call. The value's type stays locked to the function's parameters:
 

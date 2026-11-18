@@ -106,7 +106,7 @@ $ tsc --noEmit apireturn.ts
 apireturn.ts(5,7): error TS2322: Type 'string' is not assignable to type '{ name: string; id: number; }'.
 ```
 
-`ReturnType<typeof makeUser>` resolved to `{ name: string; id: number; }`. The `infer R` is what did the extracting, and it is the subject of the whole next module, [[infer-and-inference]]. For now the point is structural: `ReturnType`, `Parameters`, `InstanceType` and their siblings are all conditionals with an `infer` in them. The utility types are not a separate magic system: they are conditionals you could read, and mostly write, yourself. The module [[utility-types]] catalogues the full set and where each one is used.
+`ReturnType<typeof makeUser>` resolved to `{ name: string; id: number; }`. The `infer R` is what did the extracting, and it is the subject of the whole next module, [[infer-and-inference]]. For now the point is structural: `ReturnType`, `Parameters`, `InstanceType` and their siblings are all conditionals with an `infer` in them. The utility types are not a separate magic system: they are conditionals you could read, and mostly write, yourself. [[utility-types]] catalogues the full set and where each one is used.
 
 ```mistakes
 - **Thinking `Exclude` keeps the matching members.** It removes them. `Exclude<T, U>` maps matches to `never`; `Extract` is the one that keeps them.
