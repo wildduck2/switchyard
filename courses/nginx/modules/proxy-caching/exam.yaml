@@ -1,0 +1,373 @@
+id: proxy-caching-exam
+title: "[[proxy-caching]] exam: Proxy caching"
+intro: |
+  The practical part asks you to build a cache that keeps each host name apart, to keep members and errors out of a shop's shared copies while caching its not-found pages, and to turn a slow page into a microcache that survives a stampede.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-pc-two
+    question: 'Which two directives does a first cache need, besides `proxy_pass`?'
+    options:
+      - '`proxy_cache_valid` and `proxy_cache_key`'
+      - text: '`proxy_cache_path` in `http`, which declares the files and the keys zone, and `proxy_cache` where requests are proxied'
+        correct: true
+      - '`proxy_store` and `proxy_temp_path`'
+      - '`proxy_cache` alone; the path has a default'
+    explain: 'proxy_cache_path names the zone; proxy_cache uses it, in http, server or location.'
+
+  - id: e-pc-zone
+    question: 'About how many cached items can `keys_zone=pages:10m` index in open-source nginx?'
+    options:
+      - '10 MB worth of responses, whatever their number'
+      - '8,000'
+      - text: 'About 80,000: one megabyte holds about 8 thousand keys'
+        correct: true
+      - '10 million'
+    explain: 'The zone holds keys and metadata, not bodies; size it by the number of items.'
+
+  - id: e-pc-inactive
+    question: 'A response with `Cache-Control: max-age=86400` sits in a cache declared with the default `inactive`, and nobody asks for it for 15 minutes. What happens?'
+    options:
+      - 'It stays fresh for the whole day'
+      - text: 'The cache manager removes it after 10 minutes without a request, fresh or not'
+        correct: true
+      - 'It turns EXPIRED but stays on disk for the day'
+      - 'It is moved to the temporary directory'
+    explain: 'inactive defaults to 10 minutes and is independent of the lifetime.'
+
+  - id: e-pc-levels
+    question: 'With `proxy_cache_path /data/c levels=1:2 keys_zone=c:1m;`, where is the item whose key has the MD5 `b7f54b2df7773722d382f4809d65029c` stored?'
+    options:
+      - '`/data/c/b/7f/b7f54b2df7773722d382f4809d65029c`'
+      - text: '`/data/c/c/29/b7f54b2df7773722d382f4809d65029c`'
+        correct: true
+      - '`/data/c/b7/f5/b7f54b2df7773722d382f4809d65029c`'
+      - '`/data/c/b7f54b2df7773722d382f4809d65029c`'
+    explain: 'The levels are taken from the end of the hash: its last character, then the two before it.'
+
+  - id: e-pc-key
+    question: '`www.example.test` and `shop.example.test` share one server block with `proxy_cache` and the default key, in front of one back end that builds different pages per host. What goes wrong?'
+    options:
+      - 'Nothing: the Host header is in the default key'
+      - text: 'A page cached for one host is served to the other: the default key has $proxy_host, the back end address'
+        correct: true
+      - 'Neither host is cached'
+      - 'nginx -t refuses the shared zone'
+    explain: 'Add $host to proxy_cache_key.'
+
+  - id: e-pc-head
+    question: 'With the defaults, what does a HEAD request for a URL not yet cached do?'
+    options:
+      - 'Passes a HEAD and stores nothing'
+      - text: 'Passes a GET, stores the full response, and sends the client only the headers'
+        correct: true
+      - 'Answers 405'
+      - 'Passes a HEAD and stores the empty answer under the GET key'
+    explain: 'proxy_cache_convert_head is on by default since 1.9.7.'
+
+  - id: e-pc-minuses
+    question: 'With `proxy_cache_min_uses 3;`, a new URL is asked for five times in a minute. How many requests reach the back end?'
+    options:
+      - '1'
+      - '2'
+      - text: '3'
+        correct: true
+      - '5'
+    explain: 'The third request reaches the count and its answer is stored; the fourth and fifth are HITs.'
+
+  - id: e-pc-order
+    question: 'A location has `proxy_cache_valid 200 10m;`. The back end sends `X-Accel-Expires: 30` and `Cache-Control: max-age=600`. How long does nginx keep the copy?'
+    options:
+      - '10 minutes'
+      - '600 seconds'
+      - text: '30 seconds'
+        correct: true
+      - 'It is not cached'
+    explain: 'X-Accel-Expires comes first, then Cache-Control, then Expires; proxy_cache_valid only when the back end says nothing.'
+
+  - id: e-pc-cookie
+    question: 'To cache pages whose back end sets a harmless cookie on every answer, which pair is safe?'
+    options:
+      - '`proxy_ignore_headers Set-Cookie;` alone'
+      - text: '`proxy_ignore_headers Set-Cookie;` and `proxy_hide_header Set-Cookie;`'
+        correct: true
+      - '`proxy_cache_valid any 10m;`'
+      - '`proxy_no_cache $cookie_session;`'
+    explain: 'Ignoring the header lets nginx store the page; hiding it keeps the first visitor''s cookie from reaching every later one.'
+
+  - id: e-pc-smaxage
+    question: 'The back end sends `Cache-Control: max-age=0, s-maxage=120`. What do nginx and a browser do?'
+    options:
+      - 'Neither keeps it'
+      - text: 'nginx keeps it 120 seconds; the browser, which reads max-age, keeps nothing'
+        correct: true
+      - 'Both keep it 120 seconds'
+      - 'nginx keeps it until inactive passes'
+    explain: 's-maxage is the lifetime for shared caches, and nginx reads it before max-age.'
+
+  - id: e-pc-ignore
+    question: 'A location has `proxy_ignore_headers Cache-Control;` and `proxy_cache_valid 200 5m;`, and the back end sends `Cache-Control: no-store`. What happens?'
+    options:
+      - 'Not cached, and the client gets no-store'
+      - text: 'nginx caches it 5 minutes, and the client still gets Cache-Control: no-store'
+        correct: true
+      - 'nginx caches it and removes the header'
+      - 'nginx caches it and the client gets max-age=300'
+    explain: 'proxy_ignore_headers changes nginx''s decision only; proxy_hide_header would change what the client sees.'
+
+  - id: e-pc-bypass
+    question: 'A request matches `proxy_cache_bypass` only. What happens to the answer it fetches?'
+    options:
+      - 'It is thrown away after it is sent'
+      - text: 'It is stored and replaces the cached copy'
+        correct: true
+      - 'It is stored only if no copy exists'
+      - 'It is never fetched; the copy is sent'
+    explain: 'Bypass skips reading only; pair it with proxy_no_cache for personal pages.'
+
+  - id: e-pc-auth
+    question: 'A cached location tests neither cookies nor `$http_authorization`. A request with `Authorization: Bearer ...` is a MISS. What happens next?'
+    options:
+      - 'Nothing is stored: nginx never caches authenticated requests'
+      - text: 'The answer is stored and served to anyone who asks for the URL'
+        correct: true
+      - 'It is stored only for requests with the same token'
+      - 'nginx answers 401 to later requests'
+    explain: 'nginx does not apply RFC 9111 section 3.5; bypass and no_cache on $http_authorization, or have the back end send private.'
+
+  - id: e-pc-stale
+    question: 'A location has `proxy_cache_use_stale error timeout;`. An expired page''s back end is up but answers 503. What does the client get?'
+    options:
+      - 'The expired copy, as STALE'
+      - text: 'The 503, marked EXPIRED'
+        correct: true
+      - 'A 502 from nginx'
+      - 'The expired copy, as UPDATING'
+    explain: 'A status needs its own http_503 parameter.'
+
+  - id: e-pc-bg
+    question: 'A location has `proxy_cache_background_update on;` but no `proxy_cache_use_stale`, and the back end sends no stale-while-revalidate. What does the first request after expiry get?'
+    options:
+      - 'The stale copy at once, as STALE'
+      - text: 'It waits for the back end, as EXPIRED: the background update needs permission to serve the stale copy'
+        correct: true
+      - 'A HIT'
+      - 'nginx -t refuses the configuration'
+    explain: 'The docs: it is necessary to allow the usage of a stale cached response when it is being updated.'
+
+  - id: e-pc-reval
+    question: 'With `proxy_cache_revalidate on;` in front of labapp, which sends neither Last-Modified nor ETag, what status does an expired copy get?'
+    options:
+      - 'REVALIDATED'
+      - text: 'EXPIRED: there are no validators to send, so the back end answers 200 again'
+        correct: true
+      - 'STALE'
+      - 'HIT'
+    explain: 'Revalidation needs stored validators and a back end that answers 304.'
+
+  - id: e-pc-lock
+    question: 'Twenty requests for a page not in the cache arrive at once, in a location with `proxy_cache_lock on;`. The page takes 2 seconds. What do the logs show?'
+    options:
+      - '20 MISS'
+      - text: '1 MISS and 19 HIT'
+        correct: true
+      - '1 MISS and 19 UPDATING'
+      - '20 BYPASS'
+    explain: 'One request fills the entry; the others wait, look again every 500 ms, and find it.'
+
+  - id: e-pc-locktimeout
+    question: 'What happens to a request whose `proxy_cache_lock_timeout` expires before the entry is filled?'
+    options:
+      - 'nginx answers 504'
+      - text: 'It goes to the back end, and its answer is not stored'
+        correct: true
+      - 'It goes to the back end and its answer replaces the first one'
+      - 'It waits for proxy_cache_lock_age'
+    explain: 'Since 1.7.8 such answers are not cached.'
+
+  - id: e-pc-age
+    question: 'Why can a browser keep a page longer than the back end''s max-age, when the page came from nginx''s cache?'
+    options:
+      - text: 'nginx sends no Age header, so the browser counts the full max-age again from the moment it got the copy'
+        correct: true
+      - 'nginx adds its inactive time to max-age'
+      - 'nginx rewrites max-age to the proxy_cache_valid time'
+      - 'Browsers ignore max-age from proxies'
+    explain: 'trac #146 is still open; shorten what the browser is told with s-maxage, X-Accel-Expires or expires.'
+
+  - id: e-pc-others
+    question: 'Which statement about other servers is right?'
+    options:
+      - 'HAProxy''s cache stores large files on disk'
+      - 'Caddy''s standard build has an HTTP cache'
+      - text: 'Open-source Traefik has no cache middleware; Traefik Hub''s HTTP Cache is commercial'
+        correct: true
+      - 'Envoy''s cache filter is marked stable'
+    explain: 'HAProxy caches small objects in RAM, Caddy needs the cache-handler plugin, and Envoy marks its cache filter work in progress.'
+
+  - id: e-cmd-find
+    kind: command
+    question: 'Write the command that lists every file in the cache under `/var/cache/nginx/lab`, which only nginx can read.'
+    accept: ['sudo find /var/cache/nginx/lab -type f']
+    pattern: '^sudo find /var/cache/nginx/lab/? +-type f$'
+    placeholder: 'sudo find …'
+
+  - id: e-cmd-key
+    kind: command
+    question: 'Write the directive that sets the cache key to the scheme, `://`, the client''s host name and the full request URI.'
+    accept: ['proxy_cache_key $scheme://$host$request_uri;']
+    pattern: '^proxy_cache_key +"?\$scheme://\$host\$request_uri"?;$'
+    placeholder: 'proxy_cache_key …'
+
+practical:
+  intro: |
+    app1 runs on 127.0.0.1:8081. Write each configuration under `/etc/nginx/conf.d/`, test it with `sudo nginx -t` and apply it with `sudo nginx -s reload`.
+  setup: |
+    nlab backends 1
+  tasks:
+    - id: p-cache
+      title: One cache, two host names
+      goal: |
+        Write `/etc/nginx/conf.d/cache.conf`: a cache in `/var/cache/nginx/exam` (levels `1:2`, keys zone `exam` of 10 MB, at most 100 MB on disk) and a server for `api.example.test` and `admin.example.test` on port 80 that passes every request to app1 through it. Keep 200 answers for 10 minutes; give each host name its own entries; add a header `X-Cache` with the cache status to every answer.
+      hints:
+        - "`max_size=100m` on the `proxy_cache_path` line."
+        - "`proxy_cache_key $scheme://$host$request_uri;`"
+      checks:
+        - name: Five requests for a new URL reach app1 once
+          run: |
+            c() { curl -sS -m 10 http://127.0.0.1:8081/count | jq -r .count; }
+            u="http://api.example.test/page?t=$(date +%s%N)"
+            a=$(c); for i in 1 2 3 4 5; do curl -sS -m 10 -o /dev/null "$u"; done; b=$(c)
+            echo "app1 served $((b - a)) of 5"
+          expect: app1 served 1 of 5
+          within: 30
+        - name: The same path on the other host name is its own entry
+          run: |
+            p="/page?t=$(date +%s%N)"
+            curl -sS -m 10 -o /dev/null "http://api.example.test$p"; curl -sS -m 10 -o /dev/null -w '%header{x-cache}' "http://admin.example.test$p"
+          expect: MISS
+        - name: The cache is limited to 100 MB
+          run: grep -o 'max_size=[^ ;]*' /etc/nginx/conf.d/cache.conf
+          expect: max_size=100m
+      solution: |
+        sudo tee /etc/nginx/conf.d/cache.conf > /dev/null <<'EOF'
+        proxy_cache_path /var/cache/nginx/exam levels=1:2 keys_zone=exam:10m max_size=100m;
+
+        server {
+            listen 80;
+            server_name api.example.test admin.example.test;
+
+            location / {
+                proxy_cache exam;
+                proxy_cache_key $scheme://$host$request_uri;
+                proxy_cache_valid 200 10m;
+                add_header X-Cache $upstream_cache_status always;
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-skip
+      title: Members, errors and missing pages
+      goal: |
+        Write `/etc/nginx/conf.d/shop.conf`: a cache in `/var/cache/nginx/shop` (levels `1:2`, keys zone `shop` of 10 MB) and a server for `shop.example.test` on port 80 that passes every request to app1 through it. Keep 200 answers for 10 minutes and 404 answers for 1 minute, and no other status. A request with a `session` cookie or an `Authorization` header neither reads the cache nor writes to it. Add a header `X-Cache` with the cache status to every answer, errors included.
+      hints:
+        - "Two `proxy_cache_valid` lines."
+        - "`proxy_cache_bypass` and `proxy_no_cache`, both with `$cookie_session $http_authorization`."
+      checks:
+        - name: "Anonymous, anonymous, cookie, token, anonymous: members skip the cache and the anonymous copy stays"
+          run: |
+            c() { curl -sS -m 10 http://127.0.0.1:8081/count | jq -r .count; }
+            u="http://shop.example.test/cache?max_age=600&t=$(date +%s%N)"; f=$(mktemp)
+            a=$(c)
+            s1=$(curl -sS -m 10 -o "$f" -w '%header{x-cache}' "$u"); n1=$(jq -r .count "$f")
+            s2=$(curl -sS -m 10 -o /dev/null -w '%header{x-cache}' "$u")
+            s3=$(curl -sS -m 10 -o /dev/null -w '%header{x-cache}' -b 'session=alice' "$u")
+            s4=$(curl -sS -m 10 -o /dev/null -w '%header{x-cache}' -H 'Authorization: Bearer lab-token' "$u")
+            s5=$(curl -sS -m 10 -o "$f" -w '%header{x-cache}' "$u"); n5=$(jq -r .count "$f")
+            b=$(c); rm -f "$f"
+            if [ "$n1" = "$n5" ]; then k=kept; else k=replaced; fi
+            echo "$s1 $s2 $s3 $s4 $s5 | app1 served $((b - a)) of 5 | anonymous copy $k"
+          expect: "MISS HIT BYPASS BYPASS HIT | app1 served 3 of 5 | anonymous copy kept"
+          within: 30
+        - name: A 404 asked for twice reaches app1 once, and says HIT
+          run: |
+            c() { curl -sS -m 10 http://127.0.0.1:8081/count | jq -r .count; }
+            u="http://shop.example.test/status/404?t=$(date +%s%N)"
+            a=$(c); s=$(for i in 1 2; do curl -sS -m 10 -o /dev/null -w '%{http_code} %header{x-cache} ' "$u"; done); b=$(c)
+            echo "${s}| app1 served $((b - a)) of 2"
+          expect: "404 MISS 404 HIT | app1 served 1 of 2"
+        - name: A 500 asked for twice reaches app1 twice
+          run: |
+            c() { curl -sS -m 10 http://127.0.0.1:8081/count | jq -r .count; }
+            u="http://shop.example.test/status/500?t=$(date +%s%N)"
+            a=$(c); for i in 1 2; do curl -sS -m 10 -o /dev/null "$u"; done; b=$(c)
+            echo "app1 served $((b - a)) of 2"
+          expect: app1 served 2 of 2
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        proxy_cache_path /var/cache/nginx/shop levels=1:2 keys_zone=shop:10m;
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location / {
+                proxy_cache shop;
+                proxy_cache_valid 200 10m;
+                proxy_cache_valid 404 1m;
+                proxy_cache_bypass $cookie_session $http_authorization;
+                proxy_no_cache     $cookie_session $http_authorization;
+                add_header X-Cache $upstream_cache_status always;
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-micro
+      title: A microcache that survives a stampede
+      goal: |
+        Write `/etc/nginx/conf.d/www.conf`: a cache in `/var/cache/nginx/www` (levels `1:2`, keys zone `www` of 10 MB) and a server for `www.example.test` on port 80 that passes every request to app1 through it. Keep 200 answers for 1 second. Only one request at a time fills a missing entry while the others wait for it. Once an entry has expired, clients get the old copy at once while a background request refreshes it. Add a header `X-Cache` with the cache status to every answer.
+      hints:
+        - "`proxy_cache_lock on;`"
+        - "`proxy_cache_use_stale updating;` and `proxy_cache_background_update on;`"
+      checks:
+        - name: Twenty requests at once for a new page reach app1 once
+          run: |
+            c() { curl -sS -m 10 http://127.0.0.1:8081/count | jq -r .count; }
+            u="http://www.example.test/slow?s=1&t=$(date +%s%N)"
+            a=$(c); seq 20 | xargs -P 20 -I{} curl -sS -m 10 -o /dev/null "$u"; b=$(c)
+            echo "app1 served $((b - a)) of 20"
+          expect: app1 served 1 of 20
+          within: 30
+        - name: Once a copy expires, the next request gets it as STALE
+          run: |
+            u="http://www.example.test/slow?s=0.2&t=$(date +%s%N)"
+            s1=$(curl -sS -m 10 -o /dev/null -w '%header{x-cache}' "$u")
+            i=0; until s=$(curl -sS -m 10 -o /dev/null -w '%header{x-cache}' "$u"); [ "$s" != HIT ] || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+            echo "$s1 then $s"
+          expect: MISS then STALE
+      solution: |
+        sudo tee /etc/nginx/conf.d/www.conf > /dev/null <<'EOF'
+        proxy_cache_path /var/cache/nginx/www levels=1:2 keys_zone=www:10m;
+
+        server {
+            listen 80;
+            server_name www.example.test;
+
+            location / {
+                proxy_cache www;
+                proxy_cache_valid 200 1s;
+                proxy_cache_lock on;
+                proxy_cache_use_stale updating;
+                proxy_cache_background_update on;
+                add_header X-Cache $upstream_cache_status always;
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

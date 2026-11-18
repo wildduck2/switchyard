@@ -1,0 +1,345 @@
+id: variables-and-maps-exam
+title: "[[variables-and-maps]] exam: Variables and maps"
+intro: |
+  The theory part asks about the variable index and its families, set and when values are worked out, map, geo and the GeoIP module, split_clients, userid and the browser module, the json module, the stream versions, and how other servers do the same. The practical part asks you to serve a redirect table with patterns, sort clients behind proxies by network, and run an experiment that keeps each visitor in one group.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-index
+    question: 'Where does nginx list every variable it documents, each linked to the module that defines it?'
+    options:
+      - text: 'The alphabetical index of variables, nginx.org/en/docs/varindex.html'
+        correct: true
+      - 'The output of `nginx -V`'
+      - 'The core module page only'
+      - '`/etc/nginx/mime.types`'
+    explain: 'Some names are listed twice, once for HTTP and once for stream.'
+
+  - id: e-http-name
+    question: 'Which variable holds the request header `X-Api-Key`?'
+    options:
+      - '`$X-Api-Key`'
+      - '`$http_X_Api_Key` only'
+      - text: '`$http_x_api_key`'
+        correct: true
+      - '`$header_x_api_key`'
+    explain: 'The field name in lowercase, with dashes as underscores, after `$http_`.'
+
+  - id: e-arg-encoded
+    question: 'The query string is `name=Ana%20Lee`. What is `$arg_name`?'
+    options:
+      - '`Ana Lee`'
+      - text: '`Ana%20Lee`'
+        correct: true
+      - '`Ana`'
+      - 'Empty'
+    explain: 'nginx does not decode arguments.'
+
+  - id: e-request-uri
+    question: 'Which variable keeps the URI exactly as the client sent it, with its arguments, for the whole request?'
+    options:
+      - '`$uri`'
+      - '`$document_uri`'
+      - text: '`$request_uri`'
+        correct: true
+      - '`$args`'
+    explain: '`$uri` is decoded, normalized, and changes on internal redirects.'
+
+  - id: e-unknown
+    question: '`nginx -t` fails with `unknown "sesion" variable` and names no file or line. Why no line?'
+    options:
+      - 'The variable is checked by the workers at run time'
+      - text: 'nginx checks names after reading the whole configuration, since a later map or set could define them'
+        correct: true
+      - 'Variables are not allowed in conf.d'
+      - 'The error comes from the shell, which expanded the name'
+    explain: 'Search the configuration for the name.'
+
+  - id: e-set-copy
+    question: 'A server has `set $who "user $arg_name";` at server level, and a location later uses `$who`. When was the value of `$who` worked out?'
+    options:
+      - 'Each time `$who` is used'
+      - text: 'When the server-level `set` ran, before the location was chosen'
+        correct: true
+      - 'When nginx loaded the configuration'
+      - 'When the response is logged'
+    explain: '`set` stores the value it works out when it runs.'
+
+  - id: e-cache
+    question: 'A map of `$uri`, without `volatile`, is read in one location; a rewrite then moves the request to another location, which reads the map again. What does the second read give?'
+    options:
+      - 'The value for the new URI'
+      - text: 'The value worked out the first time, for the old URI'
+        correct: true
+      - 'An empty value'
+      - 'An error in the log'
+    explain: 'A cacheable variable is evaluated once per request, and the value is used after internal redirects too. `volatile` changes that.'
+
+  - id: e-dup
+    question: 'What does `set $uri /new;` do?'
+    options:
+      - 'Changes the URI'
+      - 'Changes `$uri` for logging only'
+      - text: 'Fails `nginx -t` with `the duplicate "uri" variable`'
+        correct: true
+      - 'Creates a second variable that shadows `$uri`'
+    explain: 'Only a few built-ins, such as `$args`, accept `set`. Change the URI with `rewrite`.'
+
+  - id: e-map-case
+    question: 'A map of `$uri` has the string line `/admin  1;`. Which request gets 1?'
+    options:
+      - 'Only `/admin`, exactly'
+      - text: '`/admin`, and also `/ADMIN` and `/Admin`'
+        correct: true
+      - 'Any URI that starts with `/admin`'
+      - '`/admin/` only'
+    explain: 'String source values are matched ignoring case. Use a `~` expression where case matters.'
+
+  - id: e-map-order
+    question: 'A map with `hostnames` has `*.example.com a;`, `shop.* b;` and `~^shop\. c;`. What does `shop.example.com` get?'
+    options:
+      - text: '`a`'
+        correct: true
+      - '`b`'
+      - '`c`'
+      - 'The default'
+    explain: 'Exact strings, then the longest prefix mask, then the longest suffix mask, then regular expressions in order.'
+
+  - id: e-geo-specific
+    question: 'A geo block has `192.0.2.0/24 net;` and `192.0.2.7 host;`. What does 192.0.2.7 get?'
+    options:
+      - '`net`, the first line'
+      - text: '`host`, the most specific match'
+        correct: true
+      - 'Both, joined with a comma'
+      - 'nginx refuses overlapping networks'
+    explain: 'A single address is a /32, more specific than the /24.'
+
+  - id: e-geo-proxy
+    question: 'A geo block has `proxy 192.0.2.1;`. A request from 198.51.100.5 carries `X-Forwarded-For: 203.0.113.9`. Which address does geo look up?'
+    options:
+      - '203.0.113.9'
+      - text: '198.51.100.5'
+        correct: true
+      - '192.0.2.1'
+      - '255.255.255.255'
+    explain: 'Only requests from a trusted address have their X-Forwarded-For used.'
+
+  - id: e-geoip
+    question: 'Which statement about the GeoIP module in nginx 1.31.8 from nginx.org is true?'
+    options:
+      - 'It is built in and needs no configuration'
+      - text: 'It is a dynamic module loaded with `load_module`, reads MMDB databases since 1.31.7, and opens its database when the configuration loads'
+        correct: true
+      - 'It downloads MaxMind databases by itself'
+      - 'It only reads the DAT format'
+    explain: 'A missing database fails `nginx -t`. The stream module has its own GeoIP module.'
+
+  - id: e-split
+    question: 'Why does `split_clients "${cookie_vid}exp7" $v { 10% b; * a; }` keep each visitor in one group?'
+    options:
+      - 'nginx stores each visitor''s group in shared memory'
+      - text: 'The group is a slice of a MurmurHash2 of the key, and the same key always hashes the same'
+        correct: true
+      - 'It sets a cookie of its own'
+      - 'It is random per request'
+    explain: 'Change the salt, `exp7`, to reshuffle for the next experiment.'
+
+  - id: e-userid
+    question: 'With `userid on;`, a browser sends a valid ID cookie. What does nginx do?'
+    options:
+      - 'Sends a new cookie with a new ID'
+      - text: 'Sends no Set-Cookie; `$uid_got` holds the ID and `$uid_set` is empty'
+        correct: true
+      - 'Sends the same cookie back with a new expiry'
+      - 'Logs an error'
+    explain: 'A new cookie goes out only for a missing or bad cookie, one without the current `userid_mark`, or when `$uid_reset` is set.'
+
+  - id: e-json
+    question: '`json_set $plan $http_x_account plan;` and the header is `{"plan":"pro","id":5` (cut off). What is `$plan`?'
+    options:
+      - '`pro`'
+      - text: 'Not found: the document is not valid and complete, so nothing is extracted from it'
+        correct: true
+      - '`{"plan":"pro"`'
+      - 'nginx answers 400'
+    explain: 'From the json module page (1.31.5).'
+
+  - id: e-json-body
+    question: 'What does `client_body_early_read $is_json;` (1.31.5) do when `$is_json` is `1`?'
+    options:
+      - 'Rejects bodies that are not JSON'
+      - text: 'Reads the request body right after the headers, so `$request_body` is there for `json_set`, `return` or a map'
+        correct: true
+      - 'Writes the body to a temporary file'
+      - 'Turns on gRPC streaming'
+    explain: 'Size the body buffer so the whole body stays in memory.'
+
+  - id: e-others
+    question: 'Which of these can change a lookup table while running, through a built-in API, with no reload?'
+    options:
+      - 'Open-source nginx'
+      - text: 'HAProxy, with `add map`, `set map` and `del map` on its Runtime API'
+        correct: true
+      - 'Traefik, with a map middleware'
+      - 'Caddy, with the map directive'
+    explain: 'NGINX Plus has a key-value store with an API; open-source nginx reloads.'
+
+  - id: e-cmd-header
+    kind: command
+    question: 'Request `http://example.test/` with curl so that `$http_x_trace_id` is `7`.'
+    accept:
+      - "curl -H 'X-Trace-Id: 7' http://example.test/"
+    pattern: '^curl( -[a-zA-Z]+)* -H (''[Xx]-[Tt]race-[Ii]d: ?7''|"[Xx]-[Tt]race-[Ii]d: ?7") http://example\.test/?$'
+    explain: 'Header names are case-insensitive; nginx lowercases them for the variable.'
+
+  - id: e-cmd-interface
+    kind: command
+    question: 'Request `http://example.test/` with curl from the source address 127.0.0.5, so geo sees that address.'
+    accept:
+      - curl --interface 127.0.0.5 http://example.test/
+    pattern: '^curl( -[a-zA-Z]+)* --interface 127\.0\.0\.5 http://example\.test/?$'
+    explain: 'All of 127.0.0.0/8 is on the loopback interface, so any of those addresses can be a client.'
+
+practical:
+  intro: |
+    The practical starts from the stock configuration, and its tasks share one nginx: a file one task leaves broken makes `sudo nginx -t` fail for all of them, and the message names the file. Reload after each task.
+  tasks:
+    - id: p-redirects
+      title: A table and a pattern
+      goal: |
+        `/etc/nginx/maps/exam-moved.map` holds a table of moved pages. Make `www.example.test` redirect, with status 301, every path in that table to its new path, and every `/blog/SLUG`, where SLUG is lowercase letters, digits and dashes, to `/articles/SLUG`. Do both with one `map`, in `/etc/nginx/conf.d/exam-moved.conf`, that includes the table. Every other path answers 200 with `page PATH`. Reload.
+      setup: |
+        sudo mkdir -p /etc/nginx/maps
+        printf '/old-shop       /shop;\n/contact.html   /contact;\n' | sudo tee /etc/nginx/maps/exam-moved.map > /dev/null
+      hints:
+        - '`include /etc/nginx/maps/exam-moved.map;` and a line `~^/blog/(?<slug>[a-z0-9-]+)$  /articles/$slug;` in the same map.'
+        - 'A predicate location on the map variable, beside `location /`, sends the redirect.'
+      checks:
+        - name: /old-shop redirects to /shop
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' http://www.example.test/old-shop 2>&1
+          expect: 301 http://www.example.test/shop
+          within: 30
+        - name: /contact.html redirects to /contact
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' http://www.example.test/contact.html 2>&1
+          expect: 301 http://www.example.test/contact
+        - name: /blog/hello-2026 redirects to /articles/hello-2026
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' http://www.example.test/blog/hello-2026 2>&1
+          expect: 301 http://www.example.test/articles/hello-2026
+        - name: /blog/a/b and /about are pages
+          run: curl -sS -m 10 http://www.example.test/blog/a/b 2>&1 | head -c 100; curl -sS -m 10 http://www.example.test/about 2>&1 | head -c 100
+          expect: |
+            page /blog/a/b
+            page /about
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-moved.conf > /dev/null <<'EOF'
+        map $uri $exam_moved_to {
+            include /etc/nginx/maps/exam-moved.map;
+            ~^/blog/(?<slug>[a-z0-9-]+)$  /articles/$slug;
+        }
+
+        server {
+            listen 80;
+            server_name www.example.test;
+            default_type text/plain;
+
+            location $exam_moved_to {
+                return 301 $exam_moved_to;
+            }
+            location / {
+                return 200 "page $uri\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-networks
+      title: Networks behind two proxies
+      goal: |
+        Requests reach `admin.example.test` through up to two proxies of yours, 127.0.0.1 and 127.0.0.2, which add `X-Forwarded-For`. Write `/etc/nginx/conf.d/exam-networks.conf` with a `geo` block that finds the client's address past both proxies, and a server whose `/` answers `net=NAME`: `office` for 198.51.100.0/24, `partner` for 192.0.2.0/24, and `public` for everything else. Requests from any other address must be judged by that address alone. Reload.
+      hints:
+        - 'Two `proxy` lines and `proxy_recursive;` walk past every trusted address in the header.'
+        - 'Test from another address with `curl --interface 127.0.0.3`.'
+      checks:
+        - name: From 127.0.0.1, 198.51.100.4 is office
+          run: "curl -sS -m 10 -H 'X-Forwarded-For: 198.51.100.4' http://admin.example.test/ 2>&1 | head -c 100"
+          expect: net=office
+          within: 30
+        - name: Past the second proxy, 192.0.2.9 is partner
+          run: "curl -sS -m 10 -H 'X-Forwarded-For: 192.0.2.9, 127.0.0.2' http://admin.example.test/ 2>&1 | head -c 100"
+          expect: net=partner
+        - name: From 127.0.0.2 directly, 198.51.100.4 is office
+          run: "curl -sS -m 10 --interface 127.0.0.2 -H 'X-Forwarded-For: 198.51.100.4' http://admin.example.test/ 2>&1 | head -c 100"
+          expect: net=office
+        - name: From 127.0.0.3 the header is ignored
+          run: "curl -sS -m 10 --interface 127.0.0.3 -H 'X-Forwarded-For: 198.51.100.4' http://admin.example.test/ 2>&1 | head -c 100"
+          expect: net=public
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-networks.conf > /dev/null <<'EOF'
+        geo $exam_net {
+            default          public;
+            proxy            127.0.0.1;
+            proxy            127.0.0.2;
+            proxy_recursive;
+            198.51.100.0/24  office;
+            192.0.2.0/24     partner;
+        }
+
+        server {
+            listen 80;
+            server_name admin.example.test;
+            default_type text/plain;
+
+            location / {
+                return 200 "net=$exam_net\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-experiment
+      title: One visitor, one variant
+      goal: |
+        Run an experiment on `shop.example.test`, in `/etc/nginx/conf.d/exam-experiment.conf`. Give every browser without one a session cookie named `sid` (no expiry), with path `/`, hidden from JavaScript. Split visitors by that ID, half `blue` and half `green`, so that a visitor keeps its variant from its very first request on, and have `/` answer `variant=VARIANT`. Reload.
+      hints:
+        - '`userid on; userid_name sid; userid_flags httponly;` and no `userid_expires`.'
+        - 'On the first request the ID is in `$uid_set`, later in `$uid_got`, in the same `sid=HEX` form: key the split on `"${uid_got}${uid_set}"`.'
+      checks:
+        - name: The first request and the next two with its cookie give one variant
+          run: |
+            out=$(curl -sS -m 10 -D - http://shop.example.test/ 2>&1 | tr -d '\r'); c=$(printf '%s\n' "$out" | sed -n 's/^[Ss]et-[Cc]ookie: \(sid=[^;]*\);.*/\1/p'); v1=$(printf '%s\n' "$out" | grep '^variant='); v2=$(curl -sS -m 10 -b "$c" http://shop.example.test/ 2>&1); v3=$(curl -sS -m 10 -b "$c" http://shop.example.test/ 2>&1); if [ -n "$c" ] && [ -n "$v1" ] && [ "$v1" = "$v2" ] && [ "$v2" = "$v3" ]; then echo stable; else echo "cookie=[$c] first=[$v1] then=[$v2] [$v3]"; fi
+          expect: stable
+          within: 30
+        - name: New visitors see both variants
+          run: for i in $(seq 40); do curl -sS -m 10 http://shop.example.test/ 2>&1 | head -c 50; done | sort -u
+          expect: |
+            variant=blue
+            variant=green
+        - name: The cookie is a session cookie for / and httponly
+          run: |
+            curl -sS -m 10 -D - -o /dev/null http://shop.example.test/ 2>&1 | tr -d '\r' | grep -i '^set-cookie:' | sed 's#sid=[A-Za-z0-9+/]\{22\}==#sid=ID#' | tr 'A-Z' 'a-z'
+          expect: "set-cookie: sid=id; path=/; httponly"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-experiment.conf > /dev/null <<'EOF'
+        split_clients "${uid_got}${uid_set}" $exam_variant {
+            50%   blue;
+            *     green;
+        }
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+            default_type text/plain;
+
+            userid        on;
+            userid_name   sid;
+            userid_flags  httponly;
+
+            location / {
+                return 200 "variant=$exam_variant\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

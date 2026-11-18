@@ -1,0 +1,519 @@
+id: sharded-url-shortener-exam
+title: "[[sharded-url-shortener]] exam: Capstone: a sharded URL shortener"
+intro: |
+  This capstone's lessons size a URL shortener from a budget, shard its store and route by the code,
+  front it with a cache and a rate limiter, and prove it fails in slices when a shard dies. The
+  practical part rebuilds the measured labs: route 300 codes and prove each lives on exactly one shard,
+  show the cache touches the backend once per distinct code, then kill a shard and prove the survivors
+  keep serving.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-unique-forever
+    question: 'Why is "the short code is unique forever" a stronger requirement than "no two codes collide right now"?'
+    options:
+      - text: 'A code once issued can never be reused even after its URL is deleted, because an old link in an old email must keep pointing where it always did; uniqueness has to hold across all of time, not just among live records'
+        correct: true
+      - 'It is the same requirement stated twice; forever just means the current table has no duplicates'
+      - 'It means codes must be globally unique across every URL shortener on the internet, not just yours'
+      - 'It only matters for the first year, after which old links expire and codes can be recycled'
+    explain: 'Collision-free right now is about the codes that exist this instant. Unique forever adds the time axis: a freed code must not be handed out again, or a stale link carrying it redirects somewhere new. That is why a forward-only counter is attractive -- it cannot reissue a value.'
+
+  - id: e-counter-tradeoff
+    question: 'The design generates codes from a monotonic counter encoded in base62. What are the two costs of that choice, versus hashing the URL?'
+    options:
+      - text: 'It needs a counter that increases across all nodes (a coordination problem, usually solved by handing each node a block of IDs), and the codes are enumerable, so private URLs need the counter scrambled before encoding'
+        correct: true
+      - 'It collides more often than a hash and cannot deduplicate identical URLs, so every write costs a re-hash'
+      - 'It makes codes longer than a hash would, wasting key space'
+      - 'It requires a full table scan on every write to find the next free number'
+    explain: 'A counter never collides and is dense, but it must advance across every node, so you allocate blocks to touch the coordinator rarely. And consecutive counts encode to near-consecutive codes, so the space is walkable -- fine for public links, a leak for private ones, which is why you scramble the number before base62.'
+
+  - id: e-why-seven
+    question: 'The design uses a seven-character base62 code. In an interview, what is the right justification?'
+    options:
+      - text: 'The ten-year total is about 365 billion codes; 62^6 is only ~56.8 billion (too few) and 62^7 is ~3.5 trillion (plenty), so the budget forces seven -- the length is derived, not chosen'
+        correct: true
+      - 'Seven characters is the industry-standard length that all shorteners use'
+      - 'Seven is short enough to type and odd lengths hash more evenly than even ones'
+      - 'Seven leaves room for a checksum character, which is why it is not six'
+    explain: 'The move that scores is deriving the length from an earlier number. Issue 100M a day for ten years and you need room for 365 billion codes; six give ~56.8 billion and run out in under two years, seven give ~3.5 trillion. The answer to "why seven" is arithmetic, not taste.'
+
+  - id: e-reads-drive-cache
+    question: 'The budget shows ~1,157 write QPS and ~115,740 read QPS. Which number drives which architectural choice?'
+    options:
+      - text: 'The 100x read load is why a read-through cache fronts the store (one node cannot serve 115k reads/s), while the modest write load is why writes can go straight to a sharded store without their own cache'
+        correct: true
+      - 'The write QPS drives the cache and the read QPS drives the sharding, because writes are the expensive operation'
+      - 'Both numbers are too small to matter; the architecture is driven entirely by storage'
+      - 'The read QPS drives the rate limiter, since reads are what must be throttled'
+    explain: 'Reads outnumber writes 100 to 1, and 115k reads a second is far past a single store node, so a cache is the direct consequence of that ratio. Writes at ~1,157/s are comfortable for a sharded store; they need a rate limiter, not a cache. Storage in the terabytes is the separate number that forces sharding.'
+
+  - id: e-hash-codes
+    question: 'One scheme hashes the long URL and takes the first few base62 characters as the code. What does it trade away?'
+    options:
+      - text: 'It deduplicates identical URLs for free and is stateless, but it collides: two different URLs can hash to the same prefix, and as the table fills you must check on every write and re-hash with a salt on a hit'
+        correct: true
+      - 'It never collides but needs a shared counter, so it has a coordination cost'
+      - 'It produces enumerable codes, so private URLs are walkable'
+      - 'It cannot be sharded, because a hash code has no owning shard'
+    explain: 'Hashing is deterministic, so the same URL always hashes to the same code -- free dedupe. The price is collisions rising with how full the space is, the birthday problem turning into write latency as you re-hash on each hit.'
+
+  - id: e-random-codes
+    question: 'Another scheme picks seven random base62 characters as the code. What is its cost, versus the counter?'
+    options:
+      - text: 'You cannot know a random code is free without asking the store, so every write is a read-then-write against a uniqueness index, and near a full space you retry on collision -- random is a hash without the free dedupe or determinism'
+        correct: true
+      - 'It needs a shared counter, so it has the counter''s coordination cost'
+      - 'It produces consecutive codes, so the space is enumerable'
+      - 'It deduplicates identical URLs, which wastes writes on repeats'
+    explain: 'Random codes are unguessable and need no coordinator, but there is nothing that knows a random code is unused, so each write checks the store first. That is a read-then-write with collision retries, and no determinism means identical URLs get different codes.'
+
+  - id: e-why-shard
+    question: 'The budget showed storage growing into the terabytes. Why shard across nodes rather than move to one bigger disk?'
+    options:
+      - text: 'A bigger disk runs out again and leaves one machine whose death takes all the data with it; sharding adds capacity by adding nodes and localises a failure to one shard''s slice of the codes'
+        correct: true
+      - 'Sharding is faster per lookup than a single large disk, so each read completes sooner'
+      - 'A single disk cannot store base62 codes, which require a distributed index'
+      - 'Sharding removes the need for a cache by spreading reads evenly'
+    explain: 'Vertical growth hits a ceiling and concentrates risk. Sharding solves both -- three nodes hold three times the data, and a dead shard removes only its slice of codes while the others keep serving. A single lookup is not inherently faster, and sharding does not replace the cache.'
+
+  - id: e-pure-router
+    question: 'A read and a write for the same code both reach the same shard with no shared lookup table. How?'
+    options:
+      - text: 'The owner is a pure function of the code -- hash(code) mod shards -- so any process that holds the code and the shard count computes the same owner, write and read alike'
+        correct: true
+      - 'The write records which shard it used in a central map that the read consults first'
+      - 'Redis replicates every key to all shards, so any shard can answer any read'
+      - 'The router keeps the last write''s shard in memory and reuses it for the matching read'
+    explain: 'Placement is a pure function: the same code and shard count always yield the same index, so the write puts the value where the read will look, with no coordinator or replicated map. If keys were replicated to all shards there would be no partition and no capacity win.'
+
+  - id: e-copies-invariant
+    question: 'The shard lab asserts copies=1 for all 300 codes rather than checking that c7 is on shard2. Why that invariant?'
+    options:
+      - text: 'A correct partition puts each code on exactly one shard -- never zero (lost) and never two (overlap); which specific shard a code hashes to is a meaningless hash accident, so the stable property to assert is the count of copies'
+        correct: true
+      - 'assert-evidence cannot compare a code to a shard name, only count numeric fields'
+      - 'The shard a code lands on changes randomly each run, so only counts are stable'
+      - 'copies=1 is faster to assert than a specific placement'
+    explain: 'Sharding is correct when it is a true partition: every code on exactly one shard. copies=0 means lost, copies=2 means overlap -- both bugs. The exact shard for c7 is a deterministic but arbitrary hash output that proves nothing; the hash is deterministic, not random.'
+
+  - id: e-cache-count
+    question: 'A workload reads 20 distinct codes 10 times each, 200 reads in all, through a cache-aside layer starting empty. How many reads reach the backend, and why is the count stable regardless of order?'
+    options:
+      - text: 'Exactly 20 -- one per distinct code. Whichever read touches a code first is the only miss; it fills the cache and every later read of that code is a hit, so the backend count equals the number of distinct codes no matter the interleaving'
+        correct: true
+      - '200, because cache-aside checks the backend on every read to stay consistent'
+      - 'Somewhere between 20 and 200, depending on how the reads interleave'
+      - '10, because each code is read 10 times and the cache batches them'
+    explain: 'Cache-aside reads the backend only on a miss, and a code can miss at most once before it is cached, so the backend is touched once per distinct code. The order changes which read of a code pays the cost, never how many do, which is why the count is the invariant and the timing is not.'
+
+  - id: e-limiter-split
+    question: 'Writes are rate-limited to 10 per fixed window and 25 creates are driven at it with the window held open. Why is the result exactly 10 served and 15 refused on every run?'
+    options:
+      - text: 'Atomic INCR serialises the 25 requests into values 1..25 in one order however they race; the first 10 are within the limit and served, the other 15 are over and refused -- the counts do not depend on timing'
+        correct: true
+      - 'The limiter serves requests round-robin, giving each client an equal share of the 10 slots'
+      - 'Redis drops the 11th through 25th requests before they reach the limiter'
+      - 'The split varies run to run; the test tolerates anything near 10 and 15'
+    explain: 'An atomic increment turns concurrent requests into a single serialised sequence of return values, so ten get values 1..10 and are served while fifteen get 11..25 and are refused, independent of timing. The 15 refusals are the write load the limiter removed.'
+
+  - id: e-cache-vs-limiter
+    question: 'Why does the design put a cache on the read path and a rate limiter on the write path, rather than one mechanism on both?'
+    options:
+      - text: 'They solve different problems: the cache absorbs the 100x read load so shards are not overwhelmed, and the limiter refuses abusive writes so one client cannot burn the shared ID space and write capacity -- a cache does not protect writes and a limiter does not serve reads'
+        correct: true
+      - 'A rate limiter on reads would be faster, but caches are cheaper, so cost decides the placement'
+      - 'The cache and limiter are the same component configured two ways, placed once per path by convention'
+      - 'Writes cannot be cached and reads cannot be limited, by a property of HTTP'
+    explain: 'The read path''s problem is volume; a cache that serves hot codes is the fix. The write path''s problem is abuse of a shared, exhaustible ID space; the fix is to refuse excess writes cheaply with 429 before they do work. Each guard matches the pressure on its own path.'
+
+  - id: e-measure-not-trust
+    question: 'What makes measuring the cache and the limiter the point of the capstone lesson, rather than just wiring them up?'
+    options:
+      - text: 'A cache you cannot quantify is faith and a limiter you cannot quantify is a hope; the numbers that matter are how many reads the cache kept off the shards and how many writes the limiter refused, so you drive a known workload and count'
+        correct: true
+      - 'Wiring them up is impossible without first measuring the baseline latency'
+      - 'The numbers are needed only to tune Redis memory, not to prove the design'
+      - 'Measurement replaces the cache and limiter with a single counter'
+    explain: 'An interviewer means a measured fraction, not an adjective, by "the cache helps." Cache-aside touches the backend once per distinct code, so the hit fraction is the load removed; the limiter''s refusals are the write load removed. You prove both by counting, not by trusting.'
+
+  - id: e-partial-vs-total
+    question: 'A shard dies in the sharded store. Why is the result a partial failure rather than the total failure a single-node store would suffer?'
+    options:
+      - text: 'Each code lives on exactly one shard, so a dead shard removes only its slice of the key space; codes owned by surviving shards still hash to live nodes and keep serving'
+        correct: true
+      - 'The router detects the dead shard and replays its codes onto the survivors, so nothing is lost'
+      - 'Redis keeps a copy of every key on every shard, so any survivor can answer'
+      - 'A partial failure is just a total failure that recovers faster; there is no structural difference'
+    explain: 'Sharding partitions the key space, so a node holds one slice and its death removes exactly that slice. A single node holds everything, so its death is total. The router does not replay anything and the shards do not replicate -- the win is purely that the failure is confined.'
+
+  - id: e-four-invariants
+    question: 'The shard-down lab asserts surv_fail=0, dead_ok=0, surv_ok>=1, and dead_fail>=1. Why are all four needed to prove graceful degradation?'
+    options:
+      - text: 'surv_fail=0 shows the healthy parts work; dead_ok=0 shows the failure did not leak into healthy shards; surv_ok>=1 shows survivors served real traffic (not idle); dead_fail>=1 shows the shard is genuinely down so the other three mean something'
+        correct: true
+      - 'Only surv_fail=0 matters; the other three are redundant sanity checks with no bearing on the claim'
+      - 'They guard against the router crashing, which is the real failure being tested'
+      - 'Three of them assert timing and one asserts correctness, so together they bound latency'
+    explain: 'Each closes a hole a weaker test would leave: surv_ok>=1 rules out a vacuous pass where survivors served nothing, and dead_fail>=1 confirms the kill actually took. Graceful degradation is all four at once.'
+
+  - id: e-sharding-vs-replication
+    question: 'After the drill, the dead shard''s codes are still unreachable until the node returns. What mechanism would make even those codes keep serving, and how does it relate to sharding?'
+    options:
+      - text: 'Replicating each shard so a follower can answer when the leader dies; sharding bounds the blast radius to one slice, replication closes that remaining hole by giving the slice a standby'
+        correct: true
+      - 'Adding more shards, which eventually makes each shard small enough that losing one does not matter'
+      - 'Caching every code, so the cache answers for the dead shard indefinitely'
+      - 'Nothing can; once a shard is down its codes are unavailable by definition'
+    explain: 'Sharding and replication are orthogonal and complementary. Sharding splits the key space so a failure hits only one slice; the fix for the dead slice is a follower that serves its codes when the leader dies. More shards shrink each blast radius but never eliminate it.'
+
+  - id: e-capture-not-live
+    question: 'Why does the shard-down lab capture each read to evidence and assert invariants over the record, instead of checking the live store in the check?'
+    options:
+      - text: 'Whether a given read fails depends on the instant it runs relative to the kill, so a live check races the store and grades at random; capturing each read''s outcome as it happens makes a stable record to assert over'
+        correct: true
+      - 'The check cannot run docker commands, only read evidence files'
+      - 'Capturing is faster than reading the live store, so the check finishes in time'
+      - 'The evidence file is the only place Redis writes its results'
+    explain: 'A live observation of a timing-dependent failure grades on luck. The evidence contract records each outcome as it occurs and then asserts a stable invariant -- the same methodology every chaos drill in the course uses.'
+
+  - id: e-docker-stop-clean
+    question: 'The lab kills a shard with `docker stop shard1`. What does that do to a read routed to shard1, and why that kill?'
+    options:
+      - text: 'docker stop is a clean death: the container is gone and its name stops resolving on the network, so a read to it fails fast rather than hanging'
+        correct: true
+      - 'docker stop pauses the container, so reads to it block until it resumes'
+      - 'docker stop replicates shard1''s keys to the survivors before exiting'
+      - 'docker stop makes shard1 return stale data, which the reader cannot distinguish'
+    explain: 'An honest, clean death is what the test wants: the read to the dead shard fails fast, so the lab can distinguish a failed read from a slow one and assert that the dead shard''s codes genuinely failed.'
+
+  - id: e-storage-vs-ratio
+    question: 'Two separate budget numbers justify two separate pieces of the architecture. Which is which?'
+    options:
+      - text: 'The storage number (terabytes) forces sharding the store across nodes, and the read-to-write ratio (100 to 1) forces the cache in front -- they are independent numbers justifying independent choices'
+        correct: true
+      - 'The storage number forces the cache and the read ratio forces sharding'
+      - 'Both numbers force sharding; the cache is added only for latency'
+      - 'Neither number matters; the architecture is chosen by the code length'
+    explain: 'Storage in the terabytes is past one disk, so the store is sharded; reads at 115k/s are past one node, so a cache absorbs the hot codes. Each box in the design is forced by an earlier number, which is the discipline the capstone practises.'
+
+  - id: e-writes-need-limiter
+    question: 'Why does the write path get a rate limiter rather than a cache?'
+    options:
+      - text: 'The write path mints a code from a shared, exhaustible ID space, so an abusive client in a tight loop can burn that space and your write capacity; a limiter refuses the excess cheaply with 429 before any work, which a cache cannot do'
+        correct: true
+      - 'Writes are read far more often than reads, so caching them saves more'
+      - 'A cache on writes would duplicate every code onto two shards'
+      - 'Writes are already fast, so the limiter is only there for symmetry'
+    explain: 'A cache absorbs read volume; it does nothing against a write flood. The write path''s pressure is abuse of a shared ID space, so the right guard refuses excess writes before they consume the counter and the store.'
+
+  - id: e-private-scramble
+    question: 'The URLs in your shortener are private. What must you do to the counter before base62-encoding it, and why?'
+    options:
+      - text: 'Scramble the counter reversibly (a small Feistel or a fixed permutation) before encoding, because consecutive counts encode to near-consecutive codes, so a raw counter makes the space walkable -- given one code an attacker can guess its neighbours'
+        correct: true
+      - 'Pad the counter to seven digits, so every code is the same length and unguessable'
+      - 'Hash the counter with SHA-256, so the code is random and cannot collide'
+      - 'Nothing: base62 already makes consecutive counts unpredictable'
+    explain: 'A raw counter is dense and never collides, but it is enumerable: aZ4k9Qp hints that aZ4k9Qq exists. A reversible scramble before base62 keeps the density and the no-collision property while breaking the ordering, so private codes are unguessable.'
+
+  - id: e-qps-numbers
+    question: 'The budget gives ~1,157 write QPS and ~115,740 read QPS from 100M writes/day and a 100:1 read ratio. What do those two numbers say about one store node?'
+    options:
+      - text: 'One database node handles ~1,157 writes/s without noticing, but absolutely cannot serve ~115,740 reads/s, which is precisely why a cache exists in the design'
+        correct: true
+      - 'One node handles both comfortably, so neither a cache nor sharding is needed'
+      - 'One node handles the reads but not the writes, so the writes need the cache'
+      - 'Both are beyond one node, so every request must be sharded individually'
+    explain: 'Write QPS is 100,000,000 / 86,400 ~= 1,157, which one node absorbs. Read QPS is 100x that, ~115,740, far past one node -- the single ratio that is the reason a cache is in the design at all.'
+
+  - id: e-more-shards
+    question: 'Does adding more shards eventually make a node failure harmless?'
+    options:
+      - text: 'No: more shards shrink each node''s blast radius -- a thirtieth instead of a third -- but never remove it; the dead slice is always down until the node returns, and closing that last hole takes replication'
+        correct: true
+      - 'Yes: past about ten shards, losing one affects so few codes that it is harmless'
+      - 'Yes: enough shards means every code is copied onto several, so none is ever lost'
+      - 'No: more shards actually widen the blast radius, since there are more nodes to fail'
+    explain: 'Sharding bounds the failure, it does not eliminate it. Each extra shard makes a node''s slice smaller, but that slice is still down until the node is back. A follower per shard -- replication -- is what serves the dead slice.'
+
+  - id: e-base62
+    question: 'What does base62 encoding do in all three code-generation schemes?'
+    options:
+      - text: 'It encodes a number into the 62 digits 0-9A-Za-z so the code is as short as text can make it, packing more values into fewer characters than base10 or base16'
+        correct: true
+      - 'It encrypts the number so the code cannot be reversed to the counter'
+      - 'It hashes the URL into a fixed-length digest that never collides'
+      - 'It compresses the long URL into a seven-character string'
+    explain: 'Base62 is just a compact numeral system over 0-9A-Za-z; it turns a count or a hash value into a short string. It does not encrypt, hash or compress the URL -- the code is the number written densely.'
+
+  - id: e-cmd-net-shorten
+    kind: command
+    question: 'Create the Docker network `shorten` that the shards and the client share.'
+    accept:
+      - docker network create shorten
+    pattern: '^docker network create shorten$'
+    explain: 'The shards and the `app` client sit on one user-defined network so the client can reach each shard by name.'
+
+  - id: e-cmd-run-shard0
+    kind: command
+    question: 'Start shard 0: a detached Redis named `shard0` on network `shorten`, from `redis:7-alpine`.'
+    accept:
+      - docker run -d --name shard0 --network shorten redis:7-alpine
+    pattern: '^docker run -d --name shard0 --network shorten redis:7-alpine$'
+    explain: 'Each shard is a plain Redis holding its slice of the code-to-URL mapping; -d returns so the next shard can start.'
+
+  - id: e-cmd-run-app
+    kind: command
+    question: 'Start the client container `app` on network `shorten` from `redis:7-alpine`, kept alive so you can exec into it.'
+    accept:
+      - docker run -d --name app --network shorten redis:7-alpine tail -f /dev/null
+    pattern: '^docker run -d --name app --network shorten redis:7-alpine tail -f /dev/null$'
+    explain: 'The client carries redis-cli but runs no server, so `tail -f /dev/null` keeps it alive while the lab drives the shards through it.'
+
+  - id: e-cmd-wait-shard
+    kind: command
+    question: 'Wait up to 30 seconds for shard 0 to answer PING from the client `app`, polling rather than sleeping.'
+    accept:
+      - wait-for --timeout 30 -- docker exec app redis-cli -h shard0 PING
+      - 'wait-for "docker exec app redis-cli -h shard0 PING" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec app redis-cli -h shard0 PING|"docker exec app redis-cli -h shard0 PING" --timeout 30)$'
+    explain: 'A fixed sleep is a bet on startup time that loses under load; wait-for polls until shard0 answers and fails loudly if it never does.'
+
+  - id: e-cmd-set-code
+    kind: command
+    question: 'From the client, write code `aZ4k9Qp` on `shard0` with the value `https://example.com/a/very/long/path`.'
+    accept:
+      - docker exec app redis-cli -h shard0 SET aZ4k9Qp https://example.com/a/very/long/path
+    pattern: '^docker exec app redis-cli -h shard0 SET aZ4k9Qp https://example\.com/a/very/long/path$'
+    explain: 'A write encodes the long URL under its code on the owning shard; the matching read computes the same owner and fetches from there.'
+
+  - id: e-cmd-exists-code
+    kind: command
+    question: 'Check whether code `aZ4k9Qp` exists on `shard0`, as the partition proof does for every shard.'
+    accept:
+      - docker exec app redis-cli -h shard0 EXISTS aZ4k9Qp
+    pattern: '^docker exec app redis-cli -h shard0 EXISTS aZ4k9Qp$'
+    explain: 'EXISTS returns 1 on the owning shard and 0 everywhere else; summing it across all shards is how the lab asserts each code lives on exactly one.'
+
+  - id: e-cmd-incr-window
+    kind: command
+    question: 'From the client, run the fixed-window limiter''s step: increment the counter `window` on the `cache` Redis.'
+    accept:
+      - docker exec app redis-cli -h cache INCR window
+    pattern: '^docker exec app redis-cli -h cache INCR window$'
+    explain: 'The atomic INCR serialises the burst into one order; a returned value past the limit is refused with 429 before a code is minted.'
+
+  - id: e-cmd-stop-shard
+    kind: command
+    question: 'Kill one shard cleanly for the failure drill: stop `shard1`.'
+    accept:
+      - docker stop shard1
+    pattern: '^docker stop shard1$'
+    explain: 'docker stop is a clean death: the container is gone and its name stops resolving, so a read routed to it fails fast rather than hanging.'
+
+  - id: e-cmd-writeqps
+    kind: command
+    question: 'Compute the write QPS for the budget: the integer floor of 100,000,000 writes over 86,400 seconds, with awk.'
+    accept:
+      - "awk 'BEGIN{print int(100000000/86400)}'"
+    pattern: "^awk 'BEGIN{print int\\(100000000/86400\\)}'$"
+    explain: 'int() floors the division, giving ~1,157 writes per second -- the number one store node handles without noticing.'
+
+  - id: e-cmd-rm-shards
+    kind: command
+    question: 'Tear down the shard lab: force-remove `shard0`, `shard1`, `shard2` and `app` in one command.'
+    accept:
+      - docker rm -f shard0 shard1 shard2 app
+    pattern: '^docker rm -f shard0 shard1 shard2 app$'
+    explain: 'One lab torn down before the next; -f removes each container even while it is running, and the network is removed after.'
+
+practical:
+  intro: |
+    Each task rebuilds a measured lab from the capstone -- three Redis shards and a client, with a cache
+    where the lesson used one -- and captures each routed read or write with `cap` so the checks assert a
+    stable invariant rather than racing the live containers.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-place-and-route
+      title: "Place every code on one shard and read it back through the router"
+      goal: |
+        The setup has built a docker network `shorten` with three Redis shards `shard0`, `shard1`,
+        `shard2` and a client container `app` that has `redis-cli`. The evidence file
+        `/tmp/evidence.jsonl` has been truncated and every shard flushed.
+
+        The router owns a code with the function `owner(code) = cksum(code) mod 3`. Write 300 codes named
+        `c0` through `c299`, each mapping to the URL `https://example.com/<i>`, routing each write to its
+        owning shard. Then read each code back through the same router.
+
+        For every code capture the event `placed` with fields: the `code`, the `shard` index it owned, a
+        flag `readback` that is 1 when the read returned exactly the URL the write stored and 0 otherwise,
+        and `copies`, the number of shards the code actually exists on (sum of `EXISTS` across all three).
+
+        Capture each result with `cap` so the checks assert stable invariants, not a live re-route.
+      hints:
+        - "The owner of a code: k=$(( $(printf '%s' \"$code\" | cksum | cut -d' ' -f1) % 3 )) -- a pure function, so write and read pick the same shard."
+        - "Write: docker exec app redis-cli -h shard$k SET \"$code\" \"$url\"; read: docker exec app redis-cli -h shard$k GET \"$code\"."
+        - "Count copies by summing EXISTS across all three shards; assert-evidence placed --where copies=1 --count 300 asserts every code is on exactly one shard."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f shard0 shard1 shard2 app >/dev/null 2>&1 || true
+        docker network rm shorten >/dev/null 2>&1 || true
+        docker network create shorten >/dev/null
+        for k in 0 1 2; do docker run -d --name shard$k --network shorten redis:7-alpine >/dev/null; done
+        docker run -d --name app --network shorten redis:7-alpine tail -f /dev/null >/dev/null
+        for k in 0 1 2; do wait-for --timeout 30 -- docker exec app redis-cli -h shard$k PING; done
+        for k in 0 1 2; do docker exec app redis-cli -h shard$k FLUSHALL >/dev/null; done
+      checks:
+        - name: "All 300 codes were placed"
+          run: assert-evidence placed --min 300 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "Every read reached the shard its write used (readback always 1)"
+          run: assert-evidence placed --where readback=0 --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "Every code lives on exactly one shard -- a true partition"
+          run: assert-evidence placed --where copies=1 --count 300 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        owner() { echo $(( $(printf '%s' "$1" | cksum | cut -d' ' -f1) % 3 )); }
+        for i in $(seq 0 299); do
+          code="c$i"; url="https://example.com/$i"
+          k=$(owner "$code")
+          docker exec app redis-cli -h shard$k SET "$code" "$url" >/dev/null
+          got=$(docker exec app redis-cli -h shard$k GET "$code")
+          if [ "$got" = "$url" ]; then hit=1; else hit=0; fi
+          present=0
+          for s in 0 1 2; do e=$(docker exec app redis-cli -h shard$s EXISTS "$code"); present=$((present + e)); done
+          cap placed code="$code" shard="$k" readback="$hit" copies="$present"
+        done
+
+    - id: p-cache-removes-load
+      title: "Prove the cache touches the backend once per distinct code"
+      goal: |
+        The setup has built a docker network `shorten` with a cache `cache`, three shards
+        `shard0..shard2`, and a client `app`, and has preloaded twenty codes `c0` through `c19` across the
+        shards. The cache starts empty and `/tmp/evidence.jsonl` is truncated.
+
+        Serve a read workload through a cache-aside layer and measure the backend load it removes. Do ten
+        passes over the twenty codes, 200 reads in all. For each read:
+
+        1. If the code is in the cache (`EXISTS` returns 1), serve it from cache and capture
+           `read src=cache`.
+        2. Otherwise it is a miss: read the owning shard (`owner(code) = cksum(code) mod 3`), set the value
+           into the cache, and capture `read src=backend`.
+
+        The invariant is that the backend is touched exactly once per distinct code -- twenty times -- and
+        every other read is served from the cache, whatever order the reads arrive in. Capture each read's
+        source with `cap` and assert the split.
+      hints:
+        - "Check the cache first: [ \"$(docker exec app redis-cli -h cache EXISTS \"$code\")\" = \"1\" ] is a hit."
+        - "On a miss, owner is k=$(( $(printf '%s' \"$code\" | cksum | cut -d' ' -f1) % 3 )); GET from shard$k and SET into cache."
+        - "Two nested loops -- 10 passes over c0..c19 -- give 200 reads; assert-evidence read --where src=backend --count 20 is the load-removed invariant."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f cache shard0 shard1 shard2 app >/dev/null 2>&1 || true
+        docker network rm shorten >/dev/null 2>&1 || true
+        docker network create shorten >/dev/null
+        docker run -d --name cache --network shorten redis:7-alpine >/dev/null
+        for k in 0 1 2; do docker run -d --name shard$k --network shorten redis:7-alpine >/dev/null; done
+        docker run -d --name app --network shorten redis:7-alpine tail -f /dev/null >/dev/null
+        for k in 0 1 2; do wait-for --timeout 30 -- docker exec app redis-cli -h shard$k PING; done
+        wait-for --timeout 30 -- docker exec app redis-cli -h cache PING
+        docker exec app redis-cli -h cache FLUSHALL >/dev/null
+        for i in $(seq 0 19); do
+          code="c$i"; k=$(( $(printf '%s' "$code" | cksum | cut -d' ' -f1) % 3 ))
+          docker exec app redis-cli -h shard$k SET "$code" "https://example.com/$i" >/dev/null
+        done
+      checks:
+        - name: "All 200 reads were served"
+          run: assert-evidence read --count 200 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The backend was touched exactly once per distinct code -- 20 reads"
+          run: assert-evidence read --where src=backend --count 20 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The cache served the other 180 reads -- the load it removed"
+          run: assert-evidence read --where src=cache --count 180 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        owner() { echo $(( $(printf '%s' "$1" | cksum | cut -d' ' -f1) % 3 )); }
+        for pass in $(seq 1 10); do
+          for i in $(seq 0 19); do
+            code="c$i"
+            if [ "$(docker exec app redis-cli -h cache EXISTS "$code")" = "1" ]; then
+              src=cache
+            else
+              k=$(owner "$code")
+              v=$(docker exec app redis-cli -h shard$k GET "$code")
+              docker exec app redis-cli -h cache SET "$code" "$v" >/dev/null
+              src=backend
+            fi
+            cap read code="$code" src="$src"
+          done
+        done
+
+    - id: p-graceful-shard-down
+      title: "Take a shard down and prove the survivors keep serving"
+      goal: |
+        The setup has built a docker network `shorten` with three Redis shards `shard0`, `shard1`,
+        `shard2` and a client `app`, loaded 300 codes `c0..c299` across the shards with
+        `owner(code) = cksum(code) mod 3`, and then stopped `shard1`. The evidence file
+        `/tmp/evidence.jsonl` is truncated.
+
+        With shard1 down, read all 300 codes back through the router. For each code compute its owning
+        shard `k`, read the value from `shard$k`, and decide `ok=1` if a non-empty value came back, else
+        `ok=0`. Capture the event `readq` with these fields for each code:
+
+        - `shard`: the owning shard index.
+        - `surv_fail`: 1 if the owner is a surviving shard (not 1) and the read failed, else 0.
+        - `surv_ok`: 1 if the owner is a surviving shard and the read served, else 0.
+        - `dead_ok`: 1 if the owner is the dead shard (1) and the read somehow served, else 0.
+        - `dead_fail`: 1 if the owner is the dead shard and the read failed, else 0.
+
+        Capture each read with `cap` and let the checks assert the invariants of graceful degradation.
+      hints:
+        - "Owner: k=$(( $(printf '%s' \"$code\" | cksum | cut -d' ' -f1) % 3 )); the dead shard is index 1."
+        - "A read to a stopped shard returns empty: v=$(docker exec app redis-cli -h shard$k GET \"$code\" 2>/dev/null); ok is [ -n \"$v\" ]."
+        - "assert-evidence readq --where surv_fail=1 --count 0 proves no surviving-shard read failed; --where surv_ok=1 --min 1 proves the service stayed up."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f shard0 shard1 shard2 app >/dev/null 2>&1 || true
+        docker network rm shorten >/dev/null 2>&1 || true
+        docker network create shorten >/dev/null
+        for k in 0 1 2; do docker run -d --name shard$k --network shorten redis:7-alpine >/dev/null; done
+        docker run -d --name app --network shorten redis:7-alpine tail -f /dev/null >/dev/null
+        for k in 0 1 2; do wait-for --timeout 30 -- docker exec app redis-cli -h shard$k PING; done
+        for i in $(seq 0 299); do
+          code="c$i"; k=$(( $(printf '%s' "$code" | cksum | cut -d' ' -f1) % 3 ))
+          docker exec app redis-cli -h shard$k SET "$code" "https://example.com/$i" >/dev/null
+        done
+        docker stop shard1 >/dev/null
+      checks:
+        - name: "No read to a surviving shard failed -- the service stayed up"
+          run: assert-evidence readq --where surv_fail=1 --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The dead shard served nothing -- the failure was isolated"
+          run: assert-evidence readq --where dead_ok=1 --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "Surviving shards actually served traffic -- not coincidentally idle"
+          run: assert-evidence readq --where surv_ok=1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The dead shard's codes really did fail -- the shard is genuinely down"
+          run: assert-evidence readq --where dead_fail=1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        owner() { echo $(( $(printf '%s' "$1" | cksum | cut -d' ' -f1) % 3 )); }
+        for i in $(seq 0 299); do
+          code="c$i"; k=$(owner "$code")
+          if [ "$k" = "1" ]; then down=1; else down=0; fi
+          v=$(docker exec app redis-cli -h shard$k GET "$code" 2>/dev/null)
+          if [ -n "$v" ]; then ok=1; else ok=0; fi
+          if [ "$down" = "0" ] && [ "$ok" = "0" ]; then sf=1; else sf=0; fi
+          if [ "$down" = "0" ] && [ "$ok" = "1" ]; then so=1; else so=0; fi
+          if [ "$down" = "1" ] && [ "$ok" = "1" ]; then dok=1; else dok=0; fi
+          if [ "$down" = "1" ] && [ "$ok" = "0" ]; then df=1; else df=0; fi
+          cap readq code="$code" shard="$k" surv_fail="$sf" surv_ok="$so" dead_ok="$dok" dead_fail="$df"
+        done

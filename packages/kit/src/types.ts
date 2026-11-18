@@ -240,7 +240,19 @@ export interface Module {
 }
 
 /** the logos the site can draw for a course; a new course adds its own here and in the web app's CourseIcon */
-export type CourseIcon = "docker" | "git" | "kafka" | "kubernetes" | "linux" | "postgresql" | "redis" | "rust" | "typescript"
+export type CourseIcon =
+  | "code"
+  | "docker"
+  | "git"
+  | "kafka"
+  | "kubernetes"
+  | "linux"
+  | "nginx"
+  | "postgresql"
+  | "redis"
+  | "rust"
+  | "system-design"
+  | "typescript"
 
 export interface Course {
   id: string

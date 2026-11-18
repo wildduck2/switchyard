@@ -1,0 +1,410 @@
+id: choosing-a-web-server-or-proxy-exam
+title: "[[choosing-a-web-server-or-proxy]] exam: Choosing a web server or proxy"
+intro: |
+  The theory part draws 15 of a pool of 20 questions on choosing by job (files, proxying, load balancing at layer 4 and 7, gateways, caching, automatic TLS, Kubernetes, meshes and the edge), the factors that decide (features and where they are open source, operations, ecosystem, security, licences and vendors), measuring several servers honestly, reading W3Techs and Netcraft, and migrating with two servers side by side. The practical part asks you to build a layer 4 balancer with a backup on nginx's stream module, hand a name's HTTPS to Caddy with a Pebble certificate while nginx keeps port 80, and send a share of signed-in users to a new server with split_clients.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-passive
+    question: "nginx's stream module balances three TCP servers, and one of them stops. How does open-source nginx find out?"
+    options:
+      - "It connects to each server every few seconds"
+      - text: "A client's connection is sent to it and fails; nginx then keeps the server out for `fail_timeout`"
+        correct: true
+      - "The server sends nginx a message as it stops"
+      - "It never finds out, and clients get errors"
+    explain: "Passive checks: the clients are the probes. HAProxy, Caddy, Traefik and Envoy send their own checks in their open-source editions."
+
+  - id: e-files
+    question: "Which of these serve a folder of static files themselves? Choose all that apply."
+    options:
+      - text: "nginx"
+        correct: true
+      - text: "Apache httpd"
+        correct: true
+      - text: "Caddy"
+        correct: true
+      - "HAProxy"
+      - "Envoy"
+    explain: "HAProxy, Traefik and Envoy have no file server; put a web server or object storage behind them."
+
+  - id: e-cache-job
+    question: "Caching is the whole job: complicated rules, and content purged by tag when it changes. What fits best?"
+    options:
+      - "Traefik"
+      - "HAProxy's small RAM cache"
+      - text: "Varnish (Vinyl Cache)"
+        correct: true
+      - "Envoy's cache filter"
+    explain: "nginx's proxy cache is the pick when caching is one of the proxy's jobs; a dedicated cache when it is the job."
+
+  - id: e-mesh
+    question: "A team adopts Istio. Who chooses the data plane proxy?"
+    options:
+      - "The team, between nginx and Envoy"
+      - text: "The mesh: its control plane programs its own proxy, Envoy for Istio, over xDS"
+        correct: true
+      - "The cloud provider"
+      - "Kubernetes, through the Gateway API"
+    explain: "Compare meshes for their control plane, security model and operations; the proxy comes with the mesh."
+
+  - id: e-l4-pick
+    question: "Load balancing at layer 4 is the whole job, back ends come and go, and a dead server must be found before a client is sent to it. Which open-source pick fits best?"
+    options:
+      - text: "HAProxy"
+        correct: true
+      - "nginx's stream module"
+      - "Caddy without plugins"
+      - "Apache httpd"
+    explain: "Active checks and a runtime API in the open-source edition. nginx fits when the balancer also does its other jobs and passive checks are acceptable."
+
+  - id: e-plus-gap
+    question: "Which feature is NGINX Plus only in the nginx family, but open source in HAProxy, Caddy, Traefik and Envoy?"
+    options:
+      - "Sticky sessions by cookie"
+      - text: "Active health checks (`health_check`)"
+        correct: true
+      - "HTTP/3"
+      - "TCP proxying"
+    explain: "`sticky` has been open source since 1.29.6; `health_check` is still Plus only."
+
+  - id: e-sick
+    question: "app2's `/health` answers 503, but it still answers `/` normally. Open-source nginx balances `/` over app1 and app2. What happens?"
+    options:
+      - "nginx takes app2 out at once"
+      - text: "nginx keeps sending requests to app2: it never asks `/health`, and app2's answers to real requests do not fail"
+        correct: true
+      - "nginx answers 503 for every request"
+      - "nginx sends only health checks to app2"
+    explain: "Passive checks see only failed requests. Caddy's `health_uri` would take app2 out."
+
+  - id: e-licence
+    question: "Which statement about licences and vendors is true?"
+    options:
+      - "HAProxy is MIT licensed and sold by Traefik Labs"
+      - text: "HAProxy is GPL version 2; HAProxy Technologies employs most of its core developers and sells HAProxy Enterprise"
+        correct: true
+      - "nginx is GPL; F5 sells NGINX Plus under the same licence"
+      - "Envoy is owned by one company that sells it"
+    explain: "nginx is 2-clause BSD (F5), Caddy and Envoy Apache 2.0, Traefik MIT (Traefik Labs)."
+
+  - id: e-threads
+    question: "Before comparing nginx and Caddy on the node, the lesson set `worker_processes 1` and started Caddy with `GOMAXPROCS=1`. Why?"
+    options:
+      - "Both are faster with one thread"
+      - text: "So each gets the same share of CPU; with the defaults, each takes a different number of threads and the setting is measured instead of the server"
+        correct: true
+      - "The node allows only one thread per process"
+      - "h2load cannot measure more than one thread"
+    explain: "`worker_processes auto` follows the host's CPUs and Go follows the cgroup quota; set both."
+
+  - id: e-baseline
+    question: "nginx, Caddy, HAProxy and Traefik in front of labapp all deliver about the rate of labapp alone. What do you compare instead?"
+    options:
+      - "Nothing: they are equally good proxies"
+      - text: "The CPU time each proxy used for the same requests: the rate measures the back end, the CPU time the proxy's cost"
+        correct: true
+      - "The best of three runs of each"
+      - "Their memory at idle"
+    explain: "A proxy cannot deliver more than its back end serves; what it costs to do so is what differs."
+
+  - id: e-closed
+    question: "h2load runs with `-c 20`. What kind of load is that, and what does it not tell you?"
+    options:
+      - text: "A closed load: each connection waits for an answer before the next request, so it measures throughput at that concurrency, not how long users wait when they keep arriving"
+        correct: true
+      - "An open load: it measures latency under a fixed arrival rate"
+      - "A closed load that measures latency exactly"
+      - "An open load limited to 20 requests a second"
+    explain: "Open-load tools such as wrk2, oha or k6 send at a set rate whatever happens; none is on the node."
+
+  - id: e-data
+    question: "A run of 20,000 requests for a 1,024-byte file reports 20,000 succeeded, 0 failed, and 12,300,000 bytes of data. What is wrong?"
+    options:
+      - "Nothing: no request failed"
+      - text: "The answers were not the file: h2load counts any 2xx or 3xx as succeeded, and the bytes should be 20,480,000"
+        correct: true
+      - "The file was compressed"
+      - "h2load counts headers in the data"
+    explain: "Check the byte total before the rate; a default server's page or a redirect also succeeds."
+
+  - id: e-cloudflare
+    question: "Between 1 September and 1 October 2026 Cloudflare passed nginx in W3Techs' web server table. What does that mean?"
+    options:
+      - "Sites replaced nginx with Cloudflare's server software"
+      - text: "More sites in the sample answer with Cloudflare's header at the front; many of them still run nginx at the origin behind it"
+        correct: true
+      - "nginx lost a third of its installations"
+      - "W3Techs stopped counting nginx"
+    explain: "Surveys see the server that answers at the front. That is the Cloudflare effect."
+
+  - id: e-measures
+    question: "In Netcraft's July 2026 survey nginx has 43.92% of web-facing computers, while Cloudflare leads among active sites. Why can both be true?"
+    options:
+      - text: "They count different units: a CDN answers for many sites from comparatively few machines, while nginx runs on millions of machines, many behind CDNs"
+        correct: true
+      - "One of them is a misprint"
+      - "Active sites are counted only in North America"
+      - "Cloudflare's machines run nginx"
+    explain: "Sites, active sites, top sites, domains and computers are different measures; compare a source only with its own history."
+
+  - id: e-invisible
+    question: "Why does HAProxy appear in no row of W3Techs' web server table, while Envoy does?"
+    options:
+      - "HAProxy blocks survey robots"
+      - text: "HAProxy adds no Server header and passes the back end's; Envoy overwrites it with `envoy` by default"
+        correct: true
+      - "Envoy is used on more sites than HAProxy"
+      - "W3Techs counts only CNCF projects"
+    explain: "Behind HAProxy, a survey counts whatever runs behind it."
+
+  - id: e-split-key
+    question: "A migration sends 30% of users to a new server with `split_clients $request_id $pool { 30% new_pool; * old_pool; }`. What goes wrong for a signed-in user?"
+    options:
+      - text: "Each request is a new draw, so the user goes back and forth between old and new"
+        correct: true
+      - "The user never reaches the new server"
+      - "nginx refuses `$request_id` in split_clients"
+      - "Nothing; `$request_id` is the same for a whole session"
+    explain: "Key the split on something stable, such as a user ID cookie, with the address as a fallback."
+
+  - id: e-ramp
+    question: "`split_clients \"${key}move-1\" $pool { 30% new_pool; * old_pool; }` becomes `60% new_pool;`. Which users change sides?"
+    options:
+      - text: "Only users moving from old to new; nobody moves back, since the new side keeps the bottom of the hash range"
+        correct: true
+      - "About half of everyone, both ways"
+      - "Everyone, since the hash changes"
+      - "Nobody until the salt changes"
+    explain: "List the new side first and keep the salt during a migration."
+
+  - id: e-alb
+    question: "An ALB sends weight 90 to the old target group and 10 to a new one whose targets all fail their health checks. What happens to that 10%?"
+    options:
+      - "It goes to the old group"
+      - text: "It fails: the ALB does not automatically fail over between weighted target groups"
+        correct: true
+      - "The ALB sets the weight to 0"
+      - "CloudFront answers it from cache"
+    explain: "Watch the new side per group, and set its weight back by hand."
+
+  - id: e-gomaxprocs
+    kind: command
+    question: "Start Caddy with `~/lab/bench/Caddyfile`, running Go code on at most one thread at a time, the way the measuring lesson did."
+    accept:
+      - GOMAXPROCS=1 nlab start caddy ~/lab/bench/Caddyfile
+      - GOMAXPROCS=1 nlab start caddy /home/learner/lab/bench/Caddyfile
+    pattern: '^GOMAXPROCS=1 nlab start caddy (~|/home/learner)/lab/bench/Caddyfile$'
+    placeholder: GOMAXPROCS=...
+
+  - id: e-quota
+    kind: command
+    question: "Print the node's CPU quota and period from its cgroup."
+    accept:
+      - cat /sys/fs/cgroup/cpu.max
+    pattern: '^cat /sys/fs/cgroup/cpu\.max$'
+    placeholder: cat ...
+
+practical:
+  intro: |
+    Starting the practical part starts `app1`, `app2` and `app3` on 127.0.0.1:8081-8083, the TCP echo servers `tcp1` to `tcp3` on 127.0.0.1:9101-9103, Pebble with its DNS (`https://localhost:14000/dir`, root of its API certificate in `/etc/nlab/pebble/pebble.minica.pem`), and HAProxy on 127.0.0.1:8280 balancing app2 and app3, which adds `X-Side: new` to every answer. `nginx.conf` includes `/etc/nginx/stream.conf` at its end, and that file holds an empty `stream` block. Caddy is stopped and has no stored certificates. Test and reload nginx with `sudo nginx -t && sudo nginx -s reload`.
+  setup: |
+    nlab backends 3 > /dev/null
+    nlab tcp > /dev/null
+    @include shared/pebble-up.sh
+    @include shared/hap-new.sh
+    @include shared/stream-conf.sh
+    printf 'stream {\n}\n' | sudo tee /etc/nginx/stream.conf > /dev/null
+    nlab stop caddy > /dev/null 2>&1 || true
+    rm -rf /home/learner/.local/share/caddy/certificates
+    sudo rm -f /etc/nginx/conf.d/to-caddy.conf /etc/nginx/conf.d/canary.conf
+    sudo nginx -s reload
+  tasks:
+    - id: p-stream-backup
+      title: A layer 4 balancer with a backup
+      goal: |
+        In `/etc/nginx/stream.conf`, make nginx listen on `127.0.0.1:8095` and balance TCP connections over `tcp1` (9101) and `tcp2` (9102), with `tcp3` (9103) as a **backup** that gets connections only when both are unavailable. nginx must give up connecting to a server after 3 seconds. Reload nginx.
+      hints:
+        - "Inside `stream { }`: an `upstream` with a `zone`, three `server` lines, `backup` on the 9103 one, and a `server` with `listen 127.0.0.1:8095;`, `proxy_pass` to the group and `proxy_connect_timeout 3s;`."
+        - "Test with `for i in 1 2 3 4; do printf 'hi\\n' | nc -q 1 -w 5 127.0.0.1 8095; done`."
+      checks:
+        - name: nginx's configuration is valid
+          run: sudo nginx -t -q > /dev/null 2>&1 && echo valid || sudo nginx -t 2>&1 | tail -n 3
+          expect: valid
+        - name: Connections go to tcp1 and tcp2 only
+          run: |
+            for i in 1 2 3 4 5 6; do printf 'hi\n' | nc -q 1 -w 5 127.0.0.1 8095 2>&1; done | sed 's/:.*//' | sort -u | xargs
+          expect: tcp1 tcp2
+          within: 30
+        - name: tcp3 answers while tcp1 and tcp2 are stopped
+          run: |
+            nlab stop tcp1 > /dev/null 2>&1; nlab stop tcp2 > /dev/null 2>&1
+            r=$(printf 'hi\n' | nc -q 1 -w 5 127.0.0.1 8095 2>&1)
+            nlab tcp > /dev/null 2>&1
+            i=0; until [ "$(ss -Hltn '( sport = :9101 or sport = :9102 )' | wc -l)" -ge 2 ] || [ $i -ge 20 ]; do i=$((i+1)); sleep 0.25; done
+            if [ "$r" = "tcp3: hi" ]; then echo "tcp3 answered for the stopped pair"; else echo "with tcp1 and tcp2 stopped, 8095 answered: [$r]"; fi
+          expect: tcp3 answered for the stopped pair
+          within: 60
+        - name: The connect timeout is 3 seconds
+          run: sudo nginx -T 2>/dev/null | awk '/^stream/,0' | grep -E '^\s*proxy_connect_timeout\s+3s;' | head -n 1 | xargs
+          expect: proxy_connect_timeout 3s;
+      solution: |
+        sudo tee /etc/nginx/stream.conf > /dev/null <<'EOF'
+        stream {
+            upstream echo {
+                zone echo 64k;
+                server 127.0.0.1:9101;
+                server 127.0.0.1:9102;
+                server 127.0.0.1:9103 backup;
+            }
+
+            server {
+                listen 127.0.0.1:8095;
+                proxy_pass echo;
+                proxy_connect_timeout 3s;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        i=0; until ss -Hltn '( sport = :8095 )' | grep -q . || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+
+    - id: p-caddy-https
+      title: Hand the shop's HTTPS to Caddy
+      goal: |
+        Move `shop.example.test`'s HTTPS to Caddy while nginx keeps port 80:
+
+        - Caddy, from `/home/learner/lab/Caddyfile`, serves `https://shop.example.test:8380/` with the answer `shop, on Caddy` and a certificate it got from **Pebble** over HTTP-01; its HTTP port is 8381, and it does not install its root into the trust store.
+        - nginx passes port 80 for `shop.example.test` to Caddy's HTTP port, in `/etc/nginx/conf.d/to-caddy.conf`, so `http://shop.example.test/cart` redirects to `https://shop.example.test:8380/cart`.
+      hints:
+        - "Caddy's global options: `http_port 8381`, `skip_install_trust`, `acme_ca https://localhost:14000/dir` and `acme_ca_root /etc/nlab/pebble/pebble.minica.pem`."
+        - "In the site, `tls { issuer acme { disable_tlsalpn_challenge } }`, each part on its own line: Pebble would otherwise try TLS-ALPN-01 on port 443, which is nginx's."
+        - "nginx: `listen 80;`, `server_name shop.example.test;`, `proxy_pass http://127.0.0.1:8381;` and `proxy_set_header Host $host;`."
+      checks:
+        - name: The certificate is issued by Pebble's intermediate
+          run: |
+            p=$(curl -sS -m 10 --cacert /etc/nlab/pebble/pebble.minica.pem https://localhost:15000/intermediates/0 2>&1 | openssl x509 -noout -subject 2>&1 | sed -n 's/.*CN *= *//p')
+            s=$(echo | timeout 10 openssl s_client -connect 127.0.0.1:8380 -servername shop.example.test 2>/dev/null | openssl x509 -noout -issuer 2>&1 | sed -n 's/.*CN *= *//p')
+            if [ -n "$p" ] && [ "$s" = "$p" ]; then echo "issued by Pebble"; else echo "served issuer: ${s:-none}; Pebble's intermediate: ${p:-unknown}"; fi
+          expect: issued by Pebble
+          within: 90
+        - name: The site answers, trusted through Pebble's root
+          run: |
+            r=$(mktemp); curl -sS -m 10 --cacert /etc/nlab/pebble/pebble.minica.pem -o "$r" https://localhost:15000/roots/0 2>&1; curl -sS -m 10 --cacert "$r" https://shop.example.test:8380/ 2>&1; rm -f "$r"
+          expect: shop, on Caddy
+          within: 90
+        - name: Port 80 redirects through nginx to Caddy's HTTPS site
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' http://shop.example.test/cart 2>&1
+          expect: 308 https://shop.example.test:8380/cart
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/to-caddy.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location / {
+                proxy_pass http://127.0.0.1:8381;
+                proxy_set_header Host $host;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        tee ~/lab/Caddyfile > /dev/null <<'EOF'
+        {
+            http_port 8381
+            skip_install_trust
+            acme_ca https://localhost:14000/dir
+            acme_ca_root /etc/nlab/pebble/pebble.minica.pem
+        }
+
+        shop.example.test:8380 {
+            tls {
+                issuer acme {
+                    disable_tlsalpn_challenge
+                }
+            }
+            respond "shop, on Caddy"
+        }
+        EOF
+        nlab start caddy ~/lab/Caddyfile
+
+    - id: p-canary
+      title: A canary for signed-in users
+      goal: |
+        In `/etc/nginx/conf.d/canary.conf`, make nginx answer `www.example.test` on port 80 and split it between an old side, an `upstream` group with app1 alone, and the new side, HAProxy on 127.0.0.1:8280:
+
+        - a user is the value of the `account` cookie, and **20%** of users go to the new side, each always to the same side;
+        - requests **without** the `account` cookie always go to the old side.
+      hints:
+        - "`split_clients \"${cookie_account}canary-2\" $split_pool { 20% new_pool; * old_pool; }`."
+        - "`map $cookie_account $pool { \"\" old_pool; default $split_pool; }`, then `proxy_pass http://$pool;` with `proxy_set_header Host $host;`."
+        - "Test with `curl -sS -m 10 -o /dev/null -b account=7 -w '%header{x-app} %header{x-side}\\n' http://www.example.test/`."
+      checks:
+        - name: nginx's configuration is valid
+          run: sudo nginx -t -q > /dev/null 2>&1 && echo valid || sudo nginx -t 2>&1 | tail -n 3
+          expect: valid
+        - name: Accounts 1 to 50 reach both sides, the new one only through HAProxy, each on one side
+          run: |
+            pass() {
+              for i in $(seq 50); do
+                r=$(curl -sS -m 5 -o /dev/null -b "account=$i" -w '%header{x-app}/%header{x-side}' http://www.example.test/ 2>/dev/null)
+                case "$r" in app1/) printf o ;; app2/new|app3/new) printf N ;; *) printf '[%s:%s]' "$i" "$r" ;; esac
+              done
+            }
+            a=$(pass); b=$(pass)
+            case "$a" in *\[*) echo "unexpected answers: $a" ;; *N*o*|*o*N*) if [ "$a" = "$b" ]; then echo "both sides, each account on one"; else echo "passes differ: $a / $b"; fi ;; *) echo "only one side: $a" ;; esac
+          expect: both sides, each account on one
+          within: 60
+        - name: About 20% of accounts go to the new side
+          run: |
+            n=0
+            for i in $(seq 300); do
+              [ "$(curl -sS -m 5 -o /dev/null -b "account=$i" -w '%header{x-side}' http://www.example.test/ 2>/dev/null)" = new ] && n=$((n + 1))
+            done
+            if [ $n -ge 30 ] && [ $n -le 90 ]; then echo "share near 20%"; else echo "$n of 300 accounts on the new side"; fi
+          expect: share near 20%
+          within: 60
+        - name: Requests without the cookie stay on the old side
+          run: |
+            out=""
+            for a in $(seq 2 21); do
+              r=$(curl -sS -m 5 -o /dev/null --interface 127.0.0.$a -w '%header{x-app}/%header{x-side}' http://www.example.test/ 2>/dev/null)
+              [ "$r" = app1/ ] || out="$out 127.0.0.$a:[$r]"
+            done
+            if [ -z "$out" ]; then echo "all on the old side"; else echo "not on the old side:$out"; fi
+          expect: all on the old side
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/canary.conf > /dev/null <<'EOF'
+        upstream old_pool {
+            server 127.0.0.1:8081;
+        }
+
+        upstream new_pool {
+            server 127.0.0.1:8280;
+        }
+
+        split_clients "${cookie_account}canary-2" $split_pool {
+            20%  new_pool;
+            *    old_pool;
+        }
+
+        map $cookie_account $pool {
+            ""       old_pool;
+            default  $split_pool;
+        }
+
+        server {
+            listen 80;
+            server_name www.example.test;
+
+            location / {
+                proxy_pass http://$pool;
+                proxy_set_header Host $host;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        i=0; until [ -n "$(curl -sS -m 10 -o /dev/null -w '%header{x-app}' http://www.example.test/)" ] || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done

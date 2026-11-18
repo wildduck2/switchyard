@@ -1,0 +1,406 @@
+id: websockets-and-streaming-exam
+title: "[[websockets-and-streaming]] exam: WebSockets and streaming"
+intro: |
+  The practical part asks you to put WebSockets and plain requests through one balanced location with a heartbeat-sized timeout, to copy an API's requests to an audit service without their bodies, and to run a forward proxy that only one user may use.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ws-hop
+    question: 'A WebSocket handshake through `location / { proxy_pass http://127.0.0.1:8081; }` reaches the back end as a plain GET, and it answers 426. Why?'
+    options:
+      - 'nginx needs a WebSocket module loaded'
+      - text: '`Upgrade` and `Connection` are hop-by-hop headers, and nginx does not pass them unless `proxy_set_header` sends them'
+        correct: true
+      - 'The back end needs HTTP/2'
+      - 'nginx answers 426 for every WebSocket'
+    explain: 'RFC 9110 has intermediaries remove the headers that Connection lists; nginx clears Upgrade and Connection by default.'
+
+  - id: e-ws-mode
+    question: 'When does nginx switch a proxied request to an upgraded connection?'
+    options:
+      - 'Whenever the client sends Upgrade'
+      - text: 'When the back end answers 101 Switching Protocols and the client had asked with an Upgrade header'
+        correct: true
+      - 'When the location has proxy_buffering off'
+      - 'When the request is HTTP/2'
+    explain: 'Since 1.3.13; after that nginx copies bytes both ways and parses nothing.'
+
+  - id: e-ws-map
+    question: 'On 1.31.8, why map `$http_upgrade` to an empty value for plain requests, instead of the how-to''s `close`?'
+    options:
+      - 'close is not a valid Connection value'
+      - text: 'An empty value sends no Connection header, so plain requests through the location keep the upstream group''s idle connections, the 1.29.7 default'
+        correct: true
+      - 'WebSockets need an empty Connection header'
+      - 'It makes nginx faster at parsing headers'
+    explain: 'close makes the back end close after every plain request; a bare proxy_pass address has no cache to lose anyway.'
+
+  - id: e-ws-log
+    question: 'A chat tab stays open for three hours. What does nginx''s access log show for it?'
+    options:
+      - 'One line per message'
+      - text: 'One line with status 101, written when the connection closes, with $request_time of about three hours'
+        correct: true
+      - 'A 200 line at the handshake'
+      - 'Nothing'
+    explain: 'The handshake is the request; the whole session is its duration.'
+
+  - id: e-ws-timeout
+    question: 'With the defaults, a WebSocket through nginx carries no data in either direction for 60 seconds. What happens?'
+    options:
+      - 'Nothing; upgraded connections have no timeout'
+      - text: 'proxy_read_timeout closes it, and the error log says upstream timed out while proxying upgraded connection'
+        correct: true
+      - 'nginx sends a ping frame'
+      - 'nginx answers 504 to the client'
+    explain: 'The timer is set again after traffic in either direction; a heartbeat below it keeps the connection open.'
+
+  - id: e-ws-1006
+    question: 'Which WebSocket close code does a browser report when nginx''s read timeout ends the connection?'
+    options:
+      - '1000'
+      - '1001'
+      - text: '1006, a connection closed without a close frame'
+        correct: true
+      - '1011'
+    explain: 'nginx closes the TCP connections; it never writes WebSocket frames.'
+
+  - id: e-ws-conn
+    question: 'Why can a worker with `worker_connections 1024;` hold only about 500 proxied WebSockets?'
+    options:
+      - 'Each WebSocket needs two workers'
+      - text: 'Each one uses two of the worker''s connections, the client''s and the back end''s'
+        correct: true
+      - 'WebSockets count double in the open files limit only'
+      - 'It can hold 1024'
+    explain: 'worker_connections counts connections with proxied servers too.'
+
+  - id: e-ws-lc
+    question: 'Which load balancing setup suits WebSockets mixed with short requests?'
+    options:
+      - 'The default round robin'
+      - text: '`least_conn` with a `zone`, so open WebSockets count in every worker''s choice'
+        correct: true
+      - '`ip_hash`'
+      - '`hash $request_uri`'
+    explain: 'Round robin counts requests and can stack every WebSocket on one server.'
+
+  - id: e-ws-reload
+    question: 'What does `worker_shutdown_timeout 10m;` change for WebSockets?'
+    options:
+      - 'It closes idle WebSockets after 10 minutes'
+      - text: 'After a reload, old workers close the connections they still hold after 10 minutes instead of waiting for them to end'
+        correct: true
+      - 'It moves WebSockets to the new workers'
+      - 'It delays the reload by 10 minutes'
+    explain: 'Without it, an old worker lingers as "worker process is shutting down" for as long as one WebSocket lives.'
+
+  - id: e-ws-h2
+    question: 'A site has `http2 on`. How do browsers open WebSockets to it through nginx?'
+    options:
+      - 'As HTTP/2 streams, with extended CONNECT'
+      - text: 'On HTTP/1.1 connections of their own: nginx does not announce RFC 8441, and since 1.31.0 refuses HTTP/2 requests that carry Upgrade'
+        correct: true
+      - 'They cannot; WebSockets need http2 off'
+      - 'Over HTTP/3'
+    explain: 'ALPN still offers http/1.1 on the same port.'
+
+  - id: e-sse-accel
+    question: 'A back end sends `X-Accel-Buffering: no` with an event stream, through a location with default settings. What happens?'
+    options:
+      - text: 'nginx passes that response unbuffered, and hides the header from the client'
+        correct: true
+      - 'The client receives the header and stops buffering'
+      - 'Nothing; only proxy_buffering counts'
+      - 'nginx caches the stream'
+    explain: 'X-Accel- headers are instructions to nginx.'
+
+  - id: e-sse-ignore
+    question: 'How do you keep back ends from turning buffering off with `X-Accel-Buffering`?'
+    options:
+      - '`proxy_hide_header X-Accel-Buffering;`'
+      - text: '`proxy_ignore_headers X-Accel-Buffering;`'
+        correct: true
+      - '`proxy_buffering on;`'
+      - '`proxy_pass_header X-Accel-Buffering;`'
+    explain: 'Hiding a header keeps it from the client; ignoring it keeps it from changing nginx.'
+
+  - id: e-sse-reconnect
+    question: 'An event stream through nginx is cut. What does the browser''s EventSource do, and how can the server stop it?'
+    options:
+      - 'Nothing; the page must reload'
+      - text: 'Reconnects after the reconnection time with Last-Event-ID; a 204 answer stops the reconnections'
+        correct: true
+      - 'Reconnects at once without headers; a 404 stops it'
+      - 'Switches to a WebSocket'
+    explain: 'nginx passes Last-Event-ID to the back end like any request header.'
+
+  - id: e-poll
+    question: 'A long-poll back end holds each request for up to 25 seconds. What must the nginx location have?'
+    options:
+      - '`proxy_buffering off;`'
+      - text: 'A `proxy_read_timeout` above 25 seconds, which the 60-second default already is'
+        correct: true
+      - '`proxy_set_header Connection upgrade;`'
+      - 'A `mirror`'
+    explain: 'A poll''s answer is one complete response, so buffering does not delay it; a poll held past the timeout gets 504 and counts as a failure.'
+
+  - id: e-mirror-uri
+    question: '`mirror /m;` and `location = /m { internal; proxy_pass http://shadow; }`. The client asks for `/cart?item=3`. What does the shadow get?'
+    options:
+      - '`/cart?item=3`'
+      - text: '`/m?item=3`'
+        correct: true
+      - '`/m`'
+      - 'A 404'
+    explain: 'The subrequest is the mirror''s URI with the original arguments; proxy_pass http://shadow$request_uri; sends the client''s URI.'
+
+  - id: e-mirror-slow
+    question: 'The shadow behind a `mirror` takes 5 seconds to answer. What do HTTP/1.1 keep-alive clients notice?'
+    options:
+      - 'Nothing at all'
+      - text: 'Their next request on the same connection waits until the copy is done, and the access log''s $request_time includes it'
+        correct: true
+      - 'Every answer takes 5 seconds'
+      - 'Their connection is closed'
+    explain: 'Bound the mirror location with proxy_connect_timeout and proxy_read_timeout.'
+
+  - id: e-mirror-body
+    question: 'What does the default `mirror_request_body on` do to an upload location with `proxy_request_buffering off`?'
+    options:
+      - 'Nothing'
+      - text: 'nginx reads the whole body before creating the copies, so the upload is no longer streamed'
+        correct: true
+      - 'The copy is sent without its body'
+      - 'nginx -t refuses the configuration'
+    explain: 'With mirror_request_body off, also set proxy_pass_request_body off and an empty Content-Length in the mirror location.'
+
+  - id: e-tunnel
+    question: 'Which is true of nginx''s tunnel module?'
+    options:
+      - text: 'It appeared in 1.31.0, in mainline only, and handles HTTP/1.1 CONNECT requests'
+        correct: true
+      - 'It is in stable 1.30 and Ubuntu''s 1.28'
+      - 'It proxies plain http:// URLs sent as GET http://...'
+      - 'It works over HTTP/2'
+    explain: 'Any other method reaching tunnel_pass gets 405; CONNECT over HTTP/2 gets 405 too.'
+
+  - id: e-tunnel-open
+    question: 'Why put `map`s on `$host` and `$request_port` in front of `tunnel_pass;`?'
+    options:
+      - 'tunnel_pass needs them to know the target'
+      - text: 'Without them it is an open proxy to anything nginx can reach, internal services included'
+        correct: true
+      - 'To cache tunnels'
+      - 'They make DNS faster'
+    explain: 'RFC 9110 has CONNECT proxies restrict ports and targets; NGINX Plus adds tunnel_allow_upstream to check the address itself.'
+
+  - id: e-auth-407
+    question: 'A server has `auth_basic` and `tunnel_pass`. A CONNECT arrives without credentials. What does nginx 1.31.8 answer?'
+    options:
+      - '401 with WWW-Authenticate'
+      - text: '407 with Proxy-Authenticate, and it reads the answer from Proxy-Authorization'
+        correct: true
+      - '403'
+      - 'It opens the tunnel'
+    explain: 'Since 1.31.0 auth_basic, satisfy and auth_delay use the proxy headers for CONNECT.'
+
+  - id: e-cmd-upgrade
+    kind: command
+    question: 'Write the directive that passes the client''s Upgrade header to the back end.'
+    accept: ['proxy_set_header Upgrade $http_upgrade;']
+    pattern: '^proxy_set_header +Upgrade +\$http_upgrade;$'
+    placeholder: 'proxy_set_header …'
+    explain: 'With proxy_set_header Connection "upgrade"; beside it.'
+
+  - id: e-cmd-tunnel
+    kind: command
+    question: 'Write the directive that tunnels CONNECT requests to the host and port each client names.'
+    accept: ['tunnel_pass;']
+    pattern: '^tunnel_pass *;$'
+    placeholder: 'tunnel_…'
+    explain: 'With no address it uses $host:$request_port, which needs a resolver.'
+
+practical:
+  intro: |
+    app1 runs on 127.0.0.1:8081 and app2 on 127.0.0.1:8082, the lab DNS on 127.0.0.1:8053, an audit service on 127.0.0.1:8099 that logs what it receives to `/var/log/nginx/audit.log`, and an HTTPS site for `www.example.test`. `~/lab/ws.py` is the WebSocket client of this module. Write each configuration under `/etc/nginx/conf.d/`, test it with `sudo nginx -t` and apply it with `sudo nginx -s reload`.
+  setup: |
+    nlab backends 2 > /dev/null
+    nlab dns > /dev/null
+    nlab cert www.example.test > /dev/null
+    mkdir -p /home/learner/lab
+    cat > /home/learner/lab/ws.py <<'EOF'
+    @include shared/ws.py
+    EOF
+    sudo tee /etc/nginx/conf.d/exam-services.conf > /dev/null <<'EOF'
+    log_format exam_audit '$request_method length=$content_length original=$http_x_original_uri';
+
+    # the audit service: it logs what it receives and answers 204
+    server {
+        listen 127.0.0.1:8099;
+        access_log /var/log/nginx/audit.log exam_audit;
+        return 204;
+    }
+
+    # an HTTPS site to reach through the proxy
+    server {
+        listen 443 ssl;
+        server_name www.example.test;
+        ssl_certificate     /home/learner/lab/certs/www.example.test.crt;
+        ssl_certificate_key /home/learner/lab/certs/www.example.test.key;
+
+        location / {
+            return 200 "www over TLS\n";
+        }
+    }
+    EOF
+    sudo nginx -s reload
+  tasks:
+    - id: p-live
+      title: One location for pages and sockets
+      goal: |
+        Write `/etc/nginx/conf.d/exam-live.conf` with an upstream group `exam_live` of app1 and app2 that sends each connection to the server with the fewest active connections, counted across workers, and a server for `shop.example.test` on port 80 whose `location /` passes plain requests and WebSockets to the group. Plain requests reach the back ends with no `Connection` header. A WebSocket that has been silent for 6 seconds is closed.
+      hints:
+        - "`zone exam_live 64k;` and `least_conn;` in the group."
+        - "A `map $http_upgrade` with `default upgrade;` and `'' '';`, the two `proxy_set_header` lines, and `proxy_read_timeout 6s;`."
+      checks:
+        - name: "A WebSocket to /ws echoes"
+          run: |
+            out=$(timeout 10 python3 /home/learner/lab/ws.py ws://shop.example.test/ws exam-1 2>&1); printf '%s\n' "$out" | grep -E '^<- app[12]: exam-1$' || printf '%s\n' "$out" | head -n 1
+          match: "<- app[12]: exam-1"
+          within: 30
+        - name: "Plain requests carry no Connection header"
+          run: |
+            curl -sS -m 10 http://shop.example.test/ 2>&1 | jq -r '.headers.Connection // "none"' 2>&1
+          expect: none
+        - name: "A silent WebSocket is closed after about 6 seconds"
+          run: |
+            out=$(timeout 25 python3 /home/learner/lab/ws.py ws://shop.example.test/ws --idle 15 2>&1); n=$(printf '%s\n' "$out" | sed -n 's/^closed by the other end after \([0-9]*\) s.*/\1/p'); if [ -n "$n" ] && [ "$n" -ge 5 ] && [ "$n" -le 8 ]; then echo "closed after about 6 s"; else printf '%s\n' "$out" | tail -n 1; fi
+          expect: "closed after about 6 s"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-live.conf > /dev/null <<'EOF'
+        map $http_upgrade $exam_live_connection {
+            default upgrade;
+            ''      '';
+        }
+
+        upstream exam_live {
+            zone exam_live 64k;
+            least_conn;
+            server 127.0.0.1:8081;
+            server 127.0.0.1:8082;
+        }
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location / {
+                proxy_pass http://exam_live;
+                proxy_set_header Upgrade $http_upgrade;
+                proxy_set_header Connection $exam_live_connection;
+                proxy_read_timeout 6s;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-audit
+      title: Copies for the audit service
+      goal: |
+        Write `/etc/nginx/conf.d/exam-api.conf` with a server for `api.example.test` on port 80 that passes every request to app1, and sends a copy of each to the audit service on `127.0.0.1:8099`. The copies carry no body and no `Content-Length`, and carry the client's original URI, query string included, in an `X-Original-URI` header. The client only ever gets app1's answer.
+      hints:
+        - "`mirror /audit;` and `mirror_request_body off;` in `location /`."
+        - "In `location = /audit`: `internal;`, `proxy_pass http://127.0.0.1:8099;`, `proxy_pass_request_body off;`, `proxy_set_header Content-Length \"\";` and `proxy_set_header X-Original-URI $request_uri;`."
+      checks:
+        - name: "app1 answers the client, with the whole body"
+          run: |
+            curl -sS -m 10 -d hello 'http://api.example.test/upload?id=3' 2>&1 | jq -c . 2>&1
+          expect: '{"bytes":5}'
+          within: 30
+        - name: "The audit service gets a POST with no length and the original URI"
+          run: |
+            f=/var/log/nginx/audit.log; curl -sS -m 10 -o /dev/null -d hello 'http://api.example.test/upload?id=4' 2>&1; i=0; until grep -q 'original=/upload?id=4$' $f 2>/dev/null || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done; if grep -q 'original=/upload?id=4$' $f; then grep 'original=/upload?id=4$' $f | tail -n 1; else tail -n 1 $f; fi
+          expect: "POST length=- original=/upload?id=4"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-api.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            location / {
+                mirror /audit;
+                mirror_request_body off;
+                proxy_pass http://127.0.0.1:8081;
+            }
+
+            location = /audit {
+                internal;
+                proxy_pass http://127.0.0.1:8099;
+                proxy_pass_request_body off;
+                proxy_set_header Content-Length "";
+                proxy_set_header X-Original-URI $request_uri;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-proxy
+      title: A proxy for the auditor
+      goal: |
+        Write `/etc/nginx/conf.d/exam-proxy.conf` with a forward proxy on `127.0.0.1:3128` that tunnels CONNECT requests to names under `example.test` on port 443 only, resolving names with the lab DNS, for the user `auditor` with the password `ledger-9` (Basic authentication, the user file at `/etc/nginx/auditor.htpasswd`). Without valid credentials the answer is 407; to another port or a name outside `example.test`, 403.
+      hints:
+        - "`htpasswd -nbB auditor ledger-9 | sudo tee /etc/nginx/auditor.htpasswd > /dev/null`"
+        - "`map`s on `$host` (with `hostnames`) and `$request_port`, `if (...) { return 403; }`, `resolver 127.0.0.1:8053 ipv6=off;`, `auth_basic` and `tunnel_pass;`."
+      checks:
+        - name: "Without credentials the proxy answers 407"
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_connect}' -x http://127.0.0.1:3128 https://www.example.test/ 2>/dev/null
+          expect: "407"
+          within: 30
+        - name: "The auditor reaches https://www.example.test/"
+          run: |
+            curl -sS -m 10 -U auditor:ledger-9 -x http://127.0.0.1:3128 https://www.example.test/ 2>&1
+          expect: "www over TLS"
+        - name: "Another port is refused with 403"
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_connect}' -U auditor:ledger-9 -x http://127.0.0.1:3128 https://www.example.test:8081/ 2>/dev/null
+          expect: "403"
+        - name: "A name outside example.test is refused with 403"
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_connect}' -U auditor:ledger-9 -x http://127.0.0.1:3128 https://www.example.org/ 2>/dev/null
+          expect: "403"
+      solution: |
+        htpasswd -nbB auditor ledger-9 | sudo tee /etc/nginx/auditor.htpasswd > /dev/null
+        sudo tee /etc/nginx/conf.d/exam-proxy.conf > /dev/null <<'EOF'
+        map $host $exam_host_ok {
+            hostnames;
+            .example.test  1;
+            default        0;
+        }
+
+        map $request_port $exam_port_ok {
+            443     1;
+            default 0;
+        }
+
+        server {
+            listen 127.0.0.1:3128;
+            resolver 127.0.0.1:8053 ipv6=off;
+
+            if ($exam_host_ok = 0) {
+                return 403;
+            }
+            if ($exam_port_ok = 0) {
+                return 403;
+            }
+
+            auth_basic "audit proxy";
+            auth_basic_user_file /etc/nginx/auditor.htpasswd;
+
+            tunnel_pass;
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

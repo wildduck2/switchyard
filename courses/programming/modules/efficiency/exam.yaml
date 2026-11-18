@@ -1,0 +1,560 @@
+id: efficiency-exam
+title: "[[efficiency]] exam: Efficiency"
+intro: |
+  The theory part asks you to count steps, read Big-O from code, read timings honestly and choose an algorithm or a collection by what it costs. The practical part asks you to make a gift-card check fast, make a timing in a release build tell the truth, and count the steps of a binary search.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-nested-pairs
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut steps = 0;
+      for i in 0..5 {
+          for _ in i + 1..5 {
+              steps += 1;
+          }
+      }
+      println!("{steps}");
+      ```
+    options:
+      - text: "`10`"
+        correct: true
+      - "`25`"
+      - "`15`"
+      - "`5`"
+    explain: "The inner loop runs 4, 3, 2, 1 and 0 times: every pair of 5 items once, 5 × 4 / 2 = 10."
+
+  - id: e-best-case
+    question: A search from the left through a shelf of 1,000 books finds the book in the first place it looks. Which case is this, and how many steps did it take?
+    options:
+      - text: The best case, 1 step
+        correct: true
+      - The worst case, 1 step
+      - The average case, 500 steps
+      - The best case, 1,000 steps
+    explain: The best case is the input that takes the fewest steps. For a search, it is the item being first.
+
+  - id: e-missing-worst
+    question: How many books does a search from the left compare on a shelf of 50 books, when the book it wants is not there?
+    options:
+      - text: "50"
+        correct: true
+      - "0"
+      - "1"
+      - "25"
+    explain: It cannot say the book is missing until it has compared every one. That is the worst case, n steps.
+
+  - id: e-why-worst
+    question: Why is an algorithm's speed usually given for its worst case?
+    options:
+      - text: It is a promise that holds for every input of that size
+        correct: true
+      - The worst case is the input that comes most often
+      - The best case is always 1 step
+      - The worst case is the easiest to time
+    explain: The best case is luck and the average case depends on guessing the inputs. No input of size n takes longer than the worst case.
+
+  - id: e-simplify
+    question: A function takes 5n² + 3n + 20 steps. What is its Big-O?
+    options:
+      - text: O(n²)
+        correct: true
+      - O(5n²)
+      - O(n² + n)
+      - O(n)
+    explain: Keep the fastest-growing part, 5n², and drop its constant factor, 5.
+
+  - id: e-cmd-linear
+    kind: command
+    question: "A function takes 7n + 300 steps. Type its Big-O, such as `O(n²)`."
+    accept: ["O(n)"]
+    pattern: '^O\(n\)$'
+    placeholder: O(…)
+    explain: "The 300 does not grow and the 7 is a constant factor: O(n)."
+
+  - id: e-double-quadratic
+    question: An O(n²) function takes 3 seconds for 10,000 items. About how long does it take for 20,000?
+    options:
+      - text: About 12 seconds
+        correct: true
+      - About 6 seconds
+      - About 9 seconds
+      - About 3 seconds
+    explain: Doubling n multiplies n² by 4.
+
+  - id: e-ten-times-linear
+    question: An O(n) function takes 3 seconds for 10,000 items. About how long does it take for 100,000?
+    options:
+      - text: About 30 seconds
+        correct: true
+      - About 300 seconds
+      - About 3 seconds
+      - About 13 seconds
+    explain: O(n) work grows in step with n. Ten times the items, ten times the time. An O(n²) function would take 300.
+
+  - id: e-halving
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut n = 40;
+      let mut halvings = 0;
+      while n > 1 {
+          n /= 2;
+          halvings += 1;
+      }
+      println!("{halvings}");
+      ```
+    options:
+      - text: "`5`"
+        correct: true
+      - "`20`"
+      - "`6`"
+      - "`4`"
+    explain: "40, 20, 10, 5, 2, 1: five halvings, keeping the whole part each time. The loop is O(log n)."
+
+  - id: e-binary-million
+    question: At most about how many items does a binary search look at in a sorted list of a million names?
+    options:
+      - text: About 20
+        correct: true
+      - About 1,000
+      - About 500,000
+      - Exactly 1
+    explain: Each look throws away half of what is left, and a million can be halved about 20 times before 1 is left.
+
+  - id: e-hidden-contains
+    question: "`guests` and `invited` are both `Vec`s of n names. What is the growth rate of `for g in &guests { if invited.contains(g) { count += 1; } }`?"
+    options:
+      - text: O(n²)
+        correct: true
+      - O(n)
+      - O(1)
+      - O(log n)
+    explain: "`contains` on a `Vec` searches it from the start: a loop hidden inside the loop."
+
+  - id: e-sort-then-pass
+    question: A function sorts a list of n numbers with `sort`, then compares each number with the one after it. What is its growth rate?
+    options:
+      - text: O(n log n)
+        correct: true
+      - O(n)
+      - O(n²)
+      - O(log n)
+    explain: The sort is O(n log n) and the pass after it O(n). The faster-growing part, the sort, decides.
+
+  - id: e-exponential-one-more
+    question: A program that tries every choice of 30 items takes 1 second. About how long does it take for 31 items?
+    options:
+      - text: About 2 seconds
+        correct: true
+      - About 1 second
+      - About 31 seconds
+      - About 30 seconds
+    explain: "Trying every choice is O(2ⁿ): each extra item doubles the number of choices."
+
+  - id: e-factorial
+    question: |
+      A van has 5 stops and could visit them in any order. This program counts the orders. What does it print?
+
+      ```rust
+      let mut orders = 1;
+      for k in 1..=5 {
+          orders *= k;
+      }
+      println!("{orders}");
+      ```
+    options:
+      - text: "`120`"
+        correct: true
+      - "`15`"
+      - "`25`"
+      - "`5`"
+    explain: "5! = 1 × 2 × 3 × 4 × 5 = 120. Trying every order is O(n!), out of reach past about a dozen stops."
+
+  - id: e-duration
+    question: |
+      What does this program print? It has `use std::time::Duration;` at the top.
+
+      ```rust
+      let took = Duration::from_millis(1250);
+      println!("{took:?} {}", took.as_millis());
+      ```
+    options:
+      - text: "`1.25s 1250`"
+        correct: true
+      - "`1250ms 1.25`"
+      - "`1.25s 1`"
+      - "`1s 1250`"
+    explain: "`{:?}` picks a unit, here seconds, and `as_millis()` gives the whole number of milliseconds."
+
+  - id: e-cmd-release
+    kind: command
+    question: Type the Cargo command that builds the current project with the release profile and runs it, the build to time.
+    accept: [cargo run --release, cargo run -r]
+    pattern: '^cargo run (--release|-r)$'
+    placeholder: cargo …
+    explain: "A release build is optimized. `cargo run` alone builds the dev profile, which can be many times slower."
+
+  - id: e-thrown-away
+    question: "In a release build, `let start = Instant::now(); total(&readings); println!(\"{:?}\", start.elapsed());` prints `80ns` for ten million readings. What is the most likely reason?"
+    options:
+      - text: The answer of `total` is never used, so the compiler left the work out
+        correct: true
+      - The computer adds ten million numbers in 80 nanoseconds
+      - "`Instant` cannot measure anything longer than a microsecond"
+      - A release build always prints shorter times than it took
+    explain: "Use the answer, by printing it, or pass it through `std::hint::black_box`, so the work has to be done."
+
+  - id: e-median
+    question: |
+      What does this program print? It has `use std::time::Duration;` at the top.
+
+      ```rust
+      let mut runs = vec![
+          Duration::from_millis(12),
+          Duration::from_millis(3),
+          Duration::from_millis(4),
+          Duration::from_millis(5),
+          Duration::from_millis(4),
+      ];
+      runs.sort();
+      println!("{:?}", runs[runs.len() / 2]);
+      ```
+    options:
+      - text: "`4ms`"
+        correct: true
+      - "`5ms`"
+      - "`5.6ms`"
+      - "`12ms`"
+    explain: "Sorted, the runs are 3, 4, 4, 5 and 12 ms, and the middle one is 4 ms: the median. The slow 12 ms run does not move it."
+
+  - id: e-ratio
+    question: A doubling experiment gives ratios of 2.0, 2.1 and 1.9 between each time and the one before. Which growth rate does that suggest?
+    options:
+      - text: O(n)
+        correct: true
+      - O(n²)
+      - O(1)
+      - O(2ⁿ)
+    explain: Twice the input, about twice the time. O(n²) would give about 4, and O(1) about 1.
+
+  - id: e-set-or-vec
+    question: Which of these is O(1) on average for a collection of a million numbers?
+    options:
+      - text: "`contains` on a `HashSet`"
+        correct: true
+      - "`contains` on a `Vec`"
+      - "`insert(0, x)` on a `Vec`"
+      - Building a `HashSet` from the `Vec`
+    explain: "A set goes straight to one bucket. `contains` and `insert(0, x)` on a `Vec` are O(n), and building a set is n inserts."
+
+  - id: e-insert-front
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut log = Vec::new();
+      for r in [5, 6, 7] {
+          log.insert(0, r);
+      }
+      log.push(8);
+      println!("{log:?}");
+      ```
+    options:
+      - text: "`[7, 6, 5, 8]`"
+        correct: true
+      - "`[5, 6, 7, 8]`"
+      - "`[8, 7, 6, 5]`"
+      - "`[7, 6, 5]`"
+    explain: "Each `insert(0, ...)` goes in front and moves the rest along; `push` adds at the end. A loop of front inserts is O(n²)."
+
+  - id: e-amortized
+    question: A full `Vec` moves every item to a bigger block on its next push. Why is `push` still called O(1)?
+    options:
+      - text: The capacity doubles each time, so moves are rare and add up to about one per push on average
+        correct: true
+      - A push never moves any items
+      - The moves happen in the background while the program goes on
+      - A `Vec` reserves room for a million items when it is made
+    explain: That is an amortized cost. `Vec::with_capacity` avoids even the rare moves when you know the size.
+
+  - id: e-space
+    question: "A function remembers every bib it has seen in a `HashSet`, to spot a repeat. How much extra memory does it need for n bibs?"
+    options:
+      - text: O(n)
+        correct: true
+      - O(1)
+      - O(n²)
+      - O(log n)
+    explain: "The set may end up holding every bib. The all-pairs check needs O(1) extra memory but O(n²) time: a space-time tradeoff."
+
+  - id: e-greedy
+    question: |
+      What does this program print?
+
+      ```rust
+      // always the biggest coin that still fits; coins are biggest first
+      fn greedy_change(amount: u32, coins: &[u32]) -> Vec<u32> {
+          let mut left = amount;
+          let mut paid = Vec::new();
+          for coin in coins {
+              while left >= *coin {
+                  left -= coin;
+                  paid.push(*coin);
+              }
+          }
+          paid
+      }
+
+      fn main() {
+          println!("{:?}", greedy_change(30, &[25, 10, 1]));
+      }
+      ```
+    options:
+      - text: "`[25, 1, 1, 1, 1, 1]`"
+        correct: true
+      - "`[10, 10, 10]`"
+      - "`[25, 5]`"
+      - "`[25, 10]`"
+    explain: "Greedy takes the 25 first and pays the rest in ones: 6 coins, when 10 + 10 + 10 is 3. A greedy choice is not always best."
+
+  - id: e-stairs-table
+    question: |
+      What does this program print?
+
+      ```rust
+      // the ways to climb n stairs 1 or 2 at a time, from a table
+      fn ways_table(n: u64) -> u64 {
+          let mut ways = vec![1, 1];
+          for k in 2..=n as usize {
+              let next = ways[k - 1] + ways[k - 2];
+              ways.push(next);
+          }
+          ways[n as usize]
+      }
+
+      fn main() {
+          println!("{}", ways_table(7));
+      }
+      ```
+    options:
+      - text: "`21`"
+        correct: true
+      - "`13`"
+      - "`34`"
+      - "`14`"
+    explain: "The table runs 1, 1, 2, 3, 5, 8, 13, 21: each entry from the two before it, worked out once. That is dynamic programming, O(n)."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Your projects are in `~/lab/efficiency/exam`, and the checks build them without a network, as the lessons' checks did.
+  tasks:
+    - id: p-gift-card
+      title: A fast gift-card check
+      goal: |
+        `~/lab/efficiency/exam/gift_card` is a library project whose `pair_adds_to(prices, card)` says whether two different items add up to exactly `card`, the value of a gift card: for prices 10, 25, 40 and 15 and a card of 55, it is `true`. One item cannot be used twice, but two items with the same price are two items. It compares every pair, O(n²), which is far too slow for a shop with 200,000 prices. Make it O(n), so that it answers for 200,000 prices in a moment, with the same answers and no warnings.
+      hints:
+        - "Walk the prices once and keep a `HashSet` of the prices seen so far. For each price `p`, the partner it needs is `card - p`."
+        - "Check the set for the partner before you insert `p`, so that a price is never paired with itself."
+        - "A price bigger than the card has no partner, and `card - p` would go below zero: skip the check when `p > card`."
+      folder: /home/learner/lab/efficiency/exam/gift_card
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: pair_adds_to gives the right answers
+          run: |
+            sy-test /home/learner/lab/efficiency/exam/gift_card <<'RS'
+            use gift_card::pair_adds_to;
+            #[test]
+            fn answers() {
+                assert!(pair_adds_to(&[10, 25, 40, 15], 55));
+                assert!(!pair_adds_to(&[10, 25, 40], 30));
+                assert!(!pair_adds_to(&[15], 30), "one item cannot be used twice");
+                assert!(pair_adds_to(&[15, 15], 30), "two items with the same price are two items");
+                assert!(!pair_adds_to(&[], 5));
+                assert!(pair_adds_to(&[0, 7], 7));
+                assert!(!pair_adds_to(&[60, 3], 50), "a price bigger than the card");
+            }
+            RS
+          expect: ok
+        - name: pair_adds_to answers for 200,000 prices within 2 seconds
+          run: |
+            sy-test /home/learner/lab/efficiency/exam/gift_card <<'RS'
+            use gift_card::pair_adds_to;
+            use std::sync::mpsc;
+            use std::thread;
+            use std::time::Duration;
+            #[test]
+            fn a_big_shop() {
+                // every price is odd and so is the card, so no two prices add up to it
+                let prices: Vec<u32> = (0..200_000).map(|k| 2 * k + 1).collect();
+                let (tx, rx) = mpsc::channel();
+                thread::spawn(move || {
+                    let _ = tx.send(pair_adds_to(&prices, 1_000_001));
+                });
+                let got = rx
+                    .recv_timeout(Duration::from_secs(2))
+                    .expect("200,000 prices took more than 2 seconds: is it still comparing every pair?");
+                assert!(!got);
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/efficiency/exam/gift_card
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/efficiency/exam/gift_card
+        cat > src/lib.rs <<'RS'
+        use std::collections::HashSet;
+
+        // Whether two different items from `prices` add up to exactly `card`, the value of a gift
+        // card. One item cannot be used twice, but two items with the same price are two items.
+        // Each price looks for its partner among the prices before it, kept in a set: O(n).
+        pub fn pair_adds_to(prices: &[u32], card: u32) -> bool {
+            let mut seen = HashSet::new();
+            for p in prices {
+                if *p <= card && seen.contains(&(card - p)) {
+                    return true;
+                }
+                seen.insert(*p);
+            }
+            false
+        }
+        RS
+
+    - id: p-honest-timer
+      title: A timing that tells the truth
+      goal: |
+        `~/lab/efficiency/exam/honest_timer` times `total` adding up ten million readings. Built with `cargo run --release`, it prints a time of about a hundred nanoseconds, far too short for ten million additions, because the answer of `total` is thrown away and the compiler leaves the work out. Keep the answer in a variable and print it, so that the release build prints `total: 49999995000000` and then `took: ` and a real time, with no warnings. Keep the clock around the call to `total` only.
+      hints:
+        - "`let sum = total(&readings);` keeps the answer, between `Instant::now()` and `elapsed()`."
+        - "Print `total: {sum}` before the `took:` line. Run `cargo run --release` to see the difference."
+      folder: /home/learner/lab/efficiency/exam/honest_timer
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The release build prints the total and a time of at least a microsecond
+          run: cd /home/learner/lab/efficiency/exam/honest_timer && cargo run --release --offline -q 2>/dev/null
+          match: 'total: 49999995000000\ntook: [0-9.]+(µs|ms|s)'
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/efficiency/exam/honest_timer
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/efficiency/exam/honest_timer
+        cat > src/main.rs <<'RS'
+        use std::time::Instant;
+
+        // adds up every reading
+        fn total(readings: &[u64]) -> u64 {
+            let mut sum = 0;
+            for r in readings {
+                sum += r;
+            }
+            sum
+        }
+
+        fn main() {
+            // ten million readings, 0 to 9,999,999
+            let readings: Vec<u64> = (0..10_000_000).collect();
+
+            let start = Instant::now();
+            let sum = total(&readings);
+            let took = start.elapsed();
+
+            println!("total: {sum}");
+            println!("took: {took:?}");
+        }
+        RS
+        cargo run --release
+
+    - id: p-search-steps
+      title: Count the steps of a binary search
+      goal: |
+        `~/lab/efficiency/exam/search_steps` is a library project with one function to write, `binary_steps(sorted, wanted)`, which returns how many items a binary search looks at. The comment in `src/lib.rs` says exactly how the search goes: it keeps a range `lo..hi`, starting with the whole list, and each step looks at the item at `mid = (lo + hi) / 2` and keeps the half where `wanted` could be, until it finds it or the range is empty. For the numbers 1 to 7 it takes 1 step to find 4, 3 steps to find 1, and 3 steps to find that 8 is not there. An empty list takes 0 steps. On a list of a million numbers, no search may take more than 20 steps. It must have no warnings.
+      hints:
+        - "Start with `let mut lo = 0; let mut hi = sorted.len(); let mut steps = 0;` and loop `while lo < hi`."
+        - "In the loop, work out `mid`, add 1 to `steps`, then return `steps` if `sorted[mid] == wanted`, set `lo = mid + 1` if it is smaller, or `hi = mid` if it is bigger."
+        - "After the loop, return `steps`: the range is empty and `wanted` is not there."
+      folder: /home/learner/lab/efficiency/exam/search_steps
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: binary_steps counts the items looked at
+          run: |
+            sy-test /home/learner/lab/efficiency/exam/search_steps <<'RS'
+            use search_steps::binary_steps;
+            #[test]
+            fn small() {
+                let seven: Vec<u32> = (1..=7).collect();
+                assert_eq!(binary_steps(&seven, 4), 1, "4 is in the middle");
+                assert_eq!(binary_steps(&seven, 1), 3);
+                assert_eq!(binary_steps(&seven, 8), 3, "8 is not there");
+                assert_eq!(binary_steps(&seven, 0), 3, "0 is not there");
+                assert_eq!(binary_steps(&[5], 5), 1);
+                assert_eq!(binary_steps(&[], 3), 0, "an empty list");
+                let evens: Vec<u32> = (0..10).map(|k| k * 2).collect();
+                assert_eq!(binary_steps(&evens, 6), 4);
+                assert_eq!(binary_steps(&evens, 7), 4);
+                assert_eq!(binary_steps(&evens, 18), 3);
+            }
+            RS
+          expect: ok
+        - name: No search of a million numbers takes more than 20 steps
+          run: |
+            sy-test /home/learner/lab/efficiency/exam/search_steps <<'RS'
+            use search_steps::binary_steps;
+            #[test]
+            fn a_million() {
+                let big: Vec<u32> = (0..1_000_000).collect();
+                assert_eq!(binary_steps(&big, 500_000), 1);
+                assert_eq!(binary_steps(&big, 1_000_000), 19);
+                let mut most = 0;
+                for wanted in (0..1_000_001).step_by(7) {
+                    let steps = binary_steps(&big, wanted);
+                    if steps > most {
+                        most = steps;
+                    }
+                }
+                assert_eq!(most, 20);
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/efficiency/exam/search_steps
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/efficiency/exam/search_steps
+        cat > src/lib.rs <<'RS'
+        // How many items a binary search looks at to find `wanted` in `sorted`, a list in increasing
+        // order. It keeps a range lo..hi, starting with the whole list, 0..sorted.len(). Each step looks
+        // at the item at mid = (lo + hi) / 2: if it is `wanted`, the search stops; if it is smaller, the
+        // range becomes mid + 1..hi; if it is bigger, lo..mid. When the range is empty, `wanted` is not
+        // in the list and the search stops too.
+        pub fn binary_steps(sorted: &[u32], wanted: u32) -> usize {
+            let mut lo = 0;
+            let mut hi = sorted.len();
+            let mut steps = 0;
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                steps += 1;
+                if sorted[mid] == wanted {
+                    return steps;
+                } else if sorted[mid] < wanted {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            steps
+        }
+        RS

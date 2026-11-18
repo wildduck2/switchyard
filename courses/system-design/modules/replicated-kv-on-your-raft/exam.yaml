@@ -1,0 +1,580 @@
+id: replicated-kv-on-your-raft-exam
+title: "[[replicated-kv-on-your-raft]] exam: Capstone: a replicated KV on your Raft"
+intro: |
+  This module wires a key-value state machine behind a Raft log, serves linearizable reads through the
+  leader, and kills the leader mid-write to prove an acknowledged value is never lost. The practical
+  part rebuilds the three-node etcd cluster to show every node applied the same committed log, that a
+  cut-off follower serves a stale local read but refuses a linearizable one, and that the store survives
+  a leader kill.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-smr-identical
+    question: 'What makes state-machine replication produce byte-for-byte identical copies on every node?'
+    options:
+      - text: 'Every node feeds the same committed entries, in the same order, through the same deterministic apply function, so each reaches the same state with no further coordination'
+        correct: true
+      - 'The nodes periodically compare their maps and copy over any differences they find'
+      - 'The leader computes the finished map and ships it to every follower'
+      - 'All nodes read from one shared disk, so there is really only one copy'
+    explain: 'State-machine replication rests on determinism plus a shared order of inputs. The Raft log supplies the order and apply is the deterministic program, so no diffing, no shipping of finished state, and no shared storage is needed.'
+
+  - id: e-log-vs-sm
+    question: 'In the wiring, what is the division of labour between the Raft log and the key-value state machine?'
+    options:
+      - text: 'The log decides the order -- one leader assigns each write a position that is the same on every node -- and the state machine decides the meaning of a PUT or DEL on the map'
+        correct: true
+      - 'The state machine decides the order of writes and the log only stores their meaning'
+      - 'The log and the state machine both decide order, and a quorum breaks ties between them'
+      - 'The leader''s state machine decides order; followers have no state machine, only a log'
+    explain: 'Keeping the two jobs apart is the whole design: a follower need not understand the writes, it only receives the log and replays it through the same apply. That separation is what reduces replication to shipping and replaying a log.'
+
+  - id: e-commit-vs-apply
+    question: 'A Raft entry at index i is committed and acknowledged to the client. What does that tell you about whether every node has applied it to its map?'
+    options:
+      - text: 'Nothing directly: committed means a majority holds the entry in its log, while applied means a particular node folded it into its map, and a follower can still be a few entries behind on applying'
+        correct: true
+      - 'Every node has applied it, because commit and apply are the same step'
+      - 'No node has applied it yet; applying only happens when a client reads the key'
+      - 'Only the leader has applied it; followers only store the log and never apply'
+    explain: 'Committed is a property of the log (a majority has it); applied is a property of one node''s state machine. They converge, but a lagging follower is committed-but-not-yet-applied, which is exactly why a local read there can be stale.'
+
+  - id: e-only-committed
+    question: 'Why must a node apply only committed entries to its state machine, never the uncommitted tail of its log?'
+    options:
+      - text: 'An uncommitted entry can still be overwritten by a future leader; applying it early would put a write into the map that the cluster never agreed to and may roll back'
+        correct: true
+      - 'Uncommitted entries are encrypted and cannot be read until they commit'
+      - 'Applying uncommitted entries is faster but uses too much memory'
+      - 'There is no real reason; applying the whole log immediately would also be correct'
+    explain: 'Only committed entries are permanent -- present on a majority. The uncommitted tail is provisional and a leader change can discard it, so applying it risks a map holding writes the cluster never committed. The commit index is the exact boundary.'
+
+  - id: e-determinism
+    question: 'Why must the apply function be deterministic, and what has to happen to a value like a timestamp or a random id?'
+    options:
+      - text: 'State-machine replication only yields identical copies if apply is deterministic, so any input that would differ between nodes must be baked into the log entry by the leader before replication, never computed during apply'
+        correct: true
+      - 'Apply does not need to be deterministic as long as every node runs the same binary'
+      - 'Non-determinism is fine because the leader re-syncs the maps after each write'
+      - 'A timestamp is safe to compute during apply because clocks are synchronized across nodes'
+    explain: 'If apply computes a wall-clock time, a random id, or an iteration order that varies, the copies silently diverge. Anything that must differ has to be fixed by the leader into the entry so every node applies the identical input.'
+
+  - id: e-apply-loop
+    question: 'The drive_state_machine loop advances last_applied one entry at a time, bounded by commit_index. Why bounded by commit_index specifically?'
+    options:
+      - text: 'commit_index is the line between safe-to-apply and not-yet, so bounding the loop by it means the map only ever folds in entries a majority has agreed to, in order, with no gaps'
+        correct: true
+      - 'commit_index is the highest index any node has seen, committed or not, so the loop drains everything'
+      - 'commit_index counts how many clients are connected, which caps how fast apply may run'
+      - 'The bound is arbitrary; last_applied could safely run past commit_index'
+    explain: 'The loop is the seam between consensus and storage: below it is Raft, above it is the store. Bounding it by commit_index is precisely what keeps a node from applying a provisional entry that a leader change could roll back.'
+
+  - id: e-ack-timing
+    question: 'When is the write acknowledged to the client -- when the entry is committed, or when all three nodes have applied it?'
+    options:
+      - text: 'The instant the entry is committed (a majority holds it), not when every node has applied it; a follower can still be a few entries behind on applying while the write is already acknowledged'
+        correct: true
+      - 'Only when all three nodes have applied the entry to their maps'
+      - 'As soon as the leader appends the entry, before any replication'
+      - 'When the client issues its next read and the value comes back'
+    explain: 'The ack happens at commit, which is a fact about the log. That a follower can lag on applying while the entry is already committed and acknowledged is exactly the gap linearizable reads exist to paper over.'
+
+  - id: e-ser-vs-lin
+    question: 'What is the essential difference between a serializable read and a linearizable read in this store?'
+    options:
+      - text: 'A serializable read is answered from one node''s local applied state and can be stale; a linearizable read reflects every write committed before it began, which requires anchoring to the leader and a quorum'
+        correct: true
+      - 'A serializable read locks the key while reading; a linearizable read does not'
+      - 'A serializable read works only on the leader; a linearizable read works on any follower'
+      - 'They are two names for the same guarantee and differ only in performance'
+    explain: 'The serializable read trades freshness for cost: one hop, possibly stale. The linearizable read promises it reflects all writes committed before it began, which a lagging follower cannot promise on its own.'
+
+  - id: e-readindex
+    question: 'How does the ReadIndex protocol serve a linearizable read without appending to the log?'
+    options:
+      - text: 'The serving node asks the leader for the current commit index, the leader confirms it is still leader by a heartbeat round to a majority, and the node waits until its own last_applied reaches that index before answering'
+        correct: true
+      - 'The serving node appends a no-op read entry to the log and answers once it commits'
+      - 'The serving node answers immediately from local state and the leader validates it afterward'
+      - 'The serving node reads from a shared cache that the leader keeps current'
+    explain: 'A read needs two guarantees: the serving path is still backed by a live leader, and the node has applied everything committed as of the read. ReadIndex gives both with a quorum heartbeat and a wait on last_applied, with no log append.'
+
+  - id: e-partitioned-refuses
+    question: 'Why can a follower partitioned away from the majority serve a serializable read but not a linearizable one?'
+    options:
+      - text: 'A serializable read only needs the follower''s own local state, which it still has; a linearizable read needs to confirm the current commit point with the leader and a quorum, which the partition makes impossible, so refusing is the only correct answer'
+        correct: true
+      - 'A linearizable read must write a log entry, and a partitioned node cannot append'
+      - 'A serializable read is cached and survives the partition; a linearizable read is not'
+      - 'The follower could serve both; refusing the linearizable read is a misconfiguration'
+    explain: 'The local read answers from the follower''s own map, partition or not, which is why it can be stale. The linearizable read cannot prove freshness without a round trip to the leader confirmed by a majority, so it refuses.'
+
+  - id: e-refusal-is-safety
+    question: 'The isolated follower refuses the linearizable read. Is that a bug?'
+    options:
+      - text: 'No: a node that cannot reach the quorum has no way to know it holds the latest committed value, so refusing instead of guessing is the safety property working, not a failure'
+        correct: true
+      - 'Yes: a healthy node should always answer a read it has the key for'
+      - 'Yes: the follower should fall back to its local value rather than error'
+      - 'No, but only because the key happened to be missing on that follower'
+    explain: 'Returning a stale value dressed up as a fresh one is the bug the guarantee exists to prevent. It is better to fail loudly than to answer a question the node cannot answer truthfully.'
+
+  - id: e-redirect
+    question: 'The client''s linearizable read against the isolated follower fails. What should a well-built client do?'
+    options:
+      - text: 'Redirect to another endpoint and retry the linearizable read against a node that can reach the quorum, because the fresh value is still available on the majority -- only the path through the cut-off node is not'
+        correct: true
+      - 'Fall back to a serializable read on the same follower, since a stale value beats an error'
+      - 'Give up and report the store as down, because one node refusing means lost quorum'
+      - 'Restart the isolated follower to force it to catch up before reading'
+    explain: 'One node unable to serve a linearizable read does not mean the store is down; the majority still has a leader and is still committing. A client holding several endpoints simply routes around the cut-off node.'
+
+  - id: e-no-default-lin
+    question: 'Why is making every read linearizable by default a poor choice?'
+    options:
+      - text: 'Linearizable reads cost a quorum confirmation and cannot be served by a cut-off node, so defaulting to them throws away the cheap, highly available serializable reads that most workloads can tolerate'
+        correct: true
+      - 'Linearizable reads return the wrong value under load, so they are unsafe as a default'
+      - 'The store forbids more than one linearizable read per second'
+      - 'Serializable reads are always fresher, so there is never a reason to read linearizably'
+    explain: 'Decide per read path from the consistency the caller actually needs. Reserve linearizable reads for the ones that cannot be stale, such as read-your-writes or a compare-and-set precondition.'
+
+  - id: e-old-leader-stale
+    question: 'Why does a linearizable read confirm the leader is still leader via a quorum heartbeat before answering?'
+    options:
+      - text: 'A leader partitioned into the minority may have been deposed without knowing it, so answering from its local state could return a stale value; the heartbeat confirms it still leads before it answers'
+        correct: true
+      - 'The heartbeat measures network latency so the read can time itself'
+      - 'The heartbeat elects a new leader on every read to spread the load'
+      - 'A leader never serves reads, so the heartbeat redirects the read to a follower'
+    explain: 'Answering from a deposed leader''s memory is the classic stale-read bug ReadIndex closes. Confirming leadership against a majority is what makes the local answer trustworthy.'
+
+  - id: e-why-survive
+    question: 'Why is an acknowledged (committed) write guaranteed to survive the leader''s death, even though every write went through that one leader?'
+    options:
+      - text: 'Committing put the entry on a majority, and a new leader needs a majority of votes; the two majorities overlap in at least one node that holds the entry, and the election restriction stops any candidate without it from winning'
+        correct: true
+      - 'The leader flushed the entry to a shared disk and the new leader reads it from there'
+      - 'The client keeps a copy and re-sends it to the new leader automatically'
+      - 'etcd replicates acknowledged writes to a backup cluster that survives the kill'
+    explain: 'The durability is purely a consequence of the two Raft rules: majority-commit and majority-election overlap in a node that has the entry, and the election restriction forbids that voter from supporting a candidate whose log lacks it.'
+
+  - id: e-election-restriction
+    question: 'What is the election restriction, and what does it guarantee about a newly elected leader?'
+    options:
+      - text: 'A node will not vote for a candidate whose log is less up to date than its own, so a node holding a committed entry refuses any candidate missing it, and the winner necessarily has every committed entry'
+        correct: true
+      - 'A node votes only for the candidate with the lowest id, to break ties deterministically'
+      - 'A candidate must win every node''s vote, not just a majority, to become leader'
+      - 'The old leader chooses its successor before it dies'
+    explain: 'Majority overlap alone is not quite enough; the restriction is what forces the overlapping voter to block any candidate lacking the committed entry, so the new leader''s log already contains it.'
+
+  - id: e-term-bump
+    question: 'After the kill you assert that the raft term is strictly higher than before, rather than that a specific node is now leader. Why?'
+    options:
+      - text: 'A strictly higher term is the fingerprint of a real election won by a majority -- the event that protects committed data -- while which survivor wins is a timer race that differs run to run'
+        correct: true
+      - 'The term is a wall-clock value, so a higher term just records that time passed'
+      - 'The term counts writes, so it rises because of the counter loop, not an election'
+      - 'Asserting a specific leader is fine; the term check is redundant'
+    explain: 'A term increments only when a candidate starts an election and wins only with a majority, so a higher term proves a genuine failover. Which survivor wins depends on randomized timers, so asserting a node would flake.'
+
+  - id: e-unacked
+    question: 'During the kill, a write was in flight that the client never got an acknowledgement for. After failover the key is missing. Is that a bug?'
+    options:
+      - text: 'No: only acknowledged writes are guaranteed to survive; an unacknowledged write may or may not have committed, so the client must retry -- ideally with an idempotency key so the retry is safe'
+        correct: true
+      - 'Yes: every write sent to the leader must survive a failover, acknowledged or not'
+      - 'Yes: the store should have blocked the kill until all in-flight writes committed'
+      - 'No, but only because etcd silently re-sends in-flight writes to the new leader'
+    explain: 'The guarantee is defined against the acknowledgement. A write still in flight was not yet committed, so the client, having no OK, knows to retry. An idempotency key makes that retry safe if the write actually did commit.'
+
+  - id: e-read-after-failover
+    question: 'Right after the failover you read the surviving value. Why read it linearizably rather than with a serializable local read?'
+    options:
+      - text: 'A survivor briefly behind on applying can return a stale local value, so a serializable read might wrongly look like the write was lost; the linearizable read reflects the true post-failover committed state'
+        correct: true
+      - 'A serializable read cannot run during an election at all'
+      - 'A linearizable read is faster right after a failover'
+      - 'There is no difference; both return the same value immediately after a kill'
+    explain: 'A missing value from a serializable read may just be apply lag, not loss. Reading linearizably first avoids concluding the store lost a write when it merely had a follower mid-apply.'
+
+  - id: e-no-sleep-failover
+    question: 'After the kill, why wait-for a survivor accepting a write instead of sleeping a fixed few seconds?'
+    options:
+      - text: 'Election timeouts are randomized, so the time from kill to a working new leader varies; a fixed sleep either races the election and flakes or pays the worst case every run, while wait-for polls for exactly the condition that a new leader can commit'
+        correct: true
+      - 'A sleep is forbidden inside a container'
+      - 'wait-for elects the new leader, which a sleep cannot do'
+      - 'The election always takes exactly the sleep duration, so the sleep is redundant'
+    explain: 'A survivor accepting a write is true exactly when a new leader exists and can commit, so wait-for on that condition gives up loudly if it never happens rather than betting on a timer.'
+
+  - id: e-capture-not-race
+    question: 'Why do the chaos tasks capture durable facts with cap and assert invariants, rather than grading the live failover or the live reads?'
+    options:
+      - text: 'The failover is over in about a second and the reads are timing-dependent, so observing them live grades a race; recording each outcome as it happens makes a stable record to assert a fixed invariant over'
+        correct: true
+      - 'cap is required to trigger the election; without it the leader never dies'
+      - 'assert-evidence runs faster than etcdctl, which is why it is used'
+      - 'Checks are forbidden from running docker, so evidence files are the only option'
+    explain: 'Whether a check runs before or after the election finishes is luck. The evidence contract records the outcome when it occurs and then asserts a stable invariant, the pattern every chaos lab in the course uses.'
+
+  - id: e-etcd-is-what-you-built
+    question: 'The lessons run the design as a live etcd cluster. What are the RAFT INDEX and RAFT APPLIED INDEX columns of endpoint status?'
+    options:
+      - text: 'How far the log is committed and how far this node has applied into its state machine -- the same two numbers (commit index and applied index) you maintained by hand in the Rust Raft'
+        correct: true
+      - 'The number of keys stored and the number of clients connected'
+      - 'The node''s election term and its vote count in the last election'
+      - 'The bytes written to disk and the bytes read from disk since startup'
+    explain: 'etcd is a key-value state machine behind a Raft log; it exposes the commit index and applied index you built, so a write climbing the raft index on every node and the applied index catching up is the apply loop draining the commit index.'
+
+  - id: e-ship-state-wrong
+    question: 'Why do followers rebuild their map by replaying the committed log rather than asking the leader for the finished state?'
+    options:
+      - text: 'The copies stay identical because every node replays the same committed log through the same apply; shipping finished state reintroduces the coordination the log avoids and loses the ordering that makes a delete land after its put'
+        correct: true
+      - 'Asking the leader for state is forbidden by the Raft protocol'
+      - 'Shipping state is faster but only works for fewer than three nodes'
+      - 'The leader does not keep a map, so there is nothing to ship'
+    explain: 'Replaying the log is what keeps replication reducible to log shipping. Shipping finished state around loses the agreed order and brings back the very coordination consensus was there to remove.'
+
+  - id: e-majorities-overlap
+    question: 'The durability argument rests on the fact that any two majorities of the same cluster overlap. Why is that true?'
+    options:
+      - text: 'Two sets each larger than half the whole must share at least one member, so the majority that committed the write and the majority that elected the new leader have a node in common'
+        correct: true
+      - 'Because the cluster always has an odd number of nodes, every pair of subsets overlaps'
+      - 'Because the leader is a member of every majority by definition'
+      - 'They do not always overlap; the election restriction is what forces the overlap'
+    explain: 'The overlap is pure counting: two subsets each over half the whole cannot be disjoint. That shared node is the one guaranteed to carry the committed entry into the election.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `kvraft` that the three etcd nodes share.'
+    accept:
+      - docker network create kvraft
+    pattern: '^docker network create kvraft$'
+    explain: 'The three nodes join one user-defined network so each can reach the others by name for peer traffic.'
+
+  - id: e-cmd-wait-health
+    kind: command
+    question: 'Wait up to 90 seconds for the cluster to be healthy by polling `etcdctl endpoint health` on n1, rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health'
+      - 'wait-for "docker exec n1 etcdctl endpoint health" --timeout 90'
+    pattern: '^wait-for (--timeout 90 -- docker exec n1 etcdctl endpoint health|"docker exec n1 etcdctl endpoint health" --timeout 90)$'
+    explain: 'A fixed sleep bets on how fast the cluster forms; wait-for polls the health check and gives up loudly if it never becomes healthy.'
+
+  - id: e-cmd-put
+    kind: command
+    question: 'Through n1, write the key `score` with value `42`.'
+    accept:
+      - docker exec n1 etcdctl put score 42
+    pattern: '^docker exec n1 etcdctl put score 42$'
+    explain: 'Each put becomes one log entry the leader commits on a majority and every node applies to its map.'
+
+  - id: e-cmd-status
+    kind: command
+    question: 'Print every node''s view of the Raft as a table from n1.'
+    accept:
+      - docker exec n1 etcdctl endpoint status --cluster -w table
+    pattern: '^docker exec n1 etcdctl endpoint status --cluster -w table$'
+    explain: 'The table shows each node''s RAFT INDEX and RAFT APPLIED INDEX -- the commit index and the applied index you built by hand.'
+
+  - id: e-cmd-serializable-read
+    kind: command
+    question: 'From n2, read the key `user` with a serializable (local) read, printing only the value.'
+    accept:
+      - docker exec n2 etcdctl get user --consistency=s --print-value-only
+    pattern: '^docker exec n2 etcdctl get user --consistency=s --print-value-only$'
+    explain: 'A serializable read answers from n2''s own applied state without a quorum round trip, so it is the node''s local copy and may be stale.'
+
+  - id: e-cmd-linearizable-read
+    kind: command
+    question: 'From survivor n2, read `account` linearizably (the default) with a 3 second command timeout, printing only the value.'
+    accept:
+      - docker exec n2 etcdctl --command-timeout=3s get account --print-value-only
+    pattern: '^docker exec n2 etcdctl --command-timeout=3s get account --print-value-only$'
+    explain: 'A default etcdctl get is linearizable: it anchors to the leader and a quorum, so after a failover the answer reflects the true committed state.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Isolate follower n1 from n2 by dropping traffic both ways between them.'
+    accept:
+      - netsim partition n1 n2
+    pattern: '^netsim partition n1 n2$'
+    explain: 'netsim partition drops traffic in both directions between the pair, cutting the follower off from that peer so it can no longer reach a majority.'
+
+  - id: e-cmd-kill-leader
+    kind: command
+    question: 'Kill the leader n3 abruptly, with no clean shutdown, the way the lesson triggers the failover.'
+    accept:
+      - docker kill n3
+    pattern: '^docker kill n3$'
+    explain: 'docker kill sends SIGKILL: the abrupt, unannounced loss Raft is built for, unlike a graceful stop.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Heal the network and clear every netsim rule.'
+    accept:
+      - netsim heal
+    pattern: '^netsim heal$'
+    explain: 'netsim heal resets the shaping and partition rules, so the isolated follower can reach the cluster again and catch up on its own.'
+
+  - id: e-cmd-cleanup
+    kind: command
+    question: 'Remove the three nodes n1, n2 and n3, forcing them if running.'
+    accept:
+      - docker rm -f n1 n2 n3
+    pattern: '^docker rm -f n1 n2 n3$'
+    explain: 'docker rm -f stops and removes the containers in one step so the node resets clean between labs.'
+
+practical:
+  intro: |
+    Each task rebuilds the three-node etcd cluster the lessons use -- the same `kvraft-node` image and
+    the same etcdctl, netsim and docker kill moves -- and captures the transient moment with `cap`, so
+    the checks assert an invariant rather than racing the failover.
+  setup: docker pull -q quay.io/coreos/etcd:v3.5.17
+  tasks:
+    - id: p-apply-everywhere
+      title: "Prove every node applied the same committed log"
+      goal: |
+        The setup has built the `kvraft-node` image and brought up a healthy three-node cluster -- `n1`,
+        `n2`, `n3` on the network `kvraft`, each launched with `--cap-add NET_ADMIN`. It has truncated
+        `/tmp/evidence.jsonl`.
+
+        Write a short sequence of operations through the cluster, then prove that every node's state machine
+        reached the same state by reading each node's own local (serializable) copy -- not by trusting the
+        leader.
+
+        1. Through any node, write these three operations in this order: `put color green`, `put color blue`,
+           `put shape square`. The final agreed state is therefore `color=blue` and `shape=square`.
+        2. Wait until all three nodes have applied the writes -- poll, do not sleep -- so no node is still
+           behind on its apply loop.
+        3. For each node, read `color` and `shape` with a serializable read (`--consistency=s`), which answers
+           from that node's own applied state. For each node whose local state is exactly `color=blue` and
+           `shape=square`, capture the event `applied` with field `node=<name>`. All three should be captured.
+
+        The per-node applied state is what you assert on; capture it with `cap` and assert the invariant with
+        `assert-evidence`.
+      hints:
+        - "Write through any node, e.g. `docker exec n1 etcdctl put color green` and so on, in order."
+        - "A serializable read from a specific node: `docker exec n2 etcdctl get color --consistency=s --print-value-only` returns n2's own applied value."
+        - "Wait for convergence by polling that a node's serializable read of color equals blue: `wait-for --timeout 20 -- sh -c '[ \"$(docker exec n3 etcdctl get color --consistency=s --print-value-only)\" = blue ]'`."
+        - "Loop over n1 n2 n3; when a node's color is blue and shape is square, `cap applied node=$n`. Assert with `assert-evidence applied --count 3`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm kvraft >/dev/null 2>&1 || true
+        if ! docker image inspect kvraft-node >/dev/null 2>&1; then
+          docker build -t kvraft-node - <<'DOCKER'
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+        COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+        DOCKER
+        fi
+        docker network create kvraft >/dev/null
+        for N in n1 n2 n3; do
+          docker run -d --name "$N" --network kvraft --cap-add NET_ADMIN kvraft-node \
+            etcd --name "$N" --data-dir /data \
+              --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls "http://$N:2379" \
+              --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls "http://$N:2380" \
+              --initial-cluster n1=http://n1:2380,n2=http://n2:2380,n3=http://n3:2380 \
+              --initial-cluster-state new --initial-cluster-token kvraft >/dev/null
+        done
+        wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+      checks:
+        - name: "all three nodes applied the same committed log"
+          run: assert-evidence applied --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the agreed final state is correct on a survivor's local read"
+          run: docker exec n2 etcdctl get color --consistency=s --print-value-only
+          expect: blue
+          within: 20
+        - name: "the second key is present everywhere too"
+          run: docker exec n3 etcdctl get shape --consistency=s --print-value-only
+          expect: square
+          within: 20
+      solution: |
+        docker exec n1 etcdctl put color green >/dev/null
+        docker exec n1 etcdctl put color blue >/dev/null
+        docker exec n1 etcdctl put shape square >/dev/null
+        for n in n1 n2 n3; do
+          wait-for --timeout 20 -- sh -c "[ \"\$(docker exec $n etcdctl get color --consistency=s --print-value-only)\" = blue ]"
+        done
+        for n in n1 n2 n3; do
+          c=$(docker exec "$n" etcdctl get color --consistency=s --print-value-only 2>/dev/null)
+          s=$(docker exec "$n" etcdctl get shape --consistency=s --print-value-only 2>/dev/null)
+          [ "$c" = "blue" ] && [ "$s" = "square" ] && cap applied node="$n"
+        done
+    - id: p-stale-and-refused
+      title: "Stale locally, refused linearizably, fresh on redirect"
+      goal: |
+        The setup has built the `kvraft-node` image, brought up a healthy three-node cluster -- `n1`, `n2`,
+        `n3` on the network `kvraft`, each with `--cap-add NET_ADMIN` -- and a `client` container on the same
+        network. It has written the baseline `score=v1` and truncated `/tmp/evidence.jsonl`.
+
+        Reproduce the read divergence and capture it.
+
+        1. Find the leader, and pick any follower (a non-leader node) to isolate. Keep the leader in the
+           majority.
+        2. Partition the chosen follower from the other two etcd nodes with `netsim partition` (one partition
+           call per other node). Leave the `client` reachable to everyone.
+        3. Through the leader, update the key: `put score v2`. The majority commits it; the isolated follower
+           does not see it.
+        4. From the `client`, pointed at the isolated follower, do a serializable read of `score`. It returns
+           the stale `v1`. Capture event `stale` with field `v=<value>`.
+        5. From the `client`, pointed at the isolated follower, do a linearizable read of `score` with a short
+           command timeout. It fails. Capture event `refused` with field `failed=1` if the read failed
+           (`failed=0` if it unexpectedly returned a value).
+        6. From the `client`, pointed at the leader, do a linearizable read of `score`. It returns the fresh
+           `v2`. Capture event `fresh` with field `v=<value>`.
+        7. Heal the network with `netsim heal`.
+
+        The reads are transient and timing-dependent, so capture each outcome with `cap` and assert the
+        invariants over the evidence.
+      hints:
+        - "Find the leader by comparing each node's own leader id to its member id in `etcdctl -w json endpoint status`; the follower is any other node."
+        - "Isolate: `for o in n1 n2 n3; do [ \"$o\" != \"$F\" ] && netsim partition \"$F\" \"$o\"; done`."
+        - "Serializable (local) read from the client: `docker exec client etcdctl --endpoints=http://$F:2379 --command-timeout=3s get score --consistency=s --print-value-only`."
+        - "Linearizable read fails on the cut-off follower: `docker exec client etcdctl --endpoints=http://$F:2379 --command-timeout=3s get score >/dev/null 2>&1 && cap refused failed=0 || cap refused failed=1`."
+        - "cap <event> k=v appends one JSON line to /tmp/evidence.jsonl; assert-evidence <event> --where k=v checks it."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 client >/dev/null 2>&1 || true
+        docker network rm kvraft >/dev/null 2>&1 || true
+        netsim reset >/dev/null 2>&1 || true
+        if ! docker image inspect kvraft-node >/dev/null 2>&1; then
+          docker build -t kvraft-node - <<'DOCKER'
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+        COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+        DOCKER
+        fi
+        docker network create kvraft >/dev/null
+        for N in n1 n2 n3; do
+          docker run -d --name "$N" --network kvraft --cap-add NET_ADMIN kvraft-node \
+            etcd --name "$N" --data-dir /data \
+              --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls "http://$N:2379" \
+              --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls "http://$N:2380" \
+              --initial-cluster n1=http://n1:2380,n2=http://n2:2380,n3=http://n3:2380 \
+              --initial-cluster-state new --initial-cluster-token kvraft >/dev/null
+        done
+        docker run -d --name client --network kvraft kvraft-node tail -f /dev/null >/dev/null
+        wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+        docker exec n1 etcdctl put score v1 >/dev/null
+      checks:
+        - name: "the isolated follower served a stale local value"
+          run: assert-evidence stale --where v=v1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the isolated follower refused the linearizable read"
+          run: assert-evidence refused --where failed=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the redirect to a quorum-connected node returned the fresh value"
+          run: assert-evidence fresh --where v=v2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "after healing the whole cluster is linearizably fresh"
+          run: docker exec n1 etcdctl --command-timeout=5s get score --print-value-only
+          expect: v2
+          within: 40
+      solution: |
+        leader_of() { for n in n1 n2 n3; do s=$(docker exec "$n" etcdctl --command-timeout=3s -w json endpoint status 2>/dev/null) || continue; lid=$(echo "$s" | grep -oE '"leader":"?[0-9]+' | head -1 | grep -oE '[0-9]+'); mid=$(echo "$s" | grep -oE '"member_id":"?[0-9]+' | head -1 | grep -oE '[0-9]+'); [ -n "$lid" ] && [ "$lid" = "$mid" ] && { echo "$n"; return; }; done; }
+        L=$(leader_of)
+        F=$(for n in n1 n2 n3; do [ "$n" != "$L" ] && echo "$n" && break; done)
+        for o in n1 n2 n3; do [ "$o" != "$F" ] && netsim partition "$F" "$o"; done
+        docker exec "$L" etcdctl --command-timeout=3s put score v2 >/dev/null
+        sv=$(docker exec client etcdctl --endpoints="http://$F:2379" --command-timeout=3s get score --consistency=s --print-value-only 2>/dev/null)
+        cap stale v="$sv"
+        docker exec client etcdctl --endpoints="http://$F:2379" --command-timeout=3s get score >/dev/null 2>&1 && cap refused failed=0 || cap refused failed=1
+        fv=$(docker exec client etcdctl --endpoints="http://$L:2379" --command-timeout=3s get score --print-value-only 2>/dev/null)
+        cap fresh v="$fv"
+        netsim heal
+    - id: p-leader-kill
+      title: "Kill the leader mid-write and prove the store held"
+      goal: |
+        The setup has built the `kvraft-node` image and brought up a healthy three-node cluster -- `n1`, `n2`,
+        `n3` on the network `kvraft`, each with `--cap-add NET_ADMIN`. It has truncated `/tmp/evidence.jsonl`.
+
+        Commit a write, kill the leader while writes are in flight, and prove the store survived.
+
+        1. Through any node, write `account 100` and confirm the `OK` -- that is the committed, acknowledged
+           value. Capture event `committed` with field `v=100`.
+        2. Read the current raft term from any node and capture it as event `before` with field
+           `term=<number>`.
+        3. Find the leader. Start a background loop writing `counter 1..500` to it so entries are in flight,
+           then `docker kill` the leader.
+        4. Wait until a survivor accepts a write again -- that only works once a new leader exists.
+        5. Read `account` linearizably from a survivor. Capture event `survived` with field `v=<value>` (it
+           must be 100).
+        6. Read the term from a survivor; capture event `elected` with `bumped=1` if it is strictly greater
+           than the term you recorded before (`bumped=0` otherwise).
+        7. Write `account 150` through a survivor and read it back linearizably; capture event `available`
+           with `ok=1` if the round trip returns 150 (`ok=0` otherwise).
+
+        The failover is transient, so capture the durable facts and let the checks assert the invariants.
+      hints:
+        - "Read the term: `docker exec <node> etcdctl -w json endpoint status | grep -oE '\"raft_?[Tt]erm\":\"?[0-9]+' | head -1 | grep -oE '[0-9]+'`."
+        - "Find the leader by comparing its own leader id to its member id in `etcdctl -w json endpoint status`."
+        - "In-flight writes then kill: `( for i in $(seq 1 500); do docker exec \"$L\" etcdctl --command-timeout=2s put counter \"$i\" >/dev/null 2>&1 || break; done ) &` then `docker kill \"$L\"`."
+        - "After the kill, `wait-for --timeout 60 -- docker exec <survivor> etcdctl --command-timeout=3s put probe up` blocks until a new leader can commit."
+        - "Read the survived value linearizably (default): `docker exec <survivor> etcdctl --command-timeout=3s get account --print-value-only`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm kvraft >/dev/null 2>&1 || true
+        if ! docker image inspect kvraft-node >/dev/null 2>&1; then
+          docker build -t kvraft-node - <<'DOCKER'
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+        COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+        DOCKER
+        fi
+        docker network create kvraft >/dev/null
+        for N in n1 n2 n3; do
+          docker run -d --name "$N" --network kvraft --cap-add NET_ADMIN kvraft-node \
+            etcd --name "$N" --data-dir /data \
+              --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls "http://$N:2379" \
+              --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls "http://$N:2380" \
+              --initial-cluster n1=http://n1:2380,n2=http://n2:2380,n3=http://n3:2380 \
+              --initial-cluster-state new --initial-cluster-token kvraft >/dev/null
+        done
+        wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+      checks:
+        - name: "the committed value was recorded before the kill"
+          run: assert-evidence committed --where v=100 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the acknowledged write survived the leader's death"
+          run: assert-evidence survived --where v=100 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a new leader was elected for a higher term"
+          run: assert-evidence elected --where bumped=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the store is available again for reads and writes"
+          run: assert-evidence available --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the surviving cluster really holds the latest value now"
+          run: docker exec n2 etcdctl --command-timeout=5s get account --print-value-only >/dev/null 2>&1; docker exec n3 etcdctl --command-timeout=5s get account --print-value-only
+          expect: "150"
+          within: 40
+      solution: |
+        term_of() { docker exec "$1" etcdctl --command-timeout=3s -w json endpoint status 2>/dev/null | grep -oE '"raft_?[Tt]erm":"?[0-9]+' | head -1 | grep -oE '[0-9]+'; }
+        leader_of() { for n in n1 n2 n3; do s=$(docker exec "$n" etcdctl --command-timeout=3s -w json endpoint status 2>/dev/null) || continue; lid=$(echo "$s" | grep -oE '"leader":"?[0-9]+' | head -1 | grep -oE '[0-9]+'); mid=$(echo "$s" | grep -oE '"member_id":"?[0-9]+' | head -1 | grep -oE '[0-9]+'); [ -n "$lid" ] && [ "$lid" = "$mid" ] && { echo "$n"; return; }; done; }
+        docker exec n1 etcdctl put account 100 >/dev/null
+        cap committed v=100
+        before=$(term_of n1)
+        cap before term="$before"
+        L=$(leader_of)
+        ( for i in $(seq 1 500); do docker exec "$L" etcdctl --command-timeout=2s put counter "$i" >/dev/null 2>&1 || break; done ) &
+        docker kill "$L" >/dev/null
+        S=$(for n in n1 n2 n3; do [ "$n" != "$L" ] && echo "$n" && break; done)
+        wait-for --timeout 60 -- docker exec "$S" etcdctl --command-timeout=3s put probe up
+        sv=$(docker exec "$S" etcdctl --command-timeout=3s get account --print-value-only 2>/dev/null)
+        cap survived v="$sv"
+        after=$(term_of "$S")
+        [ -n "$after" ] && [ -n "$before" ] && [ "$after" -gt "$before" ] && cap elected bumped=1 || cap elected bumped=0
+        docker exec "$S" etcdctl --command-timeout=3s put account 150 >/dev/null
+        rv=$(docker exec "$S" etcdctl --command-timeout=3s get account --print-value-only 2>/dev/null)
+        [ "$rv" = "150" ] && cap available ok=1 || cap available ok=0

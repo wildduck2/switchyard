@@ -1,0 +1,1093 @@
+id: nginx
+title: nginx
+icon: nginx
+# the design it answers to is docs/superpowers/specs/2026-11-16-nginx-course-design.md
+status: published
+# catalog position, after Kafka
+order: 12
+tagline: nginx end to end, and when to pick something else.
+level: Beginner to expert
+# the topics the catalog card shows under the course's name
+tags: ["Web servers", "Reverse proxies", "Comparisons"]
+description: >-
+  nginx 1.31 as a master class, built on the nginx documentation end to end: how it processes a
+  request, the configuration language, static sites, every part of HTTP it handles, HTTP/2 and
+  HTTP/3, reverse proxying, load balancing and failover, WebSockets, gRPC and FastCGI, caching, TLS
+  and certificates by ACME, access control and rate limits, hardening, TCP and UDP proxying, njs
+  scripting, modules, tuning, observability, zero-downtime upgrades, containers and Kubernetes. All
+  along, each module shows how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load
+  balancers do the same job, and a part of its own runs them side by side with nginx, so you know
+  what nginx is good at, where something else fits better, and why. Every lesson explains one idea,
+  shows it on a real node with its real output, then checks that you can do it yourself. Each module
+  ends with an exam: a timed theory part and a practical part graded in the sandbox.
+# one node with nginx running on it, started with the machine. The gRPC and FastCGI modules add
+# nginx-apps, the comparison modules nginx-compare, and the containers module docker
+sandbox: { profile: linux, nodes: 1, shell: bash, addons: [nginx] }
+resources:
+  - title: "nginx documentation"
+    url: https://nginx.org/en/docs/
+    kind: reference
+    note: "The official docs: every module's directives and variables, and the guides on how nginx works."
+  - title: "Alphabetical index of directives"
+    url: https://nginx.org/en/docs/dirindex.html
+    kind: reference
+    note: "Every directive, linked to the module page that documents it."
+  - title: "nginx CHANGES"
+    url: https://nginx.org/en/CHANGES
+    kind: docs
+    note: "What each release added, changed and fixed: where the course's version notes come from."
+  - title: "nginx on GitHub"
+    url: https://github.com/nginx/nginx
+    kind: docs
+    note: "The source, where development has happened since 2024."
+  - title: "The Architecture of Open Source Applications: nginx"
+    url: https://aosabook.org/en/v2/nginx.html
+    kind: article
+    note: "Andrew Alexeev's chapter on nginx's event-driven architecture, by one of its first developers."
+modules:
+  - id: what-nginx-is
+    part: "Foundations"
+    title: "What nginx is"
+    outcome: "Explain why nginx exists and how it is built, from the C10K problem to the master, the workers and the cache processes; read them on a running node with ps, ss and /proc, change the worker count with a reload, and place nginx, NGINX Plus, the forks and the alternatives on one map."
+    lessons:
+      - id: the-c10k-problem
+        title: "The C10K problem"
+        objective: "Explain the C10K problem, Kegel's I/O strategies and Apache's prefork, worker and event models, and measure a thread-per-connection server against nginx on the same 200 idle connections."
+      - id: master-and-workers
+        title: "The master and its workers"
+        objective: "Read nginx's processes, users and privileges with ps and /proc, see the shared listening socket with ss, watch the master replace a killed worker, and start the cache manager and loader with proxy_cache_path."
+      - id: reloads-and-the-worker-count
+        title: "Reloads and the worker count"
+        objective: "Set worker_processes, apply it with nginx -t and nginx -s reload, read a reload in the error log, see a refused configuration leave the old workers serving, and size workers and worker_connections."
+      - id: inside-a-worker
+        title: "Inside a worker"
+        objective: "Follow a worker's event loop, the connection processing methods and the events block, read its epoll interest list in /proc, serve slow clients from one worker, close silent ones with a timer, and say what still blocks and what thread pools do."
+      - id: open-source-plus-and-forks
+        title: "Open source, NGINX Plus and the forks"
+        objective: "Tell nginx's history from Igor Sysoev to F5, read mainline and stable versions, name what NGINX Plus adds and what moved to open source, name freenginx, Angie, OpenResty, Tengine and NGINX Unit, and spot a Plus-only directive with nginx -t."
+      - id: where-nginx-fits
+        title: "Where nginx fits"
+        objective: "Place Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs beside nginx by process and configuration model, read usage figures with their caveat, and put nginx in front of an application."
+  - id: installing-and-running
+    part: "Foundations"
+    title: "Installing and running"
+    outcome: "Choose a package and a branch for nginx and read what the lab's nginx.org install left on the node, find every file it installed, use every switch of the nginx command, run a private nginx as an ordinary user, control nginx with signals and its pid file, and run it without systemd, as a daemon, in the foreground under a supervisor or as a single process."
+    lessons:
+      - id: packages-and-branches
+        title: "Packages and branches"
+        objective: "Choose between nginx.org's packages, a distribution's and a source build, and between mainline, stable and legacy, read the lab's signing key, deb822 source, pin and version hold with apt-cache policy and dpkg, and compare Ubuntu's 1.28.3 package."
+      - id: the-files-on-disk
+        title: "The files on disk"
+        objective: "Read everything the nginx package installed with dpkg -L, the conffiles, the logs, temporary folders and pid file and who owns them, the service files, and find a file's package with dpkg -S and a changed file with dpkg --verify."
+      - id: the-nginx-command
+        title: "The nginx command"
+        objective: "Use -h, -v, -V, -t, -T, -q, -c and -g, read the configure arguments and why a test needs sudo, and say what -p, -e, -s and the 1.31.5 -l are for."
+      - id: a-private-nginx
+        title: "A private nginx"
+        objective: "Run a second nginx as the learner on 127.0.0.1:8092 with -p, -c and -e, setting the pid file, the logs and the temporary folders that the package compiled in as absolute paths, and stop it with the same -p and -c."
+      - id: signals-and-the-pid-file
+        title: "Signals and the pid file"
+        objective: "Read the pid directive and the master's and workers' signals, send them with -s and with kill, rotate a log with reopen, compare a graceful and a fast shutdown on a running download, and clean up after a missing, empty or stale pid file."
+      - id: running-without-systemd
+        title: "Running without systemd"
+        objective: "See how the lab starts nginx without systemd, read a daemon in ps and /proc, read the package's systemd unit and init script against Ubuntu's, and run nginx with daemon off under a shell and with master_process off as one process."
+  - id: the-configuration-language
+    part: "Foundations"
+    title: "The configuration language"
+    outcome: "Read and write nginx's configuration as the parser does: directives, blocks and contexts, every syntax error and the missing semicolon none reports, include and nginx -T, sizes and times, the hash tables and their two limits, how settings inherit and why add_header and proxy_set_header lose what they would inherit, and regular expression captures that do not last."
+    lessons:
+      - id: directives-and-contexts
+        title: "Directives, blocks and contexts"
+        objective: "Read the stock files as a tree of contexts from main through events and http to server and location, read a directive's Syntax, Default and Context, split a line into parameters as the parser does, and read every kind of syntax error, including the missing semicolon nginx -t never reports."
+      - id: include-and-nginx-t
+        title: "include, and reading nginx -T"
+        objective: "Include files and masks in the right context, know where relative paths lead and what missing files do, keep snippets out of conf.d, and find the file and line of any directive in nginx -T, knowing what it does not show."
+      - id: measurement-units
+        title: "Sizes, times and other values"
+        objective: "Write sizes, offsets and times with their suffixes, see expires and client_max_body_size turn them into headers and 413s, test any value against nginx -t, and avoid m for months and unquoted spaces."
+      - id: hashes
+        title: "Hash tables and their sizes"
+        objective: "Explain how nginx sizes its hash tables, fix the bucket-size error of a long server name and the could not build optimal warning of many names, and name every pair of hash directives."
+      - id: inheritance
+        title: "Inheritance and the array-directive trap"
+        objective: "Follow settings from http to server to location, see add_header and proxy_set_header drop what they would inherit, fix it by repeating, with a snippet or with add_header_inherit merge (1.29.3), and name the other list directives."
+      - id: regex-captures
+        title: "Regular expression captures"
+        objective: "Capture by position and by name in location and server_name, watch a map replace positional captures, keep values with named captures or set, and quote expressions with braces."
+  - id: serving-static-content
+    part: "Foundations"
+    title: "Serving static content"
+    outcome: "Serve a site from disk with every directive nginx has for it: map URLs to files with root and alias, answer folders with index, random_index and autoindex, fall back with try_files and replace error pages with error_page, set types and charsets without losing mime.types, answer conditional requests and set freshness with ETag, if_modified_since and expires, and see what sendfile and the open file cache change inside a worker."
+    lessons:
+      - id: files-from-disk
+        title: "From a URL to a file"
+        objective: "Build a file path with root and alias, in prefix and regular-expression locations, avoid the doubled folder and the trailing-slash mismatch, and read the 404, 403, 301 and 405 nginx sends for a static file and their error log lines."
+      - id: index-files-and-listings
+        title: "Index files and listings"
+        objective: "Answer folders with index and its internal redirect, random_index and autoindex in HTML, JSON, JSONP and XML, and tell a 403 for a folder without an index from a 404 for a missing one."
+      - id: fallbacks-and-error-pages
+        title: "Fallbacks and error pages"
+        objective: "Serve a single-page application and put files in front of an application with try_files, replace and redirect errors with error_page, know how it inherits, and use recursive_error_pages and msie_padding."
+      - id: mime-types-and-charset
+        title: "MIME types and charset"
+        objective: "Choose Content-Types with types, mime.types and default_type, add types without replacing the table, size the types hash, and label text with charset and charset_types."
+      - id: conditional-requests-and-expires
+        title: "Validators, conditional requests and expires"
+        objective: "Read Last-Modified and nginx's ETag, get 304s and 412s, choose etag and if_modified_since, set freshness with every form of expires, and serve a pixel with empty_gif."
+      - id: sendfile-and-the-open-file-cache
+        title: "sendfile and the open file cache"
+        objective: "See in a private nginx-debug's log how sendfile changes the way a file is sent, and what open_file_cache and its valid, min_uses and errors settings keep, including a deleted file still served."
+  - id: servers-and-locations
+    part: "Foundations"
+    title: "Servers and locations"
+    outcome: "Say which server block answers a request and which location inside it serves it: listening sockets and the default server of each address and port, exact, wildcard and regular-expression server names and their order, the request line and Host header that pick a server, the location modifiers and the order nginx tries them in, nested, named and internal locations, and the predicate locations of 1.31.5."
+    lessons:
+      - id: listen-and-the-default-server
+        title: "listen and the default server"
+        objective: "Write listen with an address, a port, both or a UNIX socket, read the sockets nginx opens with ss, give each address and port its default server with default_server instead of the order of conf.d files, and route by local address on 127.0.0.2."
+      - id: server-names
+        title: "Server names"
+        objective: "Give a server exact, wildcard, dot-prefixed and regular-expression names, predict which server wins by the order nginx searches them, read the invalid-name and conflicting-name messages, and use the empty name, an IP address, $hostname and the primary name."
+      - id: from-connection-to-server
+        title: "From a connection to a server"
+        objective: "Follow a request from its listening socket through the request line and the Host header to its server, read how nginx normalizes the host and when it answers 400, compare $host, $http_host and $server_name, and close unknown names with a catch-all and 444."
+      - id: choosing-a-location
+        title: "Choosing a location"
+        objective: "Predict the location for any URI from prefix, =, ^~, ~ and ~* locations and their order, match against the normalized URI with merge_slashes and its default-server catch, see the search run again after an internal redirect, and read the trailing-slash 301 and the duplicate-location error."
+      - id: nested-and-named-locations
+        title: "Nested, named and internal locations"
+        objective: "Nest locations and predict how the search descends into them, read the errors nesting refuses, use named locations as targets of try_files and error_page, and keep a location for internal requests with internal."
+      - id: predicate-locations
+        title: "Predicate locations"
+        objective: "Choose a location by a variable with the 1.31.5 predicate form, place predicates in the search after regular expressions, combine them with map and nesting, and re-evaluate them after an internal redirect with a volatile map."
+  - id: rewrites-and-redirects
+    part: "Foundations"
+    title: "Rewrites and redirects"
+    outcome: "Answer and redirect with return and the right status code, control how nginx completes a Location, rewrite URIs with captures, flags and the query string, trace rewrites in the log, keep internal redirects under the ten-cycle limit and in the right phase, use if only where it is safe and replace the rest with map, and convert Apache's mod_rewrite rules and .htaccess files to nginx."
+    lessons:
+      - id: return-and-redirects
+        title: "Answering with return"
+        objective: "Answer with return's three forms, predict its body, Content-Type and error_page, close with 444, choose between 301, 302, 303, 307 and 308, and shape the Location with server_name_in_redirect, port_in_redirect, absolute_redirect and msie_refresh."
+      - id: rewrite-and-its-flags
+        title: "rewrite and its flags"
+        objective: "Rewrite the decoded path with captures, chain rewrites, stop them with last, break, redirect and permanent, keep or drop the query with a trailing ?, match without case with (?i), and read every step with rewrite_log."
+      - id: internal-redirects-and-the-cycle-limit
+        title: "Internal redirects and the ten-cycle limit"
+        objective: "Follow a request through its phases, choose last or break in a location, read a rewrite loop's 500 and count its ten cycles, reach internal locations, keep return and rewrite from skipping allow and deny, use break, and get NGINX Plus's internal_redirect order with try_files."
+      - id: if-and-its-pitfalls
+        title: "if, and why it is evil in a location"
+        objective: "Write if's conditions and read its parser errors, use it safely at server level, reproduce the wiki's add_header and try_files cases in a location on 1.31.8, and keep to return, rewrite last and the error_page 418 trick there."
+      - id: map-instead-of-if
+        title: "map instead of if"
+        objective: "Replace ifs with a map and a directive that takes its variable: a redirect table, headers that are there or not, two conditions at once and a back end by cookie, and see why a predicate location misses requests a regex location takes."
+      - id: converting-apache-rules
+        title: "Converting Apache rules"
+        objective: "Read what a RewriteRule matches in a virtual host and in .htaccess, translate RewriteCond and every common flag, convert the query string correctly, and run nginx's converting guide: a main site, a catch-all, and Mongrel rules as one try_files with a 503 maintenance page."
+  - id: variables-and-maps
+    part: "HTTP in depth"
+    title: "Variables and maps"
+    outcome: "Read any value nginx keeps for a request from the variable index, and make your own: copy and build values with set, know when nginx works a value out and how long it keeps it, look values up in tables with map, by client address with geo and GeoIP databases, split clients into stable groups with split_clients, tag visitors with the userid cookie, sort browsers with the browser module, read fields out of JSON with the 1.31.5 json module, do the same in the stream module, and see how Apache, HAProxy, Caddy, Traefik and Envoy handle the same values."
+    lessons:
+      - id: the-variable-index
+        title: "Where variables come from"
+        objective: "Find any variable in the index and its module, read the request line, header, cookie and argument variables and the prefix families, see that $arg_ values stay encoded and $uri is normalized, join a name to text with ${name}, and read the unknown-variable error nginx gives without a line number."
+      - id: set-and-lazy-evaluation
+        title: "set, and when values are worked out"
+        objective: "Set variables at server and location level, change the few built-ins that allow it, read the uninitialized-variable warning and silence it, and show that a value is worked out at first use and kept for the request, across internal redirects, unless the variable is not cacheable."
+      - id: maps
+        title: "map"
+        objective: "Build variables from one or more values with map: case-insensitive strings, regular expressions with captures, the empty key, hostnames masks and their order, include files, volatile and the backslash escape, read its errors, and know what NGINX Plus's num_map adds and how open-source nginx gets there."
+      - id: geo-and-geoip
+        title: "geo, and GeoIP databases"
+        objective: "Map client addresses to values with geo by CIDR and by ranges, with most-specific matches, delete, include and volatile, trust a proxy's X-Forwarded-For with proxy and proxy_recursive, test from other loopback addresses, and load the GeoIP module for MaxMind databases, MMDB since 1.31.7."
+      - id: split-clients-userid-and-browser
+        title: "Splitting, tagging and sorting clients"
+        objective: "Split clients into stable percentage groups with split_clients and its MurmurHash2 key, give each visitor an ID cookie with userid and read every part of it, and sort browsers by User-Agent with the browser module, knowing its limits."
+      - id: json-and-stream-variables
+        title: "JSON values, and variables in stream"
+        objective: "Read members and array elements out of JSON headers, arguments and request bodies with json_set and json_max_depth (1.31.5), use map, geo, split_clients and set in the stream module, and compare how Apache, HAProxy, Caddy, Traefik and Envoy do the same job."
+  - id: logging
+    part: "HTTP in depth"
+    title: "Logging"
+    outcome: "Write access logs in formats of your own, JSON among them, buffered, compressed, conditional, per host and for TCP sessions; read the error log and choose its levels and destinations; send both logs to syslog; rotate them safely with a reopen; and debug one client at a time with nginx-debug and debug_connection, knowing how Apache httpd, HAProxy, Caddy, Traefik and Envoy log the same traffic."
+    lessons:
+      - id: access-log-and-log-format
+        title: "The access log and log_format"
+        objective: "Read every field of the stock main format against the predefined combined, write formats of your own with the variables that exist at log time, give servers their own logs or several, turn logging off, and say where a request is logged after an internal redirect and when subrequests are logged."
+      - id: escaping-and-json
+        title: "Escaping and JSON logs"
+        objective: "See what default escaping does to quotes, backslashes and bytes outside ASCII, write a JSON log with escape=json that every line of parses, keep values that may be empty or lists quoted, know when escape=none is safe, and query the log with jq."
+      - id: buffers-conditions-and-paths
+        title: "Buffers, conditions and log paths"
+        objective: "Buffer and compress the access log with buffer, flush and gzip, read the errors nginx -t gives for them, log on a condition with if= and a map, sample with split_clients, write per-host logs with variables in the path and open_log_file_cache, log TCP sessions with the stream log module, and say what NGINX Plus's session log adds."
+      - id: the-error-log
+        title: "The error log"
+        objective: "Read an error log line field by field, choose among the eight levels and know what each one carries, give a server or location its own error log or several, match error lines to access lines by connection number, avoid the error_log off file, silence missing files with log_not_found, and say what NGINX Plus's JSON error log and error_log_tag add."
+      - id: syslog-and-rotation
+        title: "Syslog, reopening and rotation"
+        objective: "Send the access and error logs to syslog with server, facility, severity, tag and nohostname, read the priority and header of each message on a small UDP listener, know what syslog logging refuses and loses, and rotate logs in production the way the package's logrotate file does: rename, create, reopen, and compress later."
+      - id: the-debug-log
+        title: "The debug log"
+        objective: "Tell the stock binary from nginx-debug, see what the debug level does on each, follow one request through a debug log by its connection number, debug only chosen clients with debug_connection, keep the log in memory, run the system nginx as nginx-debug, and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy log."
+  - id: connections-and-limits
+    part: "HTTP in depth"
+    title: "Connections and limits"
+    outcome: "Keep client connections open as long as they are worth it with keepalive_timeout, keepalive_requests, keepalive_time and the 1.27.4 keepalive_min_timeout, stop slow and stalled clients with the header, body and send timeouts, size and place request bodies and headers with client_max_body_size, the body buffers and temporary files, the header buffers and the 1.29.8 max_headers, produce and read every 4xx code nginx gives while it reads a request (400, 408, 413, 414, 494 and 499, and why it never sends 431), close connections safely with lingering close and reset_timedout_connection, accept Multipath TCP with the 1.29.7 listen parameter, and see how Apache, HAProxy, Caddy, Traefik and Envoy set the same limits."
+    lessons:
+      - id: keep-alive-connections
+        title: "Keep-alive connections"
+        objective: "Follow one connection with $connection and $connection_requests while keepalive_timeout, keepalive_requests and keepalive_time end it, read the Connection and Keep-Alive headers, know keepalive_disable, keep a reload from cutting a busy connection with keepalive_min_timeout (1.27.4), and tell HTTP keep-alive from the TCP probes that so_keepalive sets."
+      - id: client-timeouts
+        title: "Client timeouts, 408 and 499"
+        objective: "Stop silent, slow and stalled clients with client_header_timeout, client_body_timeout and send_timeout, see that a 408 is written to the access log but never sent, find a stalled download as a short 200, and produce a 499 and a 400 for a body cut short."
+      - id: request-bodies
+        title: "Request bodies and 413"
+        objective: "Limit bodies with client_max_body_size per location, see the Content-Length check, Expect: 100-continue and chunked bodies behave differently, follow a body from client_body_buffer_size into a temporary file under client_body_temp_path, keep it with client_body_in_file_only, read $request_body and $request_body_file, know client_body_in_single_buffer, and switch off chunked responses with chunked_transfer_encoding."
+      - id: request-headers-and-errors
+        title: "Request headers, 414, 494 and the 400s"
+        objective: "Size the header buffers with client_header_buffer_size and large_client_header_buffers, produce a 414 and the 400 Request Header Or Cookie Too Large, count header lines with max_headers (1.29.8), catch nginx's internal 494 with error_page to send the standard 431, know connection_pool_size and request_pool_size, and read every 4xx nginx gives while reading a request in both logs."
+      - id: closing-connections
+        title: "Closing connections"
+        objective: "Close a connection the client is still writing to without destroying its answer, with lingering_close, lingering_time and lingering_timeout, reset timed-out and 444 connections with reset_timedout_connection instead of leaving them in FIN-WAIT-1, accept Multipath TCP with listen ... multipath (1.29.7) after checking net.mptcp.enabled, and compare the limits with Apache, HAProxy, Caddy, Traefik and Envoy."
+  - id: headers-and-cors
+    part: "HTTP in depth"
+    title: "Headers and CORS"
+    outcome: "Add response headers with add_header and know exactly which responses get them, with always for the errors; predict what every level sends under add_header_inherit on, merge and off (1.29.3); send HSTS, CSP, frame-ancestors, X-Content-Type-Options, Referrer-Policy and Permissions-Policy and say what each makes a browser do; control the Server header with server_tokens; hide, pass and ignore a back end's headers with proxy_hide_header, proxy_pass_header and proxy_ignore_headers; answer CORS requests and preflights the way a browser checks them; send trailers with add_trailer and pass a back end's with proxy_pass_trailers; and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy do the same jobs."
+    lessons:
+      - id: add-header
+        title: "add_header and always"
+        objective: "Add headers with add_header, read which status codes get them and make errors get them too with always, use variables and empty values, and know that add_header adds a line and never replaces one, except for ETag and Last-Modified, how it meets expires, and why Content-Type is not its job."
+      - id: header-inheritance
+        title: "Inheritance in depth"
+        objective: "Follow the add_header list and its rule from http through server to location, see a server with headers of its own drop the site-wide ones, predict merge's order and off's effect on the levels below it (1.29.3), audit every location's headers in one loop, and read the errors and the version limits."
+      - id: security-headers
+        title: "Security headers"
+        objective: "Send Strict-Transport-Security on HTTPS only and redirect plain HTTP without it, write a Content-Security-Policy with frame-ancestors and roll one out with Report-Only, send X-Frame-Options, X-Content-Type-Options, Referrer-Policy and Permissions-Policy, say what a browser does with each, which to leave out, and keep them on every response with a snippet and always."
+      - id: server-tokens-and-upstream-headers
+        title: "server_tokens and the back end's headers"
+        objective: "Choose what the Server header and error pages say with server_tokens and know the NGINX Plus string form; see which back end headers nginx hides by default, hide more with proxy_hide_header, pass one back with proxy_pass_header, stop nginx acting on X-Accel-Redirect with proxy_ignore_headers, and keep one owner for each header between nginx and the application."
+      - id: cors-and-preflight
+        title: "CORS and the preflight"
+        objective: "Explain the same-origin policy and what CORS relaxes, tell a simple request from a preflighted one, answer both from nginx with an allow-list map, credentials, Vary and always, follow each check the browser makes on what curl shows, and avoid the duplicate, wildcard, null and unanchored-regex mistakes."
+      - id: trailers
+        title: "Trailers"
+        objective: "Send trailer fields with add_trailer, see the chunked encoding they need and when they are not sent, change their inheritance with add_trailer_inherit (1.29.3), pass a back end's trailers with proxy_pass_trailers (1.27.2), log them, and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs add and remove headers, answer CORS and name themselves."
+  - id: compression-and-response-filters
+    part: "HTTP in depth"
+    title: "Compression and response filters"
+    outcome: "Compress responses on the fly with gzip and every directive it has, serve files compressed ahead of time with gzip_static and decompress them for clients that cannot read gzip, rewrite bodies with sub_filter, wrap them with addition and assemble pages with SSI, convert charsets, transform XML with XSLT and pictures with image_filter, answer range requests and seek inside MP4 and FLV files, know where Brotli and zstd come from, and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy do the same jobs."
+    lessons:
+      - id: gzip-compression
+        title: "Compressing responses with gzip"
+        objective: "See where response filters sit in nginx, read Accept-Encoding, Content-Encoding and Vary, turn gzip on and choose its types, minimum length, level, buffers and HTTP version, log $gzip_ratio, understand gzip_proxied and gzip_disable, weigh BREACH, and know that Brotli and zstd come from third-party modules."
+      - id: precompressed-files-and-gunzip
+        title: "Precompressed files and gunzip"
+        objective: "Serve .gz files made ahead of time with gzip_static on and always, keep them in step with their originals, read their headers against on-the-fly gzip, and decompress for clients without gzip support with gunzip and gunzip_buffers."
+      - id: sub-filter-and-addition
+        title: "Rewriting bodies with sub_filter and addition"
+        objective: "Replace strings in responses with sub_filter, sub_filter_once, sub_filter_types and sub_filter_last_modified, avoid the compressed-backend trap with proxy_set_header Accept-Encoding, and add text before and after a body with add_before_body, add_after_body and addition_types."
+      - id: server-side-includes
+        title: "Server Side Includes"
+        objective: "Assemble pages with SSI: include files and proxied requests in parallel or in order, keep a result in a variable, fall back with a stub block, echo variables safely, branch with if, and set ssi_types, ssi_silent_errors, ssi_value_length, ssi_last_modified and ssi_min_file_chunk."
+      - id: charsets-xslt-and-images
+        title: "Charset conversion, XSLT and image_filter"
+        objective: "Convert single-byte charsets to and from UTF-8 with charset_map, source_charset and override_charset, load the XSLT module to turn XML into HTML with stylesheets, parameters and entities while keeping external entities off, and load image_filter to measure, resize, crop and rotate pictures safely."
+      - id: ranges-and-video
+        title: "Range requests, MP4 and FLV"
+        objective: "Answer single, multiple and conditional range requests, limit them with max_ranges, force them for proxied responses, seek inside MP4 files with start, end and key frames, serve FLV from an offset, know what NGINX Plus's HLS and F4F modules do, and compare compression and filtering in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
+  - id: http2-and-http3
+    part: "HTTP in depth"
+    title: "HTTP/2 and HTTP/3"
+    outcome: "Say how ALPN picks the protocol and turn HTTP/2 on per server with http2 on (1.25.1) instead of the deprecated listen parameter, cleartext h2c included; read HTTP/2 frames with nghttp, measure multiplexing with h2load and set the stream, window, chunk and buffer limits; listen for QUIC with listen 443 quic reuseport, advertise HTTP/3 with Alt-Svc and prove it on a node whose curl and h2load have no HTTP/3, with openssl s_client -quic and an hq-interop request; validate addresses with quic_retry, keep token keys across reloads and machines with quic_host_key, batch packets with quic_gso; accept 0-RTT safely with ssl_early_data, the Early-Data header and 425; pass a back end's 103 Early Hints with early_hints (1.29.0) now that server push is gone (1.25.1); and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: alpn-and-http2-on
+        title: "ALPN and http2 on"
+        objective: "Say what HTTP/2 changes on the wire, follow ALPN's choice in nginx's order of preference with curl and openssl s_client -alpn, turn HTTP/2 on per server with http2 on (1.25.1) and see the deprecated listen ... http2 reach every server on the port, read $http2, $server_protocol and $ssl_alpn_protocol, and serve h2c by prior knowledge beside HTTP/1.1 on one port."
+      - id: streams-frames-and-limits
+        title: "Streams, frames and limits"
+        objective: "Measure multiplexing against HTTP/1.1 pipelining with h2load, read HPACK's savings, read nginx's SETTINGS, WINDOW_UPDATE and DATA frames with nghttp, set http2_max_concurrent_streams, http2_body_preread_size, http2_chunk_size and http2_recv_buffer_size, end connections with keepalive_requests and keepalive_timeout instead of the obsolete http2_* directives, and know the RFC 9218 priorities (1.31.7) and the 1.31.0 header rules."
+      - id: http3-over-quic
+        title: "HTTP/3 over QUIC"
+        objective: "Explain what QUIC fixes, listen with listen 443 quic reuseport beside listen 443 ssl, see one UDP socket per worker, advertise HTTP/3 with Alt-Svc and read a client's cache of it, find which HTTP/3 clients the node has, prove the QUIC handshake with openssl s_client -quic and a real request with http3_hq, and know http3, http3_max_concurrent_streams, http3_stream_buffer_size, quic_active_connection_id_limit and quic_bpf."
+      - id: retry-host-keys-and-0-rtt
+        title: "Retry, host keys and 0-RTT"
+        objective: "Validate client addresses with quic_retry and watch the Retry in a private nginx-debug's log, keep stateless reset and token keys across reloads and machines with quic_host_key, batch UDP sends with quic_gso, and accept TLS 1.3 early data with ssl_early_data: see it accepted and replayed, pass $ssl_early_data as Early-Data and answer unsafe early requests with 425, and know what 0-RTT over QUIC needs (OpenSSL 3.5.1, nginx 1.29.1)."
+      - id: early-hints
+        title: "Early hints instead of server push"
+        objective: "Say why server push was removed (1.25.1) and what the obsolete http2_push directives do now, pass a back end's 103 Early Hints with early_hints (1.29.0) only to HTTP/2 and HTTP/3 navigations with the documented map, see what HTTP/1.1 clients get, and compare HTTP/2, HTTP/3, Alt-Svc, 0-RTT and early hints in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+  - id: reverse-proxy-basics
+    part: "Reverse proxy and load balancing"
+    title: "Reverse proxy basics"
+    outcome: "Put nginx in front of an application with proxy_pass and predict the exact URI the back end receives, with and without a URI part, with a trailing slash or none, in regex and named locations and after rewrite; use variables in proxy_pass and know why a name then needs a resolver and nlab dns; choose the Host the back end sees and send X-Real-IP and the X-Forwarded headers without letting a client forge them; restore the client's address behind a load balancer or CDN with set_real_ip_from, real_ip_header and real_ip_recursive; fix the back end's redirects and cookies with proxy_redirect and proxy_cookie_*; know the 1.29.7 defaults (HTTP/1.1 and no Connection header everywhere, keepalive on for upstream {} groups and not for a bare address) and the 1.31.4 rule that Host and :authority are always sent; and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy do the same jobs."
+    lessons:
+      - id: proxy-pass-and-the-uri
+        title: "proxy_pass and the URI rule"
+        objective: "Proxy a location to a back end with proxy_pass, read what the back end received, and predict the URI it gets with and without a URI part, with and without trailing slashes on the location and the address, for the raw and the normalized URI, in regex and named locations where nginx refuses a URI part, and after rewrite ... break."
+      - id: variables-and-the-resolver
+        title: "Variables in proxy_pass and the resolver"
+        objective: "Use variables in proxy_pass and see the URI rule change (the query string dropped, a trailing slash sending every request to /), pick an upstream group by name from a map with no DNS at all, see a name with no resolver fail with 502, resolve it through resolver and nlab dns, watch nginx follow a DNS change, and know when a plain name, a variable or the 1.27.3 resolve parameter fits."
+      - id: host-and-forwarded-headers
+        title: "Host and the X-Forwarded headers"
+        objective: "Read the request nginx sends by default, choose its Host from $proxy_host, $host, $http_host and $host:$proxy_port, send X-Real-IP, X-Forwarded-For, -Proto, -Host and -Port with proxy_set_header and know which a client can forge, remove headers with an empty value, keep the list through inheritance with a snippet, and change the request with proxy_method, proxy_set_body, proxy_pass_request_headers and proxy_pass_request_body."
+      - id: the-real-client-address
+        title: "The real client address: realip"
+        objective: "Make $remote_addr the client's address behind a trusted proxy with set_real_ip_from and real_ip_header, see an untrusted client's header ignored, walk a chain of proxies with real_ip_recursive, read $realip_remote_addr, see logs and allow rules follow the new address, and avoid trusting too much."
+      - id: redirects-and-cookies
+        title: "proxy_redirect and cookies"
+        objective: "See which Location and Refresh headers proxy_redirect default rewrites and which it misses, write explicit, relative, regex and variable rules and know the first match wins, switch it off, and fix the back end's cookies with proxy_cookie_path, proxy_cookie_domain and proxy_cookie_flags."
+      - id: the-connection-to-the-back-end
+        title: "The connection to the back end"
+        objective: "Know the 1.29.7 defaults, proxy_http_version 1.1, no Connection header, and keepalive 32 local in upstream {} groups only, prove a reused connection from the back end's view, and see a bare proxy_pass to an address, HTTP/1.0 and Connection close open one per request; explain why chunked replies to HTTP/1.0 are a back end bug and the 1.31.4 rule that Host and :authority are always sent, choose the source address with proxy_bind, know the NGINX Plus-only proxy_bind_dynamic, proxy_allow_upstream and proxy_request_dynamic, and compare the same jobs in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
+  - id: buffering-timeouts-and-errors
+    part: "Reverse proxy and load balancing"
+    title: "Buffering, timeouts and errors"
+    outcome: "Decide what nginx does with a proxied response and request body: buffer a response so a slow client never holds a back end, or pass a stream line by line with proxy_buffering off; size the header buffer and the response buffers and satisfy the rules nginx -t enforces; follow a response into a temporary file under proxy_temp_path and cap or forbid it; stream uploads with proxy_request_buffering off and know what that costs; read a body before the location is chosen with the 1.31.5 client_body_early_read; set the connect, send and read timeouts and produce the 504 each one gives; read every cause of a 502 and a 504 in the error log and the upstream variables; retry on another server with proxy_next_upstream within its tries and time limits, and know which requests are never retried; replace back end errors with error_page and proxy_intercept_errors; map every proxy_ directive to its fastcgi_, uwsgi_, scgi_, memcached_ and grpc_ twins; and compare the same jobs in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
+    lessons:
+      - id: response-buffering
+        title: "Response buffering"
+        objective: "See buffering free a back end from a slow client in $upstream_response_time, see a stream held back by buffering and passed line by line with proxy_buffering off, know postpone_output and X-Accel-Buffering, size the in-memory buffers with proxy_buffers and proxy_busy_buffers_size and do the memory sum, and slow the reading from a back end with proxy_limit_rate and its 1.27.0 variables."
+      - id: header-buffer-and-temporary-files
+        title: "The header buffer and temporary files"
+        objective: "Produce the 502 of a response header larger than proxy_buffer_size and fix it, satisfy the buffer rules nginx -t enforces, know the 1.31.3 limit on HTTP/2 headers, find a temporary file that a worker holds open after deleting it, place temporary files with proxy_temp_path and its levels, cap or forbid them with proxy_max_temp_file_size, and set proxy_temp_file_write_size."
+      - id: request-buffering
+        title: "Request buffering and early reading"
+        objective: "Compare a buffered and a streamed upload with proxy_request_buffering in the access log and the error log, see chunked bodies stream only to HTTP/1.1 back ends, know what streaming costs, route a request by its body with the 1.31.5 client_body_early_read, and see that an early read uses the server's limits."
+      - id: upstream-timeouts
+        title: "Connect, send and read timeouts"
+        objective: "Produce a 504 from each of proxy_connect_timeout, proxy_send_timeout and proxy_read_timeout, read the phase in the error log and the times in $upstream_connect_time, $upstream_header_time and $upstream_response_time, see a stream survive gaps shorter than the read timeout and a 200 cut short by a longer one, keep a back end working after the client leaves with proxy_ignore_client_abort, and set the socket options proxy_socket_keepalive, proxy_socket_rcvbuf and proxy_socket_sndbuf (1.31.3), and proxy_send_lowat, which Linux ignores."
+      - id: reading-502-and-504
+        title: "502 and 504, cause by cause"
+        objective: "Produce and read each cause of a 502 (a closed port, a stopped back end, one that dies mid-request, a missing socket, TLS to a plain port, a header too big, no live upstreams) and of a 504, tell nginx's own 502 from a back end's, and follow a routine from the access log to the error log to the cause."
+      - id: retries-and-error-pages
+        title: "Retries and intercepted errors"
+        objective: "Fail over with proxy_next_upstream to a backup server, retry on http_503, see why non-idempotent requests and streamed bodies are not retried and what non_idempotent changes, limit retries with proxy_next_upstream_tries and proxy_next_upstream_timeout, replace nginx's and the back end's errors with error_page and proxy_intercept_errors, fall back to another server from a named location, map every proxy_ directive to its fastcgi_, uwsgi_, scgi_, memcached_ and grpc_ twins, and compare timeouts, retries and error pages in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
+  - id: upstreams-and-load-balancing
+    part: "Reverse proxy and load balancing"
+    title: "Upstreams and load balancing"
+    outcome: "Spread requests over a group of back ends with the upstream block and every parameter of its server lines: weighted round robin and the smooth order it produces, backup and down; know why each worker balances alone until the group has a zone, size zones, cap a server with max_conns, and know what NGINX Plus's API and state file add; choose by load with least_conn, least_time (open source since 1.31.0) by header or last byte, random and random two; pin clients with ip_hash, keys with hash, and keep most keys in place when a server joins with consistent (ketama) hashing; tune the keepalive pool every group has had since 1.29.7, with local, keepalive_requests, keepalive_time and keepalive_timeout; follow DNS while running with resolve, resolver and resolver_timeout in the upstream block (1.27.3) and know what service= does with SRV records; and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers balance."
+    lessons:
+      - id: groups-weights-and-backups
+        title: "Upstream groups, weights and backups"
+        objective: "Build an upstream group, read every parameter of its server lines, watch round robin rotate on one connection and count a spread with sort and uniq, weight servers and predict nginx's smooth weighted order, keep a server in reserve with backup and out of rotation with down, and read the load balancing guide."
+      - id: zones-and-shared-state
+        title: "Workers, zones and shared state"
+        objective: "See each worker balance on its own with $pid and reuseport, share the group's state with zone, size a zone and share one between groups, cap a server with max_conns per worker and across workers, read the no live upstreams error, and know what NGINX Plus's API, the state directive and the old upstream_conf module add."
+      - id: least-conn-least-time-and-random
+        title: "least_conn, least_time and random"
+        objective: "Keep work off a busy server with least_conn, prefer fast servers with least_time (open source since 1.31.0) by header or last byte and know inflight, read the measurements in $upstream_header_time and $upstream_response_time, spread with random and random two, see random two least_time refused in open source, and pick a method."
+      - id: ip-hash-and-consistent-hashing
+        title: "ip_hash, hash and consistent hashing"
+        objective: "Pin client networks with ip_hash and keep the mapping with down, hash any key with hash and see an empty key fall back to round robin, measure how many keys move when a server joins with plain and with consistent (ketama) hashing, and know why backup is refused with the hashing methods."
+      - id: keepalive-pools
+        title: "Keepalive pools to the back ends"
+        objective: "Read the pool every group has had since 1.29.7, keepalive 32 local, and what writing keepalive N drops; recycle connections with keepalive_requests, end them with keepalive_time and keepalive_timeout, share them between locations, and size the pool against what idle connections cost a back end."
+      - id: resolve-and-service-discovery
+        title: "Following DNS: resolve, resolver and service"
+        objective: "Keep a group's servers in step with DNS while nginx runs with resolve, a zone and resolver and resolver_timeout in the upstream block (1.27.3), grow and shrink it from the lab DNS, see a failed lookup keep the last addresses, know what service= does with SRV records, and compare load balancing in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers."
+  - id: health-failover-and-affinity
+    part: "Reverse proxy and load balancing"
+    title: "Health, failover and affinity"
+    outcome: "Keep a group of back ends answering when one of them stops or slows down: read how open-source nginx's passive health checks mark a server failed from real requests with max_fails and fail_timeout, and why a server whose /health says sick still gets traffic; choose what counts as a failure and what is retried with proxy_next_upstream, limit retries with tries and timeout, keep POSTs from being sent twice, and stop one slow URL from emptying the pool; pin clients to a server with the sticky cookie, route and learn methods, open source since 1.29.6; take a server out for maintenance with drain and down; know what NGINX Plus's active health checks, slow_start, queue, ntlm and sticky learn sync with zone_sync add, and get close with a health script that edits the group and reloads, with drain, or with Angie; and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers check health, retry and keep sessions."
+    lessons:
+      - id: passive-health-checks
+        title: "Passive health checks"
+        objective: "Follow a stopped server through its first failure, the retry the client never sees, fail_timeout spent skipped and the live request that brings it back; set max_fails and fail_timeout, read the error log lines and $upstream_addr and $upstream_status, tell down from sick, share the state with zone, and know what a group of one and a group with nobody left do."
+      - id: retries-and-their-limits
+        title: "Retries and what counts as a failure"
+        objective: "Choose with proxy_next_upstream which errors, timeouts and status codes send a request to the next server and which count against max_fails, limit retries with proxy_next_upstream_tries and proxy_next_upstream_timeout, see POSTs kept from a second server unless non_idempotent, and stop one slow URL from taking every server out of rotation."
+      - id: sticky-sessions
+        title: "Sticky sessions: cookie, route and learn"
+        objective: "Bind clients to a server with sticky cookie and its attributes, with route names, with sticky route from the application's own session ID, and with sticky learn from a cookie the application sets; see a bound client moved when its server fails, and weigh them against ip_hash and hash."
+      - id: draining-servers
+        title: "Draining a server for maintenance"
+        objective: "Put a server in drain so only clients already bound to it reach it, watch its traffic fall, move the rest with down, and know why an active client's sticky cookie never expires on its own and what a reload does to the group."
+      - id: active-health-checks
+        title: "Active health checks: NGINX Plus and the open-source ways"
+        objective: "Read what NGINX Plus's health_check and match (http and stream), slow_start, queue, ntlm, state and sticky learn sync with the zone_sync module do; build an active check out of a script that asks each /health, marks servers down and reloads; know where drain, Angie and third-party modules fit; and compare health checks, retries and affinity in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers."
+  - id: websockets-and-streaming
+    part: "Reverse proxy and load balancing"
+    title: "WebSockets and streaming"
+    outcome: "Proxy WebSockets by passing Upgrade and Connection with proxy_set_header, read the 101 and the upgraded connection in the logs, and write the map on $http_upgrade so plain requests keep the 1.29.7 upstream keepalive; keep long-lived connections alive with a heartbeat under proxy_read_timeout, count them against worker_connections, spread them with least_conn and a zone, and bound reloads with worker_shutdown_timeout; stream server-sent events with X-Accel-Buffering from the application and proxy_ignore_headers to overrule it, pass Last-Event-ID, and fit long polls inside proxy_read_timeout; copy traffic to a shadow with mirror and $request_uri, without bodies, and with timeouts so a slow shadow cannot hold clients up; run a forward proxy with the 1.31.0 tunnel module, restricted by host and port, pinned to a group, with idle tunnels closed, and know the NGINX Plus-only tunnel_allow_upstream, tunnel_bind_dynamic and denied; require proxy users to sign in with auth_basic's 407, auth_delay and satisfy any, over a proxy on TLS; and compare the same jobs in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers."
+    lessons:
+      - id: websocket-proxying
+        title: "WebSocket proxying"
+        objective: "Read a WebSocket handshake with a small Python client, see a plain proxy_pass turn it into a 426 because Upgrade and Connection are hop-by-hop, pass the switch on with proxy_set_header the way the how-to does, read the upgraded connection's 101 log line, write the map on $http_upgrade with an empty value for plain requests so an upstream group keeps its connections, and know why WebSockets reach nginx over HTTP/1.1 even with http2 on."
+      - id: long-lived-connections
+        title: "Long-lived connections: timeouts, balancing and reloads"
+        objective: "Count the two connections each WebSocket holds against worker_connections, see proxy_read_timeout close a silent WebSocket and traffic or pings in either direction keep one open, choose a heartbeat and a timeout, spread WebSockets with least_conn and a zone where round robin piles them up, and watch a reload leave an old worker holding a WebSocket until worker_shutdown_timeout closes it."
+      - id: server-sent-events-and-long-polling
+        title: "Server-sent events and long polling"
+        objective: "Read the event stream format, let the application switch buffering off per response with X-Accel-Buffering and see nginx hide the header, take the switch away with proxy_ignore_headers, pass Last-Event-ID for reconnections, give streams a heartbeat under proxy_read_timeout and HTTP/2 to the browser, fit a long poll's hold time inside proxy_read_timeout, and choose between polling, long polling, server-sent events and WebSockets."
+      - id: mirroring-requests
+        title: "Mirroring requests"
+        objective: "Copy every request to a shadow back end with mirror, an internal location and $request_uri, see what a mirror subrequest carries and that the shadow's failures stay out of the answer, mirror without bodies with mirror_request_body off, proxy_pass_request_body off and an empty Content-Length, and show a slow shadow delaying the next request on a keep-alive connection until timeouts in the mirror location bound it."
+      - id: the-tunnel-module
+        title: "CONNECT and the tunnel module"
+        objective: "Run a forward proxy with the 1.31.0 tunnel module, tunnel_pass and a resolver, send HTTPS and plain HTTP through it with curl -x and -p, read what nginx can and cannot see of a tunnel, refuse plain-HTTP proxy requests, restrict targets with maps on $host and $request_port, pin tunnels to a group that fails over with tunnel_next_upstream and closes idle tunnels with tunnel_read_timeout, set the other tunnel_ directives, and name the NGINX Plus-only tunnel_allow_upstream, tunnel_bind_dynamic and denied."
+      - id: proxy-authentication
+        title: "Authenticating proxy users"
+        objective: "Require a password for CONNECT with auth_basic and read the 407 and Proxy-Authenticate it has answered since 1.31.0, tell a wrong password from an unknown user in the error log, slow refusals with auth_delay, let a trusted address in with satisfy any, keep Basic credentials off the wire with a proxy on TLS, and compare WebSockets, streaming, mirroring and CONNECT in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the cloud load balancers."
+  - id: grpc-and-http2-backends
+    part: "Reverse proxy and load balancing"
+    title: "gRPC and HTTP/2 back ends"
+    outcome: "Put nginx in front of gRPC services: read a call as HTTP/2 (a POST to /package.Service/Method, length-prefixed messages, the grpc-status trailer) and make one by hand with curl; accept gRPC with http2 on in cleartext and over TLS, pass it with grpc_pass to addresses, URLs, sockets, groups and variables, and route by service and method; balance each call across a group even when the client holds one connection, and know that nginx sends one call at a time on each back end connection; speak HTTP/2 to ordinary back ends with proxy_http_version 2 (1.29.4) and see that there is no way back to HTTP/1.1; control what a back end receives with grpc_set_header, grpc_hide_header, grpc_pass_header and grpc_ignore_headers, and apply the 1.31.4 rule that :authority is always sent; reach gRPC back ends over TLS with grpcs://, verify them with grpc_ssl_verify, grpc_ssl_trusted_certificate and grpc_ssl_name, and know the rest of the grpc_ssl_ directives; tell a gRPC status from an HTTP status in logs, clients and retries, answer nginx's own errors in gRPC with error_page and grpc_intercept_errors, set timeouts that respect the clients' deadlines, and check gRPC health with the standard protocol, by script in open source and with NGINX Plus's health_check type=grpc; and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and AWS's ALB carry gRPC."
+    sandbox: { addons: [nginx, nginx-apps] }
+    lessons:
+      - id: grpc-pass
+        title: "gRPC through nginx: grpc_pass"
+        objective: "Read a gRPC call as an HTTP/2 POST with its path, content type, te header, length-prefixed messages and grpc-status trailer; accept it with http2 on in cleartext on the port's default server and over TLS with ALPN; pass it with grpc_pass to an address, a grpc:// or grpcs:// URL, a UNIX socket or a group; route by package, service and method; make a call by hand with curl and read its bytes; and log every call's gRPC status, which the HTTP status does not tell."
+      - id: balancing-grpc-calls
+        title: "Balancing gRPC calls"
+        objective: "See nginx balance each call of one long-lived client connection across a group with a shared zone, measure it with h2load, count the back end connections and explain them by nginx's one call at a time per connection, pick a group with a variable in grpc_pass, choose the source address with grpc_bind, set grpc_socket_keepalive and the 1.31.3 socket buffers, know that gRPC is never buffered and what grpc_buffer_size limits, and name the NGINX Plus-only grpc_allow_upstream, grpc_bind_dynamic and grpc_request_dynamic."
+      - id: http2-backends-and-authority
+        title: "HTTP/2 back ends, metadata and :authority"
+        objective: "Speak HTTP/2 to an ordinary back end with proxy_http_version 2 (1.29.4) and read what it receives, see an HTTP/1.1-only back end fail with no downgrade, choose the :authority with proxy_set_header Host and grpc_set_header Host and apply the 1.31.4 rule that it is always sent, add metadata with grpc_set_header and know its inheritance and what is never passed, filter the back end's headers with grpc_hide_header, grpc_pass_header and grpc_ignore_headers, and decide when HTTP/2 to a back end is worth it."
+      - id: tls-to-grpc-backends
+        title: "TLS to gRPC back ends"
+        objective: "Reach a gRPC back end over TLS with grpcs:// and its ALPN h2, see what grpc_ssl_verify off accepts, verify the certificate with grpc_ssl_trusted_certificate and the name with grpc_ssl_name, fix the name of an upstream group, send SNI with grpc_ssl_server_name, read verify and name errors in the error log, know grpc_ssl_verify_depth, grpc_ssl_crl, grpc_ssl_protocols, grpc_ssl_ciphers, grpc_ssl_conf_command and grpc_ssl_session_reuse, leave client certificates to the mutual TLS module, and recognise a wrong scheme."
+      - id: errors-deadlines-and-health
+        title: "gRPC errors, deadlines and health"
+        objective: "Tell a back end's gRPC error, which travels in an HTTP 200, from nginx's own HTTP errors, which clients map to gRPC codes; answer nginx's errors in gRPC with error_page and named locations and the back end's HTTP errors with grpc_intercept_errors; know which calls grpc_next_upstream can retry; read the client's deadline in grpc-timeout and set grpc_read_timeout and the other timeouts around it; check health with the standard gRPC protocol, by a script that marks servers down in open source and with NGINX Plus's health_check type=grpc; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and AWS's ALB."
+  - id: fastcgi-uwsgi-and-scgi
+    part: "Reverse proxy and load balancing"
+    title: "FastCGI, uwsgi and SCGI"
+    outcome: "Put nginx in front of application servers that do not speak HTTP: pass to PHP-FPM over FastCGI with fastcgi_pass, the fastcgi_params file and a correct SCRIPT_FILENAME; split PATH_INFO with fastcgi_split_path_info and close the classic cgi.fix_pathinfo hole with try_files or a location regex; pass to uWSGI with uwsgi_pass and to an SCGI app with scgi_pass; read a value from a memcached-style cache with memcached_pass and $memcached_key; let a back end hand nginx a protected file with X-Accel-Redirect and an internal location; serve WebDAV with the dav module's PUT, DELETE, MKCOL, COPY and MOVE; and know what NGINX Plus's db module does. Each protocol's buffering, timeouts and caches are the twins of the proxy ones from the earlier modules, and the lesson ends with how Apache httpd, HAProxy, Caddy, Traefik and Envoy serve the same back ends."
+    sandbox: { addons: [nginx, nginx-apps] }
+    lessons:
+      - id: php-fpm-with-fastcgi
+        title: "PHP-FPM over FastCGI"
+        objective: "Pass a request to PHP-FPM with fastcgi_pass over a Unix socket, read the fastcgi_params file and set SCRIPT_FILENAME from $document_root and $fastcgi_script_name, default a directory to fastcgi_index, keep the back end connection with fastcgi_keep_conn, catch an application error with fastcgi_catch_stderr, control which headers cross with fastcgi_hide_header and fastcgi_pass_header and whether the body and headers go at all with fastcgi_pass_request_body and fastcgi_pass_request_headers, pin the source address with fastcgi_bind, and name the Plus-only fastcgi_allow_upstream, fastcgi_bind_dynamic and fastcgi_request_dynamic."
+      - id: path-info-and-the-security-rule
+        title: "PATH_INFO and the try_files rule"
+        objective: "Split a script name from trailing path with fastcgi_split_path_info and set PATH_INFO from $fastcgi_path_info, see why try_files empties $fastcgi_path_info and keep it with a saved variable, then close the classic \"uploads/evil.jpg/x.php\" hole with try_files $uri =404 or a location regex, and know the two independent defences cgi.fix_pathinfo=0 and PHP-FPM's security.limit_extensions."
+      - id: uwsgi-and-scgi
+        title: "uWSGI and SCGI"
+        objective: "Pass to uWSGI with uwsgi_pass over the uwsgi protocol, include uwsgi_params, set the packet's uwsgi_modifier1 and uwsgi_modifier2, run a tiny python3 SCGI app in ~/lab and pass to it with scgi_pass and scgi_params, control headers and the body with the uwsgi_ and scgi_ twins of the FastCGI directives, pin the source with uwsgi_bind and scgi_bind, and name the Plus-only _allow_upstream, _bind_dynamic and _request_dynamic twins."
+      - id: responses-from-memcached
+        title: "Responses from memcached"
+        objective: "Serve a response straight from a cache with memcached_pass and the $memcached_key you set, fall back to a back end on a miss with error_page 404, set Content-Encoding from a flag with memcached_gzip_flag, read how memcached_next_upstream treats not_found and invalid_response, pin the source with memcached_bind, name the Plus-only memcached_allow_upstream and memcached_bind_dynamic, and run a tiny python3 stand-in that speaks the get command because the lab has no memcached."
+      - id: protected-downloads
+        title: "Protected downloads with X-Accel-Redirect"
+        objective: "Let a back end decide who may download a file and have nginx send it: an internal location the client cannot reach directly, an X-Accel-Redirect header from the application that nginx turns into an internal redirect, the switch to a GET, the headers that do and do not survive, and the same pattern from a FastCGI back end, with proxy_ignore_headers and $upstream_http_ as the escape hatches."
+      - id: webdav-and-the-db-module
+        title: "WebDAV, and the db module"
+        objective: "Turn a location into a writable store with the dav module: dav_methods PUT DELETE MKCOL COPY MOVE, create_full_put_path for missing parents, dav_access for the mode of new files, min_delete_depth and limit_except as guards, driven by curl -X PUT, DELETE and MKCOL; then read what NGINX Plus's db module does in one table (db_pass, db_get, db_type and the rest, Plus only, never run); and compare FastCGI, uwsgi, WebDAV and protected downloads in Apache httpd, HAProxy, Caddy, Traefik and Envoy."
+  - id: proxy-caching
+    part: "Caching"
+    title: "Proxy caching"
+    outcome: "Put a cache in front of a back end and prove what it saves by counting the back end's own requests: declare it with proxy_cache_path (levels, keys_zone, inactive, max_size, min_free, use_temp_path) and read the files it writes under /var/cache/nginx; build keys with proxy_cache_key so sites and query strings stay apart, and choose methods and minimum uses; know how X-Accel-Expires, Cache-Control, Expires, Set-Cookie and proxy_cache_valid decide what is stored and for how long, and override them safely; keep personal pages out with proxy_cache_bypass and proxy_no_cache; serve stale copies through outages and updates, refresh them in the background and revalidate them with 304s; stop stampedes with proxy_cache_lock and serve dynamic pages from a one-second microcache; read all seven $upstream_cache_status values; and compare the caches of Apache httpd, HAProxy, Caddy, Traefik, Envoy, Varnish and the CDNs."
+    lessons:
+      - id: a-first-cache
+        title: "A first cache"
+        objective: "Declare a cache with proxy_cache_path and use it with proxy_cache, watch MISS turn into HIT while the back end's counter stands still, find the stored file from the MD5 of its key and the levels and read its header, key line and response, meet the seven cache statuses, and size keys_zone, inactive, max_size, min_free and use_temp_path; know which proxy_cache_path parameters are NGINX Plus only."
+      - id: cache-keys
+        title: "Cache keys and what is looked up"
+        objective: "Read the default key and see two host names share an entry, fix it with proxy_cache_key and $host, choose between $request_uri, $uri and $arg_ variables and add a cookie, say which methods proxy_cache_methods caches and what proxy_cache_convert_head does to HEAD, and keep one-off URLs off the disk with proxy_cache_min_uses."
+      - id: what-gets-cached
+        title: "What is cached, and for how long"
+        objective: "Test X-Accel-Expires, Cache-Control (private, no-store, no-cache, max-age, s-maxage), Expires, Set-Cookie and Vary against labapp and count what reached it, cache chosen status codes including 404 with proxy_cache_valid, override the back end with proxy_ignore_headers without leaking a cookie, watch a copy turn EXPIRED, and keep a browser from holding nginx's copy too long when nginx sends no Age."
+      - id: bypass-and-no-cache
+        title: "Skipping the cache: bypass and no_cache"
+        objective: "Refresh an entry on demand with proxy_cache_bypass and see the bypassed answer stored, keep previews out with proxy_no_cache, keep logged-in visitors apart by cookie and Authorization with both, see that nginx caches authenticated requests and ignores a browser's reload, and limit who may refresh with geo and map."
+      - id: stale-and-revalidation
+        title: "Stale answers, background updates and revalidation"
+        objective: "Keep serving with the back end stopped through proxy_cache_use_stale and stale-if-error, see UPDATING while one request refreshes a copy and STALE with proxy_cache_background_update, read why a background update holds its request in the log, and revalidate expired copies with If-Modified-Since and If-None-Match through proxy_cache_revalidate."
+      - id: locks-and-microcaching
+        title: "Cache locks and microcaching"
+        objective: "Stop a stampede on a new entry with proxy_cache_lock and size proxy_cache_lock_timeout and proxy_cache_lock_age, build a one-second microcache from the lock, updating and a background update and measure it with hey and the back end's count, and compare caching in Apache httpd, HAProxy, Caddy, Traefik, Envoy, Varnish and the CDNs."
+  - id: caching-in-depth
+    part: "Caching"
+    title: "Caching in depth"
+    outcome: "Run nginx's cache like an operator: watch the cache manager hold a cache under max_size and drop inactive items, restart nginx and read the cache loader's work, and tune both with their manager_ and loader_ parameters; see Vary multiply one URL into several cache files, normalise a header or a cookie so a page keeps one copy per real difference, and log why an answer is never stored; cache large files in pieces with the slice module, $slice_range and proxy_cache_max_range_offset; use the FastCGI, uwsgi and SCGI caches as the twins of proxy_cache, with one run against PHP-FPM, and keep files with proxy_store; invalidate without NGINX Plus's proxy_cache_purge by deleting files by their key's MD5 or KEY line, with version keys and versioned file names; and put a CDN in front with s-maxage, CDN-Cache-Control and Surrogate-Control, purge from the inside out and by surrogate key, then compare how Apache httpd, HAProxy, Varnish, Caddy, Traefik, Envoy and the CDNs invalidate."
+    sandbox: { addons: [nginx, nginx-apps] }
+    lessons:
+      - id: the-cache-manager-and-loader
+        title: "The cache manager and the cache loader"
+        objective: "Fill a cache past max_size and watch the cache manager remove the least recently used files within seconds, counted in disk blocks; watch inactive remove a fresh item nobody asks for; read the manager's rounds in manager_files, manager_threshold and manager_sleep and the watermark it keeps when the keys zone fills; restart nginx and get a HIT before the cache loader has run, read its log line, and size loader_files, loader_threshold and loader_sleep for a large cache."
+      - id: vary-and-cookies
+        title: "Vary and cookies"
+        objective: "See a Vary: Accept-Language response stored as one file per language, all with the same KEY line, and find them by it; know why Vary on User-Agent, Cookie or a raw Accept-Encoding fills a cache with copies and why a Vary over 128 bytes is never stored; normalise a header with a map, the key, proxy_set_header and proxy_ignore_headers Vary; send the back end only the cookie that changes the page and key on it, with sessions bypassing the cache; and log the upstream headers that keep an answer out."
+      - id: slicing-large-files
+        title: "Slicing large files"
+        objective: "See a 100-byte range request make nginx fetch and store a whole 5 MB file, pass far ranges through uncached with proxy_cache_max_range_offset, then split the file into 1 MB pieces with the slice module, $slice_range in proxy_cache_key and proxy_set_header Range, read the 206 slice requests in the origin's log, serve a range from a single slice, and know what an ETag change or an origin without ranges does to a sliced download."
+      - id: fastcgi-uwsgi-and-scgi-caches
+        title: "The FastCGI, uwsgi and SCGI caches, and stores"
+        objective: "Map every proxy_cache directive to its fastcgi_, uwsgi_ and scgi_ twin in one table with the versions; cache PHP-FPM's answers with fastcgi_cache_path, fastcgi_cache and fastcgi_cache_valid, see every URL share one entry when fastcgi_cache_key is missing, and fix it with a key that holds the method, host and URI; skip the cache for PHP sessions with fastcgi_cache_bypass and fastcgi_no_cache; and keep files instead of cache entries with proxy_store and proxy_store_access, the twin of fastcgi_store, uwsgi_store and scgi_store."
+      - id: invalidation-without-purge
+        title: "Invalidation without purge"
+        objective: "Read what NGINX Plus's proxy_cache_purge and purger do and see the open-source nginx refuse the directive; delete one entry by the MD5 of its key and know what nginx does on the next request; find every variant or a key prefix by the KEY line; flush a whole cache with a version in the key, and reach browsers and CDNs with versioned file names; and weigh refreshes, short lifetimes and the third-party ngx_cache_purge module."
+      - id: a-cdn-in-front
+        title: "A CDN in front"
+        objective: "Tell a private cache from a shared one and target each with max-age, s-maxage, CDN-Cache-Control and Surrogate-Control, knowing nginx reads none of the targeted fields; build an edge, a shield and an origin in one nginx, read every layer's cache status, see why lifetimes stack without an Age header, purge from the inside out and by surrogate key; purge Cloudflare, AWS CloudFront and Azure Front Door by URL, prefix or tag; and compare how Apache httpd, HAProxy, Varnish, Caddy, Traefik and Envoy invalidate."
+  - id: tls-in-nginx
+    part: "TLS and security"
+    title: "TLS in nginx"
+    outcome: "Serve HTTPS the way the configuring HTTPS servers guide describes: certificates with their chains in the right order, encrypted keys with ssl_password_file, and the obsolete ssl directive replaced by listen ... ssl; choose protocols (TLSv1 and TLSv1.1 off by default since 1.27.3), TLS 1.2 ciphers, TLS 1.3 suites through ssl_conf_command, and key exchange groups up to the X25519MLKEM768 hybrid on OpenSSL 3.5; make resumption work with the shared session cache, tickets, their timeout and keys shared across machines; pick certificates by SNI, serve RSA and ECDSA from one server and refuse unknown names with ssl_reject_handshake; load certificates per handshake through variables with ssl_certificate_cache (1.27.4) and compress them with ssl_certificate_compression (1.29.1); prove all of it with openssl s_client and testssl.sh; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: certificates-and-keys
+        title: "Certificates, keys and chains"
+        objective: "Turn on HTTPS with listen ... ssl, ssl_certificate and ssl_certificate_key, read a certificate and match it to its key with openssl, build a chain through an intermediate in the right order and see what a missing or misplaced certificate does, load an encrypted key with ssl_password_file, and know the engine, store and data key forms, ssl_engine, the removed ssl directive and the same directives in stream and mail."
+      - id: protocols-ciphers-and-groups
+        title: "Protocols, ciphers and key exchange"
+        objective: "Set ssl_protocols knowing the 1.27.3 default and OpenSSL's security level, choose TLS 1.2 ciphers with ssl_ciphers and ssl_prefer_server_ciphers, TLS 1.3 suites and other OpenSSL options with ssl_conf_command, find the post-quantum groups the node's OpenSSL 3.5 has, negotiate X25519MLKEM768 and narrow the list with ssl_ecdh_curve, and know when ssl_dhparam matters."
+      - id: sessions-and-tickets
+        title: "Session resumption: cache and tickets"
+        objective: "Resume sessions with openssl s_client and $ssl_session_reused, see what nginx's defaults do across a reload, keep sessions and rotating ticket keys in a shared cache with ssl_session_cache, set their lifetime with ssl_session_timeout, turn tickets off with ssl_session_tickets, share and rotate keys across machines with ssl_session_ticket_key, set them in the default server, and trade throughput for first-byte time with ssl_buffer_size."
+      - id: sni-and-several-certificates
+        title: "SNI, several certificates and ssl_reject_handshake"
+        objective: "Follow how SNI picks the server and its certificate and the Host header picks the server for the request, cover several names with SAN and wildcard certificates, serve RSA and ECDSA certificates from one server and see which one each client gets, and refuse handshakes for unknown names with ssl_reject_handshake and a 421 default server."
+      - id: certificates-by-variable
+        title: "Certificates by variable, the cache and compression"
+        objective: "Load certificates per handshake with variables and a map on $ssl_server_name, give the workers keys they can read, cache them with ssl_certificate_cache (1.27.4) and watch the valid time at work, know the data: form, and compress the certificate in TLS 1.3 with ssl_certificate_compression (1.29.1)."
+      - id: testing-tls
+        title: "Testing TLS with openssl and testssl.sh"
+        objective: "Check a server's chain, names, expiry, protocols and resumption with openssl s_client and x509, run testssl.sh against the lab with the lab CA and read its JSON with jq, write a baseline TLS configuration, know what NGINX Plus's ssl_key_log does and the client-side way to the same keys, and compare TLS configuration in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+  - id: certificates-and-acme
+    part: "TLS and security"
+    title: "Certificates and ACME"
+    outcome: "Know what a certificate authority vouches for and how a machine decides whom to trust, sign a request as a CA would and lay out the cert, chain, fullchain and privkey files; follow ACME from directory to certificate against Pebble, the lab's test CA, with its untrusted API root and its issuing root that changes at every start; get and renew certificates inside nginx with the ACME module (nginx-module-acme 0.4, acme_issuer, acme_shared_zone, acme_certificate, $acme_certificate), over http-01 or tls-alpn-01, with profiles, ARI and its state directory, and know why it has no DNS-01 and no wildcards; run certbot and acme.sh against Pebble in webroot and nginx modes with a reload hook and say when to pick them over the module; plan renewal, watch expiry and react to failures; know Let's Encrypt's changes (OCSP off since August 2025, 45-day certificates, profiles, no client-auth certificates in 2026) and what is left of OCSP stapling; and compare with Apache httpd's mod_md, HAProxy's acme section, Caddy, Traefik, Envoy, Angie and the CDNs."
+    lessons:
+      - id: certificate-authorities
+        title: "Certificate authorities and the lab CA"
+        objective: "Say what a public CA checks before it signs and how root programs and private CAs differ, read the lab's root and the machine's trust store and add a CA with update-ca-certificates, make a key and a request and sign it as a CA with the extensions a server certificate carries, split a full chain into the cert.pem, chain.pem, fullchain.pem and privkey.pem files clients write and serve the right one, and read a certificate's CRL and OCSP pointers."
+      - id: acme-and-pebble
+        title: "ACME, and Pebble as the lab's CA"
+        objective: "Follow RFC 8555 from the directory through nonces, accounts, orders, authorizations and challenges to finalize and download, compare http-01, dns-01 and tls-alpn-01 and see why wildcards need DNS, start Pebble with nlab acme and trust its API root with --cacert, read its directory, nonces, problem documents, profiles and renewalInfo with curl and jq, and fetch the issuing root that changes at every start."
+      - id: acme-module-first-certificate
+        title: "nginx's ACME module: a first certificate"
+        objective: "Load ngx_http_acme_module, give it a resolver, define a Pebble issuer with uri, ssl_trusted_certificate, contact and accept_terms_of_service, ask for a certificate with acme_certificate and serve it through $acme_certificate and $acme_certificate_key with ssl_certificate_cache, watch the challenge and the issuance in the logs, and know which worker runs the client, what the variables hold and where the state directory is."
+      - id: acme-module-in-depth
+        title: "The ACME module in depth"
+        objective: "Switch to tls-alpn-01 with challenge, pick key types with key= and account keys with account_key, request profiles with profile and require, keep or drop state with state_path, size acme_shared_zone, know external_account_key, preferred_chain, common_name_in_csr and ssl_verify, and read the module's failures: a refused name, an unreachable challenge, a missing resolver, wildcards and DNS-01 it does not do."
+      - id: certbot-and-acme-sh
+        title: "certbot and acme.sh"
+        objective: "Serve the http-01 challenge from a webroot beside a redirect to HTTPS, get a certificate from Pebble with certbot's webroot and nginx modes and with acme.sh, reload nginx from a deploy hook, read the files and renewal settings each tool keeps, know the timers and versions on Ubuntu 26.04, and choose between them and the module."
+      - id: renewal-and-lets-encrypt-changes
+        title: "Renewal, monitoring and Let's Encrypt's changes"
+        objective: "Say when the module, certbot and acme.sh renew and how they back off, make Pebble move a certificate's ARI window and watch nginx renew at once, monitor expiry from the served certificate, know Let's Encrypt's changes (OCSP ended, 45-day certificates by 2028, profiles, no client-auth certificates) and use ssl_stapling, ssl_stapling_file, ssl_stapling_responder and ssl_stapling_verify where OCSP still exists, and compare certificate automation in Apache httpd, HAProxy, Caddy, Traefik, Envoy, Angie and the CDNs."
+  - id: mutual-tls-and-upstream-tls
+    part: "TLS and security"
+    title: "Mutual TLS and TLS to back ends"
+    outcome: "Ask clients for certificates with ssl_verify_client and its four modes, trust a CA with ssl_client_certificate or ssl_trusted_certificate, answer the 495 and 496 errors with error_page, and handle intermediate CAs with ssl_verify_depth; read who the client is from the $ssl_client_ variables and pass it to a back end in headers a client cannot forge; verify back ends with proxy_ssl_verify, proxy_ssl_trusted_certificate and the right proxy_ssl_name, by IP address since 1.31.7, and know the rest of the proxy_ssl_, uwsgi_ssl_ and stream families; present nginx's own client certificate to a back end, with an encrypted key or one chosen per request; revoke certificates with a CRL and check them with OCSP against a lab responder; know what Encrypted ClientHello (1.29.4) hides and why the node cannot use it; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: client-certificates
+        title: "Client certificates with ssl_verify_client"
+        objective: "Require a client certificate with ssl_verify_client on and a CA in ssl_client_certificate or ssl_trusted_certificate, test with curl --cert and --key, read the 400 answers and their info-level log lines, replace them with error_page 495 and 496, see why a server certificate is refused as a client one, follow a chain through an intermediate CA with ssl_verify_depth as OpenSSL 3 counts it, and know the same directives in stream and mail."
+      - id: client-identity
+        title: "Who the client is: variables, headers and optional checks"
+        objective: "Read every $ssl_client_ variable and match it to openssl's view of the certificate, pass the identity to a back end with proxy_set_header so a client cannot forge it, make certificates optional with ssl_verify_client optional and enforce them per location, authorise by name with a map, hand verification to someone else with optional_no_ca, and know the 421 answer and CVE-2025-23419."
+      - id: tls-to-back-ends
+        title: "TLS to back ends: verifying the server"
+        objective: "Proxy to https:// back ends, see that proxy_ssl_verify is off by default and an impostor passes, verify with proxy_ssl_verify and proxy_ssl_trusted_certificate, get the name right with proxy_ssl_name and proxy_ssl_server_name for addresses (verified by IP since 1.31.7) and upstream groups, read each failure in the error log, and know proxy_ssl_verify_depth, proxy_ssl_protocols, proxy_ssl_ciphers, proxy_ssl_conf_command, proxy_ssl_session_reuse, the stream proxy_ssl family and the uwsgi_ssl_ and grpc_ssl_ twins."
+      - id: mtls-to-back-ends
+        title: "Mutual TLS to back ends"
+        objective: "Run a private nginx that demands client certificates, present nginx's own with proxy_ssl_certificate and proxy_ssl_certificate_key, load an encrypted key with proxy_ssl_password_file, choose the certificate per request with variables and proxy_ssl_certificate_cache (1.27.4), make the back end authorise its caller and not only verify it, and know the NGINX Plus-only proxy_ssl_key_log and the open-source way to the same keys."
+      - id: revocation-ocsp-and-ech
+        title: "Revocation, OCSP and Encrypted ClientHello"
+        objective: "Revoke a client certificate with a lab-CA CRL in ssl_crl and proxy_ssl_crl, check certificates live with ssl_ocsp, ssl_ocsp_responder and ssl_ocsp_cache against an openssl ocsp responder, know that public CAs are leaving OCSP, see what Encrypted ClientHello (ssl_ech_file, 1.29.4) hides and that the node's OpenSSL 3.5 cannot do it, and compare mutual and upstream TLS in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+  - id: access-control-and-auth
+    part: "TLS and security"
+    title: "Access control and authentication"
+    outcome: "Decide who reaches what: allow and deny rules by address, network, IPv6 and UNIX socket, checked in order in the access phase after rewrites (so return walks past them), with realip trusted only for your own proxies; passwords with auth_basic and htpasswd or openssl files in every format nginx reads (apr1, SHA, SSHA, PLAIN, and bcrypt through the system's crypt(3)), only over TLS, slowed with auth_delay; checks combined with satisfy any and all and limited to methods with limit_except; decisions handed to a service with auth_request, its headers passed on safely with auth_request_set, 401s sent to a login page and answers cached; links signed with secure_link and checked with no call back; valid_referers and why it is weak; the NGINX Plus auth_jwt, auth_require and OIDC modules and their open-source equivalents such as oauth2-proxy; and a comparison with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: allow-and-deny
+        title: "Allow and deny by address"
+        objective: "Write allow and deny rules for addresses, CIDR networks, IPv6 and unix:, predict the answer from their order and inheritance, add the deny all an allow list needs, see that the access phase runs after rewrites so return bypasses it, use the same rules in stream, and keep them honest behind a load balancer with realip and a strict set_real_ip_from."
+      - id: basic-auth
+        title: "Passwords with auth_basic"
+        objective: "Build password files with htpasswd and openssl in the apr1, SHA, SSHA, PLAIN and crypt formats, know which ones nginx checks itself and which go to the system's crypt(3), protect a server with auth_basic and auth_basic_user_file, read the 401, the error log and $remote_user, give the file the right owner and mode, serve the login only over TLS, and slow guessing with auth_delay."
+      - id: satisfy-and-limit-except
+        title: "Combining checks: satisfy and limit_except"
+        objective: "Combine address rules and passwords with satisfy any and satisfy all, explain every 200, 401 and 403 from the order of the access phase, know what $remote_user proves under satisfy any, and put rules only on writing methods with limit_except, knowing that it allows HEAD with GET, refuses unknown methods and cannot hold auth_request."
+      - id: auth-request
+        title: "Asking a service: auth_request"
+        objective: "Protect a location with auth_request and an internal auth location, pass the service's user on with auth_request_set without letting clients forge it, drop the body and Content-Length from the subrequest, map every answer from 2xx to a dead service onto what the client gets, send browsers to a login page with error_page 401, and cache the service's answers with a key that holds every credential."
+      - id: signed-links-and-referers
+        title: "Signed links and referer checks"
+        objective: "Sign links with openssl md5 and base64url for secure_link and secure_link_md5, tie them to an expiry and a client address, tell 403 from 410 by $secure_link, use the older secure_link_secret mode, and see what valid_referers, $invalid_referer and the referer hash sizes do and why a Referer check stops only casual hotlinking."
+      - id: jwt-oidc-and-the-others
+        title: "Tokens, single sign-on and the others"
+        objective: "Read a JWT's parts and know what NGINX Plus's auth_jwt, auth_jwt_require, auth_require and OIDC module check and configure, build the open-source equivalent with auth_request and oauth2-proxy, combine an office network with a single sign-on session, and compare access control in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+  - id: rate-and-connection-limits
+    part: "TLS and security"
+    title: "Rate and connection limits"
+    outcome: "Limit how often, how many at once and how fast clients are served: request rates with limit_req_zone and limit_req, read as the leaky bucket nginx keeps in thousandths of a request and milliseconds; bursts queued, served at once with nodelay or split in two stages with delay (1.15.7); refusals as 429 with limit_req_status and limit_conn_status; keys and zones sized from their states, empty keys that exempt trusted addresses through geo and map, several limits at once, per-server and per-URI keys, and limits behind a proxy; concurrent requests with limit_conn_zone and limit_conn, HTTP/2 streams counted one by one; new limits tried in dry run (1.17.1 and 1.17.6) and measured through $limit_req_status and $limit_conn_status in the access log; bandwidth with limit_rate, limit_rate_after, per-client rates from a map and proxy_limit_rate for back ends; every limit proved with hey, wrk, h2load, ab and the error log's limiting lines; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: request-rate-limits
+        title: "Request rates with limit_req"
+        objective: "Define a zone with limit_req_zone and apply it with limit_req, read the leaky bucket nginx keeps per key in thousandths of a request, write rates in r/s and r/m, answer refusals with 429 through limit_req_status, read the limiting requests line, place the limit in the preaccess phase so a return walks past it, and prove it with curl and hey."
+      - id: bursts-and-delays
+        title: "Bursts, nodelay and delay"
+        objective: "Queue a burst and predict how many requests are served, delayed and refused, serve a burst at once with nodelay and see that it does not raise the rate, split a burst in two stages with delay (1.15.7), set limit_req_log_level knowing that delays log one level lower, and measure a sustained rate with wrk and ab."
+      - id: keys-and-zones
+        title: "Keys, zones and several limits"
+        objective: "Choose $binary_remote_addr over $remote_addr and size a zone from its states, know what a full zone does, keep state across reloads and read the error a changed key gives, exempt trusted addresses with an empty key built by geo and map, stack a per-client and a per-server limit, key by URI, give classes of clients their own rates without the Plus-only rate variable, and keep keys honest behind a proxy."
+      - id: connection-limits
+        title: "Connection limits with limit_conn"
+        objective: "Limit requests in progress with limit_conn_zone and limit_conn, know which connections count, see HTTP/2 streams counted one by one with h2load, set limit_conn_status and limit_conn_log_level, cap a whole server, tell limit_conn from upstream max_conns and worker_connections, and know the stream module's limit_conn and the removed limit_zone."
+      - id: dry-runs-and-logs
+        title: "Dry runs, status variables and logs"
+        objective: "Try a new limit with limit_req_dry_run and limit_conn_dry_run, log $limit_req_status and $limit_conn_status, count PASSED, DELAYED and REJECTED with awk, read the dry-run lines in the error log, choose a rate from real traffic, add Retry-After only to refused requests, and give refusals a JSON body with error_page."
+      - id: bandwidth-limits
+        title: "Bandwidth with limit_rate"
+        objective: "Slow responses with limit_rate and limit_rate_after and predict a download's time, give clients different rates through a variable from a map, know $limit_rate and X-Accel-Limit-Rate, see that the rate is per request and pair it with limit_conn, tell limit_rate from proxy_limit_rate in the log, and compare rate limiting in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+  - id: hardening-nginx
+    part: "TLS and security"
+    title: "Hardening nginx"
+    outcome: "Run nginx with least privilege: a root master and workers under `user`, files a worker can read but never change, private keys only root can read, symlinks refused with disable_symlinks, the version kept out of headers and error pages and what server_tokens off still gives away, and nginx without root on unprivileged ports, with capabilities and systemd's sandboxing options named; break and fix the classic misconfigurations on the node (the alias traversal, regex locations without anchors that steal requests from protected prefixes, root only inside locations, exposed dotfiles and backups, autoindex left on, $uri in a redirect splitting the response, a default server that answers any Host, and an open proxy made by a variable in proxy_pass and the resolver behind it), with pointers to the try_files PHP rule, add_header inheritance and merge_slashes; see what nginx refuses to stop request smuggling (Content-Length with Transfer-Encoding, duplicates, unknown codings, bare LF in chunked bodies, HTTP/1.0 with Transfer-Encoding, and since 1.31.0 connection-specific headers in HTTP/2 and HTTP/3), control header names with ignore_invalid_headers and underscores_in_headers, and why the back end must parse the same way; find all of it with gixy-ng, the maintained fork of gixy; read the 2024-2026 security advisories, decide from nginx -V, the package version and the configuration whether a server is affected, and patch held packages; and know what a WAF adds, with ModSecurity v3, the OWASP Core Rule Set 4 and its paranoia levels, anomaly scoring, false positives and DetectionOnly, Coraza, and a virtual patch in plain nginx; with a comparison with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: least-privilege
+        title: "Least privilege: users, files and links"
+        objective: "Show the master running as root and the workers as the `user`, read their IDs and capabilities in /proc, test what a worker can read and write with sudo -u nginx, give configuration, keys, password files, web roots, logs and caches the right owners and modes, refuse symlinks with disable_symlinks on and if_not_owner, say what server_tokens off hides and what it does not, run a private nginx without root and know what unprivileged ports, file capabilities and systemd's sandboxing options change."
+      - id: misconfigured-paths
+        title: "Path mistakes: alias, regex, root and hidden files"
+        objective: "Exploit and fix the alias traversal, see a regular-expression location take requests away from a protected prefix and fix it with ^~, = and anchors, find where a location without root reads from, deny dotfiles and backup files while keeping /.well-known/ open, turn off an autoindex left on, and know where the course already fixed the PHP try_files hole, add_header inheritance and merge_slashes."
+      - id: misconfigured-hosts-and-proxies
+        title: "Header, host and proxy mistakes"
+        objective: "Split a response with $uri in a redirect and fix it with $request_uri, answer unknown names with a catch-all default server that returns 444 and rejects TLS handshakes, keep the client's Host from reaching an application unchecked, turn an image proxy with a variable in proxy_pass into a server-side request forgery and close it with a map to upstream groups, and know what a resolver adds to the risk."
+      - id: request-smuggling
+        title: "Request smuggling and how nginx parses"
+        objective: "Explain CL.TE, TE.CL and their variants, send the requests nginx refuses (both length headers, duplicates, unknown codings, HTTP/1.0 with Transfer-Encoding, a bare LF in a chunked body) and read each status and log line, see nginx re-frame the body it sends to the back end, control header names with ignore_invalid_headers and underscores_in_headers and see why underscores are dangerous, watch nginx refuse connection-specific headers in HTTP/2 since 1.31.0, and say what a back end behind nginx must do to agree with it."
+      - id: gixy
+        title: "Finding mistakes with gixy"
+        objective: "Run gixy-ng, the maintained fork of Yandex's gixy, on the node's configuration, read each part of its report, run chosen checks with --tests and --skips, filter by severity with -l, use its exit codes and JSON output in a script or CI, check a version against known CVEs with --nginx-version, and know what a static analyser cannot see."
+      - id: advisories-patching-and-wafs
+        title: "Advisories, patches and WAFs"
+        objective: "Read nginx.org's security advisories and the 2024-2026 history, decide from nginx -V, the package version and the configuration whether a server is affected, patch nginx and its modules from held packages, and know what a WAF adds: ModSecurity v3 with the ModSecurity-nginx connector and the OWASP Core Rule Set 4, paranoia levels, anomaly scoring, DetectionOnly and false positives, Coraza, and a virtual patch in plain nginx; then compare hardening in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+  - id: stream-tcp-and-udp
+    part: "Beyond HTTP"
+    title: "Stream: TCP, UDP and mail"
+    outcome: "Proxy protocols nginx does not parse: the stream block beside http, its seven phases from post-accept to content, return as a content handler that runs after the access rules, sessions read in the stream access and error logs with their 200, 400, 403, 500, 502 and 503 statuses; TCP balanced over a stream upstream with a shared zone, round robin, hash with consistent, least_conn, least_time (1.31.0) and random, failures counted only when connecting, proxy_next_upstream, the connect and idle timeouts, proxy_half_close and per-connection byte rates; UDP sessions built from datagrams that end with proxy_responses, proxy_requests or proxy_timeout, reuseport, a dead UDP server found only by a timeout, and DNS put behind nginx with dig; TLS routed by SNI and ALPN without decrypting it through ssl_preread and a map, stream virtual servers with server_name (1.25.5), the directives that come from the default server, and the preread trap for server-speaks-first protocols; the PROXY protocol v1 and v2 (v2 sent since 1.31.4) read with set_real_ip_from and sent to back ends, TLS terminated in stream and re-encrypted with proxy_ssl, pass (1.25.5) to hand a connection to another listener; per-client connection limits with limit_conn, session logs filtered with if=, map, geo, split_clients, set and njs in stream; the mail proxy run for POP3 with an auth_http server, its request and response headers, PROXY and realip for mail, IMAP, SMTP, STARTTLS and XCLIENT as configuration; and compare with HAProxy, Envoy, Traefik, Caddy, Apache httpd, NGINX Plus and the cloud layer 4 load balancers."
+    lessons:
+      - id: how-stream-works
+        title: "How nginx handles TCP and UDP"
+        objective: "Place the stream block in the main context through an included file and keep to one of it, find the stream modules in nginx -V and the dynamic .so files, proxy a TCP echo server with listen and proxy_pass, follow a session through the post-accept, pre-access, access, SSL, preread, content and log phases, refuse clients with allow and deny and see that a refused client gets only a closed connection, answer with return as a content handler that runs after access, and read the stream access log and the error log's while initializing session lines."
+      - id: tcp-proxying-and-balancing
+        title: "TCP proxying and balancing"
+        objective: "Balance TCP connections over a stream upstream group and explain its zone, choose round robin, weights, hash with consistent, least_conn, least_time (1.31.0) or random, stop a back end and watch nginx try the next one with proxy_next_upstream, know that max_fails counts only connect errors and timeouts in stream, set proxy_connect_timeout and proxy_timeout, keep the reply of a request-then-FIN protocol with proxy_half_close, cap bytes per second with proxy_upload_rate and proxy_download_rate, and name the NGINX Plus health checks and their open-source substitutes."
+      - id: udp-and-dns
+        title: "UDP proxying and DNS"
+        objective: "Proxy UDP with listen ... udp, see how nginx builds sessions from datagrams and ends them with proxy_responses, proxy_requests or proxy_timeout, explain why multi-datagram sessions want reuseport, watch a dead UDP back end found only by a timeout that ends in 502 with no retry, put the lab DNS server behind nginx on UDP and TCP from one server and query it with dig, list several resolvers with a short proxy_timeout so a dead one is found quickly, and know that QUIC can be carried but not routed by name."
+      - id: ssl-preread-and-sni-routing
+        title: "ssl_preread and SNI routing"
+        objective: "Read the ClientHello with ssl_preread and route TLS connections by $ssl_preread_server_name through a map without decrypting them, route on ALPN and on $ssl_preread_protocol to share one port between TLS and plain TCP, name stream virtual servers with server_name (1.25.5) and know which directives come from the default server, size preread_buffer_size and preread_timeout, keep server-speaks-first protocols away from preread, and know what Encrypted Client Hello leaves to read."
+      - id: proxy-protocol-tls-and-pass
+        title: "The PROXY protocol, TLS termination and pass"
+        objective: "Send the PROXY protocol v1 and v2 (1.31.4) to back ends and read their headers on the echo servers, accept it with listen ... proxy_protocol and trust senders with set_real_ip_from, read $proxy_protocol_addr and the v2 TLVs, terminate TLS in stream with listen ... ssl and the stream ssl directives, re-encrypt to a back end with proxy_ssl and verify it, and hand a connection to a local http server with pass (1.25.5) so the client address survives."
+      - id: limits-logs-and-mail
+        title: "Limits, logs and the mail proxy"
+        objective: "Limit the connections each client address may hold with the stream limit_conn and read the refused session as 503 in the logs, keep only failed sessions with access_log if=, place map, geo, split_clients, set and the njs directives in stream, run nginx's mail proxy for POP3 with an nginx auth_http server and read the request headers it sends and the response headers it obeys, carry the client address to the mail proxy with the PROXY protocol and set_real_ip_from, configure IMAP and SMTP with STARTTLS, XCLIENT and the mail timeouts, and compare stream and mail proxying in HAProxy, Envoy, Traefik, Caddy, Apache httpd and the cloud load balancers."
+  - id: njs-scripting
+    part: "Beyond HTTP"
+    title: "njs scripting"
+    outcome: "Program nginx in JavaScript with njs 1.0 on the QuickJS engine: load the njs modules with load_module, choose js_engine qjs over the deprecated njs engine, import ES modules with js_path and js_import, answer requests with js_content and the request object (arguments, headers, bodies, variables, redirects, streaming, logging and exceptions), compute variables lazily with js_set and keep state with js_var, decide access with js_access (an HMAC JWT check in open source), call internal locations with r.subrequest and hand over with r.internalRedirect, change responses with js_header_filter and js_body_filter and know their limits, call other services with ngx.fetch and its resolver and TLS directives, share counters and caches between workers with js_shared_dict_zone and ngx.shared, run timers with js_periodic, script TCP sessions in stream with js_access, js_preread and js_filter, test modules with the njs command-line tool and know when not to script at all; with a comparison with OpenResty's Lua, Angie, Apache httpd's mod_lua, HAProxy's Lua and SPOE, Envoy's Lua, Wasm and ext_proc, Caddy and Traefik plugins and the CDNs' edge functions."
+    lessons:
+      - id: njs-and-quickjs
+        title: "njs, QuickJS and a first handler"
+        objective: "Say what njs is and is not, tell the njs engine from QuickJS and why 1.0 deprecates the first, find the njs packages, modules and command-line tool on the node, load the module with load_module at the top of nginx.conf, write a first ES module and answer a location with js_content, name imports with js_import and find them with js_path, see a syntax error stop nginx -t, read the ngx and njs objects, and know how a handler runs: a context per request, reused under QuickJS, no threads and which integration points may wait."
+      - id: the-request-object
+        title: "Content handlers and the request object"
+        objective: "Read a request in js_content through r.method, r.uri, r.args, r.headersIn, r.rawHeadersIn, r.remoteAddress and r.httpVersion, answer with r.return, redirects and multi-value headers, stream a response with r.sendHeader, r.send and r.finish, read a JSON body with r.requestText, read and write nginx variables through r.variables, log with r.log, r.warn, r.error and ngx.log at the right error_log level, and read the 500 and the error log line an exception leaves."
+      - id: variables-access-and-subrequests
+        title: "js_set, js_var, js_access and subrequests"
+        objective: "Compute a variable in JavaScript with js_set, prove it runs once per request only where it is referenced and every time with nocache, route an A/B split to upstream groups with it, keep a writable variable with js_var, check an HMAC-signed JWT with js_access and pass its subject upstream, ask an auth service through r.subrequest and continue in a named location with r.internalRedirect, and say when auth_request or split_clients does the job without code."
+      - id: header-and-body-filters
+        title: "Header and body filters"
+        objective: "Change response headers with js_header_filter (remove, add, rewrite every Set-Cookie), change the body with js_body_filter, r.sendBuffer and the last flag, clear Content-Length when the length changes, choose buffer_type, stop filtering with r.done, and know the limits: no waiting, chunks that split a match, compressed bodies, the cost, and sub_filter for plain replacements."
+      - id: fetch-shared-dicts-and-timers
+        title: "ngx.fetch, shared dictionaries and timers"
+        objective: "Call back ends from a handler with ngx.fetch and Promise.all, read the Response object, give fetch a resolver for names and a trusted CA for HTTPS, read the js_fetch_* directives, count and cache in shared memory with js_shared_dict_zone and ngx.shared (types, timeouts, evict, ttl and state files), know NGINX Plus's keyval and the open-source equivalent, and run a health poller every two seconds with js_periodic."
+      - id: stream-cli-and-testing
+        title: "njs in stream, the CLI and testing"
+        objective: "Load njs for stream, refuse clients with js_access, route a TCP session from its first bytes with js_preread and js_var, rewrite the bytes with js_filter, run code in the njs command-line tool on the QuickJS engine, test a module's pure functions and a mocked request object with it, debug from the error log, decide when not to use njs, and compare scripting in OpenResty, Angie, Apache httpd, HAProxy, Envoy, Caddy, Traefik and the CDNs."
+  - id: modules-and-building-from-source
+    part: "Beyond HTTP"
+    title: "Modules and building from source"
+    outcome: "Know nginx as a set of modules and change which ones it runs: tell static modules from dynamic ones (1.9.11), read what nginx.org's package compiled in and what its module packages add, find the module behind a directive and read unknown directive, load modules with load_module in the main context and read every error it gives (not allowed here, specified too late, dlopen, version, not binary compatible, already loaded), verify and build nginx 1.31.8 from source with configure and make into a private prefix and run it beside the packaged one, build a third-party module (headers-more) against the packaged nginx with --with-compat and make modules, check module signatures before loading, know how nginx.org, Debian and Ubuntu package modules and why they must not be mixed, keep custom modules patched, and read the development guide's module anatomy through a small hello module of your own; with a comparison of extension models in Apache httpd, HAProxy, Caddy, Traefik, Envoy, OpenResty and Angie."
+    lessons:
+      - id: static-and-dynamic-modules
+        title: "Static and dynamic modules"
+        objective: "Say what a module is and name the module types, tell static modules from dynamic ones and say what 1.9.11 added, read configure's kinds of module (built by default, --with, =dynamic, --add-module and --add-dynamic-module), list what the lab's nginx compiled in and what each module package installed and needs, and find the module behind a directive when nginx -t calls it unknown."
+      - id: loading-modules
+        title: "load_module and its errors"
+        objective: "Read load_module's reference entry, resolve its path against the prefix, place it where nginx accepts it and recognise not allowed here and specified too late, know when modules are loaded and unloaded and how to replace a .so file safely, and read the four checks nginx makes on a module: dlopen, the version number, the signature and a module loaded twice, seen safely in a private nginx."
+      - id: building-from-source
+        title: "Building nginx from source"
+        objective: "Decide when a source build is worth owning, download 1.31.8 and verify its PGP signature with the developers' keys, install the build dependencies and read what configure says without them, read ./configure --help and configure.html (paths, --with and --without, =dynamic, the library options), configure, make and make install into a private prefix, read objs/, run the result on a private port without touching the packaged nginx, and know the Windows build and sys_errlist pages."
+      - id: third-party-dynamic-modules
+        title: "Dynamic modules for a packaged nginx"
+        objective: "Explain --with-compat (1.11.5) and the module signature, build headers-more 0.41 against the packaged nginx with ./configure --with-compat --add-dynamic-module and make modules, install and load it and use it to set the Server header (the open-source way to Plus's server_tokens string), test a module in a throwaway configuration before loading it, and know how nginx.org, pkg-oss, Debian and Ubuntu package modules, why not to mix them, and how to keep a custom module patched."
+      - id: inside-a-module
+        title: "Inside a module"
+        objective: "Read the development guide's module anatomy: the source layout, ngx_module_t and NGX_MODULE_V1, the context, the ngx_command_t table and its slots, configuration structures created and merged, a content handler, the eleven phases, header and body filters and the config file, write a small hello module and its config file and build it as a dynamic module, know the guide's pitfalls and how changes reach nginx, and compare extension models in Apache httpd, HAProxy, Caddy, Traefik, Envoy, OpenResty and Angie."
+  - id: performance-tuning
+    part: "Operations"
+    title: "Performance tuning"
+    outcome: "Tune nginx by measuring first: read wrk, hey, h2load and ab output line by line, tell a closed load model from an open one, see coordinated omission hide a stall that the maximum shows, and keep numbers honest on a small shared node; size worker_processes against a CPU quota and not the host's count, pin and renice workers with worker_cpu_affinity and worker_priority, and know timer_resolution, pcre_jit and the connection processing methods; count what uses worker_connections, raise the open-file limit with worker_rlimit_nofile and read both failures in the error log; accept connections with EPOLLEXCLUSIVE, accept_mutex, multi_accept or reuseport, watch the backlog fill and the kernel drop SYNs, and read the kernel's queue and port settings without changing them; send files with sendfile, sendfile_max_chunk, tcp_nopush, output_buffers, directio and aio threads in pools of your own, and read the open file cache's counters; measure keep-alive to clients and to back ends, buffer memory, gzip levels, TLS handshakes and HTTP/2 multiplexing as costs; and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+    lessons:
+      - id: measuring-honestly
+        title: "Measuring before tuning"
+        objective: "Run wrk, hey, h2load and ab against nginx and explain every line they print, tell closed load generators from open ones, show coordinated omission hiding a two-second stall behind a fast 99th percentile, warm up, read percentiles instead of averages, change one thing at a time, and say what one small node on loopback cannot show."
+      - id: workers-and-cpus
+        title: "Workers and CPUs"
+        objective: "Name the connection processing methods and why use is rarely needed, set worker_processes against a CPU quota that auto does not see, pin workers with worker_cpu_affinity and lower their priority with worker_priority, see timer_resolution coarsen the clock, turn on pcre_jit, and know google_perftools_profiles is for developers."
+      - id: connections-and-open-files
+        title: "Connections and open files"
+        objective: "Count what takes a slot in worker_connections, read the warning when it exceeds the open-file limit, raise the workers' limit with worker_rlimit_nofile and read it in /proc, provoke worker_connections are not enough and Too many open files on a private nginx, and relate both to ulimit -n, systemd's LimitNOFILE and the kernel's file limits."
+      - id: accepting-connections
+        title: "Accepting connections"
+        objective: "Explain the thundering herd and nginx's answers to it, accept_mutex, accept_mutex_delay, lock_file, EPOLLEXCLUSIVE and reuseport, set multi_accept, see reuseport spread connections and strand them behind a stopped worker, fill a small backlog and watch the kernel drop SYNs, and read somaxconn, the SYN backlog, the local port range and tcp_tw_reuse without changing them."
+      - id: sending-files
+        title: "Sending files"
+        objective: "Bound sendfile with sendfile_max_chunk, cork with tcp_nopush and know when tcp_nodelay applies, size output_buffers and know postpone_output, send_lowat and read_ahead, turn sendfile off for large files with directio, move reads into a thread pool of your own with aio threads, know aio_write, worker_aio_requests and kernel TLS, read the open file cache's counters, and measure the cache against run-to-run noise."
+      - id: keepalive-buffers-and-cpu
+        title: "Keep-alive, buffers and CPU"
+        objective: "Measure keep-alive to clients with ab and ss, keep connections to back ends with an upstream group and see the TIME-WAIT and thread cost of not doing so, count buffer memory per connection and per request, measure gzip levels, TLS handshakes and HTTP/2 multiplexing as CPU costs, and compare tuning in Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+  - id: observability
+    part: "Operations"
+    title: "Observability"
+    outcome: "See what nginx is doing from the outside: publish stub_status on a loopback port and read every counter, move each one on purpose and keep the page to yourself with allow and deny; turn it into Prometheus metrics with prometheus-nginx-exporter and read nginx_up, the counters and the gauges; log what each request and upstream timer measures, read retries and internal redirects in the comma and colon lists, and tell a slow back end from a slow client; compute rate, errors, latency percentiles and cache hit ratio from a JSON access log, count the error log by level, and know where syslog, rotation and the debug log fit; carry request IDs and W3C trace context through nginx with the OpenTelemetry module's four propagation modes and correlate log lines with traces; export spans over OTLP/gRPC with otel_exporter, name and annotate them, sample by ratio or by the caller's decision, watch them arrive at a stand-in collector; know what NGINX Plus's API and dashboard add, and how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs expose the same."
+    lessons:
+      - id: stub-status
+        title: "stub_status: the counters nginx keeps"
+        objective: "Publish stub_status in a server that listens on 127.0.0.1 only, read Active connections, accepts, handled, requests, Reading, Writing and Waiting, move each counter on purpose with bash's /dev/tcp, curl and a slow back end, see that the counters survive a reload, log the $connections_ variables, protect the page with allow and deny and know why that fails with return, and name what NGINX Plus's api module, status_zone, its dashboard and the old status module add."
+      - id: prometheus-exporter
+        title: "Prometheus metrics from stub_status"
+        objective: "Explain Prometheus's pull model, find prometheus-nginx-exporter's package files and flags, run it as the learner on 127.0.0.1:9113 against a stub_status page, read the exposition format and each nginx_ metric with its type, watch the counters rise under load, read nginx_up 0 and the exporter's error on a failed scrape, add a constant label, and know what a Prometheus server, PromQL's rate() and alerting add and how the exporter is run and secured in production."
+      - id: timing-variables
+        title: "Request and upstream timing variables"
+        objective: "Say where $request_time and each $upstream_ timer starts and stops, log them with $request_length, $bytes_sent, $body_bytes_sent, $connection, $connection_requests, $msec, $pipe and $upstream_cache_status in a JSON format, tell a slow back end from a streaming one and from a slow client in either direction, read retries in comma lists and internal redirects in colon lists, and see why a cache hit has no upstream timing."
+      - id: metrics-from-logs
+        title: "Metrics from the logs"
+        objective: "Compute request rate, the 5xx ratio, nearest-rank latency percentiles, per-back-end counts and the cache hit ratio from a JSON access log with jq, count the error log by level, name the tools that turn log lines into metrics continuously, and know where syslog, logrotate with USR1 and the debug log fit and what each costs."
+      - id: trace-context-and-request-ids
+        title: "Trace context and request IDs"
+        objective: "Give every request an ID that the back end, the client and the log share and keep a valid incoming one with map, read a W3C traceparent field by field, load the OpenTelemetry module once at the top of nginx.conf, compare otel_trace_context ignore, extract, inject and propagate on what the back end receives, and log $otel_trace_id, $otel_span_id and $otel_parent_id to join log lines and traces."
+      - id: tracing-with-opentelemetry
+        title: "Tracing with the OpenTelemetry module"
+        objective: "Turn on spans with otel_trace and see why it needs otel_exporter, set the endpoint, interval and batches, name the service and resources with otel_service_name and otel_resource_attr and the spans with otel_span_name and otel_span_attr, watch exports fail with nothing listening and arrive at a stand-in OTLP receiver built from nginx, find a span's strings and trace ID in the export body, sample by ratio with split_clients and by the caller's decision with $otel_parent_sampled, know what a collector adds, and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+  - id: reloads-and-upgrades
+    part: "Operations"
+    title: "Reloads and upgrades"
+    outcome: "Change a running nginx without dropping a connection: follow a reload through the master's steps, poll for its effect with a bound, and tell the failures nginx -t catches from those only a reload finds, a port another program holds or a certificate that went missing; know which state survives a reload, shared memory zones kept on the same name, kind and size, refused when a limit_req key or cache path changes, upstream zones rebuilt, and certificates inherited by ssl_object_cache_inheritable; watch old workers finish long downloads, bound them with worker_shutdown_timeout, choose between quit, stop, reopen, systemctl reload and restart, and keep QUIC connections through reloads with quic_bpf and eBPF; upgrade the nginx program in place with USR2, nginx.pid.oldbin, WINCH and QUIT, read how nginx.org's package does it, and roll an upgrade back with HUP and QUIT or TERM; then deploy with a script that tests, reloads, checks the answer and puts the old file back, reload through the 1.31.5 control API, take a back end and nginx itself out of rotation, and compare reloads and program upgrades in Apache httpd, HAProxy, Caddy, Traefik, Envoy, Kubernetes and cloud load balancers."
+    lessons:
+      - id: what-a-reload-does
+        title: "What a reload does, and when it fails"
+        objective: "List the master's steps during a reload and what each can fail on, show that nginx -s reload returns before the new workers serve and poll for the change with a bound, tell the failures nginx -t catches from a port another program holds and a certificate removed after the test, read a refused reload in the error log, and write a reload script that tests, reloads, waits for the new workers and fails when the master refused."
+      - id: what-survives-a-reload
+        title: "What survives a reload"
+        objective: "Sort nginx's state into per-worker memory, shared memory zones and files read per request, state the rule that keeps a zone across a reload, show a limit_req zone keeping its counts and starting over when renamed or resized, read the reload-only errors for a changed zone key or cache path and the in-file errors nginx -t catches, say what happens to session tickets, stub_status counters and upstream zones, and show ssl_object_cache_inheritable keeping a certificate whose file kept its time and inode."
+      - id: old-workers-and-shutdown
+        title: "Old workers, graceful shutdown and QUIC"
+        objective: "Watch an old worker finish a download after a reload and find it with ps and ss, pile up generations of old workers, bound them with worker_shutdown_timeout knowing which workers it applies to and what a cut client sees, choose between nginx -s quit, stop, reload and reopen and between systemctl reload and restart in nginx.org's unit, and explain why a reload can reset QUIC connections and what quic_bpf changes and requires."
+      - id: binary-upgrade
+        title: "Upgrading the binary in place"
+        objective: "Say what a reload cannot change, put a new program in place of a running one with a copy and a rename and test with it, upgrade the lab's nginx to nginx-debug by hand with USR2, nginx.pid.oldbin, WINCH and QUIT while a download finishes, list what an upgrade starts over that a reload keeps, and read the postinst and init script that nginx.org's package runs on apt upgrade."
+      - id: rolling-back-an-upgrade
+        title: "Rolling back an upgrade"
+        objective: "Run a private nginx that can be upgraded, roll an upgrade back gracefully with HUP to the old master and QUIT to the new and fast with TERM, follow the pid files through it, and recognise failed and ignored upgrades: execve() failed for a master started without a path, a second USR2 while two masters run, and a master that is not a daemon."
+      - id: zero-downtime-deploys
+        title: "Zero-downtime deploys"
+        objective: "Write a deploy script that tests, reloads, checks the answer and puts the previous file back on failure, reload with a synchronous result through the 1.31.5 control API and keep it private, take a back end out of an upstream group and wait until nginx no longer uses it, take nginx out of a load balancer with a health page, say what reloads do to health checks, and compare Apache httpd, HAProxy, Caddy, Traefik, Envoy, Kubernetes and cloud load balancers."
+  - id: troubleshooting
+    part: "Operations"
+    title: "Troubleshooting"
+    outcome: "Find out why nginx misbehaves, in order and with evidence: reproduce one request with curl -v, follow it through an access log with timing and upstream fields and an error log at the right level, find the file and line of the directive in nginx -T and tell the files on disk from the configuration that is running; read the error log line by line and follow a connection by its id; switch the master to nginx-debug and limit debug output to one client with debug_connection, then read phases, location matching and upstream steps and know what the debug log costs; reproduce 502 (refused, prematurely closed, invalid header), 504, 499, a back end's own 502, 413, 400 (never 431), three kinds of 403, a 404 from a wrong root, a 500 from a redirection cycle and a 503 from a limit, and name each one's message and level; go below nginx with ss, /proc, strace, lsof and the journal, find a process that holds a port nginx -t cannot see, recognise SELinux and AppArmor denials, prepare workers for core files with worker_rlimit_core and working_directory, and know what debug_points, NGINX Plus's stall_threshold, perf, bpftrace and DTrace offer; and keep a catalogue of eleven misconfigurations that pass nginx -t, each with its symptom, evidence and fix, compared with how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs report the same failures."
+    lessons:
+      - id: a-method
+        title: "A method for any failure"
+        objective: "Follow five steps for any failure: reproduce one request with curl -v, -D - and -w, read it in an access log format with $request_time and the $upstream_ fields, read the error log at the right level, find the file and line of a directive in nginx -T with awk and tell the files on disk from the configuration that is running, then go to the system with ss; fix a wrong port in an included snippet and prove the fix with the back end's own header."
+      - id: reading-the-logs
+        title: "The error log and the debug log, in anger"
+        objective: "Read an error log line field by field and follow a connection by its *N id across requests, choose a level from emerg to debug and know which messages the stock notice level hides, switch the master to nginx-debug, limit debug output to one client with debug_connection in a private nginx, read the phases, location tests, proxy header dump and upstream steps of a request in the debug log, and weigh what the debug log costs."
+      - id: proxy-errors
+        title: "502, 504 and 499, reproduced"
+        objective: "Reproduce a refused connection, a back end that closes early, an invalid response header, a read timeout, a client that gives up and a back end's own 502, read each one's error log message, level and upstream timing fields, tell who decided on the status, and fix a slow report while logging the clients that leave."
+      - id: request-errors
+        title: "413, 400, 403, 404, 500 and 503, reproduced"
+        objective: "Reproduce a body too large, a request without Host, a header too long, three kinds of 403, a 404 from a misspelled root, a 500 from an internal redirection cycle and a 503 from a limit, name each message and level, walk a path the way the workers do with namei -l and sudo -u nginx, and fix a site with three of these faults."
+      - id: system-tools
+        title: "Below nginx: sockets, processes and system calls"
+        objective: "List nginx's sockets and connection states with ss, read a worker's descriptors, limits, wait channel and state in /proc, recover the space of a deleted log with a reopen, read strace, lsof and journal output, find the process that holds a port when nginx -t passes and the reload cannot bind, recognise SELinux and AppArmor denials, prepare workers to leave core files with worker_rlimit_core and working_directory, and know what debug_points, NGINX Plus's stall_threshold, perf, bpftrace and DTrace offer."
+      - id: misconfigurations
+        title: "A catalogue of misconfigurations"
+        objective: "Reproduce eleven misconfigurations that pass nginx -t (the proxy_pass slash, root against alias, a looping try_files, a regex location over a prefix, an if that drops try_files, the Host a back end gets, a server_name typo, add_header inheritance, a variable with no resolver, return before allow and deny, TLS and HTTP/2 on the wrong listen), read the evidence each leaves, fix them all, and compare how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs report the same failures."
+  - id: config-management-and-testing
+    part: "Operations"
+    title: "Config management and testing"
+    outcome: "Treat nginx's configuration as code: choose between nginx.org's conf.d layout and Debian's sites-available and sites-enabled with symlinks, give each site one file named after it, keep http-wide settings in one place, share security headers, proxy headers and TLS settings through snippets without losing them to add_header and proxy_set_header inheritance, and diff the full effective configuration from nginx -T before and after a change; know that nginx has no configuration-time variables, so repeated text comes from includes or templates, render templates with envsubst and an explicit variable list so $host survives, know how the official Docker image renders its templates, and generate whole sites with Jinja2 and StrictUndefined, with Ansible, Chef, Puppet and Salt named; parse the configuration into JSON with crossplane, audit it with jq and Python, build it back, round-trip it, lex, format and minify it, and know where its 2022 directive table falls short; lint with nginx -t and treat its warnings as failures, run gixy-ng and a formatter, test behaviour with curl against a private nginx on ports 8092 to 8099 that a small runner starts and stops, and know nginx-tests and OpenResty's Test::Nginx; run the same checks in a CI job on the production version, keep the configuration in git, deploy with a script that tests, reloads, verifies the served version and rolls back, and find drift; read a generated configuration from nginxconfig.io critically and fix what it gets wrong for 1.31; and compare with how Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs manage and test their configuration."
+    lessons:
+      - id: layouts-and-snippets
+        title: "Layouts, snippets and the effective configuration"
+        objective: "Compare nginx.org's conf.d layout with Debian's sites-available and sites-enabled, build the Debian layout on the node with relative symlinks, enable and disable sites, see what a dangling link and a `*` mask that catches backups do, name one file per site, keep http-wide settings in one file, write snippets for security headers, proxy headers and TLS and keep them through inheritance, know why nginx has no configuration variables, and diff the effective configuration from nginx -T before and after a change."
+      - id: templates-and-envsubst
+        title: "Templates with envsubst and Jinja2"
+        objective: "Render a configuration from a template with envsubst, watch a bare envsubst empty $host and $request_uri and see which of the results nginx -t catches, give the variable list that keeps nginx's variables, guard against unset values, know how the official Docker image renders /etc/nginx/templates, and generate several sites from data with Jinja2, loops and StrictUndefined, with Ansible, Chef, Puppet and Salt named."
+      - id: crossplane
+        title: "crossplane: the configuration as JSON"
+        objective: "Parse the loaded configuration with crossplane and read its payload, audit it with jq for names, back ends and missing headers with --combine, write a Python audit that flags proxy_pass to a bare address, build text back from JSON without overwriting /etc/nginx, round-trip a configuration and compare it by meaning, use lex, format and minify, and know its limits: a 2022 directive table, --strict, and an exit status that is always 0."
+      - id: linting-and-http-tests
+        title: "Linting, and HTTP tests on a private nginx"
+        objective: "Say what nginx -t checks and what it lets through, fail a check on its warnings, place gixy-ng, formatters and editor support, build a project whose site file runs unchanged in production and in a private nginx on 127.0.0.1:8092, write a test runner that starts it, asserts status, headers, redirects and proxying with curl, and stops it, and know nginx-tests and Test::Nginx and why tests run the production version."
+      - id: ci-and-safe-deploys
+        title: "CI, version control and safe deploys"
+        objective: "Gather the checks into one script, run it in a CI job on the official image of the production version, keep the configuration in git and know etckeeper, deploy with a script that refuses uncommitted files, tests, reloads, waits for the served version, smoke-tests and rolls back, watch it catch a reload the master refused, and find drift between the repository, the disk and the running server."
+      - id: generated-configs-read-critically
+        title: "Generated configurations, read critically"
+        objective: "Read what nginxconfig.io generates line by line, find what is out of date for nginx 1.31 (listen http2, OCSP stapling after Let's Encrypt ended OCSP, X-XSS-Protection, interest-cohort, proxy_http_version), what is risky (headers lost in a location, a wildcard redirect on the wrong certificate, hard-coded public resolvers, a dhparam file to make) and what does not fit nginx.org's layout, modernise a generated site until nginx -t is silent, and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
+  - id: nginx-in-containers
+    part: "Operations"
+    title: "nginx in containers"
+    outcome: "Run nginx in Docker the way the official image intends: choose among its tags, mainline and stable, Debian trixie and Alpine, alpine-slim, perl and otel, pin a version and a digest and know which tags move, and read what the image holds, nginx.org's packages in the node's layout, logs linked to the container's output and the nginx user 101; follow its entrypoint through /docker-entrypoint.d, the IPv6 listen script and its checksum rule, templates rendered with NGINX_ENVSUBST_* and the local resolvers, worker processes tuned to a CPU quota and NGINX_ENTRYPOINT_QUIET_LOGS, and keep environment variables for njs with the env directive; run it with a published port and bind mounts for content and conf.d, test and reload inside the container, read docker logs, and replace containers to upgrade, since a binary upgrade is not an option with daemon off; keep nginx as PID 1 with daemon off and exec, stop it gracefully with the image's SIGQUIT inside docker stop's timeout, see what a wrapper shell, SIGTERM and the timeout's SIGKILL do to downloads, and know what --init and tini add; run with least privilege, the nginx-unprivileged image on 8080 with its pid and temporary files in /tmp, --user, --read-only with tmpfs, --cap-drop ALL with only CHOWN, SETGID and SETUID for the official image and NET_BIND_SERVICE only below the unprivileged port start, and no-new-privileges; build images FROM nginx:1.31.8 with COPY, RUN nginx -t, a multi-stage static site and a HEALTHCHECK, add a dynamic module built --with-compat, and run nginx in front of an app with Compose on a user network, Docker's DNS at 127.0.0.11, resolve on upstream servers for replicas that come and go, and depends_on with health checks; and compare the containers of Apache httpd, HAProxy, Caddy, Traefik, Envoy, Chainguard and distroless images."
+    sandbox: { addons: [nginx, docker] }
+    lessons:
+      - id: the-official-image
+        title: "The official image"
+        objective: "Choose among the official image's tags and variants, pin a version and a digest and know which tags move, read the image's packages, layout, user, log links, entrypoint, command and stop signal, and weigh the Debian image against Alpine's smaller size and musl C library."
+      - id: the-entrypoint-and-templates
+        title: "The entrypoint and its templates"
+        objective: "Follow the entrypoint through /docker-entrypoint.d and exec, read what the IPv6 listen script changes and when its checksum rule skips it, render templates with NGINX_ENVSUBST_* and the local resolvers, tune worker processes to a CPU quota, quiet the entrypoint's log, add a script of your own, and keep environment variables for njs with the env directive."
+      - id: running-reloading-and-logs
+        title: "Running, reloading and logs"
+        objective: "Run nginx with a published port and bind mounts for the content and conf.d, test and reload inside the running container and poll for the result, avoid the single-file mount that keeps an old inode, read the access and error logs with docker logs and bound their size, and upgrade by replacing the container, since nginx ignores a binary upgrade with daemon off."
+      - id: pid-1-and-signals
+        title: "PID 1 and signals"
+        objective: "Keep nginx in the foreground as PID 1 with daemon off and exec, stop it gracefully with the image's SIGQUIT, see SIGTERM cut downloads and docker stop's timeout end in SIGKILL, fix a wrapper script that keeps signals from nginx, bound shutdown with stop timeouts and worker_shutdown_timeout, and know what --init and tini add."
+      - id: least-privilege-containers
+        title: "Least privilege in containers"
+        objective: "Run the nginx-unprivileged image on 8080 as uid 101 and an arbitrary uid, see why the official image fails under --user and --read-only and fix both with tmpfs mounts, drop every capability and add back only CHOWN, SETGID and SETUID, know when NET_BIND_SERVICE matters, read CapEff and CapBnd, and turn on no-new-privileges."
+      - id: building-images-and-compose
+        title: "Building images and Compose"
+        objective: "Build an image FROM nginx:1.31.8 with COPY and RUN nginx -t, a multi-stage static site with precompressed files and a HEALTHCHECK, add a dynamic module built --with-compat, run nginx in front of an app with Compose on a user network, resolve the app's replicas through Docker's DNS at 127.0.0.11 with resolve and a short valid time, order start-up with depends_on and health checks, and compare the containers of Apache httpd, HAProxy, Caddy, Traefik, Envoy, Chainguard and distroless images."
+  - id: nginx-and-kubernetes
+    part: "Operations"
+    title: "nginx and Kubernetes"
+    outcome: "Route traffic into a Kubernetes cluster with nginx, and leave ingress-nginx safely: follow a request from a Service through an Ingress and its controller, and write the nginx configuration an Ingress means, element-wise prefixes, exact paths and wildcard hosts included; read how ingress-nginx rendered a template, changed back ends with a Lua balancer, turned a whole host into case-insensitive regex locations with use-regex and rewrite-target, let snippets write nginx configuration, and fell to IngressNightmare through its admission webhook's nginx -t; state its retirement, announced on 2025-11-11 and archived on 2026-03-24, and the steps that follow; tell F5's NGINX Ingress Controller apart from it and read its nginx.org annotations, VirtualServer routes, matches, splits and actions, and its Plus-only policies; read the Gateway API's GatewayClass, Gateway and HTTPRoute by role, apply its precedence rules, weights and Core and Extended filters, and build the same routing with map, split_clients, return and proxy_pass; describe NGINX Gateway Fabric's control plane, per-Gateway data plane and NGINX Agent, its njs match evaluation and its policies, read a conformance report, convert annotations as ingress2gateway 1.0 does and test the five ingress-nginx behaviours it cannot keep, and compare Envoy Gateway, Istio, Contour, kgateway, Traefik, HAProxy Unified Gateway, Caddy, Apache httpd and the clouds' Gateway controllers."
+    lessons:
+      - id: traffic-into-a-cluster
+        title: "How traffic reaches a pod"
+        objective: "Say what each type of Service gives and why routing by host and path needs an Ingress or a Gateway, read an Ingress field by field and say what its controller does with it, match requests against Exact, Prefix and ImplementationSpecific paths, wildcard hosts and the default back end, write the nginx configuration that routes like an Ingress, and name the controllers built on nginx, Envoy, HAProxy and Traefik, and the cloud ones."
+      - id: ingress-nginx-and-its-retirement
+        title: "ingress-nginx, IngressNightmare and the retirement"
+        objective: "Describe how ingress-nginx turned API objects into nginx configuration and what its Lua balancer changed without a reload, write the nginx configuration a rewrite-target Ingress with TLS became, explain why use-regex and rewrite-target change every path of a host, explain why snippets were dangerous and how IngressNightmare reached code execution through nginx -t, and state the retirement's dates and terms and what a team that runs ingress-nginx does now."
+      - id: f5-nginx-ingress-controller
+        title: "F5's NGINX Ingress Controller"
+        objective: "Tell ingress-nginx and F5's NGINX Ingress Controller apart by repository, annotation prefix, resources and status, say what common nginx.org annotations become in nginx, read a VirtualServer's routes, matches, splits and actions and write the nginx configuration that does the same, name the Policy types that need NGINX Plus and the open-source way to do their job, and map ingress-nginx's annotations to F5's controller."
+      - id: the-gateway-api
+        title: "The Gateway API"
+        objective: "Name the Gateway API's resources, the role that owns each and the release that made each GA, read a Gateway's listeners and an HTTPRoute's parentRefs, hostnames, matches, filters and backendRefs, apply the precedence rules to say which rule takes a request, say which filters are Core and which Extended, and write the nginx configuration for an HTTPRoute with a header match, weights, a redirect and a prefix rewrite."
+      - id: gateway-fabric-and-migrating
+        title: "NGINX Gateway Fabric, ingress2gateway and the others"
+        objective: "Describe NGINX Gateway Fabric's control plane, data plane and NGINX Agent and how it evaluates matches that locations cannot, read a conformance report, say what ingress2gateway converts and what it warns about, convert an ingress-nginx canary and redirect to an HTTPRoute by hand, list the ingress-nginx behaviours a migration must test, and choose among Envoy Gateway, Istio, Traefik, HAProxy Unified Gateway, the clouds' controllers and NGINX's own."
+  - id: apache-httpd-compared
+    part: "nginx and the alternatives"
+    title: "Apache httpd compared"
+    outcome: "Run Apache httpd 2.4 from Ubuntu's own package beside nginx and know where the two differ and why: Debian's layout with a2enmod, a2ensite and apache2ctl, a graceful restart that you poll after as you poll after an nginx reload, the three MPMs and why Ubuntu runs event unless mod_php forces prefork, MaxRequestWorkers and the memory each worker costs, virtual hosts and sections that merge in a fixed order where nginx picks one location, .htaccess files and their per-request cost, the module system, and the same site, TLS front and load-balanced proxy built on both and compared by status, headers and bodies. Then nginx in front of Apache with mod_remoteip, when to drop Apache, when to pick it, and how HAProxy, Caddy, Traefik and Envoy would do the same jobs."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: httpd-on-ubuntu
+        title: "Apache httpd on Ubuntu"
+        objective: "Name the Apache httpd version Ubuntu 26.04 ships and the upstream one, read Debian's /etc/apache2 layout (apache2.conf, ports.conf, envvars, the -available and -enabled folders), see why apache2 needs envvars and how nlab supplies them, run the packaged configuration on the lab port 8180, switch modules, sites and confs with a2enmod, a2ensite and a2enconf, inspect with apache2ctl -V, -S, -M and configtest, and compare Apache's signals and graceful restart with nginx's."
+      - id: processes-threads-and-mpms
+        title: "Processes, threads and MPMs"
+        objective: "Tell prefork, worker and event apart, see which one Ubuntu loads and why mod_php forces prefork while PHP-FPM leaves event free, read mpm_event.conf and size MaxRequestWorkers from the memory a worker costs, watch idle keep-alive connections in server-status on event and on prefork beside nginx's stub_status, and take light measurements with ab and hey without reading too much into them."
+      - id: virtual-hosts-and-sections
+        title: "Virtual hosts, sections and merging"
+        objective: "Write name-based virtual hosts with ServerName and ServerAlias, know which one answers an unknown name, grant a DocumentRoot outside /var/www, read how Directory, Files, Location and If sections merge in a fixed order where nginx chooses one location, and build the same static site on both servers, with a custom 404, a redirect and a security header compared by curl, minding Header always and add_header always."
+      - id: htaccess-and-converting-it
+        title: ".htaccess files and converting them"
+        objective: "Turn .htaccess files on with AllowOverride and narrow them with AllowOverrideList, see a change and a mistake take effect on the next request, measure what per-directory lookups cost and why nginx has no such file, move the rules into the virtual host, and convert the classic WordPress and front-controller rules to try_files, with FallbackResource as Apache's own one-line form."
+      - id: modules-tls-and-http2
+        title: "Modules, TLS and HTTP/2"
+        objective: "Tell static from shared modules with apache2 -l and apache2ctl -M, read a .load file's LoadModule and its Depends and Conflicts lines, know what apxs builds, map Apache's best-known modules to nginx's, put the same TLS front with HTTP/2 on both servers from a lab-CA certificate, see Apache's h2c upgrade, and compare mod_md with nginx's ACME module and ModSecurity's origin with its nginx connector."
+      - id: the-same-proxy-on-both
+        title: "The same proxy, and when to pick Apache"
+        objective: "Build the same two-member load-balanced proxy on both servers with mod_proxy_balancer and an upstream group, compare the Host and X-Forwarded headers each sends, watch mod_proxy_hcheck take a sick member out where open-source nginx keeps sending, put nginx in front of Apache with mod_remoteip so Apache sees the real client, and decide when to drop Apache, when to pick it, and how HAProxy, Caddy, Traefik and Envoy would do the same site and proxy."
+  - id: haproxy-compared
+    part: "nginx and the alternatives"
+    title: "HAProxy compared"
+    outcome: "Run HAProxy 3.2, the long-term branch Ubuntu 26.04 ships, beside nginx on the lab port 8280, and know where the two load balancers differ and why: one worker process with threads under a master that reloads by running the program again, against nginx's single-threaded workers; global, defaults, frontend, backend and listen sections with ACLs and use_backend rules where nginx picks a server and a location; haproxy -c and a USR2 reload you poll after, as you poll after nginx -s reload; active health checks with option httpchk, inter, rise and fall, where open-source nginx only counts failed requests; balancing algorithms, consistent hashing, slow start and per-server queues against nginx's methods, max_conns and NGINX Plus's queue; stick tables that rate-limit, cap connections and pin clients, against limit_req, limit_conn, hash and sticky; the runtime API that drains a server or changes a weight without a reload, the stats page, the built-in Prometheus exporter and log lines with timers and termination states. Then the same balancer built on both, drained during traffic, and when to pick each."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: haproxy-on-ubuntu
+        title: "HAProxy on Ubuntu"
+        objective: "Name the HAProxy version Ubuntu 26.04 ships and the branches upstream maintains, read the packaged haproxy.cfg and see why the lab writes its own, run HAProxy as the learner on port 8280 with nlab, compare one worker with threads under a master against nginx's workers, write global, defaults, frontend and backend sections with an ACL and use_backend rules next to nginx's server_name and location, test with haproxy -c, reload with USR2 and poll, and see what the master CLI and Ubuntu's systemd unit do for a reload."
+      - id: health-checks-side-by-side
+        title: "Health checks side by side"
+        objective: "Stop a back end and see a request fail on HAProxy without checks while nginx retries the next server, fix it with option redispatch, then add active checks with check, inter, rise, fall, option httpchk and http-check expect, watch HAProxy take a sick back end out while open-source nginx keeps sending to it, read the state changes in the log and in show stat, and map observe, error-limit, on-error and backup to nginx's max_fails, fail_timeout and backup."
+      - id: balancing-and-queues
+        title: "Balancing, slow start and queues"
+        objective: "Map HAProxy's roundrobin, static-rr, leastconn, first, source, uri, url_param, hdr, hash and random to nginx's methods, keep each URL on one server with balance uri and hash-type consistent on HAProxy and hash $request_uri consistent on nginx, split traffic by weight, watch slowstart bring a returning server up gradually where nginx needs NGINX Plus's slow_start, and queue requests at a per-server maxconn with timeout queue where open-source nginx's max_conns refuses them and NGINX Plus queues them."
+      - id: stick-tables
+        title: "Stick tables, rate limits and persistence"
+        objective: "Declare a stick table that tracks each client's request rate and concurrent requests, deny abusers with 429 and compare with limit_req and limit_conn, read and clear the table on the runtime API, pin clients to a server with stick on src and with an inserted cookie, compare with nginx's hash and sticky, open source since 1.29.6, and know how peers share tables where nginx needs NGINX Plus's zone_sync."
+      - id: runtime-api-stats-and-logs
+        title: "The runtime API, statistics and logs"
+        objective: "Use the stats socket to read show info, show stat and show servers state, change a weight, disable, drain and enable a server without a reload, keep those changes across a reload with a server-state file, list streams and captured errors, serve the stats page and the built-in Prometheus exporter beside nginx's stub_status, read every field of an HTTP log line with its timers and termination state, and summarise a log with halog."
+      - id: the-same-balancer-on-both
+        title: "The same balancer, and when to pick HAProxy"
+        objective: "Build the same load balancer on both servers, two back ends with failure handling, a per-client rate limit and X-Forwarded-For, compare what clients and back ends see and what each log records, drain a back end while requests are in flight, at run time on HAProxy and by a reload on nginx, decide when to pick HAProxy, when nginx and when both, and how Apache httpd, Caddy, Traefik and Envoy do the same job."
+  - id: caddy-compared
+    part: "nginx and the alternatives"
+    title: "Caddy compared"
+    outcome: "Run Caddy 2.11.9 beside nginx and know where the two differ and why: one static Go binary with its modules compiled in and goroutines where nginx has worker processes, a configuration held in memory and changed through an admin API instead of a file and a reload, automatic HTTPS from Pebble with its local CA and on-demand certificates next to nginx's ACME module, the Caddyfile's site blocks, matchers and fixed directive order next to nginx's location matching, the JSON behind it, and a reverse proxy with active and passive health checks out of the box. Then build the same front door on both servers, compare the configurations line by line and the behaviour with curl, weigh performance and memory honestly, and decide when to pick Caddy and when to pick nginx."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: caddy-the-model
+        title: "One binary, modules and goroutines"
+        objective: "Say what Caddy is made of (a single static Go binary, a small core and modules compiled in, plugins added with xcaddy), contrast its goroutines in one process with nginx's master and workers and say what Go's memory safety buys and costs, run a first Caddyfile on the lab port with nlab start caddy, read its JSON log, and see that the running configuration lives in memory behind the admin API on localhost:2019 and is autosaved."
+      - id: automatic-https
+        title: "Automatic HTTPS"
+        objective: "Say when Caddy turns automatic HTTPS on and what it does (ACME over HTTP-01 and TLS-ALPN-01, renewal, OCSP stapling, the redirect to HTTPS), serve a site from Caddy's local CA with tls internal, get a certificate from Pebble with acme_ca and acme_ca_root while nginx passes port 80 to Caddy, issue certificates on demand behind an ask endpoint, and compare all of it with nginx's ACME module."
+      - id: the-caddyfile
+        title: "The Caddyfile"
+        objective: "Read a Caddyfile's global options, snippets and site blocks, write path, host, header and named matchers, use file_server, reverse_proxy, redir, rewrite, handle, handle_path, route, header, encode, respond and log, predict the order Caddy runs directives in and how handle and route change it next to nginx's location matching, and check, format and apply a file with caddy adapt, validate, fmt and reload."
+      - id: json-config-and-admin-api
+        title: "The JSON config and the admin API"
+        objective: "Read Caddy's native JSON configuration, run one directly, read it back with GET /config/, change one value with PATCH, append an upstream with POST, watch a refused change roll back, replace everything with POST /load, guard concurrent changes with ETag and If-Match, know what autosave and --resume do, secure the endpoint, and compare it with nginx's files, reload and control API."
+      - id: reverse-proxy-in-caddy
+        title: "Caddy as a reverse proxy"
+        objective: "See reverse_proxy's defaults (random choice, no retries, no health checks) fail where nginx retries, add lb_try_duration, passive checks with fail_duration and active checks with health_uri, read /reverse_proxy/upstreams, choose an lb_policy, compare the headers each server sends a back end, know h2c and HTTP/2 upstreams, and name what Caddy lacks without plugins: a proxy cache, a stream module and rate limiting."
+      - id: the-same-front-door
+        title: "The same front door on both"
+        objective: "Build one front door, static files, an API over two back ends with health checks, HTTPS from Pebble, compression and a security header, on nginx and on Caddy, compare the two configurations line by line and their behaviour with curl, take small and honest measurements of speed and memory, and decide when to pick Caddy, when to pick nginx, and how Apache httpd, HAProxy, Traefik and Envoy would build the same thing."
+  - id: traefik-compared
+    part: "nginx and the alternatives"
+    title: "Traefik compared"
+    outcome: "Run Traefik 3.7 beside nginx and know where the two differ and why: an install configuration read once at start and a routing configuration that providers feed and Traefik applies without a reload, entry points, routers, middlewares and services where nginx has listen, server_name, location, directives and upstream, the file provider the lab runs and the Docker and Kubernetes providers that build routes from labels and resources, rule priority by length against nginx's server_name and location matching, load balancers with active health checks, sticky cookies, mirroring and weighted canaries, the middlewares for paths, redirects, headers, authentication, rate and concurrency limits, retries and circuit breaking, TLS from files and from an ACME resolver pointed at the lab's Pebble, the API, access logs and metrics, and what Traefik leaves to other servers. Then the same routes built on both and compared by status, headers, which back end answered and ratios in ranges, when to pick each, and how Apache httpd, HAProxy, Caddy and Envoy would do the same routes."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: traefik-and-its-two-configurations
+        title: "Traefik and its two configurations"
+        objective: "Say what Traefik is built for, tell its install configuration (entry points, providers, the API, logs) from its routing configuration (routers, services, middlewares, TLS), run it on the lab port with the file provider watching a folder, route a host to two labapp back ends and compare what the back ends receive with nginx, see a change apply without a reload and a broken router stay out while the rest keeps working, read routers and services from the API on a loopback-only port, and explain how the Docker and Kubernetes providers build the same routes from labels and resources."
+      - id: routers-and-services
+        title: "Routers, rules and services"
+        objective: "Write rules with Host, HostRegexp, Path, PathPrefix, Header, Method, Query and ClientIP and the && || ! operators, predict which router wins by rule length and fix it with priority where nginx would pick by server_name and location type, balance with weighted round robin and the other strategies, keep a client on one server with a sticky cookie, watch an active health check take a sick server out where open-source nginx keeps sending and a dead one return 502 without a retry, mirror a share of requests, and split traffic 90/10 with a weighted service."
+      - id: middlewares-for-paths-and-headers
+        title: "Middlewares for paths, redirects and headers"
+        objective: "Attach middlewares to routers and chain them, rewrite paths with StripPrefix, AddPrefix and ReplacePathRegex where nginx uses proxy_pass with a URI and rewrite, redirect with RedirectScheme, RedirectRegex and an entry point's redirections and read which of 301, 302, 307 and 308 each sends, set security, custom and CORS headers with the Headers middleware, compress with Compress, and see that a chain runs in the order written while nginx's directives run in fixed phases."
+      - id: middlewares-for-access-and-limits
+        title: "Middlewares for access, limits and failures"
+        objective: "Protect routes with BasicAuth from the same htpasswd file nginx reads, ForwardAuth against the lab's auth service compared with auth_request, and IPAllowList, limit request rates with RateLimit and its 429 and Retry-After against limit_req's 503 by default, cap concurrent requests with InFlightReq against limit_conn, and survive failing back ends with Retry and CircuitBreaker where nginx has proxy_next_upstream and max_fails."
+      - id: tls-acme-and-observability
+        title: "TLS, ACME and observability"
+        objective: "Serve HTTPS from lab-CA certificates the file provider loads, see the default certificate and sniStrict, set TLS options such as minVersion per host, get a certificate from the lab's Pebble through an ACME resolver with caCertificates and an HTTP challenge that nginx forwards, then read Traefik's access log, its Prometheus metrics and its tracing settings beside nginx's logs, stub_status and OpenTelemetry module."
+      - id: the-same-routes-on-both
+        title: "The same routes on both, and when to pick Traefik"
+        objective: "Build one host on both servers with a redirect to HTTPS, an API prefix stripped and balanced over two health-checked back ends, an /admin path behind basic auth, a rate limit and a 90/10 canary, compare the two configurations and their behaviour with curl (status codes, headers, which back end answered, ratios in ranges), name what Traefik lacks (files, a cache, FastCGI) and what its Yaegi and Wasm plugins add, decide when to pick Traefik and when nginx, and see how Apache httpd, HAProxy, Caddy and Envoy would build the same routes."
+  - id: envoy-compared
+    part: "nginx and the alternatives"
+    title: "Envoy compared"
+    outcome: "Run Envoy 1.40 beside nginx and know where the two differ and why: one process with a main thread and worker threads where nginx runs worker processes, hot restart where nginx re-executes its binary, a bootstrap of listeners, filter chains, the HTTP connection manager, HTTP filters, routes and clusters where nginx has server, location and upstream, envoy --mode validate where nginx has nginx -t, and an admin interface with stats, clusters, live configuration and log levels where nginx has stub_status and the control API. Then the resilience Envoy builds in (active health checks, outlier detection, circuit breakers, retries and a timeout for the whole request) against max_fails, proxy_next_upstream and the NGINX Plus features, Lua, external authorization and the other filters against njs and auth_request, xDS and a cluster's endpoints changed by a file with no restart, Envoy as the data plane of Istio, Envoy Gateway and the other meshes and gateways, what Envoy leaves to a web server, the same proxy built on both and compared by status codes, headers, which back end answered and counters that rose, when to pick each, and how Apache httpd, HAProxy, Caddy and Traefik would build the same proxy."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: envoy-the-model
+        title: "Envoy: the model and the admin interface"
+        objective: "Say what Envoy was built for and where it came from, map its listeners, filters, routes and clusters to nginx's server, location and upstream, compare its main thread and worker threads with nginx's master and worker processes and its hot restart with nginx's binary upgrade, write a first bootstrap that answers by itself, check it with envoy --mode validate as nginx -t would, run it on the lab port with the admin interface on loopback, poll /ready, and read /server_info, /stats, /stats/prometheus, /listeners, /config_dump and /logging beside stub_status and nginx's control API."
+      - id: listeners-routes-and-clusters
+        title: "Listeners, routes and clusters"
+        objective: "Follow a request from a listener through its filter chain, the HTTP connection manager and the route table to a cluster, match virtual hosts by domain (and see why the port matters), match routes by exact path, prefix, regular expression and header in the order written where nginx picks a location by its own rules, rewrite a prefix and a path, compare what a back end receives with nginx, choose between round robin, least request, random, ring hash and Maglev with a hash policy on the route, name the cluster types and their nginx counterparts, write access logs with Envoy's format strings, and proxy raw TCP with tcp_proxy as nginx's stream module does."
+      - id: filters-and-extensions
+        title: "Filters, Lua and external authorization"
+        objective: "Order HTTP filters yourself where nginx runs its phases in a fixed order, answer and change requests with a Lua filter where nginx would use njs, guard routes with ext_authz against the lab's auth service and compare what it sends and passes back with auth_request, know what ext_proc, Wasm, dynamic modules and C++ filters add and how mature each is, and name what Envoy leaves to a web server: files, a mature cache and FastCGI, with direct_response bodies capped at 4 KiB by default."
+      - id: resilience-built-in
+        title: "Health checks, outlier detection, circuit breakers and retries"
+        objective: "Take a sick back end out with an active health check that open-source nginx lacks, eject a failing one with outlier detection and compare max_fails, see why max_ejection_percent and the panic threshold matter with two hosts, overflow a circuit breaker and read 503 with x-envoy-overloaded where nginx has max_conns and NGINX Plus a queue, retry on another host with retry_on, a per-try timeout and the previous_hosts predicate, see that Envoy retries any method unless told otherwise, and set timeouts at each level beside nginx's, reading every result in /clusters and /stats."
+      - id: xds-and-service-meshes
+        title: "xDS, dynamic configuration and service meshes"
+        objective: "Name the xDS services (LDS, RDS, CDS, EDS, SDS) and the ways they are delivered (files, gRPC streams, REST), tell state of the world from delta and see why ADS orders updates, explain ACK, NACK and warming, change a cluster's endpoints through a watched file while the same Envoy process keeps serving and compare nginx's reload and resolve, survive a rejected update, drain an endpoint, and place Envoy as the data plane of Istio (sidecars and ambient waypoints), Envoy Gateway, Contour, Emissary-ingress and kgateway, with mTLS certificates from SDS and traces over OpenTelemetry."
+      - id: the-same-proxy-on-both
+        title: "The same proxy on both, and when to pick Envoy"
+        objective: "Build one proxy on nginx and on Envoy, with an exact path answered by the proxy, a prefix sent to two back ends with health checks, retries on another server, a timeout and a header, and a back end taken out after repeated failures, compare the two configurations line by line and by length, compare their behaviour with curl by status codes, headers, which back end answered and the counters that rose, decide when to pick Envoy, when nginx and when both, and see how Apache httpd, HAProxy, Caddy and Traefik would build the same proxy."
+  - id: forks-and-relatives
+    part: "nginx and the alternatives"
+    title: "Forks and relatives"
+    outcome: "Know the nginx family as it stands in November 2026, and run its most complete fork beside nginx: what F5's nginx and NGINX Plus offer, why freenginx split off and how it numbers its releases, what Angie and Angie PRO add, what OpenResty, Kong and APISIX build with Lua, where Tengine stands and that NGINX Unit was archived; then Angie 1.12 on the lab port 8680 with nginx's own configuration, its JSON status API and Prometheus output, upstream peers going unavailable and back, sticky sessions with drain and slow start, and certificates from Pebble with its built-in ACME client, each set against what nginx needs for the same job; and last the relatives outside the family, Pingora and why Cloudflare left nginx, the Rust proxies, lighttpd, H2O and OpenLiteSpeed, and what leaving the mainstream costs."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: the-nginx-family
+        title: "The nginx family today"
+        objective: "Say what F5's nginx and NGINX Plus offer today, why freenginx split off and why its version numbers are not nginx's, what Angie and Angie PRO add, what OpenResty is and what Kong and APISIX build on it, where Tengine and NGINX Unit stand and what NGINX One manages, then tell nginx and Angie apart in the lab by binary, build and Server header."
+      - id: angie-beside-nginx
+        title: "Angie beside nginx"
+        objective: "Read Angie's layout next to nginx's, test nginx's own configuration with Angie, copy an nginx site into a lab Angie on port 8680 with only the port changed, prove both give the same answers, reload Angie and poll, and find where they part: directives Angie lacks, modules built for one that the other refuses, and what tools need told."
+      - id: status-api-and-health
+        title: "Status API, metrics and upstream health"
+        objective: "Serve Angie's JSON status API, read the server, server zone and upstream peer objects, watch a peer go unavailable and come back as passive checks see it, see the gap a sick back end leaves in open source and what Angie PRO's upstream_probe and NGINX Plus's health_check close, and export the same tree to Prometheus, against stub_status and NGINX Plus's api."
+      - id: sticky-drain-and-slow-start
+        title: "Sticky sessions, drain and slow start"
+        objective: "Bind clients with Angie's sticky cookie and sid names next to nginx's sticky cookie and route names, see both give the same cookie, drain a server on both so bound clients stay and new ones never arrive, bring a returning server back slowly with slow_start where nginx needs NGINX Plus, and know what resolve, Docker upstreams and the PRO configuration API change without a reload."
+      - id: built-in-acme-and-http3
+        title: "Built-in ACME, HTTP/3 and the console"
+        objective: "Get a certificate from the lab's Pebble with Angie's acme_client, behind nginx on port 80, follow it in the status API and on disk, trust Pebble's root to call the site, compare every line with nginx's ACME module, and know what Angie does with HTTP/3 to clients and to back ends and what Console Light shows."
+      - id: relatives-and-choosing
+        title: "Relatives, and choosing within the family"
+        objective: "Say what Pingora is and why Cloudflare left nginx, where River and the other Rust proxies stand, what lighttpd, H2O and OpenLiteSpeed are, choose between nginx, NGINX Plus, Angie, freenginx and OpenResty, weigh what leaving the mainstream costs, try a fork on a slice of traffic behind nginx, and see how Apache httpd, HAProxy, Caddy, Traefik and Envoy cover what Angie adds."
+  - id: cdns-and-cloud-load-balancers
+    part: "nginx and the alternatives"
+    title: "CDNs and cloud load balancers"
+    outcome: "Run nginx as the origin behind a CDN or a cloud load balancer, played on the node by nginx itself: know what POPs, anycast, edge TLS, request collapsing and tiered caching change, which software Cloudflare (Pingora and FL2), Fastly, Akamai, AWS CloudFront, Google Cloud CDN and Azure Front Door run, send the Cache-Control a CDN obeys, take the real client address from each provider's header or the PROXY protocol with realip and the provider's ranges, lock the origin with ranges, a secret header and authenticated origin pulls, place nginx behind ALB, NLB, Google Cloud Load Balancing, Azure Application Gateway and Azure Load Balancer with health endpoints that answer correctly, keep nginx's keepalive longer than the load balancer's idle timeout, drain an instance before stopping it, and choose an architecture with its costs and lock-in in view."
+    lessons:
+      - id: what-a-cdn-does
+        title: "What a CDN does"
+        objective: "Describe points of presence, anycast and DNS steering, edge TLS, request collapsing and tiered caching and what each changes at the origin, name what Cloudflare (nginx, then OpenResty, then Pingora and FL2), Fastly (VCL from Varnish, Compute on WebAssembly), Akamai, AWS CloudFront, Google Cloud CDN, Azure Front Door run where it is public, play an edge with nginx on the node with proxy_bind and the headers a CDN adds, reproduce the redirect loop of a CDN that fetches over plain HTTP, and fix it by trusting X-Forwarded-Proto only from the CDN's range."
+      - id: cache-control-from-the-origin
+        title: "Cache-Control from the origin"
+        objective: "Know what Cloudflare and CloudFront cache when the origin says nothing, send exactly one Cache-Control per answer by hiding the application's header and choosing a policy per status with map and add_header always, see add_header's inheritance rules and the doubled header, keep Set-Cookie off cacheable pages, and use ETag, 304, gzip_vary and gzip_proxied so a CDN revalidates and keeps compressed forms apart."
+      - id: the-client-address-behind-them
+        title: "The client address behind them"
+        objective: "Read who may set CF-Connecting-IP, Fastly-Client-IP, True-Client-IP, CloudFront-Viewer-Address, X-Azure-ClientIP and X-Forwarded-For, configure realip to trust each only from the provider's ranges, take an address with a port from CloudFront-Viewer-Address, walk Google Cloud's X-Forwarded-For chain with real_ip_recursive, see why realip cannot read Forwarded, and refresh the ranges with a script that tests before it reloads."
+      - id: locking-the-origin
+        title: "Locking the origin"
+        objective: "Lock an origin to its CDN in layers, avoid the trap of allow and deny after realip by testing the connection with geo $realip_remote_addr, check and strip a secret header with map and rotate it without downtime, verify the CDN's client certificate as authenticated origin pulls do with ssl_verify_client and the subject, and know what Cloudflare Tunnel, CloudFront VPC origins, Azure Front Door Private Link and Akamai Site Shield add."
+      - id: cloud-load-balancers
+        title: "Cloud load balancers"
+        objective: "Tell the layer 7 load balancers (ALB, Google Cloud Load Balancing's Application Load Balancers on GFEs and Envoy, Azure Application Gateway) from the layer 4 ones (NLB, Google's Network Load Balancers, Azure Load Balancer), decide what moves off nginx and what stays, serve a liveness and a readiness endpoint that health checks read correctly, and accept the PROXY protocol from an NLB on a trusted address, including version 2 health checks with the LOCAL command."
+      - id: timeouts-draining-and-where-nginx-fits
+        title: "Timeouts, draining and where nginx fits"
+        objective: "Reproduce the 502 that follows when nginx's keepalive_timeout is shorter than the load balancer's idle timeout and fix it for ALB, Google Cloud Load Balancing (620 seconds) and Azure, order the response timeouts, drain an instance before nginx -s quit, choose where nginx sits among CDNs and cloud load balancers with costs and lock-in in view, and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy take the client address from a header and the PROXY protocol."
+  - id: choosing-a-web-server-or-proxy
+    part: "nginx and the alternatives"
+    title: "Choosing a web server or proxy"
+    outcome: "Choose the server or proxy for a job, and defend the choice with evidence: go through the jobs one by one (static files, a reverse proxy in front of an application, load balancing at layer 4 and layer 7, an API gateway, a caching layer, TLS with automatic certificates, Kubernetes ingress and gateways, a service-mesh data plane, and the edge in front of everything), weigh features and where they are open source, operations, ecosystem and skills, security record and the vendors and licences behind nginx, Apache httpd, HAProxy, Caddy, Traefik, Envoy, Angie, OpenResty and NGINX Plus, measure the same small job on several of them honestly on the node, read W3Techs and Netcraft for what they measure and how fast they go stale, and migrate from one to another with both running side by side behind a split_clients share."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: the-decision-by-job
+        title: "The decision by job"
+        objective: "Summarise what modules 38 to 44 found about each product, then go through nine jobs (static files, reverse proxy, layer 4 and layer 7 load balancing, API gateway, caching, TLS with automatic certificates, Kubernetes ingress and gateways, service-mesh data plane, the edge) and for each name the products that fit, what decides between them and the pick with its reasons, and run one job, a layer 4 balancer for three TCP services, on nginx's stream module and on HAProxy to see the difference that decides it."
+      - id: what-decides
+        title: "What decides"
+        objective: "Compare the products on features and on where each feature is open source (active health checks, dynamic configuration, ACME, HTTP/3, caching, layer 4, files, scripting), on how each is operated and observed, on ecosystem and the skills a team already has, on security record, and on licence and vendor (F5, HAProxy Technologies, Caddy's sponsors, Traefik Labs, the CNCF), and show the most common deciding feature on the node: a sick back end that open-source nginx keeps using and Caddy's active checks take out."
+      - id: measuring-them-here
+        title: "Measuring them here"
+        objective: "Measure the same small job, a 1 KB file and a proxied 1 KB answer from labapp, on nginx, Caddy, HAProxy and Traefik with one CPU's worth of threads each, with warm-up, interleaved rounds, the CPU quota and throttling in view and the CPU time each server used, and read the results and published benchmarks for what they can and cannot say."
+      - id: what-the-usage-numbers-say
+        title: "What the usage numbers say"
+        objective: "Read W3Techs and Netcraft for what they count (sites, active sites, top sites, domains, computers), explain the Cloudflare effect and why HAProxy is invisible to surveys while Envoy is not, know what the Stack Overflow and CNCF surveys do and do not measure, date every figure and say how fast it goes stale, and see on the node which Server header each product sends."
+      - id: migrating-and-running-two
+        title: "Migrating and running two side by side"
+        objective: "Plan a migration from Apache httpd to nginx, from ingress-nginx to the Gateway API, and from nginx to Caddy or back, run the old and the new server side by side behind nginx with a split_clients share that keeps each user on one side, raise the share and roll it back with a reload, and finish with a decision table for every job and how the other products and the CDNs and cloud load balancers split traffic."
+  - id: capstone
+    part: "Capstone"
+    title: "Capstone"
+    outcome: "Build one production front door for www.example.test on a single node, stage by stage, from the pieces of this course: a written requirements list turned into a smoke test, a layout of conf.d files per concern, snippets and per-route files; a certificate from an ACME CA (Pebble) through nginx's ACME module, the redirect to HTTPS, HSTS, modern TLS settings and HTTP/3 on UDP 443; static files with caching headers and compression, an API proxied to a balanced group with retries, a backup and a health script, and a PHP-FPM route; a proxy cache with a status header and stale answers on errors; per-client request and connection limits answering 429; a JSON access log with upstream timings, stub_status and the Prometheus exporter; a configuration change and a binary upgrade under load with no failed request; and a failure drill that breaks a back end, freezes one, removes the cache directory, pushes a configuration nginx refuses and makes the CA ask for a new certificate, finding each in the logs and metrics and proving the door healthy again. The module ends with how Apache httpd, HAProxy, Caddy, Traefik, Envoy, Angie and the CDNs would build the same door."
+    sandbox: { addons: [nginx, nginx-apps] }
+    lessons:
+      - id: the-plan-and-the-skeleton
+        title: "The plan and the skeleton"
+        objective: "Write the front door's requirements down and turn them into a smoke test that fails until each one is built, lay out the configuration as numbered conf.d files per concern, snippets and per-route files in front.d, start the site, three back ends and PHP-FPM, and serve a first plain-HTTP skeleton with caching headers, compression and a health page."
+      - id: tls-from-acme-and-http3
+        title: "TLS from ACME, and HTTP/3"
+        objective: "Get the front door's certificate from Pebble with the ACME module, redirect port 80 to HTTPS while the module answers the CA's challenges, set TLS 1.2 and 1.3 with a shared session cache, send HSTS and the other security headers on every response with add_header_inherit merge, say why there is no OCSP stapling, and serve HTTP/3 on UDP 443 with an Alt-Svc header, checked with openssl s_client -quic."
+      - id: routes-and-failover
+        title: "Routes, load balancing and failover"
+        objective: "Proxy /api/ to an upstream group with a zone, max_fails and fail_timeout, a backup server, the forwarded headers, short timeouts and retries bounded by proxy_next_upstream_tries and proxy_next_upstream_timeout, send /account/ to PHP-FPM through one front controller, and prove failover with nlab kill and nlab sick, the second with an open-source health script because active checks are NGINX Plus only."
+      - id: caching-and-rate-limits
+        title: "Caching and rate limits"
+        objective: "Cache the API's cacheable GET answers under a key of scheme, host and URI, show HIT and MISS in an X-Cache header, serve stale copies when every back end fails, limit each client to 10 requests a second with a burst of 20 and to 10 requests at once, both answering 429, and tell the two limits apart in the error log."
+      - id: logs-metrics-and-upgrades
+        title: "Logs, metrics and a zero-downtime upgrade"
+        objective: "Write a JSON access log with upstream timings, cache and limit results and a request ID, read it with jq, publish stub_status on a private port for prometheus-nginx-exporter, then make a configuration change and a binary upgrade to nginx-debug with USR2, WINCH and QUIT while hey sends a steady load, and prove from hey's report that no request failed."
+      - id: the-failure-drill
+        title: "The failure drill"
+        objective: "Break the front door five ways, a dead back end, a frozen one, a deleted cache directory, a configuration nginx -t refuses, and a certificate its CA wants replaced, then for each read the symptom, find it in the JSON log, the error log and the metrics with the method of the troubleshooting module, fix it, and prove the door healthy again with the smoke test; and compare the whole door with Apache httpd, HAProxy, Caddy, Traefik, Envoy, Angie and the CDNs."

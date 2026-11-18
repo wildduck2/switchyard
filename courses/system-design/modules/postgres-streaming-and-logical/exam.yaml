@@ -1,0 +1,552 @@
+id: postgres-streaming-and-logical-exam
+title: "[[postgres-streaming-and-logical]] exam: Postgres streaming and logical replication"
+intro: |
+  This module ships the write-ahead log two ways: physical streaming, a byte-exact read-only standby
+  bound by a slot, and logical replication, a decoded stream of row changes into an independent writable
+  server. The practical part drives a write across a streaming pair and reads the position from both
+  sides, pins an orphan slot and captures the WAL it retains, and replicates one table while reading the
+  decoded change stream with test_decoding.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-streams
+    question: 'What does a PostgreSQL primary actually send to a streaming standby, and what does the standby do with it?'
+    options:
+      - text: 'Its write-ahead log: a WAL sender ships the raw WAL bytes, a WAL receiver appends them to the standby''s own log, and a startup process replays each record against the data files'
+        correct: true
+      - 'The SQL text of each committed statement, which the standby re-parses and re-executes against its own tables'
+      - 'A fresh dump of every changed table after each commit, applied by COPY on the standby'
+      - 'A periodic snapshot of the whole database on a timer, with no continuous stream between snapshots'
+    explain: 'Physical streaming replication reuses the same WAL that makes a single machine durable. The sender reads the log as it is written and ships the bytes; the receiver appends them and the startup process redoes them. Because it replays physical records rather than re-executing SQL, the standby is a byte-exact, read-only, same-version copy.'
+
+  - id: e-four-lsns
+    question: 'pg_stat_replication reports sent_lsn, write_lsn, flush_lsn and replay_lsn for a follower. Which one determines when a newly committed row becomes visible to a read on that follower?'
+    options:
+      - text: 'replay_lsn -- the row is visible only once the startup process has applied the record that wrote it, which is the last of the four positions'
+        correct: true
+      - 'sent_lsn -- the moment the primary puts the bytes on the wire, the row is visible on the follower'
+      - 'write_lsn -- as soon as the follower receives the bytes into memory, reads see the row'
+      - 'flush_lsn -- the row becomes visible the instant it is durable on the follower''s disk, before replay'
+    explain: 'The four positions mark four stages of one record''s journey: sent (on the wire), write (received into memory), flush (durable on disk), replay (applied). A reader on the standby only sees a change after replay_lsn has passed it. The ordering sent >= write >= flush >= replay always holds.'
+
+  - id: e-in-recovery
+    question: 'You connect to a Postgres node and run SELECT pg_is_in_recovery(). It returns t. What does that tell you?'
+    options:
+      - text: 'The node is a standby -- it is replaying WAL rather than originating writes, so it is read-only'
+        correct: true
+      - 'The node is recovering from a crash and will reject all connections until it finishes'
+      - 'The node is the primary and is currently taking a base backup for a new follower'
+      - 'The node has corrupt data files and is running an integrity check'
+    explain: 'pg_is_in_recovery() returns t on any node in recovery, which for a streaming standby is its permanent state: it continuously replays the primary''s WAL and never leaves recovery unless promoted. It is the quickest one-question way to tell a primary (f) from a standby (t).'
+
+  - id: e-caught-up
+    question: 'On the primary you run SELECT replay_lsn = pg_current_wal_lsn() FROM pg_stat_replication for a follower and get t. What does that mean, and when would it read f?'
+    options:
+      - text: 'The follower has replayed everything the primary has written, so it is fully caught up; it reads f whenever the primary has written WAL the follower has not yet applied -- the normal state under load'
+        correct: true
+      - 'The follower is corrupt, because a healthy follower''s replay_lsn must always be strictly less than the primary''s current LSN'
+      - 'The follower has applied writes of its own that the primary has not seen, so the two have diverged'
+      - 'The primary is about to promote the follower, which is the only time the two LSNs are compared'
+    explain: 'pg_current_wal_lsn() is the primary''s newest WAL byte and replay_lsn is how far this follower has applied; when they are equal the follower has caught up. Under write load the primary runs ahead and the equality breaks by the backlog still queued to apply, which is replication lag. A follower is never ahead of the primary.'
+
+  - id: e-byte-exact
+    question: 'Which three properties follow from physical replication shipping raw WAL bytes?'
+    options:
+      - text: 'The standby is a byte-exact physical copy, it is read-only (a node redoing someone else''s block writes cannot originate its own), and it must run the same major version as the primary'
+        correct: true
+      - 'The standby holds only the tables you chose, can run a newer version, and is fully writable'
+      - 'The standby compresses the WAL, decrypts it, and re-executes the original SQL'
+      - 'The standby is write-only, version-independent, and holds just the indexes'
+    explain: 'It applies the identical physical records the primary applied, so it is byte-exact and read-only, and because the WAL record format is a version-specific internal detail, both ends must be the same major version and architecture. Logical replication is the shape that relaxes all three, at a cost.'
+
+  - id: e-lsn-monotonic
+    question: 'What is an LSN, and what does the difference between two LSNs measure?'
+    options:
+      - text: 'A monotonic byte offset into the WAL; the difference between two LSNs is a number of bytes of WAL, which pg_wal_lsn_diff computes'
+        correct: true
+      - 'A wall-clock timestamp; the difference between two LSNs is a number of seconds'
+      - 'A transaction counter; the difference between two LSNs is a number of transactions'
+      - 'A random identifier; two LSNs cannot be meaningfully subtracted'
+    explain: 'An LSN is a byte offset into the notional infinite log, only ever increasing as the primary writes. Subtracting two with pg_wal_lsn_diff yields bytes, so "this follower is 4 MB behind" is a literal statement about the gap between two LSNs.'
+
+  - id: e-slot-keeps
+    question: 'What does a physical replication slot do, and why does it let a follower survive a disconnect?'
+    options:
+      - text: 'It records the oldest WAL a follower still needs (restart_lsn) and stops the primary recycling WAL past it, so when the follower reconnects the WAL it left off at still exists'
+        correct: true
+      - 'It makes the follower synchronous, so the primary waits for it before acknowledging each commit'
+      - 'It encrypts the replication connection so a disconnected follower can reconnect securely'
+      - 'It caches the follower''s reads on the primary so the follower can serve them while disconnected'
+    explain: 'A slot is a named retention marker: its restart_lsn is the oldest WAL byte the consumer has not acknowledged, and the primary will not recycle WAL past it. That is precisely what lets a follower fall behind or drop its connection and still resume. Its restart_lsn advances as the follower consumes, so a keeping-up follower pins almost nothing.'
+
+  - id: e-slot-risks
+    question: 'A follower is decommissioned and never reconnects, but its replication slot is left on the primary. What happens over time?'
+    options:
+      - text: 'The slot pins WAL at the dead follower''s frozen restart_lsn, so pg_wal grows without bound until the disk fills and the primary cannot commit'
+        correct: true
+      - 'Nothing: the primary detects the follower is gone and drops the slot automatically after a timeout'
+      - 'The primary routes the dead follower''s WAL to the other followers, which corrupts them'
+      - 'The primary refuses all new writes immediately, which is itself the safeguard'
+    explain: 'A slot cannot tell a dead consumer from a slow one, so it keeps the claim faithfully: restart_lsn stays frozen and the primary cannot recycle WAL past it. pg_wal grows until the disk is full, which takes the primary down because it can no longer write WAL to commit.'
+
+  - id: e-max-slot-wal
+    question: 'What does max_slot_wal_keep_size do, and what trade does it make?'
+    options:
+      - text: 'It bounds how much WAL a slot may pin; past the bound the primary recycles the WAL anyway and marks the slot lost, trading a follower that must be rebuilt for a primary that stays up'
+        correct: true
+      - 'It caps the total size of the database, after which writes are rejected'
+      - 'It makes slots advance their restart_lsn faster, eliminating retention entirely'
+      - 'It limits how many slots a primary may have at once'
+    explain: 'A lost slot is a dead follower (rebuild it from a fresh base backup); a full pg_wal is a dead primary. Most operators would rather lose the follower, so bounding slot retention is standard practice, with dropping genuinely-gone followers'' slots as the operational complement.'
+
+  - id: e-wal-status-lost
+    question: 'On the primary, pg_replication_slots shows a slot with wal_status = lost. What does that mean for its follower?'
+    options:
+      - text: 'The WAL the slot needed has been recycled past its restart_lsn, so the slot is invalidated and its follower can no longer resume -- it must be rebuilt from a fresh base backup'
+        correct: true
+      - 'The slot was dropped cleanly and the follower is streaming normally again'
+      - 'The follower has lost its network connection but will resume as soon as it reconnects'
+      - 'The primary has lost the follower''s password and needs it re-entered'
+    explain: 'wal_status moves from reserved through extended and unreserved to lost once the primary has recycled WAL past the slot''s restart_lsn, which happens when max_slot_wal_keep_size is exceeded. A lost slot can no longer serve the missing log, so the follower is stranded and must be re-seeded.'
+
+  - id: e-lag-bytes-expr
+    question: 'You want replication lag in bytes from a single query on the primary. Which expression gives it?'
+    options:
+      - text: 'pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) against pg_stat_replication -- the primary''s newest WAL byte minus how far the follower has replayed'
+        correct: true
+      - 'The number of rows in pg_stat_replication, since each row is one unit of lag'
+      - 'pg_last_xact_replay_timestamp() on the primary, which returns the lag directly in bytes'
+      - 'The count of WAL segment files in pg_wal, which equals the lag in bytes'
+    explain: 'An LSN is a byte offset, so subtracting two with pg_wal_lsn_diff yields bytes. Lag in bytes is the primary''s current write position minus the follower''s replayed position, both exposed per follower by pg_stat_replication.'
+
+  - id: e-lag-seconds
+    question: 'Which measure of lag answers how far in the past a reader on the follower lands, and where is it read?'
+    options:
+      - text: 'Seconds behind, from now() minus pg_last_xact_replay_timestamp() on the standby -- how old its most recently applied transaction is'
+        correct: true
+      - 'Bytes behind, from pg_wal_lsn_diff on the primary, which is the only user-facing number'
+      - 'The slot''s restart_lsn, which is the lag in seconds once converted'
+      - 'The number of WAL senders, which equals the seconds of lag'
+    explain: 'The seconds measure is in the units a user feels -- this replica is N seconds in the past -- and is read on the standby from pg_last_xact_replay_timestamp(). The byte measure is for capacity and backlog; a thorough dashboard shows both.'
+
+  - id: e-logical-vs-physical
+    question: 'What is the core difference between logical replication and physical streaming replication in PostgreSQL?'
+    options:
+      - text: 'Logical ships decoded row-level changes, so it can be selective, cross-version, and land on a writable independent server; physical ships raw WAL bytes, copying the whole cluster onto a same-version read-only standby'
+        correct: true
+      - 'Logical is faster because it compresses the WAL, while physical sends it uncompressed'
+      - 'Logical replicates only indexes while physical replicates only table data'
+      - 'They are the same mechanism; logical is just the name used when there is more than one follower'
+    explain: 'Physical reuses the raw WAL, so the standby is a byte-exact copy of the whole cluster, same major version, read-only. Logical feeds the same WAL through a decoder that reconstructs row operations, so the target applies ordinary row changes: selective tables, a different version, its own writes. CDC and zero-downtime upgrades are built on logical.'
+
+  - id: e-logical-pieces
+    question: 'You want changes to one table on server A to appear on a separate server B. Which pieces does PostgreSQL logical replication require?'
+    options:
+      - text: 'wal_level=logical on A, a PUBLICATION naming the table on A, the table already created on B, and a SUBSCRIPTION on B that connects to A and names the publication (which also creates a logical slot on A)'
+        correct: true
+      - 'Only a SUBSCRIPTION on B; it creates the publication and the tables on A automatically'
+      - 'A base backup of A restored onto B, then wal_level=logical on B'
+      - 'wal_level=replica on both servers and a physical replication slot shared between them'
+    explain: 'The source needs wal_level=logical so the WAL carries enough to decode, a PUBLICATION declaring which tables are offered, and a replica identity on those tables for updates and deletes. The target needs the tables to already exist and a SUBSCRIPTION; creating it opens a logical slot on the source and runs an initial copy.'
+
+  - id: e-selectivity
+    question: 'Server A publishes only its orders table. You insert rows into both orders and an unpublished secret table on A. What does subscriber B see?'
+    options:
+      - text: 'Only the orders rows; secret stays empty on B because it was never in the publication, even though B also has a secret table'
+        correct: true
+      - 'Both tables'' rows, because a subscription replicates the whole database once connected'
+      - 'Nothing, because a publication must list every table in the database or none replicate'
+      - 'Only secret, because unpublished tables are the ones that replicate by default'
+    explain: 'A publication is an explicit allow-list, and a subscription applies only the changes for tables in the publication it named. secret is not published, so B''s secret table stays as B left it. This selectivity is the defining capability of logical replication.'
+
+  - id: e-decoded-stream
+    question: 'You create a logical slot with the test_decoding plugin, then insert, update and delete a row, then call pg_logical_slot_get_changes. What comes back, and what does get (versus peek) do?'
+    options:
+      - text: 'A readable transcript -- BEGIN, the INSERT/UPDATE/DELETE with column values, COMMIT -- and get consumes the changes so they are not returned again, advancing the slot; peek would leave them in place'
+        correct: true
+      - 'The raw WAL bytes exactly as stored on disk, and get deletes the WAL afterwards'
+      - 'Only the final state of the row, because the slot collapses the three operations into one'
+      - 'Nothing, because test_decoding cannot see changes made after the slot was created'
+    explain: 'A logical slot retains and decodes every change committed after its creation, so making the slot first and then changing data is what lets you see those changes. test_decoding formats each record as plain text. get consumes and advances the slot; peek returns without consuming.'
+
+  - id: e-replica-identity
+    question: 'Why does REPLICA IDENTITY matter for UPDATE and DELETE under logical replication?'
+    options:
+      - text: 'To replay an update or delete the subscriber must know which row changed, and the decoded change identifies it by the table''s replica identity -- the primary key by default; a table with none rejects updates and deletes under the default identity'
+        correct: true
+      - 'It encrypts the replicated rows so updates and deletes are safe in transit'
+      - 'It controls how many columns are replicated, defaulting to the first column only'
+      - 'It is only relevant for inserts, which cannot replicate without it'
+    explain: 'The decoded change names the row to change by its replica identity. A table with a primary key works out of the box; one without must be given REPLICA IDENTITY FULL (which uses the whole old row to find the match, at a cost in WAL) or its updates and deletes will not replicate.'
+
+  - id: e-slot-type
+    question: 'A physical slot and a logical slot both show up in pg_replication_slots. How do they differ?'
+    options:
+      - text: 'slot_type is physical for a streaming standby''s slot, and logical for a subscription''s slot, which also carries an output plugin such as pgoutput; both pin WAL at their restart position'
+        correct: true
+      - 'A physical slot pins WAL and a logical slot does not, so logical slots are free'
+      - 'A logical slot is read-only and a physical slot is writable'
+      - 'They are identical; the slot_type column is cosmetic'
+    explain: 'The slot_type column distinguishes them, and a logical slot names the plugin (pgoutput for a subscription, test_decoding for inspection). Both are retention markers that pin WAL at restart_lsn, so a stalled logical slot fills the disk exactly like a physical one.'
+
+  - id: e-no-ddl
+    question: 'A subscriber connects but the published table''s rows never appear, and the subscriber has no such table. What is the likely cause?'
+    options:
+      - text: 'Logical replication applies row changes to tables that must already exist with compatible columns; it does not replicate DDL, so it never creates the target table -- you must create it yourself first'
+        correct: true
+      - 'The publication automatically creates the table but only after the first hour'
+      - 'The subscriber needs wal_level=logical to receive, which creates the table'
+      - 'The table name must differ on the two servers for replication to start'
+    explain: 'Logical replication applies inserts, updates and deletes; it does not replicate schema. Create the target tables yourself before the subscription, and apply later schema changes on both sides, because they are not replicated either.'
+
+  - id: e-same-version
+    question: 'Why can you stream physically from a Postgres 16 primary to a Postgres 17 standby, or not?'
+    options:
+      - text: 'You cannot: physical streaming ships raw WAL records whose format is a version-specific internal detail, so both ends must be the same major version; logical replication, which decodes to row changes, is what crosses versions'
+        correct: true
+      - 'You can: the WAL format is stable across all Postgres versions'
+      - 'You can, but only from a newer primary to an older standby'
+      - 'You cannot, because the standby must always be a higher version than the primary'
+    explain: 'The WAL record format changes between major versions, and physical replication replays those raw records, so both ends must match. Logical replication decodes the WAL into row operations instead of shipping bytes, which is why it supports cross-version replication and zero-downtime upgrades, at the cost of byte-exactness.'
+
+  - id: e-sent-vs-replay
+    question: 'Why is pointing a monitoring check at sent_lsn the wrong way to decide whether a follower is caught up?'
+    options:
+      - text: 'sent_lsn only says the primary put the bytes on the wire; the follower may not have received, flushed, or applied them -- visibility is governed by replay_lsn, so compare replay_lsn to pg_current_wal_lsn()'
+        correct: true
+      - 'sent_lsn is always null, so it cannot be compared to anything'
+      - 'sent_lsn counts transactions, not bytes, so it is the wrong unit'
+      - 'sent_lsn is only updated once a day, so it is always stale'
+    explain: 'The four LSNs mark four stages, and a reader only sees a change after replay. sent-minus-replay is a useful secondary number (received WAL queued to apply), but for "is this follower caught up" you compare replay_lsn to the primary''s current LSN.'
+
+  - id: e-cdc
+    question: 'Change-data-capture tools keep a search index, cache, or warehouse in sync with a database. Which PostgreSQL mechanism are they built on?'
+    options:
+      - text: 'Logical decoding -- the WAL fed through a decoder that reconstructs row-level operations, formatted by an output plugin and consumed from a logical slot'
+        correct: true
+      - 'Physical streaming replication, by attaching a byte-exact standby to the index'
+      - 'A periodic full table dump compared against the previous dump'
+      - 'Triggers that write a copy of every row into a second database synchronously'
+    explain: 'CDC reads the same decoded change stream that a subscription''s pgoutput serialises, turning each INSERT/UPDATE/DELETE into an event for the downstream system. That is exactly what logical decoding with a logical slot provides, and the lesson sees it directly with test_decoding.'
+
+  - id: e-logical-slot-pins
+    question: 'Is a logical slot free to leave in place because it is logical rather than physical?'
+    options:
+      - text: 'No: a logical slot pins WAL at its restart position exactly like a physical one, so a stopped subscription or dropped subscriber holds WAL on the publisher and can fill its disk'
+        correct: true
+      - 'Yes: logical slots decode on the fly and retain no WAL'
+      - 'Yes: the publisher drops a logical slot automatically when the subscriber disconnects'
+      - 'No, but only because logical slots are limited to one megabyte of retention'
+    explain: 'A logical slot is a retention marker like any other. A disabled subscription, a dropped subscriber, or a stuck apply worker holds WAL on the publisher. Drop the subscription (which releases its slot) when it is gone, drop inspection slots after use, and monitor logical slots with the same retention queries as physical ones.'
+
+  - id: e-subscription-initial-copy
+    question: 'Creating a SUBSCRIPTION on the target does two things at once. What are they?'
+    options:
+      - text: 'It opens a logical replication slot on the source and runs an initial copy of the existing data in the published tables, then begins streaming new changes'
+        correct: true
+      - 'It creates the published tables on the source and grants the subscriber write access to them'
+      - 'It switches the source to wal_level=logical and restarts it'
+      - 'It takes a physical base backup of the source and restores it onto the subscriber'
+    explain: 'Creating the subscription opens a logical slot on the publisher (which pins WAL like any slot) and performs an initial data copy of the published tables so the subscriber starts in sync, after which it applies the ongoing decoded change stream.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network named `repl` that the primary and its standby share.'
+    accept:
+      - docker network create repl
+    pattern: '^docker network create repl$'
+    explain: 'The primary and standby run on one user-defined network so the standby can reach the primary by name.'
+
+  - id: e-cmd-run-primary
+    kind: command
+    question: 'Start the primary in the background, named `pg_primary`, on network `repl`, from `postgres:17` with trust auth and the user postgres, configured for replication-grade WAL (wal_level=replica, max_wal_senders=10, max_replication_slots=10).'
+    accept:
+      - docker run -d --name pg_primary --network repl -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10
+    pattern: '^docker run -d --name pg_primary --network repl -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10$'
+    explain: 'wal_level=replica carries enough for a standby to replay the WAL; max_wal_senders and max_replication_slots reserve the processes and slots the follower needs. trust auth is a lab-only shortcut.'
+
+  - id: e-cmd-current-lsn
+    kind: command
+    question: 'Read the primary''s own current WAL write position, as a bare value with no header.'
+    accept:
+      - 'docker exec pg_primary psql -U postgres -tAc "SELECT pg_current_wal_lsn()"'
+    pattern: '^docker exec pg_primary psql -U postgres -tAc ["'']SELECT pg_current_wal_lsn\(\)["'']$'
+    explain: 'pg_current_wal_lsn() is the newest byte in the primary''s log; the follower is caught up when its replay_lsn equals this.'
+
+  - id: e-cmd-replay-lsn
+    kind: command
+    question: 'From the standby pg_rep, read how far it has replayed the WAL, as a bare value.'
+    accept:
+      - 'docker exec pg_rep psql -U postgres -tAc "SELECT pg_last_wal_replay_lsn()"'
+    pattern: '^docker exec pg_rep psql -U postgres -tAc ["'']SELECT pg_last_wal_replay_lsn\(\)["'']$'
+    explain: 'pg_last_wal_replay_lsn() is how far the startup process has applied the log; a row is visible on the standby only once this position has passed the record that wrote it.'
+
+  - id: e-cmd-lag-bytes
+    kind: command
+    question: 'From the primary, measure a follower''s lag in bytes: its current write position minus the follower''s replayed position, read from pg_stat_replication.'
+    accept:
+      - 'docker exec pg_primary psql -U postgres -tAc "SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) FROM pg_stat_replication"'
+    pattern: '^docker exec pg_primary psql -U postgres -tAc ["'']SELECT pg_wal_lsn_diff\(pg_current_wal_lsn\(\), replay_lsn\) FROM pg_stat_replication["'']$'
+    explain: 'pg_wal_lsn_diff subtracts two LSNs to a byte count, so the primary''s current position minus the follower''s replay_lsn is the lag in bytes of WAL.'
+
+  - id: e-cmd-create-orphan
+    kind: command
+    question: 'On the primary, create a second physical replication slot named `orphan` with no consumer.'
+    accept:
+      - 'docker exec pg_primary psql -U postgres -tAc "SELECT pg_create_physical_replication_slot(''orphan'', true)"'
+    pattern: '^docker exec pg_primary psql -U postgres -tAc ["'']SELECT pg_create_physical_replication_slot\(''orphan'', true\)["'']$'
+    explain: 'The moment it is created the slot pins restart_lsn at the current position, and because nothing consumes from it that position never advances -- the orphan slot that retains WAL without bound.'
+
+  - id: e-cmd-drop-slot
+    kind: command
+    question: 'On the primary, drop the replication slot named `orphan` to release the WAL it was pinning.'
+    accept:
+      - 'docker exec pg_primary psql -U postgres -tAc "SELECT pg_drop_replication_slot(''orphan'')"'
+    pattern: '^docker exec pg_primary psql -U postgres -tAc ["'']SELECT pg_drop_replication_slot\(''orphan''\)["'']$'
+    explain: 'Dropping the slot releases its pinned WAL so the primary can recycle it on the next checkpoint; a live slot refuses to be dropped while its follower is attached.'
+
+  - id: e-cmd-create-publication
+    kind: command
+    question: 'On the publisher pub, create a publication named `pub_orders` that offers the table orders.'
+    accept:
+      - 'docker exec pub psql -U postgres -c "CREATE PUBLICATION pub_orders FOR TABLE orders"'
+    pattern: '^docker exec pub psql -U postgres -c ["'']CREATE PUBLICATION pub_orders FOR TABLE orders["'']$'
+    explain: 'A publication is an explicit allow-list of tables whose changes are offered; a subscription that names it applies only those tables'' changes, which is what makes logical replication selective.'
+
+  - id: e-cmd-create-logical-slot
+    kind: command
+    question: 'On the publisher pub, create a logical replication slot named `peek` using the test_decoding plugin.'
+    accept:
+      - 'docker exec pub psql -U postgres -tAc "SELECT pg_create_logical_replication_slot(''peek'', ''test_decoding'')"'
+    pattern: '^docker exec pub psql -U postgres -tAc ["'']SELECT pg_create_logical_replication_slot\(''peek'', ''test_decoding''\)["'']$'
+    explain: 'test_decoding emits human-readable text, so a logical slot using it lets you read the decoded change stream directly; the slot captures every change committed after it is created.'
+
+  - id: e-cmd-get-changes
+    kind: command
+    question: 'On the publisher pub, drain the peek slot, returning lsn, xid and data for each decoded record.'
+    accept:
+      - 'docker exec pub psql -U postgres -c "SELECT lsn, xid, data FROM pg_logical_slot_get_changes(''peek'', NULL, NULL)"'
+    pattern: '^docker exec pub psql -U postgres -c ["'']SELECT lsn, xid, data FROM pg_logical_slot_get_changes\(''peek'', NULL, NULL\)["'']$'
+    explain: 'pg_logical_slot_get_changes returns one row per decoded record and, unlike peek, consumes them so they are not returned again, advancing the slot past them.'
+
+practical:
+  intro: |
+    Each task rebuilds the module''s own lab -- a streaming primary and standby, or a logical publisher
+    and subscriber -- drives real changes across it, and captures the transient position or outcome with
+    cap so the checks assert an invariant rather than racing the live stream.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-read-the-position
+      title: "Make a write cross, and read the position on both sides"
+      goal: |
+        The setup has built a container network `repl`, a Postgres primary `pg_primary` with a table
+        `acct (id int primary key, balance int)` holding the row `(1, 100)`, and one streaming standby
+        `pg_rep` bound by a physical slot named `rep`. It truncated `/tmp/evidence.jsonl`.
+
+        Drive one write across the stream and record the position each side reports.
+
+        1. On `pg_primary`, update the row so `id=1` has `balance=250`.
+        2. Wait for `pg_rep` to replay the change (its copy reads 250), then read `balance` from `pg_rep`
+           and capture `cap replicated balance=<what the follower shows>`.
+        3. On `pg_primary`, read whether the follower has caught up: is its `replay_lsn` equal to
+           `pg_current_wal_lsn()`? Capture `cap caught_up same=<true|false>`, true when they are equal.
+        4. On `pg_rep`, confirm it is a read-only standby: capture `cap standby in_recovery=<true|false>`
+           from `pg_is_in_recovery()`.
+
+        The follower trails the primary for a brief window after the commit, so wait for the replay
+        before reading -- do not sleep a fixed amount.
+      hints:
+        - "Run SQL with `docker exec pg_primary psql -U postgres -tAc \"...\"` and the same against pg_rep; -tAc gives the bare value with no header or row count."
+        - "`wait-for --timeout 15 -- sh -c 'docker exec pg_rep psql -U postgres -tAc \"SELECT balance FROM acct WHERE id=1\" | grep -qx 250'` blocks until the follower has the new value."
+        - "Caught up: `docker exec pg_primary psql -U postgres -tAc \"SELECT replay_lsn = pg_current_wal_lsn() FROM pg_stat_replication\"` prints t or f; turn t into same=true."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg_primary pg_rep >/dev/null 2>&1
+        docker network rm repl >/dev/null 2>&1
+        docker network create repl >/dev/null
+        docker run -d --name pg_primary --network repl \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres \
+          postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for --timeout 60 -- docker exec pg_primary pg_isready -U postgres -q
+        docker exec pg_primary sh -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"'
+        docker exec pg_primary psql -U postgres -c "SELECT pg_reload_conf()" >/dev/null
+        docker run -d --name pg_rep --network repl --entrypoint /bin/bash postgres:17 -c '
+          set -e
+          until pg_isready -h pg_primary -U postgres -q; do sleep 1; done
+          rm -rf "$PGDATA"/*
+          gosu postgres pg_basebackup -h pg_primary -U postgres -D "$PGDATA" -Fp -Xs -R -C -S rep -w
+          chmod 0700 "$PGDATA"
+          exec gosu postgres postgres' >/dev/null
+        wait-for --timeout 90 -- sh -c 'docker exec pg_rep psql -U postgres -tAc "SELECT pg_is_in_recovery()" 2>/dev/null | grep -qx t'
+        wait-for --timeout 90 -- sh -c 'docker exec pg_primary psql -U postgres -tAc "SELECT count(*) FROM pg_stat_replication" | grep -qx 1'
+        docker exec pg_primary psql -U postgres -c "CREATE TABLE acct (id int PRIMARY KEY, balance int); INSERT INTO acct VALUES (1, 100)" >/dev/null
+      checks:
+        - name: "the follower replayed the new value from the primary"
+          run: assert-evidence replicated --where balance=250 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the follower reported itself caught up to the primary's write position"
+          run: assert-evidence caught_up --where same=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the follower reported itself a read-only standby in recovery"
+          run: assert-evidence standby --where in_recovery=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the follower really holds 250, replayed from the primary"
+          run: docker exec pg_rep psql -U postgres -tAc "SELECT balance FROM acct WHERE id = 1"
+          expect: "250"
+          within: 20
+      solution: |
+        docker exec pg_primary psql -U postgres -c "UPDATE acct SET balance = 250 WHERE id = 1"
+        wait-for --timeout 15 -- sh -c 'docker exec pg_rep psql -U postgres -tAc "SELECT balance FROM acct WHERE id = 1" | grep -qx 250'
+        BAL=$(docker exec pg_rep psql -U postgres -tAc "SELECT balance FROM acct WHERE id = 1")
+        cap replicated balance=$BAL
+        SAME=$(docker exec pg_primary psql -U postgres -tAc "SELECT replay_lsn = pg_current_wal_lsn() FROM pg_stat_replication")
+        [ "$SAME" = "t" ] && cap caught_up same=true || cap caught_up same=false
+        REC=$(docker exec pg_rep psql -U postgres -tAc "SELECT pg_is_in_recovery()")
+        [ "$REC" = "t" ] && cap standby in_recovery=true || cap standby in_recovery=false
+
+    - id: p-pin-the-orphan
+      title: "Pin an orphan slot and capture what it retains"
+      goal: |
+        The setup has built a Postgres primary `pg_primary` with a streaming standby `pg_rep` bound by a
+        slot named `rep`, a table `acct`, and one row `(id=1, balance=100)`. It truncated
+        `/tmp/evidence.jsonl`. Reproduce the orphan-slot hazard and capture it.
+
+        1. Create a second physical replication slot named `orphan` on the primary, with no consumer,
+           using `pg_create_physical_replication_slot('orphan', true)`.
+        2. On the primary, write a burst: insert rows `2` through `60000` into `acct`
+           (`INSERT INTO acct SELECT g, g FROM generate_series(2, 60000) g`).
+        3. Wait for the live follower `pg_rep` to catch up (its slot `rep` retains less than 1 MB of
+           WAL), then read the bytes each slot retains,
+           `pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)` for that slot. Capture
+           `cap orphan_retained bytes=<orphan's bytes> positive=<true|false>` (true when it is above 0)
+           and `cap live_retained bytes=<rep's bytes>`.
+        4. Capture the invariant directly: `cap verdict orphan_bigger=<true|false>`, true when the orphan
+           slot retains strictly more bytes than the live slot.
+
+        The retained amount moves with every write and checkpoint, so capture it with `cap` rather than
+        letting a check sample the live stream.
+      hints:
+        - "Read one slot's retained bytes with `docker exec pg_primary psql -U postgres -tAc \"SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) FROM pg_replication_slots WHERE slot_name='orphan'\"` into a shell variable."
+        - "Wait for the live slot to drain before comparing: poll its retained bytes until below 1048576 (1 MB), wrapped in wait-for with a 90 second timeout."
+        - "Compare two shell integers with `[ \"$ORPHAN\" -gt \"$LIVE\" ]` and map the result to orphan_bigger=true or false."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg_primary pg_rep >/dev/null 2>&1
+        docker network rm repl >/dev/null 2>&1
+        docker network create repl >/dev/null
+        docker run -d --name pg_primary --network repl \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres \
+          postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for --timeout 60 -- docker exec pg_primary pg_isready -U postgres -q
+        docker exec pg_primary sh -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"'
+        docker exec pg_primary psql -U postgres -c "SELECT pg_reload_conf()" >/dev/null
+        docker run -d --name pg_rep --network repl --entrypoint /bin/bash postgres:17 -c '
+          set -e
+          until pg_isready -h pg_primary -U postgres -q; do sleep 1; done
+          rm -rf "$PGDATA"/*
+          gosu postgres pg_basebackup -h pg_primary -U postgres -D "$PGDATA" -Fp -Xs -R -C -S rep -w
+          chmod 0700 "$PGDATA"
+          exec gosu postgres postgres' >/dev/null
+        wait-for --timeout 90 -- sh -c 'docker exec pg_rep psql -U postgres -tAc "SELECT pg_is_in_recovery()" 2>/dev/null | grep -qx t'
+        wait-for --timeout 90 -- sh -c 'docker exec pg_primary psql -U postgres -tAc "SELECT count(*) FROM pg_stat_replication" | grep -qx 1'
+        docker exec pg_primary psql -U postgres -c "CREATE TABLE acct (id int PRIMARY KEY, balance int); INSERT INTO acct VALUES (1, 100)" >/dev/null
+      checks:
+        - name: "the orphan slot retained a positive amount of WAL"
+          run: assert-evidence orphan_retained --where positive=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the orphan slot retained strictly more than the live follower's slot"
+          run: assert-evidence verdict --where orphan_bigger=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the live follower really caught up to the burst"
+          run: docker exec pg_rep psql -U postgres -tAc "SELECT count(*) FROM acct"
+          expect: "60000"
+          within: 90
+        - name: "both slots still exist on the primary"
+          run: docker exec pg_primary psql -U postgres -tAc "SELECT count(*) FROM pg_replication_slots WHERE slot_name IN ('rep','orphan')"
+          expect: "2"
+      solution: |
+        docker exec pg_primary psql -U postgres -tAc "SELECT pg_create_physical_replication_slot('orphan', true)"
+        docker exec pg_primary psql -U postgres -c "INSERT INTO acct SELECT g, g FROM generate_series(2, 60000) g"
+        wait-for --timeout 90 -- sh -c 'docker exec pg_primary psql -U postgres -tAc "SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) < 1048576 FROM pg_replication_slots WHERE slot_name='"'"'rep'"'"'" | grep -qx t'
+        ORPHAN=$(docker exec pg_primary psql -U postgres -tAc "SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) FROM pg_replication_slots WHERE slot_name='orphan'")
+        LIVE=$(docker exec pg_primary psql -U postgres -tAc "SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) FROM pg_replication_slots WHERE slot_name='rep'")
+        [ "$ORPHAN" -gt 0 ] && cap orphan_retained bytes=$ORPHAN positive=true || cap orphan_retained bytes=$ORPHAN positive=false
+        cap live_retained bytes=$LIVE
+        [ "$ORPHAN" -gt "$LIVE" ] && cap verdict orphan_bigger=true || cap verdict orphan_bigger=false
+
+    - id: p-one-table-and-the-stream
+      title: "Replicate one table, and read the decoded stream"
+      goal: |
+        The setup has built a network `repl`, a publisher `pub` running with wal_level=logical, and a
+        separate writable subscriber `sub`. On `pub` there are two tables -- `orders (id int primary key,
+        item text)` and `secret (id int primary key, note text)` -- a publication `pub_orders FOR TABLE
+        orders`, and a seed row `(1, 'seed')` in `orders`. On `sub` both tables exist (empty) and a
+        subscription `sub_orders` is applying the publication; the seed row has already copied across.
+        The setup also created a logical slot `peek` on `pub` using the `test_decoding` plugin, and
+        truncated `/tmp/evidence.jsonl`.
+
+        Change data on the publisher, prove what travels and what does not, and read the decoded stream.
+
+        1. On `pub`: insert `(2, 'widget')` into `orders`, then update it to `item = 'gadget'`, then
+           insert `(1, 'classified')` into the unpublished `secret`.
+        2. Wait for `sub`''s `orders` to show `id=2` with `item = 'gadget'`, then capture
+           `cap published item=<sub's item for id 2>`.
+        3. Read how many rows `sub`''s `secret` holds and capture `cap unpublished rows=<that count>` (it
+           should be 0 -- `secret` was never published).
+        4. Drain the `peek` slot with `pg_logical_slot_get_changes('peek', NULL, NULL)`, join the `data`
+           column into one string, and capture `cap decoded saw_insert=<true|false>`, true when that text
+           contains the word `INSERT`.
+
+        The apply is asynchronous, so wait for the value to arrive rather than sleeping a fixed amount.
+      hints:
+        - "Run SQL with `docker exec pub psql -U postgres -c \"...\"` on the publisher and `docker exec sub psql -U postgres -tAc \"...\"` on the subscriber."
+        - "`wait-for --timeout 30 -- sh -c 'docker exec sub psql -U postgres -tAc \"SELECT item FROM orders WHERE id=2\" | grep -qx gadget'` blocks until the update has replicated."
+        - "Collapse the decoded rows into one string with `SELECT string_agg(data, ' ') FROM pg_logical_slot_get_changes('peek', NULL, NULL)`, then test it with a case statement and map to saw_insert=true/false."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pub sub >/dev/null 2>&1
+        docker network rm repl >/dev/null 2>&1
+        docker network create repl >/dev/null
+        docker run -d --name pub --network repl \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres \
+          postgres:17 -c wal_level=logical -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for --timeout 60 -- docker exec pub pg_isready -U postgres -q
+        docker exec pub sh -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"'
+        docker exec pub psql -U postgres -c "SELECT pg_reload_conf()" >/dev/null
+        docker run -d --name sub --network repl \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        wait-for --timeout 60 -- docker exec sub pg_isready -U postgres -q
+        docker exec pub psql -U postgres -c "CREATE TABLE orders (id int PRIMARY KEY, item text); CREATE TABLE secret (id int PRIMARY KEY, note text)" >/dev/null
+        docker exec pub psql -U postgres -c "INSERT INTO orders VALUES (1, 'seed')" >/dev/null
+        docker exec pub psql -U postgres -c "CREATE PUBLICATION pub_orders FOR TABLE orders" >/dev/null
+        docker exec sub psql -U postgres -c "CREATE TABLE orders (id int PRIMARY KEY, item text); CREATE TABLE secret (id int PRIMARY KEY, note text)" >/dev/null
+        docker exec sub psql -U postgres -c "CREATE SUBSCRIPTION sub_orders CONNECTION 'host=pub user=postgres dbname=postgres' PUBLICATION pub_orders" >/dev/null
+        wait-for --timeout 60 -- sh -c 'docker exec sub psql -U postgres -tAc "SELECT item FROM orders WHERE id = 1" | grep -qx seed'
+        docker exec pub psql -U postgres -tAc "SELECT pg_create_logical_replication_slot('peek', 'test_decoding')" >/dev/null
+      checks:
+        - name: "the published table replicated the update to the subscriber"
+          run: assert-evidence published --where item=gadget >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the unpublished table did not travel"
+          run: assert-evidence unpublished --where rows=0 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the decoded stream carried an INSERT record"
+          run: assert-evidence decoded --where saw_insert=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the subscriber really holds the replicated order"
+          run: docker exec sub psql -U postgres -tAc "SELECT item FROM orders WHERE id = 2"
+          expect: "gadget"
+          within: 30
+      solution: |
+        docker exec pub psql -U postgres -c "INSERT INTO orders VALUES (2, 'widget')"
+        docker exec pub psql -U postgres -c "UPDATE orders SET item = 'gadget' WHERE id = 2"
+        docker exec pub psql -U postgres -c "INSERT INTO secret VALUES (1, 'classified')"
+        wait-for --timeout 30 -- sh -c 'docker exec sub psql -U postgres -tAc "SELECT item FROM orders WHERE id = 2" | grep -qx gadget'
+        ITEM=$(docker exec sub psql -U postgres -tAc "SELECT item FROM orders WHERE id = 2")
+        cap published item=$ITEM
+        ROWS=$(docker exec sub psql -U postgres -tAc "SELECT count(*) FROM secret")
+        cap unpublished rows=$ROWS
+        DATA=$(docker exec pub psql -U postgres -tAc "SELECT string_agg(data, ' ') FROM pg_logical_slot_get_changes('peek', NULL, NULL)")
+        case "$DATA" in *INSERT*) cap decoded saw_insert=true ;; *) cap decoded saw_insert=false ;; esac

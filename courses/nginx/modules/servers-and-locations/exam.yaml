@@ -1,0 +1,480 @@
+id: servers-and-locations-exam
+title: "[[servers-and-locations]] exam: Servers and locations"
+intro: |
+  The theory part asks how nginx picks a server by address, port and name, and a location by URI and by variable. The practical part asks you to build a front door that closes unknown names, route a site's paths to the right locations, and give one folder a beta version chosen by a cookie.
+passPercent: 80
+minutes: 25
+draw: 20
+
+questions:
+  - id: e-default-first
+    question: 'Two servers listen on port 80 and neither has default_server. Which is the default server for port 80?'
+    options:
+      - 'The one whose server_name sorts first'
+      - text: 'The first one in the configuration, which for conf.d files means the file that sorts first'
+        correct: true
+      - 'The one in default.conf'
+      - 'None; unknown names get 404'
+    explain: 'default_server on a listen line overrides the order.'
+
+  - id: e-default-port
+    question: 'What does default_server make a server the default for?'
+    options:
+      - 'Every port it listens on'
+      - text: 'The one address and port of the listen line it is written on'
+        correct: true
+      - 'Every server_name in the http block'
+      - 'Requests with no Host header only'
+    explain: 'A server can be the default on one port and an ordinary server on another.'
+
+  - id: e-nolisten
+    question: 'A server block has no listen line. nginx runs as root. Where does the server listen?'
+    options:
+      - text: 'On *:80'
+        correct: true
+      - 'On *:8000'
+      - 'Nowhere'
+      - 'On every port other servers use'
+    explain: '*:8000 when nginx runs without superuser privileges.'
+
+  - id: e-shadow
+    question: 'One server is added with listen 192.0.2.10:80;. The other servers have listen 80;. What happens to requests that connect to 192.0.2.10 port 80?'
+    options:
+      - 'They reach every server, by name as before'
+      - text: 'Only the servers listening on 192.0.2.10:80 are considered; the *:80 servers no longer answer on that address'
+        correct: true
+      - 'nginx refuses the configuration'
+      - 'They reach the *:80 default server'
+    explain: 'nginx picks the address and port first, then a name among the servers there.'
+
+  - id: e-one-socket
+    question: 'Servers listen on 80 and on 127.0.0.2:80, with no bind parameter or socket options. What does ss -ltn show on port 80?'
+    options:
+      - text: 'One socket, 0.0.0.0:80'
+        correct: true
+      - 'Two sockets, 0.0.0.0:80 and 127.0.0.2:80'
+      - 'One socket, 127.0.0.2:80'
+      - 'One socket per worker'
+    explain: 'With a wildcard on the port, nginx binds only it and asks the kernel for each connection''s local address.'
+
+  - id: e-dup-options
+    question: 'nginx -t says duplicate listen options for 0.0.0.0:80. What is wrong?'
+    options:
+      - 'Two servers listen on port 80'
+      - text: 'Socket options such as backlog= were written on listen lines of two servers on the same address and port'
+        correct: true
+      - 'Two servers have default_server'
+      - 'A server has two listen lines'
+    explain: 'One socket, one set of options, written once.'
+
+  - id: e-name-order
+    question: 'In what order does nginx search server names?'
+    options:
+      - 'In the order of the configuration'
+      - text: 'Exact name, longest leading wildcard, longest trailing wildcard, then the first matching regular expression in file order'
+        correct: true
+      - 'Regular expressions first, then wildcards, then exact names'
+      - 'Longest name first, of any kind'
+    explain: 'Only regular expressions go by file order.'
+
+  - id: e-wildcard-bare
+    question: 'Which name matches both example.test and www.example.test?'
+    options:
+      - '*.example.test'
+      - text: '.example.test'
+        correct: true
+      - 'example.*'
+      - '*example.test'
+    explain: '*.example.test does not match the bare name; *example.test is refused.'
+
+  - id: e-middle-star
+    question: 'nginx -t refuses server_name www.*.example.test;. What matches those names instead?'
+    options:
+      - 'server_name www.**.example.test;'
+      - text: 'A regular expression, such as ~^www\.[^.]+\.example\.test$'
+        correct: true
+      - 'server_name "www.*.example.test";'
+      - 'Nothing can'
+    explain: 'A star may only be the first or last part of a wildcard.'
+
+  - id: e-conflict
+    question: 'Two servers on port 80 both list shop.example.test. What happens?'
+    options:
+      - 'nginx refuses the configuration'
+      - text: 'nginx warns conflicting server name, ignores the second claim, and the first server keeps the name'
+        correct: true
+      - 'The second server gets the name'
+      - 'Requests are shared between the two'
+    explain: 'The test still says successful, so read its warnings.'
+
+  - id: e-underscore
+    question: 'What makes server { listen 80 default_server; server_name _; return 444; } a catch-all?'
+    options:
+      - 'The name _, which matches every host'
+      - text: 'default_server; _ is just a name no real host has'
+        correct: true
+      - 'return 444'
+      - 'Being in default.conf'
+    explain: 'The default server answers every name nobody else claims.'
+
+  - id: e-server-name-var
+    question: 'A server has server_name example.test www.example.test;. A client asks for WWW.example.test:80. What are $host and $server_name?'
+    options:
+      - text: '$host is www.example.test and $server_name is example.test'
+        correct: true
+      - 'Both are www.example.test'
+      - '$host is WWW.example.test:80 and $server_name is www.example.test'
+      - '$host is example.test and $server_name is www.example.test'
+    explain: '$host is the lowercased name without its port; $server_name is the primary name.'
+
+  - id: e-request-line
+    question: 'A request line says GET http://api.example.test/ HTTP/1.1 and the Host header says example.test. Which server answers, when both names exist?'
+    options:
+      - 'example.test'
+      - text: 'api.example.test'
+        correct: true
+      - 'The default server'
+      - 'nginx answers 400'
+    explain: 'The host in the request line is read first and chooses the server.'
+
+  - id: e-no-host
+    question: 'What happens to an HTTP/1.0 request with no Host header, and to an HTTP/1.1 request with none?'
+    options:
+      - 'Both go to the default server'
+      - text: 'The HTTP/1.0 request looks up the empty name; the HTTP/1.1 request gets 400'
+        correct: true
+      - 'Both get 400'
+      - 'Both look up the empty name'
+    explain: 'server_name "" catches the HTTP/1.0 case.'
+
+  - id: e-444
+    question: 'A default server ends with return 444;. What does a client asking for an unknown name receive?'
+    options:
+      - 'A 444 status line and an empty body'
+      - 'A 404 page'
+      - text: 'Nothing: nginx closes the connection, and the access log records 444'
+        correct: true
+      - 'A TLS alert'
+    explain: 'curl reports an empty reply from the server.'
+
+  - id: e-merge-default
+    question: 'merge_slashes off; is written in a name-based server that is not the default of its port. What is the effect?'
+    options:
+      - 'Slashes stay unmerged for that server only'
+      - text: 'None for requests that start in the default server, which is where the request line is read'
+        correct: true
+      - 'nginx refuses it outside the default server'
+      - 'Slashes stay unmerged for every server'
+    explain: 'merge_slashes and client_header_buffer_size come from the default server, or the one SNI chose.'
+
+  - id: e-loc-regex
+    question: 'location /docs/ and location ~ \.pdf$ are in one server. Which serves /docs/a.pdf?'
+    options:
+      - 'location /docs/, the longest prefix'
+      - text: 'location ~ \.pdf$'
+        correct: true
+      - 'The first in the file'
+      - 'Neither'
+    explain: 'A matching regular expression beats a plain prefix.'
+
+  - id: e-loc-caret
+    question: 'Which prefix location stops the regular expressions from being tried when it is the longest match?'
+    options:
+      - text: 'location ^~ /static/'
+        correct: true
+      - 'location ~ /static/'
+      - 'location /static/'
+      - 'location @static'
+    explain: 'location = also ends the search, for one exact URI.'
+
+  - id: e-loc-regex-order
+    question: 'location ~ \.png$ comes before location ~ ^/thumbs/.+\.png$. Which serves /thumbs/a.png?'
+    options:
+      - text: 'location ~ \.png$, the first matching expression in the file'
+        correct: true
+      - 'location ~ ^/thumbs/.+\.png$, the more specific'
+      - 'The longer expression'
+      - 'nginx warns about the overlap'
+    explain: 'Put specific expressions before general ones.'
+
+  - id: e-loc-uri
+    question: 'A client asks for /%64ocs/a.html?x=1.json. What does the location search match against?'
+    options:
+      - '/%64ocs/a.html?x=1.json'
+      - '/%64ocs/a.html'
+      - text: '/docs/a.html'
+        correct: true
+      - '/docs/a.html?x=1.json'
+    explain: 'The normalized URI: decoded, dots resolved, slashes merged, without the query string.'
+
+  - id: e-loc-again
+    question: 'location / has index index.php; and location ~ \.php$ answers PHP. The folder has only index.php. Which location produces the answer to /?'
+    options:
+      - 'location /, which found the file'
+      - text: 'location ~ \.php$, after index redirects internally to /index.php and the search runs again'
+        correct: true
+      - 'The default server'
+      - 'None; the request gets 403'
+    explain: 'Every internal redirect starts a new location search.'
+
+  - id: e-loc-slash
+    question: 'location /app/ { proxy_pass http://127.0.0.1:8081; } exists. What does a request for /app get?'
+    options:
+      - 'Proxied to the back end as /app'
+      - text: 'A 301 redirect to /app/'
+        correct: true
+      - 'A 404'
+      - 'The location / answer'
+    explain: 'location = /app { ... } takes the request instead, with no redirect.'
+
+  - id: e-nested
+    question: 'location /shop/ holds a nested location ~ \.json$, and the server level has another ~ \.json$. Which serves /shop/a.json?'
+    options:
+      - text: 'The nested one: nginx searches inside the longest prefix before the server-level expressions'
+        correct: true
+      - 'The server-level one'
+      - 'location /shop/'
+      - 'The first in the file'
+    explain: 'A match inside ends the search.'
+
+  - id: e-named
+    question: 'Which is true of location @app?'
+    options:
+      - 'A request for /@app reaches it'
+      - 'It can be nested in another location'
+      - text: 'It is reached only by name, from try_files, error_page and the like, and keeps the request''s URI'
+        correct: true
+      - 'It must be marked internal'
+    explain: 'Named locations live at the server level and hold no nested locations.'
+
+  - id: e-internal
+    question: 'A location is marked internal. A client asks for its URI directly. What does it get?'
+    options:
+      - '403 Forbidden'
+      - text: '404 Not Found'
+        correct: true
+      - '500 Internal Server Error'
+      - 'The location''s answer'
+    explain: 'Redirects by try_files, error_page and rewrite, and subrequests, are let through.'
+
+  - id: e-predicate
+    question: 'location $http_x_beta { ... } is in a server with location / and location ~ \.json$. Which serves /a.json with X-Beta: 1?'
+    options:
+      - 'The predicate location'
+      - text: 'location ~ \.json$, as predicates are tried only when no regular expression matched'
+        correct: true
+      - 'location /'
+      - 'The first in the file'
+    explain: 'Predicates (1.31.5) come after regular expressions and before the remembered prefix.'
+
+  - id: e-predicate-volatile
+    question: 'A predicate tests a map of $uri, and it should see the new URI after an internal redirect. What is needed?'
+    options:
+      - 'Nothing; predicates are evaluated at each search'
+      - text: 'The volatile parameter on the map, so its value is not cached'
+        correct: true
+      - 'A regular expression location instead of the map'
+      - 'error_page'
+    explain: 'A cacheable variable keeps the value it had at the first search.'
+
+  - id: e-cmd-reload
+    kind: command
+    question: 'Test the whole configuration, and reload nginx only if the test passes.'
+    accept:
+      - sudo nginx -t && sudo nginx -s reload
+    pattern: '^sudo nginx -t && sudo nginx -s reload$'
+    explain: 'A failed test leaves the running configuration alone.'
+
+  - id: e-cmd-resolve
+    kind: command
+    question: 'With curl, send a request for http://blog.example.test/ to 127.0.0.1 port 80, a name /etc/hosts does not have, so that it still asks for blog.example.test.'
+    accept:
+      - curl --resolve blog.example.test:80:127.0.0.1 http://blog.example.test/
+      - "curl -H 'Host: blog.example.test' http://127.0.0.1/"
+    pattern: '^curl(\s+-\S+(\s+\d+)?)*\s+(--resolve\s+blog\.example\.test:80:127\.0\.0\.1\s+http://blog\.example\.test/?|-H\s+(''|")Host:\s*blog\.example\.test(''|")\s+http://127\.0\.0\.1/?)$'
+    explain: '--resolve keeps the name in the URL; -H replaces the Host header curl would send.'
+
+practical:
+  intro: |
+    Three tasks on the lab's nginx, each in a file of its own in `/etc/nginx/conf.d`. Test with `sudo nginx -t` and apply with `sudo nginx -s reload`.
+  tasks:
+    - id: p-front
+      title: A front door
+      goal: |
+        Write `/etc/nginx/conf.d/exam-front.conf` with servers on port 80 so that:
+
+        - every name no server claims, and a request to the bare address, get no answer at all: nginx closes the connection;
+        - `example.test` and `www.example.test` answer `home`;
+        - `api.example.test` answers `api`;
+        - every other name under `example.test`, at any depth, answers `sub`.
+
+        Reload.
+      hints:
+        - "A `default_server` with `return 444;`."
+        - "An exact name beats a leading wildcard, wherever it is written."
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/exam-front.conf
+        sudo nginx -t && sudo nginx -s reload
+      checks:
+        - name: example.test and www.example.test answer home
+          run: for h in example.test www.example.test; do curl -sS -m 10 http://$h/ 2>&1 | head -n 1; done
+          expect: |
+            home
+            home
+          within: 30
+        - name: api.example.test answers api
+          run: curl -sS -m 10 http://api.example.test/ 2>&1 | head -n 1
+          expect: api
+        - name: Other names under example.test answer sub
+          run: for h in x.example.test a.b.example.test; do curl -sS -m 10 --resolve $h:80:127.0.0.1 http://$h/ 2>&1 | head -n 1; done
+          expect: |
+            sub
+            sub
+        - name: An unknown name gets no answer, and the log says 444
+          run: "curl -sS -m 10 -o /dev/null -w '%{http_code}\\n' --resolve nosuch.test:80:127.0.0.1 http://nosuch.test/ 2>/dev/null; tail -n 1 /var/log/nginx/access.log | awk '{print $9}'"
+          expect: |
+            000
+            444
+        - name: The bare address gets no answer either
+          run: "curl -sS -m 10 -o /dev/null -w '%{http_code}\\n' http://127.0.0.1/ 2>/dev/null; tail -n 1 /var/log/nginx/access.log | awk '{print $9}'"
+          expect: |
+            000
+            444
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-front.conf > /dev/null <<'EOF'
+        server {
+            listen 80 default_server;
+            server_name _;
+            return 444;
+        }
+        server {
+            listen 80;
+            server_name example.test www.example.test;
+            default_type text/plain;
+            return 200 "home\n";
+        }
+        server {
+            listen 80;
+            server_name api.example.test;
+            default_type text/plain;
+            return 200 "api\n";
+        }
+        server {
+            listen 80;
+            server_name *.example.test;
+            default_type text/plain;
+            return 200 "sub\n";
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-routes
+      title: Paths to locations
+      goal: |
+        Write `/etc/nginx/conf.d/exam-routes.conf` with a server for `static.example.test` on port 80 whose locations answer:
+
+        - `index` for `/` and nothing else;
+        - `download` for everything under `/downloads/`, PDF files included;
+        - `pdf` for any other path that ends in `.pdf`, in any case (`.PDF` too);
+        - `docs` for everything else under `/docs/`;
+        - `page` for everything else.
+
+        Reload.
+      hints:
+        - "`=`, `^~` and `~*` each have a part to play."
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/exam-routes.conf
+        sudo nginx -t && sudo nginx -s reload
+      checks:
+        - name: / answers index, /about page
+          run: for p in / /about; do curl -sS -m 10 "http://static.example.test$p" 2>&1 | head -n 1; done
+          expect: |
+            index
+            page
+          within: 30
+        - name: /downloads/ answers download, PDFs included
+          run: for p in /downloads/tool.tgz /downloads/manual.pdf; do curl -sS -m 10 "http://static.example.test$p" 2>&1 | head -n 1; done
+          expect: |
+            download
+            download
+        - name: Other PDFs answer pdf, in any case
+          run: for p in /docs/guide.pdf /report.PDF; do curl -sS -m 10 "http://static.example.test$p" 2>&1 | head -n 1; done
+          expect: |
+            pdf
+            pdf
+        - name: The rest of /docs/ answers docs, and /docsearch page
+          run: for p in /docs/intro.html /docsearch; do curl -sS -m 10 "http://static.example.test$p" 2>&1 | head -n 1; done
+          expect: |
+            docs
+            page
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-routes.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            default_type text/plain;
+
+            location = / {
+                return 200 "index\n";
+            }
+            location / {
+                return 200 "page\n";
+            }
+            location ^~ /downloads/ {
+                return 200 "download\n";
+            }
+            location /docs/ {
+                return 200 "docs\n";
+            }
+            location ~* \.pdf$ {
+                return 200 "pdf\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-beta
+      title: A beta folder
+      goal: |
+        Write `/etc/nginx/conf.d/exam-beta.conf` with a server for `shop.example.test` on port 80. Under `/app/`, a request carrying a cookie `beta` whose value is neither empty nor `0` answers `beta app`, and any other request answers `app`. Everywhere else the server answers `site`, cookie or not. Use a predicate location nested in `/app/`, and reload.
+      hints:
+        - "`$cookie_beta` holds the cookie's value."
+        - "`curl -b 'beta=1'` sends the cookie."
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/exam-beta.conf
+        sudo nginx -t && sudo nginx -s reload
+      checks:
+        - name: /app/ answers by the cookie
+          run: curl -sS -m 10 http://shop.example.test/app/home 2>&1 | head -n 1; curl -sS -m 10 -b 'beta=1' http://shop.example.test/app/home 2>&1 | head -n 1; curl -sS -m 10 -b 'beta=0' http://shop.example.test/app/home 2>&1 | head -n 1
+          expect: |
+            app
+            beta app
+            app
+          within: 30
+        - name: The rest of the site ignores the cookie
+          run: curl -sS -m 10 -b 'beta=1' http://shop.example.test/about 2>&1 | head -n 1
+          expect: site
+        - name: The predicate is nested in /app/
+          run: |
+            crossplane parse /etc/nginx/nginx.conf 2>&1 | jq -r '[.. | objects | select(.directive? == "location" and .args == ["/app/"]) | .block[]? | select(.directive == "location") | .args[0]] | join(" ")' 2>&1
+          expect: "$cookie_beta"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-beta.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            default_type text/plain;
+
+            location / {
+                return 200 "site\n";
+            }
+            location /app/ {
+                return 200 "app\n";
+
+                location $cookie_beta {
+                    return 200 "beta app\n";
+                }
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

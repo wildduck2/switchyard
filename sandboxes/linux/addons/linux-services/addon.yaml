@@ -21,6 +21,12 @@ description: >-
   starts it. None of them runs in the node: the lessons start
   what they teach in the lab machine. About 370 MB on disk.
 install: |
+  # the nginx add-on installs nginx.org's nginx, which shares its package name with Ubuntu's, in
+  # nginx.org's layout, and resets it its own way; its lab CA is the sign that it is on
+  if [ -d /etc/nlab/ca ]; then
+    echo "Network services cannot go on while nginx is on: both install nginx (and Apache and HAProxy). Turn nginx off, then start the lesson again." >&2
+    exit 1
+  fi
   echo "Installing the DNS, DHCP, web, file, mail, directory, VPN and firewall servers"
   # Each with its own clients where the base has none: smbclient and cifs-utils for Samba, tnftp
   # for vsftpd, bsd-mailx's mail for Postfix, ldap-utils for slapd. samba-tool comes in python3-samba. libpam-sss brings

@@ -1,0 +1,471 @@
+id: recursion-exam
+title: "[[recursion]] exam: Recursion"
+intro: |
+  The questions ask what recursive programs print, what rustc says about them, how deep they go and when a loop is the better choice. The practical part asks you to fix a shelf report with two recursion mistakes, find a book on a shelf by recursion, and count and search a company's team chart.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-recursion-is
+    question: "What is a recursive function?"
+    options:
+      - text: A function that calls itself, on a smaller input, until it reaches a case it answers directly
+        correct: true
+      - A function that contains a loop
+      - A function that is called from more than one place
+      - A function that returns another function
+    explain: "Recursion solves a problem by solving a smaller copy of the same problem, and stops at a base case."
+
+  - id: e-name-the-base-case
+    question: "`fn layers(folds: u32) -> u32 { if folds == 0 { 1 } else { 2 * layers(folds - 1) } }`. Which part is the base case?"
+    options:
+      - text: "`if folds == 0 { 1 }`"
+        correct: true
+      - "`2 * layers(folds - 1)`"
+      - "`folds - 1`"
+      - "`fn layers(folds: u32) -> u32`"
+    explain: "The base case is answered without a call: a sheet folded 0 times is 1 layer."
+
+  - id: e-predict-power
+    question: "`fn power(base: u32, exp: u32) -> u32 { if exp == 0 { 1 } else { base * power(base, exp - 1) } }`, then `println!(\"{}\", power(3, 4));`. What does it print?"
+    options:
+      - text: "`81`"
+        correct: true
+      - "`12`"
+      - "`27`"
+      - "`7`"
+    explain: "3 * 3 * 3 * 3 * 1 = 81: four recursive cases, then the base case, 1."
+
+  - id: e-predict-first-digit
+    question: "`fn f(n: u32) -> u32 { if n < 10 { n } else { f(n / 10) } }`, then `println!(\"{}\", f(5872));`. What does it print?"
+    options:
+      - text: "`5`"
+        correct: true
+      - "`2`"
+      - "`4`"
+      - "`22`"
+    explain: "Each call drops the last digit: 5872, 587, 58, 5. The base case returns the number below 10, the first digit."
+
+  - id: e-predict-there-and-back
+    question: "`fn p(n: u32) { if n > 0 { print!(\"{n} \"); p(n - 1); print!(\"{n} \"); } }`, then `p(3); println!();`. What does it print?"
+    options:
+      - text: "`3 2 1 1 2 3 `"
+        correct: true
+      - "`3 2 1 3 2 1 `"
+      - "`3 3 2 2 1 1 `"
+      - "`1 2 3 3 2 1 `"
+    explain: "The first `print!` runs on the way down, 3 2 1, and the second on the way back up, as the stack unwinds: 1 2 3."
+
+  - id: e-predict-alternating
+    question: "`fn f(list: &[i32]) -> i32 { if list.is_empty() { 0 } else { list[0] - f(&list[1..]) } }`, then `println!(\"{}\", f(&[10, 4, 3]));`. What does it print?"
+    options:
+      - text: "`9`"
+        correct: true
+      - "`3`"
+      - "`17`"
+      - "`-1`"
+    explain: "f([3]) = 3 - 0 = 3, f([4, 3]) = 4 - 3 = 1, f([10, 4, 3]) = 10 - 1 = 9. Work the answers out from the base case back up."
+
+  - id: e-predict-reverse
+    question: "`fn rev(letters: &[char]) -> String` returns `String::new()` for an empty slice, and otherwise `let mut reversed = rev(&letters[1..]); reversed.push(letters[0]); reversed`. With the letters of `\"tea\"`, what does `println!(\"{}\", rev(&letters));` print?"
+    options:
+      - text: "`aet`"
+        correct: true
+      - "`tea`"
+      - "`eat`"
+      - "`a`"
+    explain: "Each call pushes its first letter after the rest has been reversed: \"\" then \"a\", \"ae\", \"aet\"."
+
+  - id: e-predict-biggest
+    question: "`fn biggest(list: &[u32]) -> u32` returns 0 for an empty list, and otherwise compares `list[0]` with `biggest(&list[1..])` and returns the larger. What does `biggest(&[3, 9, 2, 7])` return?"
+    options:
+      - text: "`9`"
+        correct: true
+      - "`7`"
+      - "`3`"
+      - "`21`"
+    explain: "From the end: biggest([7]) is 7, biggest([2, 7]) is 7, biggest([9, 2, 7]) is 9, and 3 is not bigger than 9."
+
+  - id: e-predict-step-of-four
+    question: "`fn count_down_by(n: i32, step: i32)` prints `done` when `n <= 0`, and otherwise prints `n` and a space, then calls `count_down_by(n - step, step)`. What does `count_down_by(10, 4)` print?"
+    options:
+      - text: "`10 6 2 done`"
+        correct: true
+      - "`10 6 2 -2 done`"
+      - "`10 6 2`, then the stack overflows"
+      - "`10 6 2 0 done`"
+    explain: "10, 6, 2, then -2, which is caught by the base case `n <= 0`. A range as the base case cannot be jumped over."
+
+  - id: e-predict-team
+    question: "`team(person)` starts a count at 1 and adds `team(report)` for each of the person's reports. A boss has two reports: a lead with two reports of their own, and one person with none. What does `println!(\"{} {}\", team(&boss), team(&boss.reports[0]));` print?"
+    options:
+      - text: "`5 3`"
+        correct: true
+      - "`4 2`"
+      - "`5 2`"
+      - "`3 3`"
+    explain: "The lead's team is the lead and two reports, 3. The boss's is the boss, the lead's 3 and the other report: 5."
+
+  - id: e-predict-two-calls
+    question: "`ways(steps, calls)` adds 1 to `*calls`, returns 1 when `steps <= 1`, and otherwise returns `ways(steps - 1, calls) + ways(steps - 2, calls)`. With `calls` starting at 0, what does `let w = ways(6, &mut calls); println!(\"{w} {calls}\");` print?"
+    options:
+      - text: "`13 25`"
+        correct: true
+      - "`13 6`"
+      - "`8 15`"
+      - "`13 13`"
+    explain: "6 stairs have 8 + 5 = 13 ways. The calls are 1 + the 15 for 5 stairs + the 9 for 4: 25, because the same staircases are worked out again and again."
+
+  - id: e-frames-at-the-bottom
+    kind: command
+    question: "`tins(rows)` returns 0 when `rows == 0`, and `rows + tins(rows - 1)` otherwise. `main` calls `tins(5)`. How many frames of `tins` are on the stack when `tins(0)` runs? Type the number."
+    accept: ["6"]
+    pattern: '^6$'
+    explain: "One frame for each of `tins(5)` down to `tins(0)`: 6, all waiting except the base case."
+
+  - id: e-calls-on-a-list
+    kind: command
+    question: "`total(prices)` returns 0 for an empty slice and `prices[0] + total(&prices[1..])` otherwise. How many calls of `total` does `total(&[8, 2, 5])` make, counting the first? Type the number."
+    accept: ["4"]
+    pattern: '^4$'
+    explain: "One for each item, and one more for the empty list at the end."
+
+  - id: e-no-base-case
+    question: "`fn tins(rows: u32) -> u32 { rows + tins(rows - 1) }`. What happens when the program is built and runs `tins(4)`?"
+    options:
+      - text: "rustc warns `function cannot return without recursing`, and the program panics with `attempt to subtract with overflow`"
+        correct: true
+      - "It does not build: E0308, mismatched types"
+      - "It prints `10`"
+      - "It builds with no warning, and overflows the stack"
+    explain: "Every way through the function calls it again, which rustc warns about. The calls reach `tins(0)`, and `0 - 1` does not fit in a `u32`."
+
+  - id: e-jumped-base-case
+    question: "`fn f(n: u32) -> u32 { if n == 0 { 0 } else { f(n - 2) } }`, then `println!(\"{}\", f(4)); println!(\"{}\", f(5));`. What happens?"
+    options:
+      - text: "It prints `0`, then panics with `attempt to subtract with overflow`"
+        correct: true
+      - "It prints `0` and `0`"
+      - "rustc warns `function cannot return without recursing`"
+      - "It prints `0` and `1`"
+    explain: "4 goes 2, 0. 5 goes 3, 1, and then `1 - 2`: the step of 2 jumps over the base case."
+
+  - id: e-step-stops-moving
+    question: "`fn halvings(n: u32) -> u32 { if n == 1 { 0 } else { 1 + halvings(n / 2) } }`. What does `halvings(0)` do?"
+    options:
+      - text: "It overflows the stack: `0 / 2` is 0, so the calls never get closer to 1"
+        correct: true
+      - "It returns 0"
+      - "It panics with `attempt to divide by zero`"
+      - "rustc refuses to build it"
+    explain: "The step stops moving at 0. A base case of `n <= 1` catches it."
+
+  - id: e-overflow-message
+    question: "Which message does a program print when its recursion never stops and fills the call stack?"
+    options:
+      - text: "`thread 'main' has overflowed its stack`, then `fatal runtime error: stack overflow, aborting`"
+        correct: true
+      - "`attempt to add with overflow`"
+      - "`index out of bounds: the len is 0 but the index is 0`"
+      - "`error[E0308]: mismatched types`"
+    explain: "A stack overflow aborts the program, with no line number and no backtrace."
+
+  - id: e-semicolon
+    question: "The recursive case of `fn tins(rows: u32) -> u32` is written `rows + tins(rows - 1);`, with a semicolon. What does rustc say?"
+    options:
+      - text: "``error[E0308]: mismatched types``, ``expected `u32`, found `()` ``, with help to remove the semicolon"
+        correct: true
+      - "``function cannot return without recursing``"
+      - "``error[E0061]: this function takes 1 argument but 0 arguments were supplied``"
+      - "Nothing; the semicolon is optional"
+    explain: "The semicolon makes the sum a statement, so the arm's value is `()`, not the number of tins."
+
+  - id: e-missing-borrow
+    question: "`fn total(prices: &[u32]) -> u32` calls itself as `total(prices[1..])`. What does rustc say?"
+    options:
+      - text: "``error[E0308]: mismatched types``, ``expected `&[u32]`, found `[u32]` ``, with `help: consider borrowing here`"
+        correct: true
+      - "``error[E0061]: this function takes 1 argument but 0 arguments were supplied``"
+      - "Nothing; Rust borrows it by itself"
+      - "A panic when the list is empty"
+    explain: "`prices[1..]` is the items themselves; `&prices[1..]` is the slice the function takes."
+
+  - id: e-one-item-base-case
+    question: "`fn total(prices: &[u32]) -> u32 { if prices.len() == 1 { prices[0] } else { prices[0] + total(&prices[1..]) } }`, then `println!(\"{}\", total(&[4, 5])); println!(\"{}\", total(&[]));`. What happens?"
+    options:
+      - text: "It prints `9`, then panics with `index out of bounds: the len is 0 but the index is 0`"
+        correct: true
+      - "It prints `9` and `0`"
+      - "It prints `9`, then overflows the stack"
+      - "rustc warns `function cannot return without recursing`"
+    explain: "The empty list is not of length 1, so it falls through to `prices[0]`. Make the empty list the base case."
+
+  - id: e-tail-call
+    question: "Which of these recursive cases is a tail call, the last thing its function does?"
+    options:
+      - text: "`largest_tile(width - length, length)`"
+        correct: true
+      - "`rows + tins(rows - 1)`"
+      - "`2 * layers(folds - 1)`"
+      - "`1 + digits(n / 10)`"
+    explain: "In the others, something is still done with the call's answer after it returns. A tail call can become a loop that only changes the parameters."
+
+  - id: e-loop-or-recursion
+    question: "Which of these are better written as a loop than with recursion? Pick every one."
+    options:
+      - text: Adding up a million temperature readings
+        correct: true
+      - text: Counting the ways up 80 stairs, one or two at a time
+        correct: true
+      - Adding up the sizes of the files in a folder and every folder inside it
+      - Counting everyone in a team chart, where each person's reports have reports
+    explain: "Very deep recursion overflows the stack, and two calls per call repeat work. Nested data, such as folders and teams, is clearer with recursion."
+
+  - id: e-release-build
+    question: "A recursive sum overflows the stack with `cargo run`, and works with `cargo run --release`. Why?"
+    options:
+      - text: The optimizer happened to turn the recursion into a loop, which nothing promises
+        correct: true
+      - A release build has no limit on the call stack
+      - A release build skips the base case check
+      - The release build adds the numbers in a different order
+    explain: "The stack is the same size. Write the loop yourself when the input can be deep."
+
+  - id: e-why-no-backtrace
+    question: "Why does a stack overflow print no backtrace, even with `RUST_BACKTRACE=1`?"
+    options:
+      - text: "The program is aborted at once, with only the overflow message, because its stack is full"
+        correct: true
+      - "Backtraces are only printed by release builds"
+      - "`RUST_BACKTRACE=1` only works for compiler errors"
+      - "A recursive function has only one frame"
+    explain: "A panic tidies up and can print a backtrace; a stack overflow aborts. Find the function from the warnings, or by printing a depth."
+
+  - id: e-cmd-backtrace
+    kind: command
+    question: "In the project's folder, type the command that runs the program and prints a backtrace if it panics."
+    accept:
+      - RUST_BACKTRACE=1 cargo run
+    pattern: '^RUST_BACKTRACE=(1|full) cargo run( -q)?$'
+    explain: "`RUST_BACKTRACE=1` in front of the command sets an environment variable for that one run, and the backtrace lists the frames from the top of the stack down."
+
+practical:
+  intro: |
+    **Prepare the sandbox for this task** makes each task's package in `~/lab/recursion/exam`, if it is not there yet.
+  tasks:
+    - id: p-shelf-report
+      title: Fix the shelf report
+      goal: |
+        `~/lab/recursion/exam/shelf_report` adds up the pages on a bookshelf and finds the longest book, both by recursion, but it has two recursion mistakes, and they show one at a time: first a panic, then a stack overflow. Fix both, keeping both functions recursive and with no loop, so that it prints, with no warnings:
+
+            pages on the shelf: 1250
+            longest book: 600 pages
+            an empty shelf: 0 pages
+      hints:
+        - "Read the warning from the build: one function has no base case. An empty shelf has 0 pages."
+        - "In the other function, check that the recursive call gets a smaller list: `&books[0..]` is the whole list again."
+      folder: /home/learner/lab/recursion/exam/shelf_report
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The report prints the pages, the longest book and the empty shelf
+          run: sy-run /home/learner/lab/recursion/exam/shelf_report
+          expect: |-
+            pages on the shelf: 1250
+            longest book: 600 pages
+            an empty shelf: 0 pages
+        - name: Both functions call themselves, and there is no loop
+          run: |
+            @include shared/calls.sh
+            selfcalls /home/learner/lab/recursion/exam/shelf_report/src/main.rs total_pages
+            selfcalls /home/learner/lab/recursion/exam/shelf_report/src/main.rs longest
+            loops /home/learner/lab/recursion/exam/shelf_report/src/main.rs
+          match: '[1-9][0-9]*\n[1-9][0-9]*\n0'
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/recursion/exam/shelf_report
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/recursion/exam/shelf_report
+        cat > src/main.rs <<'RS'
+        fn total_pages(books: &[u32]) -> u32 {
+            if books.is_empty() {
+                0
+            } else {
+                books[0] + total_pages(&books[1..])
+            }
+        }
+
+        fn longest(books: &[u32]) -> u32 {
+            if books.is_empty() {
+                0
+            } else {
+                let rest = longest(&books[1..]);
+                if books[0] > rest { books[0] } else { rest }
+            }
+        }
+
+        fn main() {
+            let shelf = [320, 180, 600, 150];
+            println!("pages on the shelf: {}", total_pages(&shelf));
+            println!("longest book: {} pages", longest(&shelf));
+            println!("an empty shelf: {} pages", total_pages(&[]));
+        }
+        RS
+        cargo run
+
+    - id: p-find-the-book
+      title: Find the book
+      goal: |
+        `~/lab/recursion/exam/find_book` is a library whose `position(shelf, title)` should return `Some` with the index of the first book with that title, or `None` when it is not on the shelf. Its body is `todo!()`. Write it so that it calls itself on the rest of the shelf, with no loop and no iterator methods such as `iter` or `position`. On `["Emma", "Dune", "Matilda"]`, `Emma` is at `Some(0)`, `Matilda` at `Some(2)`, and `Heidi` is `None`.
+      hints:
+        - "Two base cases: an empty shelf answers `None`, and a shelf whose first book is the title answers `Some(0)`."
+        - "Otherwise, the book's index on this shelf is one more than its index in the rest: `match position(&shelf[1..], title)`, with `Some(index) => Some(index + 1)` and `None => None`."
+      folder: /home/learner/lab/recursion/exam/find_book
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: position finds each book, and answers None for a missing one
+          run: |
+            sy-test /home/learner/lab/recursion/exam/find_book <<'RS'
+            use find_book::position;
+            #[test]
+            fn finds() {
+                let shelf = ["Emma", "Dune", "Matilda"];
+                assert_eq!(position(&shelf, "Emma"), Some(0));
+                assert_eq!(position(&shelf, "Dune"), Some(1));
+                assert_eq!(position(&shelf, "Matilda"), Some(2));
+                assert_eq!(position(&shelf, "Heidi"), None);
+                assert_eq!(position(&[], "Emma"), None);
+                assert_eq!(position(&["Dune", "Emma", "Dune"], "Dune"), Some(0));
+            }
+            RS
+          expect: ok
+        - name: position calls itself, with no loop and no iterator methods
+          run: |
+            @include shared/calls.sh
+            selfcalls /home/learner/lab/recursion/exam/find_book/src/lib.rs position
+            loops /home/learner/lab/recursion/exam/find_book/src/lib.rs
+            chains /home/learner/lab/recursion/exam/find_book/src/lib.rs
+          match: '[1-9][0-9]*\n0\n0'
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/recursion/exam/find_book
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/recursion/exam/find_book
+        cat > src/lib.rs <<'RS'
+        /// The index of the first book on the shelf with this title, or `None` when it is not there.
+        pub fn position(shelf: &[&str], title: &str) -> Option<usize> {
+            if shelf.is_empty() {
+                None
+            } else if shelf[0] == title {
+                Some(0)
+            } else {
+                match position(&shelf[1..], title) {
+                    Some(index) => Some(index + 1),
+                    None => None,
+                }
+            }
+        }
+        RS
+
+    - id: p-team-chart
+      title: The team chart
+      goal: |
+        `~/lab/recursion/exam/org_chart` is a library with a `Person` struct, a name and the people who report to them, and two functions whose bodies are `todo!()`. Write both so that they call themselves for each report:
+
+        - `headcount(person)` returns how many people are in the person's team: the person, the people who report to them, the people who report to those, and so on.
+        - `in_team(person, name)` returns whether someone with that name is in the team, the person included.
+
+        In the checks' chart, Ada has two reports, Bea and Eve, and Bea has two, Cal and Dee: Ada's headcount is 5 and Bea's is 3; Dee is in Ada's team, and Eve is not in Bea's.
+      hints:
+        - "`headcount` has the shape of `count_folders`: start at 1 for the person, and add `headcount(report)` for each report in `&person.reports`."
+        - "`in_team` answers `true` when `person.name == name`; otherwise it tries each report with `in_team(report, name)`, returns `true` as soon as one says so, and returns `false` after the loop."
+      folder: /home/learner/lab/recursion/exam/org_chart
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: headcount counts everyone in the team
+          run: |
+            sy-test /home/learner/lab/recursion/exam/org_chart <<'RS'
+            use org_chart::{headcount, Person};
+            fn person(name: &str, reports: Vec<Person>) -> Person {
+                Person { name: String::from(name), reports }
+            }
+            #[test]
+            fn counts() {
+                let bea = person("Bea", vec![person("Cal", vec![]), person("Dee", vec![])]);
+                let ada = person("Ada", vec![bea, person("Eve", vec![])]);
+                assert_eq!(headcount(&ada), 5);
+                assert_eq!(headcount(&ada.reports[0]), 3);
+                assert_eq!(headcount(&ada.reports[1]), 1);
+            }
+            RS
+          expect: ok
+        - name: in_team finds people at any depth, and only in the team
+          run: |
+            sy-test /home/learner/lab/recursion/exam/org_chart <<'RS'
+            use org_chart::{in_team, Person};
+            fn person(name: &str, reports: Vec<Person>) -> Person {
+                Person { name: String::from(name), reports }
+            }
+            #[test]
+            fn finds() {
+                let bea = person("Bea", vec![person("Cal", vec![]), person("Dee", vec![])]);
+                let ada = person("Ada", vec![bea, person("Eve", vec![])]);
+                assert!(in_team(&ada, "Ada"));
+                assert!(in_team(&ada, "Dee"));
+                assert!(in_team(&ada, "Eve"));
+                assert!(!in_team(&ada, "Zoe"));
+                assert!(!in_team(&ada.reports[0], "Eve"));
+                assert!(!in_team(&ada.reports[0], "Ada"));
+            }
+            RS
+          expect: ok
+        - name: Both functions call themselves
+          run: |
+            @include shared/calls.sh
+            selfcalls /home/learner/lab/recursion/exam/org_chart/src/lib.rs headcount
+            selfcalls /home/learner/lab/recursion/exam/org_chart/src/lib.rs in_team
+          match: '[1-9][0-9]*\n[1-9][0-9]*'
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/recursion/exam/org_chart
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/recursion/exam/org_chart
+        cat > src/lib.rs <<'RS'
+        /// A person in a company, and the people who report to them.
+        pub struct Person {
+            pub name: String,
+            pub reports: Vec<Person>,
+        }
+
+        /// How many people are in this person's team: the person, the people who report to them, the people
+        /// who report to those, and so on.
+        pub fn headcount(person: &Person) -> u32 {
+            let mut count = 1;
+            for report in &person.reports {
+                count += headcount(report);
+            }
+            count
+        }
+
+        /// Whether someone called `name` is in this person's team, the person included.
+        pub fn in_team(person: &Person, name: &str) -> bool {
+            if person.name == name {
+                return true;
+            }
+            for report in &person.reports {
+                if in_team(report, name) {
+                    return true;
+                }
+            }
+            false
+        }
+        RS

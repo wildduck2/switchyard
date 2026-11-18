@@ -1,0 +1,68 @@
+name: nginx-apps
+title: Application servers for nginx
+description: >-
+  The application servers the nginx course's FastCGI, uwsgi and gRPC lessons and its capstone put
+  behind nginx: PHP-FPM 8.5 from Ubuntu 26.04, which nlab php runs as the learner on
+  /run/php/php-fpm.sock with its scripts in /srv/php; uWSGI with its Python 3 plugin, which nlab
+  uwsgi runs on 127.0.0.1:3031 with a small WSGI app; and grpcio, with a gRPC Greeter that nlab
+  grpc runs on 127.0.0.1:50051 and lab-grpc-client, which calls it. None runs until a lesson
+  starts it, and every lesson starts with /srv/php holding only its index.php. Goes with the nginx
+  add-on, whose nlab starts them. About 60 MB on disk.
+files: files/
+install: |
+  echo "Installing PHP-FPM, uWSGI with its Python 3 plugin, and grpcio"
+  packages install php-fpm uwsgi-core uwsgi-plugin-python3 python3-grpcio
+  # /run/php is the learner's, since their PHP-FPM makes its socket there
+  install -d -o learner -g learner -m 755 /run/php
+  # the PHP the lessons serve, the learner's to change
+  rm -rf /srv/php
+  install -d -o learner -g learner -m 755 /srv/php
+  install -m 644 -o learner -g learner /usr/local/lib/nlab/php/index.php /srv/php/index.php
+  # PHP's configuration as the packages left it, for the reset: a lesson changes php.ini
+  k=/usr/local/share/sandbox/nginx-apps
+  rm -rf $k
+  mkdir -p $k
+  cp -a /etc/php $k/php
+remove: |
+  # what nlab started, by its pid files, then by name: the runner has deleted the add-on's files
+  for f in /var/lib/nlab/run/php-fpm.pid /var/lib/nlab/run/uwsgi.pid /var/lib/nlab/run/grpc*.pid; do
+    [ -f "$f" ] || continue
+    s=$(cat "$f" 2>/dev/null) || continue
+    case "$s" in '' | *[!0-9]* | 0 | 1) continue ;; esac
+    pkill -KILL -s "$s" 2>/dev/null || true
+    rm -f "$f"
+  done
+  # one name a call: pgrep matches the 15 characters of a process name the kernel keeps
+  for n in 'php-fpm[0-9.]*' uwsgi uwsgi-core lab-greeter; do
+    pkill -KILL -x -u learner "$n" 2>/dev/null || true
+  done
+  packages remove php-fpm uwsgi-core uwsgi-plugin-python3 python3-grpcio
+  rm -rf /srv/php /run/php /usr/local/share/sandbox/nginx-apps
+  rmdir /usr/local/lib/nlab/php 2>/dev/null || true
+  rmdir /usr/local/lib/nlab 2>/dev/null || true
+ready:
+  # what it prints is the three versions
+  run: |
+    f=$(ls /usr/sbin/php-fpm[0-9]* | head -n 1) && p=$("$f" -v | sed -n '1s/^PHP \([^ ]*\).*/\1/p') && u=$(uwsgi-core --version) &&
+      g=$(python3 -c 'import grpc; print(grpc.__version__)') && echo "PHP-FPM $p, uWSGI $u, grpcio $g"
+  timeout: 60
+reset: |
+  # nlab's servers have stopped by now: the nginx add-on's reset runs first and stops all it started.
+  # What is left of them, by pid file
+  for f in /var/lib/nlab/run/php-fpm.pid /var/lib/nlab/run/uwsgi.pid /var/lib/nlab/run/grpc*.pid; do
+    [ -f "$f" ] || continue
+    s=$(cat "$f" 2>/dev/null)
+    case "$s" in '' | *[!0-9]* | 0 | 1) continue ;; esac
+    pkill -KILL -s "$s" 2>/dev/null
+  done
+  [ -S /run/php/php-fpm.sock ] && rm -f /run/php/php-fpm.sock
+  install -d -o learner -g learner -m 755 /run/php
+  # the scripts a lesson wrote in /srv/php go, and php.ini goes back to the packages' own
+  rm -rf /srv/php
+  install -d -o learner -g learner -m 755 /srv/php
+  install -m 644 -o learner -g learner /usr/local/lib/nlab/php/index.php /srv/php/index.php
+  k=/usr/local/share/sandbox/nginx-apps
+  if [ -d $k/php ]; then
+    rm -rf /etc/php
+    cp -a $k/php /etc/php
+  fi

@@ -1,0 +1,361 @@
+id: performance-tuning-exam
+title: "[[performance-tuning]] exam: performance tuning"
+intro: |
+  The practical part asks you to size workers, connections and open files and prove it in /proc, to put an upstream group with its own keep-alive settings in front of a back end, and to give a download area a thread pool, a bound on sendfile and an open file cache.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-like-with-like
+    question: 'You change one directive and want to know whether it made nginx faster on a small test machine. Which comparison means something?'
+    options:
+      - text: 'Several runs of the same tool with the same flags before and after, judged against the spread between runs'
+        correct: true
+      - 'One wrk run before and one h2load run after'
+      - 'The rate after the change against a figure from a vendor blog'
+      - 'One run before and one after, if the rate went up'
+    explain: 'Each tool costs the CPU differently, and a single run cannot show whether a difference is larger than the noise.'
+
+  - id: e-closed
+    question: 'wrk, hey, h2load and ab are closed load generators by default. What does that mean?'
+    options:
+      - text: 'Each client sends its next request only when its previous one has been answered'
+        correct: true
+      - 'They send requests at a fixed rate whatever the server does'
+      - 'They close every connection after one request'
+      - 'They only test servers on closed networks'
+    explain: 'When the server slows down, a closed generator slows down with it; an open load keeps arriving.'
+
+  - id: e-omission
+    question: 'nginx stalls for two seconds during a six-second wrk run with four connections. wrk reports a 99th percentile under a millisecond. Why?'
+    options:
+      - text: 'Each connection had only one request waiting during the stall, so it produced four slow samples among tens of thousands'
+        correct: true
+      - 'wrk discards requests that take longer than a second'
+      - 'The stall happened during the warm-up, which wrk does not count'
+      - 'wrk measures only the time to connect'
+    explain: 'This is coordinated omission; the Max column shows the stall, and an open load would have seen many slow requests.'
+
+  - id: e-auto
+    question: 'A container on a 16-CPU host has a quota of 2 CPUs in cpu.max. What does `worker_processes auto;` start, and what is the better setting?'
+    options:
+      - text: '16 workers; set worker_processes 2 to match the quota'
+        correct: true
+      - '2 workers, which is already right'
+      - '1 worker; set auto to 16'
+      - '16 workers, which is right because the quota is spread over all CPUs'
+    explain: 'nginx counts CPUs online with sysconf; the quota is time, and extra workers only compete for it.'
+
+  - id: e-affinity
+    question: 'Which line puts the first of two workers on CPU 0 and the second on CPU 1?'
+    options:
+      - text: '`worker_cpu_affinity 01 10;`'
+        correct: true
+      - '`worker_cpu_affinity 10 01;`'
+      - '`worker_cpu_affinity 0 1;`'
+      - '`worker_cpu_affinity 11;`'
+    explain: 'One mask per worker, read right to left from CPU 0.'
+
+  - id: e-two-per-request
+    question: 'A worker has `worker_connections 1024` and proxies every request to a back end. About how many clients can it serve at once?'
+    options:
+      - text: 'About 500, since each proxied request also holds a connection to the back end'
+        correct: true
+      - '1024'
+      - '2048'
+      - '1024 times the number of CPUs'
+    explain: 'Every connection a worker opens counts, including idle ones kept in an upstream cache.'
+
+  - id: e-not-enough
+    question: 'The error log shows `[alert] 1024 worker_connections are not enough`. What did the client whose connection triggered it see?'
+    options:
+      - text: 'Its connection closed with no HTTP response at all'
+        correct: true
+      - 'A 503 error page'
+      - 'A 429 error page'
+      - 'A delay until a slot was free, then its response'
+    explain: 'nginx accepted the connection, had no slot for it, and closed it; there was nothing to send an error page on.'
+
+  - id: e-test-silent
+    question: '`worker_connections 4096; worker_rlimit_nofile 1024;` on a machine where the master''s soft limit is 1048576. What does `nginx -t` say about it?'
+    options:
+      - text: 'Nothing; it warns only when worker_connections is above the soft limit of the process running the test'
+        correct: true
+      - 'A warning that 4096 worker_connections exceed the open file resource limit of 1024'
+      - 'An error, and the test fails'
+      - 'That worker_rlimit_nofile must be at least twice worker_connections'
+    explain: 'Read a worker''s /proc/PID/limits instead; under load the worker will log Too many open files.'
+
+  - id: e-limits-conf
+    question: 'nginx is started by systemd. Where does its master''s open-file limit come from?'
+    options:
+      - text: 'The unit''s LimitNOFILE=, or systemd''s DefaultLimitNOFILE= when the unit sets none'
+        correct: true
+      - 'nofile lines in /etc/security/limits.conf'
+      - 'The ulimit -n of the shell that ran systemctl'
+      - 'fs.file-max'
+    explain: 'limits.conf is applied by PAM to login sessions; worker_rlimit_nofile then sets the workers'' own limit.'
+
+  - id: e-mutex
+    question: 'Why is `accept_mutex` off by default in current nginx?'
+    options:
+      - text: 'On Linux nginx uses EPOLLEXCLUSIVE (since 1.11.3), so the kernel wakes one worker per new connection without a lock'
+        correct: true
+      - 'It was removed, and the directive is ignored'
+      - 'It only ever worked with kqueue'
+      - 'It made workers crash under load'
+    explain: 'The docs say there is no need for it with EPOLLEXCLUSIVE or with reuseport; it was on by default before 1.11.3.'
+
+  - id: e-reuseport
+    question: 'With `listen 80 reuseport;` and four workers, one worker is busy for three seconds on a blocking operation. What happens to new connections meanwhile?'
+    options:
+      - text: 'About a quarter of them wait in that worker''s own queue until it is free; the other workers cannot take them'
+        correct: true
+      - 'They all go to the three free workers'
+      - 'They all wait, since the workers share one queue'
+      - 'The kernel refuses them with a reset'
+    explain: 'The kernel picks a socket per connection by hash; with a shared socket the free workers would have taken them.'
+
+  - id: e-somaxconn
+    question: '`listen 80 backlog=16384;` on a kernel with net.core.somaxconn 4096. What is the accept queue''s limit?'
+    options:
+      - text: '4096, cut down silently by the kernel'
+        correct: true
+      - '16384'
+      - '511, and nginx -t warns'
+      - 'nginx refuses to start'
+    explain: 'listen(2) truncates the backlog to somaxconn; raise both together, after finding out why the queue fills.'
+
+  - id: e-full-queue
+    question: 'A client''s SYN arrives while a listening socket''s accept queue is full. What happens with the kernel''s defaults?'
+    options:
+      - text: 'The SYN is dropped and counted in TcpExtListenOverflows; the client sends it again after one second, then two seconds after that'
+        correct: true
+      - 'The client gets a reset at once'
+      - 'nginx answers 503'
+      - 'The kernel queues it anyway and raises the backlog'
+    explain: 'tcp_abort_on_overflow is off, so the kernel stays silent and the client''s retransmissions add whole seconds.'
+
+  - id: e-max-chunk
+    question: 'What is `sendfile_max_chunk` for?'
+    options:
+      - text: 'It limits how much one sendfile() call sends, so one fast connection cannot keep the worker from its others'
+        correct: true
+      - 'It sets the largest file nginx sends with sendfile'
+      - 'It sets the size of HTTP chunks in chunked responses'
+      - 'It sets the socket send buffer'
+    explain: 'The default has been 2m since 1.21.4; before that there was no limit.'
+
+  - id: e-directio
+    question: 'A location has `sendfile on; directio 8m;`. How are a 1 MB file and a 20 MB file sent?'
+    options:
+      - text: 'The 1 MB file with sendfile; the 20 MB file read with O_DIRECT into nginx''s buffers, without sendfile'
+        correct: true
+      - 'Both with sendfile, bypassing the page cache'
+      - 'Both read with O_DIRECT'
+      - 'The 20 MB file in 8 MB sendfile chunks'
+    explain: 'directio turns sendfile off for files at or above its size.'
+
+  - id: e-thread-pools
+    question: 'On which server do `aio threads` help most?'
+    options:
+      - text: 'One whose files in use are much larger than its memory, on slow disks'
+        correct: true
+      - 'One whose files all fit in the page cache'
+      - 'A reverse proxy with no static files'
+      - 'Any server, always; they never cost anything'
+    explain: 'Thread pools keep a worker from blocking on disk reads; when the data is cached, nginx is already optimal without them.'
+
+  - id: e-implicit
+    question: '`location /api/ { proxy_pass http://127.0.0.1:8081; }` in nginx 1.31.8, with no upstream block. How are back-end connections handled?'
+    options:
+      - text: 'A new connection for every request; an implicit upstream has no keepalive cache'
+        correct: true
+      - 'Up to 32 idle connections are kept per worker'
+      - 'One connection per client connection'
+      - 'HTTP/1.0 with Connection close, as before 1.29.7'
+    explain: 'The default keepalive 32 local belongs to upstream {} groups; put the address in one to keep connections.'
+
+  - id: e-ports
+    question: 'With the default local port range and no TIME-WAIT reuse, roughly how many new connections a second can a proxy open to one back-end address and port before it runs out of ports?'
+    options:
+      - text: 'About 470: 28,232 ports, each held about 60 seconds in TIME-WAIT'
+        correct: true
+      - 'About 65,000'
+      - 'About 28,000'
+      - 'There is no limit'
+    explain: 'nginx then logs connect() failed (99: Cannot assign requested address); keep-alive to the back end avoids it.'
+
+  - id: e-cmd-rlimit
+    kind: command
+    question: 'Write the directive that lets each worker process open up to 8192 files.'
+    accept:
+      - worker_rlimit_nofile 8192;
+      - worker_rlimit_nofile 8192
+    pattern: '^worker_rlimit_nofile\s+8192;?$'
+    explain: 'It goes in the main context, and sets both the soft and the hard limit of each new worker.'
+
+  - id: e-cmd-reuseport
+    kind: command
+    question: 'Write the listen directive that gives each worker a listening socket of its own on port 80, on every IPv4 address.'
+    accept:
+      - listen 80 reuseport;
+      - listen 80 reuseport
+    pattern: '^listen\s+((\*|0\.0\.0\.0):)?80\s+reuseport;?$'
+    explain: 'reuseport is a socket parameter, written once per address and port, in any one of the servers that share it.'
+
+practical:
+  intro: |
+    Each task says which files are ready. Write the configuration where it says, test it with `sudo nginx -t`, and reload. The checks read nginx's processes in /proc, count requests and connections, and never measure a speed.
+  tasks:
+    - id: p-workers
+      title: Workers, connections and open files
+      goal: |
+        Change `/etc/nginx/nginx.conf` so that nginx runs exactly two workers, each allowed 2048 connections and 4096 open files. `sudo nginx -t` must give no warning. Reload.
+      hints:
+        - "`worker_processes 2;` and `worker_rlimit_nofile 4096;` go in the main context; `worker_connections 2048;` in `events`."
+        - "`sed -i 's/^worker_processes .*/.../'` rewrites one line; GNU sed's `\\n` in the replacement adds a line after it."
+        - "A worker's limits: `grep 'open files' /proc/PID/limits`"
+      setup: |
+        sudo sed -i -e '/^worker_rlimit_nofile /d' -e 's/^worker_processes .*/worker_processes auto;/' -e 's/worker_connections  *[0-9]*;/worker_connections  1024;/' /etc/nginx/nginx.conf
+        sudo nginx -t -q && sudo nginx -s reload
+      checks:
+        - name: Two workers run
+          run: |
+            m=$(cat /run/nginx.pid)
+            i=0; until { [ "$(ps --ppid $m -o args= | grep -c 'shutting down')" -eq 0 ] && [ "$(ps --ppid $m -o args= | grep -cx 'nginx: worker process')" -eq 2 ]; } || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done
+            echo "$(ps --ppid $m -o args= | grep -cx 'nginx: worker process') workers"
+          expect: "2 workers"
+          within: 40
+        - name: Each worker may open 4096 files
+          run: |
+            m=$(cat /run/nginx.pid)
+            lim() { for w in $(ps --ppid $m -o pid=); do awk '/^Max open files/ {print $4 "/" $5}' /proc/$w/limits; done | sort -u | paste -sd ' '; }
+            i=0; until [ "$(lim)" = "4096/4096" ] || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done
+            lim
+          expect: "4096/4096"
+          within: 40
+        - name: The configuration has the three values
+          run: |
+            sudo nginx -T 2>/dev/null | grep -E '^\s*(worker_processes|worker_connections|worker_rlimit_nofile)\s' | awk '{print $1, $2}' | sort | paste -sd ' '
+          expect: "worker_connections 2048; worker_processes 2; worker_rlimit_nofile 4096;"
+        - name: nginx -t gives no open-file warning
+          run: |
+            echo "open-file warnings: $(sudo nginx -t 2>&1 | grep -c 'exceed open file resource limit')"
+          expect: "open-file warnings: 0"
+      solution: |
+        sudo sed -i -e 's/^worker_processes .*/worker_processes 2;\nworker_rlimit_nofile 4096;/' -e 's/worker_connections  *[0-9]*;/worker_connections 2048;/' /etc/nginx/nginx.conf
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-shop-keepalive
+      title: A shop that keeps its back-end connections
+      goal: |
+        The setup started app1 on 127.0.0.1:8081. Write `/etc/nginx/conf.d/shop.conf` with:
+
+        - an upstream group `shop` with the server `127.0.0.1:8081` that keeps up to 8 idle connections per worker and closes an idle one after 30 seconds;
+        - a server for `shop.example.test` on port 80 that proxies everything to the group and closes each client connection after 20 requests.
+
+        Reload.
+      hints:
+        - "In the upstream block: `keepalive 8;` and `keepalive_timeout 30s;`."
+        - "In the server: `keepalive_requests 20;`, and `proxy_pass http://shop;` in `location /`."
+        - "labapp's `client` field shows nginx's end of the back-end connection: `curl -sS -m 10 http://shop.example.test/ http://shop.example.test/ | jq -r .client`"
+      setup: |
+        ss -Hltn '( sport = :8081 )' | grep -q . || nlab backends 1 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/shop.conf
+        sudo nginx -t -q && sudo nginx -s reload
+      checks:
+        - name: shop.example.test reaches app1
+          run: |
+            i=0; until [ "$(curl -sS -m 10 -o /dev/null -w '%{http_code}' http://shop.example.test/ 2>/dev/null)" = 200 ] || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done
+            curl -sS -m 10 -D - -o /dev/null http://shop.example.test/ 2>&1 | grep -i '^x-app:' | tr -d '\r' | tr 'A-Z' 'a-z'
+          expect: "x-app: app1"
+          within: 40
+        - name: The group keeps 8 connections and drops idle ones after 30 seconds
+          run: |
+            sudo nginx -T 2>/dev/null | awk '{$1=$1}1' | grep -E '^(keepalive [0-9]|keepalive_timeout 30s;)' | sort -u | paste -sd ' '
+          expect: "keepalive 8; keepalive_timeout 30s;"
+        - name: Two requests reuse one connection to app1
+          run: |
+            n=$(curl -sS -m 10 http://shop.example.test/ http://shop.example.test/ 2>&1 | jq -r .client 2>&1 | awk -F: '{print $NF}' | sort -u | wc -l)
+            echo "$n back-end connection(s)"
+          expect: "1 back-end connection(s)"
+        - name: Clients get 20 requests per connection
+          run: |
+            ab -k -n 100 -c 1 http://shop.example.test/bytes/100 2>/dev/null | grep -E '^(Complete|Keep-Alive) requests:' | tr -s ' ' | paste -sd ';'
+          expect: "Complete requests: 100;Keep-Alive requests: 95"
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        upstream shop {
+            server 127.0.0.1:8081;
+            keepalive 8;
+            keepalive_timeout 30s;
+        }
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+            keepalive_requests 20;
+
+            location / {
+                proxy_pass http://shop;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-downloads
+      title: A download area with a thread pool
+      goal: |
+        The setup put a 3,000,000-byte file at `/home/learner/lab/exam-static/downloads/file.bin`. Make nginx serve `http://static.example.test/downloads/` from `/home/learner/lab/exam-static/downloads/` with:
+
+        - a thread pool named `files` of 8 threads, used for the location's file operations (`aio`);
+        - `sendfile` on, with at most 1 MiB per `sendfile()` call;
+        - an open file cache of up to 500 entries, dropped after 30 seconds unused.
+
+        Put the server in `/etc/nginx/conf.d/downloads.conf`. Reload.
+      hints:
+        - "The pool goes in the main context: `sudo sed -i '1i thread_pool files threads=8;' /etc/nginx/nginx.conf`"
+        - "In the location: `sendfile on; sendfile_max_chunk 1m; aio threads=files; open_file_cache max=500 inactive=30s;`"
+        - "`root /home/learner/lab/exam-static;` maps `/downloads/file.bin` to the file."
+      setup: |
+        mkdir -p /home/learner/lab/exam-static/downloads
+        [ "$(wc -c < /home/learner/lab/exam-static/downloads/file.bin 2>/dev/null)" = 3000000 ] || head -c 3000000 /dev/urandom > /home/learner/lab/exam-static/downloads/file.bin
+        sudo rm -f /etc/nginx/conf.d/downloads.conf /etc/nginx/conf.d/bench.conf
+        sudo sed -i '/^thread_pool /d' /etc/nginx/nginx.conf
+        sudo nginx -t -q && sudo nginx -s reload
+      checks:
+        - name: Every worker runs its loop and the pool's 8 threads
+          run: |
+            m=$(cat /run/nginx.pid)
+            t() { ps --ppid $m -o nlwp= | tr -d ' ' | sort -u | paste -sd ' '; }
+            i=0; until { [ "$(ps --ppid $m -o args= | grep -c 'shutting down')" -eq 0 ] && [ "$(t)" = 9 ]; } || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done
+            echo "threads per worker: $(t)"
+          expect: "threads per worker: 9"
+          within: 40
+        - name: The configuration has the pool, the chunk and the cache
+          run: |
+            sudo nginx -T 2>/dev/null | awk '{$1=$1}1' | grep -E '^(thread_pool|aio|sendfile_max_chunk|open_file_cache) ' | sort -u | paste -sd ' '
+          expect: "aio threads=files; open_file_cache max=500 inactive=30s; sendfile_max_chunk 1m; thread_pool files threads=8;"
+        - name: The file is served whole
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code} %{size_download}' http://static.example.test/downloads/file.bin 2>&1
+          expect: "200 3000000"
+      solution: |
+        sudo sed -i '1i thread_pool files threads=8;' /etc/nginx/nginx.conf
+        sudo tee /etc/nginx/conf.d/downloads.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/exam-static;
+
+            location /downloads/ {
+                sendfile on;
+                sendfile_max_chunk 1m;
+                aio threads=files;
+                open_file_cache max=500 inactive=30s;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

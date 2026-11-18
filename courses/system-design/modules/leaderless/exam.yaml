@@ -1,0 +1,600 @@
+id: leaderless-exam
+title: "[[leaderless]] exam: Leaderless replication"
+intro: |
+  This module's lessons throw the leader away: the client writes to several replicas and reads from
+  several at once, and one inequality -- R + W > N -- forces the read set and the write set to overlap.
+  The practical part rebuilds those labs with real socat key-value replicas and netsim: force the
+  quorum overlap and prove it held, repair a stale replica on the read path, and keep writing through a
+  partition with a sloppy quorum and hinted handoff.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-rule
+    question: 'A leaderless store has N = 5. You want every quorum read to be guaranteed to see the latest completed write, with the smallest read fan-out. Which W and R?'
+    options:
+      - text: 'W = 3, R = 3, because 3 + 3 = 6 > 5 forces the read set and the write set to share a replica'
+        correct: true
+      - 'W = 1, R = 1, because a single replica is enough when writes are fast'
+      - 'W = 5, R = 5, because reading and writing every replica is the only safe choice'
+      - 'W = 2, R = 3, because the read is what matters and 3 is a majority'
+    explain: 'The guarantee is R + W > N, so with N = 5 you need R + W >= 6. W = 3, R = 3 meets it and keeps the read fan-out at the minimum that still overlaps. W = 2, R = 3 gives 5, not greater than 5, so the sets can be disjoint and the read misses the write.'
+
+  - id: e-nwr
+    question: 'In a leaderless store, what do N, W and R mean?'
+    options:
+      - text: 'N is how many replicas hold each key; W is how many must acknowledge a write before it counts; R is how many must answer a read before the client reconciles their versions'
+        correct: true
+      - 'N is the number of nodes; W is the write latency; R is the read latency'
+      - 'N is the number of leaders; W and R are the write and read leaders'
+      - 'N is the replication factor; W and R are the number of writes and reads per second'
+    explain: 'N is the replication factor, fixed by the data layout. The client sends a write to all N and waits for the first W acks; it sends a read to all N and waits for the first R answers, then reconciles the versions it got back -- here, by taking the highest.'
+
+  - id: e-write-to-all
+    question: 'With N = 3 and W = 2, a write is reported successful. What is true of the third replica?'
+    options:
+      - text: 'The write went to all three, but the client only waited for two acks, so the third may have it, may be catching up, or may never receive it -- which is exactly what repair later fixes'
+        correct: true
+      - 'The third replica rejected the write, which is why only two acked'
+      - 'The write was sent to only two replicas by design, never to the third'
+      - 'The third replica is now the leader for that key'
+    explain: 'The write goes to everyone; the client just does not wait for everyone. With W = 2 the write is done as soon as two replicas have it, and the third can catch up later or never. That lagging third replica is the staleness read repair and anti-entropy exist to close.'
+
+  - id: e-pigeonhole
+    question: 'Why does R + W > N force the read set and the write set to overlap, no matter which replicas each lands on?'
+    options:
+      - text: 'There are only N replicas; if W of them took the write and R of them answer the read and R + W exceeds N, at least one replica must have been claimed by both -- it took the write and answered the read'
+        correct: true
+      - 'The coordinator deliberately sends reads to the same replicas it wrote'
+      - 'Replicas gossip so every read eventually reaches a write replica'
+      - 'A larger R + W makes the replicas respond faster, which forces agreement'
+    explain: 'It is pure pigeonhole counting. W + R of the N replicas are claimed; if that total is more than N, two claims must land on the same replica, which therefore holds the latest write and carries it into the read''s response. The client still has to prefer the higher version, but it is present.'
+
+  - id: e-overlap-meaning
+    question: 'With N = 3, W = 2, R = 2, a quorum read returns two replicas: one at version 7 and one at version 5. What does the client do, and why is it correct?'
+    options:
+      - text: 'It returns version 7, because the overlap guarantees a replica with the latest completed write is in the read set, and the client reconciles by taking the highest version'
+        correct: true
+      - 'It returns version 5, because the older value is the one more replicas agree on'
+      - 'It reports an error, because two replicas disagreeing means the write failed'
+      - 'It averages the two versions, since neither can be trusted alone'
+    explain: 'R + W > N puts a replica that saw the latest write into every read set, but it sits next to replicas that may be behind, so the read returns a set of versions. Reconciliation -- highest version wins -- is the client''s job. Disagreement is normal in a leaderless store, not an error.'
+
+  - id: e-stale-allowed
+    question: 'A system runs N = 3, W = 2, R = 1. A write reached two replicas and was reported successful. A later read asks one replica and gets an old value. Who is at fault?'
+    options:
+      - text: 'No one: with R = 1, R + W = 3 is not greater than N = 3, so the read set and write set can be disjoint and a stale read is allowed by the configuration'
+        correct: true
+      - 'The replica, which returned a value it should have known was out of date'
+      - 'The write, which should not have been reported successful with only two acks'
+      - 'The network, which must have dropped the read''s request to the fresh replicas'
+    explain: 'R = 1 consults a single replica and believes it, and R + W = 3 does not exceed N = 3, so there is no forced overlap: the one replica read can be a replica the write never reached. It answered honestly with the newest value it held. The stale read is the configuration behaving as specified -- lower R trades freshness for a cheaper read.'
+
+  - id: e-no-overlap
+    question: 'Which setting of N, W and R does NOT guarantee a fresh read, and why?'
+    options:
+      - text: 'W = 1, R = 1, N = 3, because 1 + 1 = 2 is not greater than 3, so the one replica you wrote and the one you read can easily be different replicas'
+        correct: true
+      - 'W = 3, R = 1, N = 3, because writing everywhere means one read can find the write'
+      - 'W = 1, R = 3, N = 3, because reading everywhere finds a write that went anywhere'
+      - 'W = 2, R = 2, N = 3, because two plus two exceeds three'
+    explain: 'The pigeonhole needs R + W > N. W = N with R = 1 overlaps (every write is everywhere), W = 1 with R = N overlaps the other way, and W = 2, R = 2, N = 3 is the balanced middle. W = 1, R = 1, N = 3 fails: the sets can be disjoint and the read sees nothing of your write.'
+
+  - id: e-what-you-buy
+    question: 'What does throwing away the leader buy a leaderless store, above all else?'
+    options:
+      - text: 'There is no leader to fail over, so a write does not stop when any single node dies -- the client simply collects acks from whichever replicas are up'
+        correct: true
+      - 'Writes become strongly consistent without any coordination'
+      - 'Every replica always holds the latest value, removing the need for repair'
+      - 'Reads become free because no node has to serialize them'
+    explain: 'The Dynamo design''s central win is that no node''s job is to order writes, so there is no leader whose death halts writing. It pays for that with a harder client that must choose W, R and how to reconcile disagreeing replicas, and with staleness that repair has to close.'
+
+  - id: e-not-linearizable
+    question: 'It is tempting to read R + W > N as "quorum reads are consistent". Why is that a trap?'
+    options:
+      - text: 'The overlap guarantees a replica holding the latest completed write is in the read set, but it does not make the store linearizable -- a read concurrent with a write, two genuinely concurrent writes, and sloppy quorums all break the guarantee'
+        correct: true
+      - 'It is not a trap; R + W > N makes the store fully linearizable'
+      - 'Quorum reads are consistent only when R equals N'
+      - 'The overlap fails whenever more than two replicas answer'
+    explain: 'R + W > N buys "a current version is in the read set", which is far more than nothing and less than consistency. A read racing a write can catch some replicas updated and some not; two concurrent writes both get versions and the single-counter rule silently drops one; a sloppy quorum writes outside the home N. The rule is a floor, not a ceiling.'
+
+  - id: e-why-stale-persists
+    question: 'A leaderless store runs N = 3, W = 2, R = 2, and every quorum read correctly returns the latest value. Why can a replica still be permanently stale?'
+    options:
+      - text: 'A W = 2 write succeeds without the third replica, and a quorum read outvotes the stale replica rather than fixing it, so nothing updates it unless a repair mechanism does'
+        correct: true
+      - 'It cannot: R + W > N guarantees every replica is current after any quorum read'
+      - 'The stale replica must have a disk fault; healthy replicas always converge on their own'
+      - 'Quorum reads delete stale replicas from the cluster, so staleness is temporary'
+    explain: 'R + W > N guarantees a current version is in the read set, which lets the read return the right answer, but says nothing about repairing the replicas that were behind. A W = 2 write on N = 3 leaves one replica untouched, and a quorum read just prefers the higher version it found -- it does not write anything back by itself.'
+
+  - id: e-cold-keys
+    question: 'A system uses read repair but no anti-entropy. Which keys are at risk of staying stale for a long time, and why?'
+    options:
+      - text: 'Rarely-read keys, because read repair only fixes a replica as a side effect of a read, so a key that is never read is never repaired'
+        correct: true
+      - 'Frequently-read keys, because the extra repair writes overwhelm them'
+      - 'No keys, because read repair eventually touches every replica on a timer'
+      - 'Only keys larger than the Merkle tree block size, which read repair skips'
+    explain: 'Read repair is a passenger on reads: it corrects a stale replica when a quorum read discovers the disagreement. Hot keys are read constantly, so their stale replicas are fixed almost immediately. Cold keys offer no read to ride on, so a replica that missed a cold key''s write holds the stale value until something reads it -- which may be never. Anti-entropy covers them.'
+
+  - id: e-read-repair
+    question: 'How does read repair fix a stale replica, and why is it nearly free?'
+    options:
+      - text: 'After a quorum read picks the winning version, the coordinator writes that value back to any replica in the read set that returned something older -- and it is already holding the fresh value and already has a connection to the stale replica'
+        correct: true
+      - 'A background timer periodically copies the newest version to every replica'
+      - 'The stale replica detects it is behind and pulls the value from a peer'
+      - 'The coordinator deletes the stale replica and provisions a fresh one'
+    explain: 'A quorum read already contacts R replicas and compares their versions to pick a winner. Read repair adds one step: write the winner back to any replica that was behind. The coordinator already has the value and the connection, so the repair costs only a little extra write traffic on reads that find disagreement.'
+
+  - id: e-anti-entropy
+    question: 'What does anti-entropy do that read repair does not?'
+    options:
+      - text: 'It runs in the background on a timer, comparing replicas and copying the newest version to the laggards, so a key that is never read still converges'
+        correct: true
+      - 'It makes every read return the latest value without any overlap'
+      - 'It elects a leader to serialize the writes the quorum missed'
+      - 'It deletes conflicting versions so only one survives'
+    explain: 'Anti-entropy does not wait for a read. It walks the replicas on a schedule, finds the newest version, and pushes it to whoever is behind, so cold keys that no read ever touches still converge. Read repair handles hot keys fast; anti-entropy handles everything on the sweep interval. A store wants both.'
+
+  - id: e-merkle
+    question: 'Real anti-entropy does not ship a replica''s whole dataset to find differences. What does Dynamo or Cassandra use instead?'
+    options:
+      - text: 'A Merkle tree over each replica''s data, so two replicas find the few keys they differ on by exchanging a handful of hashes instead of the whole dataset'
+        correct: true
+      - 'A full table scan compared row by row over the network'
+      - 'A shared clock that timestamps every key so only the newest is sent'
+      - 'A single checksum of the whole dataset, re-sent on every sweep'
+    explain: 'Comparing whole datasets would be ruinous, so each replica builds a Merkle tree -- a tree of hashes -- and two replicas descend only the branches whose hashes differ, pinpointing the handful of differing keys by exchanging a few hashes. The model the lesson runs (find the max and push it) is the same effect without the hashing.'
+
+  - id: e-need-both
+    question: 'Why is running both read repair and anti-entropy coverage rather than redundancy?'
+    options:
+      - text: 'Read repair fixes hot keys fast because each read is a repair opportunity, while anti-entropy fixes cold keys because it sweeps on a timer; only read repair leaks cold data forever, only anti-entropy keeps hot data stale longer than needed'
+        correct: true
+      - 'They do the same thing, so one is a backup for the other'
+      - 'Read repair handles writes and anti-entropy handles reads'
+      - 'Anti-entropy is only needed when read repair is disabled'
+    explain: 'The two mechanisms divide the work by temperature. Read repair corrects a hot key within one read of going stale but never touches an unread cold key. Anti-entropy sweeps cold keys on a timer but is slower than a read for hot data. A store with only one leaks stale data through the gap the other covers.'
+
+  - id: e-window-assert
+    question: 'You are writing a check that a stale replica was repaired. Which assertion belongs in it?'
+    options:
+      - text: 'That the replica''s captured version before repair was the old one and after repair is the latest one -- the window closed, an invariant true on any box'
+        correct: true
+      - 'That the repair completed in under 50 ms, proving the mechanism is fast'
+      - 'That the anti-entropy sweep ran exactly once during the test'
+      - 'That the replica''s log contains the exact Merkle tree hashes exchanged'
+    explain: 'The staleness window''s duration varies with load and hardware, so asserting a millisecond bound makes a flaky check. The invariant is that the replica went from stale to current: capture the before-version (old) and after-version (latest) and assert on those. That holds whether the box repaired in a millisecond or a second.'
+
+  - id: e-strict-fails
+    question: 'A key''s home replicas are three nodes, with W = 2. A partition leaves the coordinator able to reach only one home replica. What does a strict quorum do with a write?'
+    options:
+      - text: 'It fails the write, because only one home replica is reachable and one ack is not a W = 2 quorum -- it chooses unavailability over an unsafe success'
+        correct: true
+      - 'It succeeds, because one ack from a home replica is enough during a partition'
+      - 'It writes to any reachable node, home or not, to reach two acks'
+      - 'It promotes the reachable home replica to leader and writes only to it'
+    explain: 'A strict quorum is defined against the fixed set of home replicas: W of those N must ack. With only one reachable, a W = 2 write cannot form, so the strict system refuses it rather than claim a success it did not earn. That is the availability cost of a strict quorum during a partition. Writing to non-home nodes is what a sloppy quorum does instead.'
+
+  - id: e-sloppy-read-misses
+    question: 'A sloppy quorum stored a write on one home replica and one stand-in during a partition. The partition heals. Before hinted handoff runs, a strict quorum read of the home replicas returns the old value. Why?'
+    options:
+      - text: 'The overlap guarantee counts only replicas in the home set, and the sloppy write placed a copy on a stand-in outside that set, so a home-replica read can miss it until handoff delivers it'
+        correct: true
+      - 'The read used the wrong R value; a larger R would always find a sloppy write'
+      - 'The healed network corrupted the home replicas, resetting them to the old value'
+      - 'Sloppy writes are never durable, so the read correctly shows the write never happened'
+    explain: 'R + W > N forces an overlap only within the N home replicas, because that is the set the read quorum and a strict write quorum draw from. A sloppy write deliberately puts a copy outside that set, on a stand-in the home-replica read never consults. The write is durable but not reliably findable by a quorum read until handoff moves it onto a home replica -- which is why a sloppy quorum is not a quorum in the consistency sense.'
+
+  - id: e-handoff-risk
+    question: 'A sloppy write was acknowledged by one home replica and one stand-in. The stand-in crashes and loses its data before hinted handoff runs. What is the consequence?'
+    options:
+      - text: 'The stand-in''s copy and its hint are lost together, so the write survives on fewer replicas than promised -- and if every acknowledging node was a stand-in that died, the acknowledged write is lost entirely'
+        correct: true
+      - 'Nothing: hinted handoff reconstructs the lost copy from the home replicas automatically'
+      - 'The home replica detects the crash and refuses all future writes until the stand-in returns'
+      - 'The client is automatically notified and the write is retried against a new stand-in'
+    explain: 'A stand-in is a temporary custodian, not a home replica, and handoff heals the gap only if it lives to deliver. If it crashes first, the pending copy and the hint are gone, and the write is on fewer replicas than the client was told. In the extreme where all W acks came from stand-ins that then died, the acknowledged write is lost outright.'
+
+  - id: e-home-replicas
+    question: 'What are the home replicas for a key, and why do they matter to the R + W > N guarantee?'
+    options:
+      - text: 'The fixed set of N nodes responsible for that key; the overlap argument counts replicas within that one set, so the guarantee only means something while reads and writes stay inside it'
+        correct: true
+      - 'Whichever N nodes happen to be reachable at write time, chosen fresh each write'
+      - 'The single node that currently leads the key, plus its two followers'
+      - 'The nodes physically closest to the coordinator, regardless of the key'
+    explain: 'A key''s home replicas are a fixed set of nodes, fixed by the cluster layout. A strict quorum writes W of these and reads R of these, so R + W > N counts within one group and forces an overlap. A sloppy quorum writes outside that set, and the moment a copy lives outside the N the read quorum covers, the overlap argument no longer refers to the same N.'
+
+  - id: e-hinted-handoff
+    question: 'What does hinted handoff do, and when?'
+    options:
+      - text: 'For each stand-in holding a hint, once the named home node is reachable again, it sends the held value to that home node and clears the hint -- paying back the debt the sloppy write created'
+        correct: true
+      - 'It elects a new home replica whenever the old one is unreachable'
+      - 'It deletes any write that was stored outside the home replicas'
+      - 'It synchronizes every replica''s clock so timestamps agree'
+    explain: 'A stand-in''s hint records which home node a sloppy value really belongs to. Handoff is the process that keeps the promise: when that home node is back, write the value there and clear the hint. After handoff a strict home-replica read finds the write, closing the temporary consistency gap the sloppy quorum opened.'
+
+  - id: e-sloppy-not-a-quorum
+    question: 'DDIA warns that a sloppy quorum is "not a quorum at all" in the guarantee sense. What is it, then?'
+    options:
+      - text: 'A durability-and-availability trick: it keeps writes flowing through a partition by borrowing non-home nodes, at the cost of the R + W > N consistency guarantee and a lower durability floor'
+        correct: true
+      - 'A stricter quorum that reads and writes more replicas than N'
+      - 'A consistency mechanism that makes reads linearizable during a partition'
+      - 'A way to elect a temporary leader for the duration of the partition'
+    explain: 'A sloppy quorum stops being a quorum system and becomes an availability system wearing a quorum''s clothes. It takes acks from nodes never responsible for the data, so a strict read can miss the write until handoff, and the write can be lost if its custodian dies first. It buys write availability under a partition and lowers the durability floor.'
+
+  - id: e-single-counter-drops
+    question: 'The lessons reconcile reads with "highest version wins" on a single counter. Why does a real leaderless store not trust a single counter for genuinely concurrent writes?'
+    options:
+      - text: 'Two concurrent writes both get versions, and highest-version-wins silently drops one; a real store detects the conflict with version vectors and hands both values back, the way the multi-leader part resolves conflicts'
+        correct: true
+      - 'A single counter is too slow under load and skips numbers'
+      - 'A single counter wraps at a 32-bit limit and resets to zero'
+      - 'A single counter cannot store the value alongside the version'
+    explain: 'A single counter orders writes that are not really ordered, so when two writes are genuinely concurrent it keeps one and loses the other without a trace -- the same silent loss as last-write-wins. A real store uses version vectors to notice the two were concurrent and returns both values for the client to resolve.'
+
+  - id: e-heal-doesnt-carry
+    question: 'A replica missed a write during a partition. You heal the partition. Why is the replica still stale?'
+    options:
+      - text: 'Healing the wire does not resend the write the replica missed -- the value is simply gone from its point of view, so something (read repair or anti-entropy) has to carry it there'
+        correct: true
+      - 'The replica re-requests every missed write the moment the link returns'
+      - 'The healed link replays the dropped packets, so the replica catches up on its own'
+      - 'The replica was never actually stale once the partition healed'
+    explain: 'A partition drops the write; healing only restores the link, it does not retransmit what was lost while the link was down. The replica keeps its old value and keeps serving it until a repair mechanism delivers the newer version, which is why a leaderless store needs read repair and anti-entropy at all.'
+
+  - id: e-ll-cmd-net
+    kind: command
+    question: 'Create the Docker network `qnet` that the three replicas and the coordinator share.'
+    accept:
+      - docker network create qnet
+    pattern: '^docker network create qnet$'
+    explain: 'The replicas and the coordinator run on one user-defined network so the coordinator can reach each replica by name and netsim can cut the links.'
+
+  - id: e-ll-cmd-read
+    kind: command
+    question: 'From the coordinator, do an R read of replica `r1` (one line in, one line out, with a 3 second socat timeout).'
+    accept:
+      - docker exec coord sh -c "echo R | timeout 3 socat -t1 - TCP:r1:9000"
+    pattern: '^docker exec coord sh -c "echo R \| timeout 3 socat -t1 - TCP:r1:9000"$'
+    explain: 'The replica answers an R with its `version value`; the timeout bounds the wait so a partitioned replica fails the read instead of hanging.'
+
+  - id: e-ll-cmd-write
+    kind: command
+    question: 'From the coordinator, write version 1 value `apple` to replica `r1`.'
+    accept:
+      - docker exec coord sh -c "echo 'W 1 apple' | timeout 3 socat -t1 - TCP:r1:9000"
+    pattern: '^docker exec coord sh -c "echo ''W 1 apple'' \| timeout 3 socat -t1 - TCP:r1:9000"$'
+    explain: 'The replica stores the value only if the version is at least as high as what it holds, then acks -- which is how a replica refuses to go backwards. The coordinator counts acks toward W.'
+
+  - id: e-ll-cmd-partition
+    kind: command
+    question: 'Cut the coordinator off from replica `r3` only, so it will miss the next write.'
+    accept:
+      - netsim partition coord r3
+      - netsim partition r3 coord
+    pattern: '^netsim partition (coord r3|r3 coord)$'
+    explain: 'netsim partition drops traffic both ways between the two named containers and leaves every other link alone, so a W = 2 write still reaches r1 and r2.'
+
+  - id: e-ll-cmd-heal
+    kind: command
+    question: 'Heal the partition between the coordinator and `r3`.'
+    accept:
+      - netsim heal coord r3
+      - netsim heal r3 coord
+    pattern: '^netsim heal (coord r3|r3 coord)$'
+    explain: 'Healing restores the link, but it does not carry the write r3 missed -- r3 stays stale until read repair or anti-entropy delivers it.'
+
+  - id: e-ll-cmd-server
+    kind: command
+    question: 'Inside replica `r1`, start the socat server in the background: listen on TCP port 9000, reuse the address, fork a handler per connection, and run `/kv.sh`.'
+    accept:
+      - docker exec -d r1 socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv.sh
+    pattern: '^docker exec -d r1 socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv\.sh$'
+    explain: 'socat turns each line on port 9000 into a call to the shell handler, forking a fresh handler per connection, which is the tiny key-value server every replica runs.'
+
+  - id: e-ll-cmd-cp
+    kind: command
+    question: 'Copy the handler script `/tmp/kv.sh` from the host into replica `r1` at `/kv.sh`.'
+    accept:
+      - docker cp /tmp/kv.sh r1:/kv.sh
+    pattern: '^docker cp /tmp/kv\.sh r1:/kv\.sh$'
+    explain: 'The handler is written to the host once and copied into each replica, so every replica answers R and W the same way.'
+
+  - id: e-ll-cmd-hint
+    kind: command
+    question: 'On stand-in `s1`, store a hint that version 6 value `order42` really belongs to home node `h2`.'
+    accept:
+      - docker exec coord sh -c "echo 'H h2 6 order42' | timeout 3 socat -t1 - TCP:s1:9000"
+    pattern: '^docker exec coord sh -c "echo ''H h2 6 order42'' \| timeout 3 socat -t1 - TCP:s1:9000"$'
+    explain: 'A sloppy write lands on a stand-in with a hint naming the home node it belongs to; the hint is the debt hinted handoff later pays back to h2.'
+
+  - id: e-ll-cmd-read-hint
+    kind: command
+    question: 'On stand-in `s1`, read back the hint it is holding.'
+    accept:
+      - docker exec coord sh -c "echo G | timeout 3 socat -t1 - TCP:s1:9000"
+    pattern: '^docker exec coord sh -c "echo G \| timeout 3 socat -t1 - TCP:s1:9000"$'
+    explain: 'G returns the stored hint `target version value`, which handoff splits to learn which home node to deliver the held write to.'
+
+  - id: e-ll-cmd-clear-hint
+    kind: command
+    question: 'On stand-in `s1`, clear its hint after the held write has been handed off.'
+    accept:
+      - docker exec coord sh -c "echo C | timeout 3 socat -t1 - TCP:s1:9000"
+    pattern: '^docker exec coord sh -c "echo C \| timeout 3 socat -t1 - TCP:s1:9000"$'
+    explain: 'C removes the hint once the value has reached its home node -- the debt is paid, so the stand-in no longer needs to deliver it.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab the lessons use -- three socat key-value replicas and a coordinator on a
+    shared network, or home replicas and stand-ins -- and captures the transient moment with `cap` so
+    the checks assert an invariant rather than racing the partition.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-quorum-overlap
+      title: "Force the overlap, then prove it held"
+      goal: |
+        The setup has built a network `qxnet` with three key-value replicas `qr1`, `qr2`, `qr3` (each a
+        socat server storing `version value`, all at `0 _`) and a coordinator `qcoord`. The evidence file
+        is fresh.
+
+        Run a Dynamo-style quorum with N = 3, W = 2, R = 2, and capture enough to prove the overlap did
+        its job.
+
+        1. Partition `qcoord` away from `qr3` with `netsim partition`, so `qr3` will miss the write.
+        2. Write version `5` value `pear` to all three replicas, requiring W = 2. For each replica,
+           capture `cap wack r=<name> ok=1` when it acknowledges and `cap wack r=<name> ok=0` when it does
+           not.
+        3. Heal the partition with `netsim heal`.
+        4. Do a quorum read with R = 2: ask the replicas in the order `qr1 qr2 qr3`, stop after two
+           answer, and keep the highest version seen. Capture `cap qread ver=<highest> n=<answers>`.
+
+        The write quorum, not any one replica, is what makes the read correct, so capture each replica''s
+        acknowledgement and the read''s winning version rather than asserting on timing.
+      hints:
+        - "`netsim partition qcoord qr3` cuts just that one link; `qr1` and `qr2` stay reachable."
+        - "A write to one replica: `docker exec qcoord sh -c \"echo 'W 5 pear' | timeout 3 socat -t1 - TCP:qr1:9000\"` exits zero on an ack."
+        - "A read: `docker exec qcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:qr1:9000'` prints `version value`; the version is the first field. Capture with `cap wack r=qr3 ok=0` and `cap qread ver=5 n=2`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f qr1 qr2 qr3 qcoord >/dev/null 2>&1
+        docker network rm qxnet >/dev/null 2>&1
+        cat > /tmp/qkv.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        case "$1" in
+          R) cat /tmp/kv 2>/dev/null || echo "0 _" ;;
+          W) ver=$2; shift 2; val=$*
+             cur=$(cut -d' ' -f1 /tmp/kv 2>/dev/null); cur=${cur:-0}
+             [ "$ver" -ge "$cur" ] && echo "$ver $val" > /tmp/kv
+             echo "ACK $(cat /tmp/kv)" ;;
+        esac
+        EOF
+        chmod +x /tmp/qkv.sh
+        docker network create qxnet >/dev/null
+        for r in qr1 qr2 qr3; do
+          docker run -d --name $r --network qxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/qkv.sh $r:/kv.sh
+          docker exec $r sh -c 'echo "0 _" > /tmp/kv'
+          docker exec -d $r socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv.sh
+        done
+        docker run -d --name qcoord --network qxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for "docker exec qcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:qr1:9000'" --timeout 30
+      checks:
+        - name: "the write reached a W = 2 quorum: qr1 and qr2 acked"
+          run: assert-evidence wack --where r=qr1 >/dev/null && assert-evidence wack --where ok=1 --min 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the partitioned replica qr3 did not ack the write"
+          run: assert-evidence wack --where r=qr3 >/dev/null && assert-evidence wack --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the quorum read returned the latest version despite a stale replica"
+          run: assert-evidence qread --where ver=5 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "qr1 and qr2 really hold version 5 now"
+          run: docker exec qcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:qr1:9000' | cut -d' ' -f1
+          expect: "5"
+          within: 15
+      solution: |
+        netsim partition qcoord qr3
+        for r in qr1 qr2 qr3; do
+          if docker exec qcoord sh -c "echo 'W 5 pear' | timeout 3 socat -t1 - TCP:$r:9000" >/dev/null 2>&1; then
+            cap wack r=$r ok=1
+          else
+            cap wack r=$r ok=0
+          fi
+        done
+        netsim heal qcoord qr3
+        got=0; best=-1
+        for r in qr1 qr2 qr3; do
+          [ "$got" -ge 2 ] && break
+          resp=$(docker exec qcoord sh -c "echo R | timeout 3 socat -t1 - TCP:$r:9000" 2>/dev/null) || continue
+          got=$((got+1)); v=${resp%% *}
+          [ "$v" -gt "$best" ] && best=$v
+        done
+        cap qread ver=$best n=$got
+
+    - id: p-read-repair
+      title: "Repair a stale replica on the read path"
+      goal: |
+        The setup has built a network `rxnet` with three replicas `rr1`, `rr2`, `rr3` and a coordinator
+        `rcoord`, and left them divergent: `rr1` and `rr2` hold version `8` value `maple`, while `rr3`
+        missed the write and still holds version `2` value `birch`. The evidence file is fresh.
+
+        Repair `rr3` the way a quorum read does, as a side effect of reading.
+
+        1. Capture `rr3`''s stale state first: read it and `cap before replica=rr3 ver=<version>`.
+        2. Do a quorum read with R = 3: read all three, find the highest version, and write that version
+           and value back to every replica whose version is lower (that is `rr3`). Capture the winning
+           version as `cap winner ver=<highest>`.
+        3. Read `rr3` again and `cap after replica=rr3 ver=<version>`.
+
+        The repair must travel over the network to `rr3`, and the check cares that `rr3` converged, so
+        capture the before and after versions rather than any timing.
+      hints:
+        - "Read each replica into a variable: `resp=$(docker exec rcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:rr3:9000')`; the version is `${resp%% *}` and the value is `${resp#* }`."
+        - "The write-back is an ordinary write: `docker exec rcoord sh -c \"echo 'W 8 maple' | timeout 3 socat -t1 - TCP:rr3:9000\"`."
+        - "Only write back to a replica whose version is below the winning version, so a current replica is left untouched."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f rr1 rr2 rr3 rcoord >/dev/null 2>&1
+        docker network rm rxnet >/dev/null 2>&1
+        cat > /tmp/rkv.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        case "$1" in
+          R) cat /tmp/kv 2>/dev/null || echo "0 _" ;;
+          W) ver=$2; shift 2; val=$*
+             cur=$(cut -d' ' -f1 /tmp/kv 2>/dev/null); cur=${cur:-0}
+             [ "$ver" -ge "$cur" ] && echo "$ver $val" > /tmp/kv
+             echo "ACK $(cat /tmp/kv)" ;;
+        esac
+        EOF
+        chmod +x /tmp/rkv.sh
+        docker network create rxnet >/dev/null
+        for r in rr1 rr2 rr3; do
+          docker run -d --name $r --network rxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/rkv.sh $r:/kv.sh
+          docker exec $r sh -c 'echo "0 _" > /tmp/kv'
+          docker exec -d $r socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv.sh
+        done
+        docker run -d --name rcoord --network rxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for "docker exec rcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:rr1:9000'" --timeout 30
+        docker exec rcoord sh -c "echo 'W 8 maple' | timeout 3 socat -t1 - TCP:rr1:9000" >/dev/null
+        docker exec rcoord sh -c "echo 'W 8 maple' | timeout 3 socat -t1 - TCP:rr2:9000" >/dev/null
+        docker exec rcoord sh -c "echo 'W 2 birch' | timeout 3 socat -t1 - TCP:rr3:9000" >/dev/null
+      checks:
+        - name: "rr3 was stale at version 2 before the read"
+          run: assert-evidence before --where replica=rr3 >/dev/null && assert-evidence before --where ver=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the quorum read picked version 8 as the winner"
+          run: assert-evidence winner --where ver=8 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "rr3 is current at version 8 after read repair"
+          run: assert-evidence after --where replica=rr3 >/dev/null && assert-evidence after --where ver=8 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "rr3 really holds maple now"
+          run: docker exec rcoord sh -c 'echo R | timeout 3 socat -t1 - TCP:rr3:9000'
+          expect: "8 maple"
+          within: 15
+      solution: |
+        resp=$(docker exec rcoord sh -c "echo R | timeout 3 socat -t1 - TCP:rr3:9000" 2>/dev/null)
+        cap before replica=rr3 ver=${resp%% *}
+        best=-1; bestval=""
+        for r in rr1 rr2 rr3; do
+          resp=$(docker exec rcoord sh -c "echo R | timeout 3 socat -t1 - TCP:$r:9000" 2>/dev/null)
+          eval "v_$r=\"$resp\""; v=${resp%% *}
+          [ "$v" -gt "$best" ] && { best=$v; bestval=${resp#* }; }
+        done
+        cap winner ver=$best
+        for r in rr1 rr2 rr3; do
+          eval "resp=\$v_$r"; v=${resp%% *}
+          [ "$v" -lt "$best" ] && docker exec rcoord sh -c "echo 'W $best $bestval' | timeout 3 socat -t1 - TCP:$r:9000" >/dev/null
+        done
+        resp=$(docker exec rcoord sh -c "echo R | timeout 3 socat -t1 - TCP:rr3:9000" 2>/dev/null)
+        cap after replica=rr3 ver=${resp%% *}
+
+    - id: p-sloppy-handoff
+      title: "Keep writing through a partition, then hand off"
+      goal: |
+        The setup has built a network `sxnet` with three home replicas `sh1`, `sh2`, `sh3` for a key
+        (N = 3, W = 2), two stand-in nodes `ss1`, `ss2`, and a coordinator `scoord`. Every node is a
+        key-value server that also stores a hint with `H target ver val`, returns it with `G`, and clears
+        it with `C`. A partition has cut `scoord` from `sh2` and `sh3`; only `sh1` is reachable among the
+        home replicas. The evidence file is fresh.
+
+        Keep the write available with a sloppy quorum, then heal it with hinted handoff.
+
+        1. Try a strict W = 2 write of version `6` value `cart` to the home replicas `sh1 sh2 sh3`. It can
+           only reach `sh1`. Capture `cap strict acks=<n> ok=0` (it fails, so `ok=0`).
+        2. Do a sloppy write: write `6 cart` to `sh1` (reachable home) and to stand-in `ss1`, and store a
+           hint on `ss1` with `H sh2 6 cart`. Capture `cap sloppy acks=2 ok=1` once two nodes acked.
+        3. Heal the partition (`netsim heal scoord sh2` and `netsim heal scoord sh3`).
+        4. Run hinted handoff from `ss1`: read its hint with `G`, write the value to the named home node
+           (`sh2`), and clear the hint with `C`. Capture `cap handoff target=sh2 ver=6`.
+
+        The sloppy write and the handoff both travel over the container network, so capture the outcomes
+        rather than any timing.
+      hints:
+        - "The strict write reaches only `sh1`; count the acks and you get 1, below W = 2."
+        - "Store the hint with `docker exec scoord sh -c \"echo 'H sh2 6 cart' | timeout 3 socat -t1 - TCP:ss1:9000\"`, and read it back with `echo G | ... TCP:ss1:9000`."
+        - "Handoff is an ordinary write to the target home node followed by `echo C | ... TCP:ss1:9000` to clear the hint."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f sh1 sh2 sh3 ss1 ss2 scoord >/dev/null 2>&1
+        docker network rm sxnet >/dev/null 2>&1
+        cat > /tmp/skv.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        case "$1" in
+          R) cat /tmp/kv 2>/dev/null || echo "0 _" ;;
+          W) ver=$2; shift 2; val=$*
+             cur=$(cut -d' ' -f1 /tmp/kv 2>/dev/null); cur=${cur:-0}
+             [ "$ver" -ge "$cur" ] && echo "$ver $val" > /tmp/kv
+             echo "ACK $(cat /tmp/kv)" ;;
+          H) tgt=$2; ver=$3; shift 3; val=$*
+             echo "$tgt $ver $val" > /tmp/hint
+             echo "HINTED $tgt $ver $val" ;;
+          G) cat /tmp/hint 2>/dev/null || echo "none" ;;
+          C) rm -f /tmp/hint; echo "CLEARED" ;;
+        esac
+        EOF
+        chmod +x /tmp/skv.sh
+        docker network create sxnet >/dev/null
+        for n in sh1 sh2 sh3 ss1 ss2; do
+          docker run -d --name $n --network sxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/skv.sh $n:/kv.sh
+          docker exec $n sh -c 'echo "0 _" > /tmp/kv'
+          docker exec -d $n socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv.sh
+        done
+        docker run -d --name scoord --network sxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for "docker exec scoord sh -c 'echo R | timeout 3 socat -t1 - TCP:sh1:9000'" --timeout 30
+        netsim partition scoord sh2
+        netsim partition scoord sh3
+      checks:
+        - name: "the strict write failed with only one ack"
+          run: assert-evidence strict --where ok=0 >/dev/null && assert-evidence strict --where acks=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the sloppy write succeeded with two acks"
+          run: assert-evidence sloppy --where ok=1 >/dev/null && assert-evidence sloppy --where acks=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "hinted handoff delivered the write to home replica sh2"
+          run: assert-evidence handoff --where target=sh2 >/dev/null && assert-evidence handoff --where ver=6 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "sh2 now holds the handed-off write"
+          run: docker exec scoord sh -c 'echo R | timeout 3 socat -t1 - TCP:sh2:9000'
+          expect: "6 cart"
+          within: 15
+        - name: "ss1's hint was cleared after handoff"
+          run: docker exec scoord sh -c 'echo G | timeout 3 socat -t1 - TCP:ss1:9000'
+          expect: "none"
+          within: 15
+      solution: |
+        acks=0
+        for h in sh1 sh2 sh3; do
+          docker exec scoord sh -c "echo 'W 6 cart' | timeout 3 socat -t1 - TCP:$h:9000" >/dev/null 2>&1 && acks=$((acks+1))
+        done
+        cap strict acks=$acks ok=0
+        acks=0
+        docker exec scoord sh -c "echo 'W 6 cart' | timeout 3 socat -t1 - TCP:sh1:9000" >/dev/null 2>&1 && acks=$((acks+1))
+        docker exec scoord sh -c "echo 'W 6 cart' | timeout 3 socat -t1 - TCP:ss1:9000" >/dev/null 2>&1 && acks=$((acks+1))
+        docker exec scoord sh -c "echo 'H sh2 6 cart' | timeout 3 socat -t1 - TCP:ss1:9000" >/dev/null
+        cap sloppy acks=$acks ok=1
+        netsim heal scoord sh2
+        netsim heal scoord sh3
+        hint=$(docker exec scoord sh -c "echo G | timeout 3 socat -t1 - TCP:ss1:9000" 2>/dev/null)
+        set -- $hint; tgt=$1; ver=$2; shift 2; val=$*
+        docker exec scoord sh -c "echo 'W $ver $val' | timeout 3 socat -t1 - TCP:$tgt:9000" >/dev/null
+        docker exec scoord sh -c "echo C | timeout 3 socat -t1 - TCP:ss1:9000" >/dev/null
+        cap handoff target=$tgt ver=$ver

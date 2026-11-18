@@ -1,0 +1,497 @@
+id: sync-vs-async-contracts-exam
+title: "[[sync-vs-async-contracts]] exam: Sync vs async contracts"
+intro: |
+  This module's lessons contrast REST and gRPC for a synchronous contract, replace a blocking call with
+  an event the caller does not wait on, and reduce the sync-or-async choice to a short sequence of
+  questions driven by latency, coupling and failure needs. The practical part encodes one message on both
+  wires, keeps a producer working while its consumer is down, and watches a partition fail a synchronous
+  call while an asynchronous publish survives.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-synchronous
+    question: 'What makes a REST or gRPC call synchronous, and why does it matter for the caller?'
+    options:
+      - text: 'The caller blocks after sending the request and makes no further progress until the reply arrives or a timeout fires, so the callee''s availability and latency become the caller''s'
+        correct: true
+      - 'The call is encrypted, so it must complete before the connection closes'
+      - 'The request and reply use the same TCP connection, which forces them to happen in order'
+      - 'Synchronous means the two services share a clock and must agree on the time'
+    explain: 'Synchronous request-response means the caller needs the result to continue, so it waits -- doing nothing useful -- until the reply or a timeout. The consequence is coupling in time: if the callee is slow the caller is slow, if the callee is down the caller''s request fails. That is correct when the answer is genuinely needed to proceed.'
+
+  - id: e-rest-selfdescribing
+    question: 'Why is JSON over REST called self-describing, and what does that buy and cost versus a protobuf wire?'
+    options:
+      - text: 'Every value carries its field name, so a client needs no shared schema to read it -- buying loose coupling and debuggability, costing a bulkier wire that repeats the names on every message'
+        correct: true
+      - 'JSON includes a formal schema in every response, which protobuf omits to save space'
+      - 'JSON is self-describing because it is compressed, so it is both smaller and readable'
+      - 'It means JSON validates itself, so a malformed field is rejected before it is sent'
+    explain: 'Self-describing means the keys travel with the values, so anyone can read a JSON body without a compiled contract -- REST''s loose coupling and its curl-and-read debuggability. The cost is on the wire: the field names repeat in every message, which is why the same small message is 21 JSON bytes and 7 protobuf bytes.'
+
+  - id: e-grpc-contract-first
+    question: 'How does gRPC turn the agreement between two services around compared with REST?'
+    options:
+      - text: 'You write the contract in a .proto first and compile it into typed client and server stubs, so the contract is enforced by the compiler on both ends at build time'
+        correct: true
+      - 'It negotiates the schema at runtime on the first call and caches it'
+      - 'It sends the field names with every message like REST but compresses them'
+      - 'It requires no contract at all, since both sides are written by the same team'
+    explain: 'gRPC agrees strictly, in a shared file, at build time: you define the methods and message types in a .proto, run protoc to generate stubs, and a client that asks for a field the schema does not define will not build. REST agrees loosely, in prose, at runtime; everything else follows from that one difference.'
+
+  - id: e-wire-size
+    question: 'The same message is 21 bytes as JSON and 7 bytes as protobuf. What is the difference, and what does it imply?'
+    options:
+      - text: 'The difference is the field names and punctuation JSON repeats every message and protobuf never sends because both sides hold the schema -- so protobuf''s compactness is literally the coupling you accepted at build time'
+        correct: true
+      - 'Protobuf compresses the data with a general-purpose algorithm, which JSON lacks'
+      - 'JSON stores numbers as text and protobuf stores them as 64-bit floats, which are smaller'
+      - 'The difference is random framing overhead and means nothing about coupling'
+    explain: 'JSON carries field names like "id" and "name" plus punctuation on every message; protobuf sends a tiny tag number and the value because both ends already know the .proto. The 7 bytes cannot be read without the schema, so the compactness is the coupling -- you traded self-description for a shared build-time contract.'
+
+  - id: e-rest-evolve
+    question: 'How does a REST contract evolve without a flag day, and what still breaks a client?'
+    options:
+      - text: 'Add fields and endpoints -- old clients ignore unknown keys -- but renaming a field a client reads, removing one, or changing its type or meaning breaks it, and nothing catches that until production'
+        correct: true
+      - 'Any change is safe, because JSON parsers tolerate everything'
+      - 'You must version the whole API on every change, even adding a field'
+      - 'Removing a field is safe as long as you add a new one at the same time'
+    explain: 'REST evolves by adding, never repurposing. The parser''s tolerance of unknown keys protects additions only. A rename, a removal, or a type or meaning change crosses the boundary and breaks callers, and because the contract lives in documentation rather than a compiled file, nothing catches it until a request fails in production.'
+
+  - id: e-grpc-evolve
+    question: 'You maintain a gRPC service and need to retire a field. What rule keeps old clients safe?'
+    options:
+      - text: 'Never reuse that field''s tag number for a new meaning -- mark it reserved -- because the tag, not the name, is the wire identity'
+        correct: true
+      - 'Rename the field, since renaming is what breaks a protobuf client'
+      - 'Delete the field from the .proto and rebuild; proto3 handles the rest automatically'
+      - 'Change the field''s type to bytes so old clients can still parse it'
+    explain: 'In protobuf the tag numbers go on the wire, so names are free to change and tags are not. Reuse a retired tag for a new field and an old client still sending the old meaning has it silently reinterpreted -- corruption the compiler cannot catch. Marking the tag reserved prevents anyone reusing it.'
+
+  - id: e-field-tags
+    question: 'In the protobuf message `Item { int32 id = 1; string name = 2; }`, what do the numbers after each field do?'
+    options:
+      - text: 'They are the field tags, and they -- not the names -- are what go on the wire, so a reader needs the .proto to know that tag 1 means id'
+        correct: true
+      - 'They are default values the fields take when omitted'
+      - 'They set the maximum length in bytes each field may carry'
+      - 'They are the order in which fields must appear or the message is rejected'
+    explain: 'The tag numbers are the wire identity of each field. On the wire, protobuf sends the tag and the value, not the human name, which is why the message is so compact and why renaming a field is free but reusing a tag is dangerous. Without the .proto, byte 07 under tag 1 is just a number with no meaning.'
+
+  - id: e-grpc-reach
+    question: 'What do you give up by choosing gRPC over REST?'
+    options:
+      - text: 'Reach and looseness: a browser cannot speak raw gRPC without a proxy, you cannot curl and read a binary frame, and both sides depend on the shared compiled .proto'
+        correct: true
+      - 'Nothing; gRPC is strictly better than REST in every dimension'
+      - 'Type safety, because gRPC contracts are not checked by the compiler'
+      - 'Speed, because the binary wire is slower to parse than JSON text'
+    explain: 'The tight, typed, compact contract that catches a rename at build time is the same contract that binds both sides to the shared .proto and cannot be called from a browser or read with curl. gRPC wins for internal, high-volume, both-ends-yours traffic; REST wins where reach, debuggability and loose evolution matter.'
+
+  - id: e-pick-rest-public
+    question: 'A public API that outside developers, mobile apps and browsers will call, where you want human-readable responses and independent evolution without a shared build step. REST or gRPC, and why?'
+    options:
+      - text: 'REST: browsers cannot speak raw gRPC without a proxy, JSON is human-readable for debugging and support, and REST''s loose coupling lets the sides evolve by adding fields without sharing a compiled .proto'
+        correct: true
+      - 'gRPC, because its binary wire is smaller and that matters most for a public API'
+      - 'gRPC, because a shared .proto makes third-party integration easier'
+      - 'Either is equally good; the audience does not affect the choice'
+    explain: 'Three forces point at REST: the audience includes browsers, which need a proxy for gRPC while every HTTP client speaks REST; you want readable responses, which is JSON''s self-describing nature; and you want loose, independent evolution, which is REST''s add-fields-old-clients-ignore-them. gRPC would be right for internal, latency-sensitive, both-ends-yours traffic.'
+
+  - id: e-temporal-coupling
+    question: 'What is the temporal coupling in a synchronous order-to-email call, and how does publishing an event remove it?'
+    options:
+      - text: 'The order cannot be accepted unless email is up and answering at that instant; publishing an event lets the order service finish as soon as the broker stores it, so email''s availability no longer gates the order'
+        correct: true
+      - 'The two services must share a clock; the event synchronises their clocks'
+      - 'The call is slow because email is slow; the event makes the network faster'
+      - 'The order service holds a lock while calling email; the event releases it sooner'
+    explain: 'Temporal coupling means the caller''s success depends on the callee being available at the moment of the call, so an email outage becomes an ordering outage. Turning it into an OrderPlaced event the order service publishes and does not wait on breaks that dependency: the order is accepted when the broker durably stores the event, and email reacts whenever it can.'
+
+  - id: e-three-couplings
+    question: 'Beyond no longer waiting, which coupling does publishing to a topic -- rather than calling the consumer directly -- also remove?'
+    options:
+      - text: 'The producer no longer needs to know the consumer''s address or even that it exists, so new consumers can subscribe without the producer changing a line'
+        correct: true
+      - 'The producer no longer needs to serialise its messages, because topics are schemaless'
+      - 'The producer no longer needs the network, because the broker is in-process'
+      - 'The producer no longer needs to handle errors, because topics cannot fail'
+    explain: 'A direct call names the callee -- its address and its very existence are baked into the caller. Publishing to a topic inverts that: the producer announces OrderPlaced to the broker and does not know who consumes it, so a shipping service and an analytics pipeline can subscribe later with no change to the order service. That is a different coupling from the temporal one, removed by the same move.'
+
+  - id: e-fan-out
+    question: 'Why is asynchronous publishing the natural shape when several services need to react to the same thing happening?'
+    options:
+      - text: 'The producer publishes one event to a topic and any number of consumers subscribe independently, so adding a fourth consumer later costs the producer nothing'
+        correct: true
+      - 'Because topics guarantee each event is delivered to exactly one consumer'
+      - 'Because synchronous calls cannot be made to more than one service at a time'
+      - 'Because the broker merges the consumers into a single downstream service'
+    explain: 'One OrderPlaced event can feed a search index, a billing service and an analytics pipeline, each subscribing on its own and tracking its own position. The producer never names them, so fan-out is free and extensible. Three synchronous calls would instead couple the producer to three addresses and three availabilities and still not give clean fan-out.'
+
+  - id: e-consumer-down-orders-flow
+    question: 'With the email service stopped, the order service publishes three OrderPlaced events and every one succeeds. Why?'
+    options:
+      - text: 'The order service only ever talks to the broker, which is up; the events sit durably in the log waiting for email, so the consumer being down does not stop the producer'
+        correct: true
+      - 'The broker forwards the events to a backup email service automatically'
+      - 'The events are discarded because no consumer is listening, which counts as success'
+      - 'The order service detects email is down and sends the emails itself'
+    explain: 'The producer''s only dependency is the broker, not the consumer. Each XADD that returns an id is an accepted order, and the events are durably stored even though nothing has consumed them yet. In the synchronous world an email outage was an ordering outage; here it is nothing, because the order never depended on email.'
+
+  - id: e-backlog-drains
+    question: 'When the email service comes back, it reads everything that arrived while it was gone, in order, from where it left off. What makes that possible?'
+    options:
+      - text: 'A consumer group tracks how far this subscriber has read, independently of the messages still in the log, so the restarted consumer resumes from its own offset'
+        correct: true
+      - 'The broker re-sends every message from the beginning on every reconnect'
+      - 'The consumer guesses which messages it missed from their timestamps'
+      - 'The producer re-publishes the events once it notices the consumer is back'
+    explain: 'The email service registered interest by creating a consumer group on the orders stream, and the group remembers its position. When the consumer returns it asks for new messages and gets the backlog from its last read, late but not lost. That durable, position-tracked log is what lets the reaction happen on the consumer''s schedule.'
+
+  - id: e-eventual-consistency
+    question: 'What does eventual consistency mean for the order-to-email interaction, and where is it the wrong model?'
+    options:
+      - text: 'The confirmation is sent soon, not when the order is accepted, so there is a window where the order exists and the email does not -- fine for a confirmation, wrong for "the balance must show before the page loads"'
+        correct: true
+      - 'It means the broker occasionally loses messages, which is acceptable for email'
+      - 'It means the order and the email are always consistent, just slowly'
+      - 'It means the consumer must poll the producer until they agree'
+    explain: 'Async moves the work off the critical path, so for a brief window the cause has happened and the effect has not. That is obviously fine for a confirmation email. It is wrong when a user must see the result as already-applied on their next request -- there no amount of messaging makes an asynchronous effect appear synchronously, and you need the synchronous result or read-your-writes.'
+
+  - id: e-broker-cost
+    question: 'Replacing a synchronous call with an event adds a broker. What cost is that, honestly stated?'
+    options:
+      - text: 'A stateful, must-not-lose-data component on the critical path that needs capacity planning, monitoring and a retention policy -- and if it loses a message, the event is gone silently because nobody was waiting'
+        correct: true
+      - 'None; a broker is fire-and-forget infrastructure you install once and forget'
+      - 'Only a small amount of extra latency and nothing operational'
+      - 'A second database that automatically replicates the producer''s data'
+    explain: 'The broker is now on the path of every decoupled interaction and it holds state you cannot lose. It needs capacity, monitoring, a retention policy and a durability story, and a lost message disappears with no caller to notice -- which is why the producer should consider an event published only once the broker has durably accepted it.'
+
+  - id: e-delivery-idempotency
+    question: 'Brokers usually give at-least-once delivery rather than clean exactly-once. What does that force on the consumer?'
+    options:
+      - text: 'The consumer must be idempotent -- key its effect on the order id and record what it has handled -- so a redelivered OrderPlaced does not send a second email'
+        correct: true
+      - 'The consumer must acknowledge each message twice to confirm it'
+      - 'The consumer must reject any message it has not seen before'
+      - 'Nothing; at-least-once means every message arrives exactly once in practice'
+    explain: 'At-least-once means the same OrderPlaced can arrive twice after a redelivery or a restart. A consumer that sends an email per delivery sends duplicates, so idempotency becomes the consumer''s job: key the effect on the order id and make a repeat delivery a no-op. It is a design requirement, not an afterthought.'
+
+  - id: e-ordering
+    question: 'What ordering guarantee does the broker give, and what can go wrong because of it?'
+    options:
+      - text: 'Events are ordered within a partition, not globally, so if OrderPlaced and OrderCancelled for the same order land on different partitions the consumer can see the cancel before the place'
+        correct: true
+      - 'All events are globally ordered, so cross-entity order is always preserved'
+      - 'Events have no order at all, so the consumer must sort them itself'
+      - 'Ordering is guaranteed only if there is exactly one consumer'
+    explain: 'Messaging orders events within a partition, not across the whole stream. If two related events for the same entity can be routed to different partitions, their relative order is not guaranteed, and a consumer may process them out of order. Keeping an entity''s events on one partition is how you preserve the order that matters.'
+
+  - id: e-failures-far-away
+    question: 'How does the failure story of an async consumer differ from a synchronous call, and why is it harder?'
+    options:
+      - text: 'A synchronous call fails right there with an error the caller sees; an async consumer that chokes on a message fails in the consumer, long after the producer moved on, with only a stuck offset and growing lag to tell you'
+        correct: true
+      - 'Async consumers never fail, so there is no failure story to debug'
+      - 'Async failures are easier because the broker emails you the stack trace'
+      - 'Both fail identically, so the debugging effort is the same'
+    explain: 'When a synchronous call fails, the caller gets the error on the spot. When an async consumer fails, the producer already succeeded and moved on, so the failure surfaces far from its cause -- a growing consumer lag and a stuck offset rather than an exception at the call site. The decoupling that removed the temporal coupling also detached the failure from where it happened.'
+
+  - id: e-first-question
+    question: 'What is the first question to ask when choosing between a synchronous call and an asynchronous event, and why does it come first?'
+    options:
+      - text: 'Does the caller need the result to continue its own work -- a yes forces synchronous, because the answer is the reply and deferring it only hides the wait somewhere worse'
+        correct: true
+      - 'Is the broker already installed -- a yes makes async cheaper, so prefer it'
+      - 'How large is the message -- large messages must be asynchronous'
+      - 'Which protocol is the team most familiar with'
+    explain: 'If the caller genuinely needs the result to proceed, the interaction is synchronous and the other questions are moot. A checkout that must show a price cannot be made async without blocking on an event round trip anyway or rendering without the price and patching it in -- both worse. Only when the caller needs nothing back do availability and fan-out get to decide.'
+
+  - id: e-secondary-questions
+    question: 'The caller does not need the result to continue. Which two questions then decide whether to go async?'
+    options:
+      - text: 'Can the interaction tolerate the callee being unavailable right now, and does more than one party care -- a yes to either pulls hard toward async'
+        correct: true
+      - 'Is the message JSON or binary, and is the network fast enough'
+      - 'Is the callee written in the same language, and does it have a database'
+      - 'Will the call happen more than once per second, and is it idempotent'
+    explain: 'When the caller needs nothing back, async is on the table and two questions settle it. If the callee being down must not stop the caller, you need the event to wait in a broker rather than the call to fail. If several consumers care now or later, a topic lets them subscribe without the producer knowing them. A no to both is a fire-and-forget that usually goes to a direct call, the lesser machinery.'
+
+  - id: e-three-forces
+    question: 'Which three forces underlie the sync-or-async choice?'
+    options:
+      - text: 'Latency budget, affordable coupling, and required failure behaviour'
+        correct: true
+      - 'Message size, programming language, and team seniority'
+      - 'CPU cost, disk cost, and memory cost'
+      - 'Encryption, authentication, and compression'
+    explain: 'A synchronous call spends the callee''s latency inside the caller''s response time and couples the caller to the callee''s address, availability and latency; async trades that for coupling to a broker and an event schema, and defers the work. What must happen on an unreachable dependency -- fail loud now, or accept and apply later -- is the failure behaviour you choose. Those three forces are what the quick questions stand on.'
+
+  - id: e-failure-is-input
+    question: 'A partition cuts a caller from a synchronous service while a broker stays reachable; the sync call fails and an async publish succeeds. What is the right lesson?'
+    options:
+      - text: 'Failure behaviour is a design input -- pick the shape whose failure is the one you want; a synchronous failure is correct when proceeding without the answer would be wrong'
+        correct: true
+      - 'Async is strictly more reliable, so every interaction should be async'
+      - 'The synchronous service has a bug, since a correct service would not fail under a partition'
+      - 'The broker got lucky; under a different partition the async publish would fail identically'
+    explain: 'Both shapes behaved correctly. The sync call failed because the caller needed the answer and could not get it -- and if proceeding without it would be wrong, failing loudly now is what you want. The async publish survived because it needed only the reachable broker. The point is not that one is better; failure behaviour is something you choose by picking the shape.'
+
+  - id: e-latency-chain
+    question: 'Service A synchronously calls B, which synchronously calls C. How does that affect A''s response time, and when can async help?'
+    options:
+      - text: 'A waits for the sum of B''s and C''s latency on the critical path; async helps only for work whose result A does not need in its reply, by moving it off that path'
+        correct: true
+      - 'A waits only for B, because C is B''s problem, not A''s'
+      - 'Async always halves the latency by running B and C in parallel'
+      - 'Latency is unaffected by call shape; only the network determines it'
+    explain: 'Synchronous calls add their latencies along the chain: A''s response time includes B''s, which includes C''s, so A waits for the whole sum and inherits every hop''s tail. You can take work off that path by making it asynchronous, but only when A does not need that work''s result in its own reply. Required work stays on the path; the lever there is a faster callee or parallel independent calls.'
+
+  - id: e-cmd-json-size
+    kind: command
+    question: 'Measure the byte size of the REST JSON form of the message -- print `{"id":7,"name":"ada"}` with no trailing newline and count the bytes.'
+    accept:
+      - 'printf ''{"id":7,"name":"ada"}'' | wc -c'
+    pattern: '^printf ''\{"id":7,"name":"ada"\}'' \| wc -c$'
+    explain: 'printf writes exactly what you give it with no newline, and wc -c counts the bytes; the self-describing JSON is 21 bytes because it carries the field names.'
+
+  - id: e-cmd-pb-size
+    kind: command
+    question: 'Measure the byte size of the gRPC protobuf wire form of the same message -- print the octal bytes `\010\007\022\003ada` and count them.'
+    accept:
+      - 'printf ''\010\007\022\003ada'' | wc -c'
+    pattern: '^printf ''\\010\\007\\022\\003ada'' \| wc -c$'
+    explain: 'The four tag/length bytes plus the three letters of ada are 7 bytes, because the schema is held on both sides and the field names never go on the wire.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `shop` that the broker and the order and email services share.'
+    accept:
+      - docker network create shop
+    pattern: '^docker network create shop$'
+    explain: 'The broker and both services sit on one user-defined network so the services reach the broker by the name broker.'
+
+  - id: e-cmd-run-broker
+    kind: command
+    question: 'Start the message broker in the background, named `broker`, attached to `shop`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name broker --network shop redis:7-alpine
+    pattern: '^docker run -d --name broker --network shop redis:7-alpine$'
+    explain: 'The broker is a durable Redis stream the order service writes to and the email service reads from; -d detaches so the server runs in the background.'
+
+  - id: e-cmd-wait-broker
+    kind: command
+    question: 'Wait up to 30 seconds for the broker to answer PING from `order-svc`, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec order-svc redis-cli -h broker PING" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec order-svc redis-cli -h broker PING"'
+    pattern: '^wait-for ("docker exec order-svc redis-cli -h broker PING" --timeout 30|--timeout 30 "docker exec order-svc redis-cli -h broker PING")$'
+    explain: 'A fixed sleep bets on how fast Redis starts; wait-for polls PING and fails loudly if the broker never answers.'
+
+  - id: e-cmd-stop-email
+    kind: command
+    question: 'Take the email consumer down so it is not reading the stream.'
+    accept:
+      - docker stop email-svc
+    pattern: '^docker stop email-svc$'
+    explain: 'Stopping the consumer leaves the broker and order service up, so the producer keeps publishing while the events wait durably for the consumer to return.'
+
+  - id: e-cmd-publish-order
+    kind: command
+    question: 'From `order-svc`, publish an OrderPlaced event with id `o1` to the `orders` stream on the broker, letting Redis assign the entry id.'
+    accept:
+      - "docker exec order-svc redis-cli -h broker XADD orders '*' type OrderPlaced id o1"
+    pattern: "^docker exec order-svc redis-cli -h broker XADD orders '\\*' type OrderPlaced id o1$"
+    explain: 'XADD with * lets the broker assign the entry id and returns it; a returned id means the order was durably accepted, independently of whether any consumer is up.'
+
+  - id: e-cmd-xlen
+    kind: command
+    question: 'From the broker, print how many entries the `orders` stream holds.'
+    accept:
+      - docker exec broker redis-cli XLEN orders
+    pattern: '^docker exec broker redis-cli XLEN orders$'
+    explain: 'XLEN counts the durable entries in the log, which is how you confirm the events the producer published are waiting even while the consumer is down.'
+
+  - id: e-cmd-xreadgroup
+    kind: command
+    question: 'From `email-svc`, drain up to 100 new messages from the `orders` stream for consumer group `email` as worker `worker`.'
+    accept:
+      - "docker exec email-svc redis-cli -h broker XREADGROUP GROUP email worker COUNT 100 STREAMS orders '>'"
+    pattern: "^docker exec email-svc redis-cli -h broker XREADGROUP GROUP email worker COUNT 100 STREAMS orders '>'$"
+    explain: 'XREADGROUP with > reads messages never delivered to this group, so the restarted consumer resumes from its own offset and reads the backlog that arrived while it was gone.'
+
+  - id: e-cmd-netsim-partition
+    kind: command
+    question: 'Cut the network between `caller` and `svc` so the synchronous call cannot reach the service.'
+    accept:
+      - netsim partition caller svc
+    pattern: '^netsim partition caller svc$'
+    explain: 'The partition drops traffic both ways between just those two, leaving the broker reachable, so the synchronous call fails while the asynchronous publish still succeeds.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s own labs -- the two wire encodings, a broker with a producer
+    and consumer, or a caller that can reach both a synchronous service and an asynchronous broker -- and
+    captures the transient outcome with `cap` so the checks assert an invariant rather than racing a
+    restart or a partition.
+  setup: docker pull -q redis:7-alpine && docker pull -q alpine:3.21
+  tasks:
+    - id: p-encode-wires
+      title: "Encode one message on both wires"
+      goal: |
+        Work in `/home/learner/lab/exam-wire`. Encode the same logical message -- an item with `id` 7 and
+        `name` "ada" -- the way REST would send it (self-describing JSON) and the way gRPC would send it
+        (protobuf wire bytes), then prove the binary form is smaller because it omits the field names.
+
+        Write three files:
+
+        1. `json.bin`: the exact JSON object `{"id":7,"name":"ada"}` with no trailing newline.
+        2. `pb.bin`: the protobuf wire bytes for the same message -- field 1 (varint) is 7, field 2
+           (length-delimited) is the string `ada`. The bytes are, in octal, `\010 \007 \022 \003`
+           followed by `ada`.
+        3. `sizes.txt`: one line, `json|pb`, the byte count of each file separated by a pipe.
+
+        Use `printf` so nothing adds a trailing newline, and `wc -c` for the sizes.
+      folder: /home/learner/lab/exam-wire
+      hints:
+        - "`printf '{\"id\":7,\"name\":\"ada\"}' > json.bin` writes the whole first file with no newline."
+        - "In dash, use octal escapes, not \\x: `printf '\\010\\007\\022\\003ada' > pb.bin` writes the four tag/length/value bytes then the three letters."
+        - "`wc -c < file` prints just the number; put the two numbers in one line with a pipe between them."
+      setup: |
+        mkdir -p /home/learner/lab/exam-wire
+        rm -f /home/learner/lab/exam-wire/*.bin /home/learner/lab/exam-wire/*.txt
+      checks:
+        - name: "the JSON form is 21 self-describing bytes"
+          run: cd /home/learner/lab/exam-wire && wc -c < json.bin | tr -d ' '
+          expect: "21"
+        - name: "the protobuf form is 7 bytes"
+          run: cd /home/learner/lab/exam-wire && wc -c < pb.bin | tr -d ' '
+          expect: "7"
+        - name: "the binary wire is smaller than the text wire"
+          run: cd /home/learner/lab/exam-wire && test $(wc -c < pb.bin) -lt $(wc -c < json.bin) && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "sizes.txt records both counts"
+          run: cd /home/learner/lab/exam-wire && test -s sizes.txt && cat sizes.txt
+          expect: "21|7"
+      solution: |
+        cd /home/learner/lab/exam-wire
+        printf '{"id":7,"name":"ada"}' > json.bin
+        printf '\010\007\022\003ada' > pb.bin
+        printf '%s|%s\n' "$(wc -c < json.bin | tr -d ' ')" "$(wc -c < pb.bin | tr -d ' ')" > sizes.txt
+
+    - id: p-orders-survive
+      title: "Orders survive a dead consumer"
+      goal: |
+        The setup has built a broker `broker`, an `order-svc` and an `email-svc` on a network `shop`, with
+        an `orders` stream and a consumer group `email` already created, holding one warmup event. Show
+        that turning the consumer into an event lets the producer keep working while the consumer is down,
+        and lets the consumer catch up after.
+
+        1. Stop the `email-svc` container so the consumer is down.
+        2. From `order-svc`, publish three OrderPlaced events to the `orders` stream (ids `o1`, `o2`, `o3`),
+           each with `XADD orders '*' type OrderPlaced id <id>`. Each publish returns an id, which means the
+           order was accepted. Capture each as the event `order_accepted ok=1`.
+        3. Start `email-svc` again, wait for it to answer PING, and drain the group with
+           `XREADGROUP GROUP email worker COUNT 100 STREAMS orders '>'`. Count the OrderPlaced messages it
+           read and capture it as event `drained` with `n=<the count>`.
+
+        The producer never depended on the consumer, so all three orders are accepted while email is down
+        and all four events (warmup plus the three) are read on catch-up. Capture to evidence rather than
+        letting a check race the restart.
+      hints:
+        - "`docker stop email-svc` takes the consumer down; the broker and order-svc stay up, so publishing is unaffected."
+        - "Each XADD that returns an id is an accepted order: `docker exec order-svc redis-cli -h broker XADD orders '*' type OrderPlaced id o1 >/dev/null && cap order_accepted ok=1`."
+        - "After `docker start email-svc`, `wait-for \"docker exec email-svc redis-cli -h broker PING\" --timeout 30`, then read the group and `grep -c OrderPlaced` to count what it drained."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f broker order-svc email-svc >/dev/null 2>&1 || true
+        docker network rm shop >/dev/null 2>&1 || true
+        docker network create shop >/dev/null
+        docker run -d --name broker --network shop redis:7-alpine >/dev/null
+        docker run -d --name order-svc --network shop redis:7-alpine tail -f /dev/null >/dev/null
+        docker run -d --name email-svc --network shop redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec order-svc redis-cli -h broker PING" --timeout 30
+        docker exec broker redis-cli DEL orders >/dev/null
+        docker exec broker redis-cli XADD orders '*' type OrderPlaced id warmup >/dev/null
+        docker exec broker redis-cli XGROUP CREATE orders email 0 >/dev/null
+      checks:
+        - name: "three orders were accepted while the consumer was down"
+          run: assert-evidence order_accepted --where ok=1 --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "all four events reached the durable log"
+          run: docker exec broker redis-cli XLEN orders
+          expect: "4"
+          within: 15
+        - name: "the email service drained the whole backlog after it came back"
+          run: assert-evidence drained --where n=4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker stop email-svc
+        for id in o1 o2 o3; do
+          docker exec order-svc redis-cli -h broker XADD orders '*' type OrderPlaced id $id >/dev/null && cap order_accepted ok=1
+        done
+        docker start email-svc
+        wait-for "docker exec email-svc redis-cli -h broker PING" --timeout 30
+        n=$(docker exec email-svc redis-cli -h broker XREADGROUP GROUP email worker COUNT 100 STREAMS orders '>' | grep -c OrderPlaced)
+        cap drained n=$n
+
+    - id: p-one-partition-two-fates
+      title: "One partition, two fates"
+      goal: |
+        The setup has built a synchronous service `svc`, an asynchronous broker `broker`, and a `caller`
+        that can reach both, on a network `pick`. The `caller` and `svc` carry NET_ADMIN and iptables so
+        `netsim` can really cut the link between them. Reproduce the failure that drives the choice.
+
+        1. Cut the network between `caller` and `svc` only, with `netsim partition`, leaving `broker`
+           reachable.
+        2. From `caller`, make the synchronous call `wget -q -T 3 -O- http://svc/`. It will fail. Capture
+           event `sync_call` with `ok=0` on failure (`ok=1` if it unexpectedly succeeds).
+        3. From `caller`, make the asynchronous publish
+           `redis-cli -h broker XADD events '*' type Thing id t1`. It will succeed. Capture event
+           `async_pub` with `ok=1` on success (`ok=0` on failure).
+        4. Heal the network with `netsim heal`, wait for `svc` to answer again, and capture event
+           `recovered` with `ok=1` -- showing svc was never down, only partitioned.
+
+        The result each shape saw is transient, so capture it with `cap` rather than letting the checks
+        race the live network.
+      hints:
+        - "`netsim partition caller svc` cuts both directions between just those two; the broker is untouched."
+        - "`docker exec caller wget -q -T 3 -O- http://svc/ >/dev/null 2>&1 && cap sync_call ok=1 || cap sync_call ok=0` records whichever happened."
+        - "`docker exec caller redis-cli -h broker XADD events '*' type Thing id t1 >/dev/null 2>&1 && cap async_pub ok=1 || cap async_pub ok=0` for the publish; heal with `netsim heal caller svc` and wait for svc before `cap recovered ok=1`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f svc broker caller >/dev/null 2>&1 || true
+        docker network rm pick >/dev/null 2>&1 || true
+        docker network create pick >/dev/null
+        docker run -d --name svc --network pick --cap-add NET_ADMIN -w /www alpine:3.21 \
+          sh -c 'echo ok > index.html && apk add -q busybox-extras iproute2 iptables >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name broker --network pick redis:7-alpine >/dev/null
+        docker run -d --name caller --network pick --cap-add NET_ADMIN redis:7-alpine tail -f /dev/null >/dev/null
+        docker exec caller sh -c 'apk add -q iproute2 iptables >/dev/null 2>&1'
+        wait-for "docker exec caller redis-cli -h broker PING" --timeout 30
+        wait-for "docker exec caller wget -q -T 2 -O- http://svc/" --timeout 30
+      checks:
+        - name: "the synchronous call failed during the partition"
+          run: assert-evidence sync_call --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the asynchronous publish succeeded at the same time"
+          run: assert-evidence async_pub --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the broker kept the event the caller published"
+          run: docker exec broker redis-cli XLEN events
+          expect: "1"
+          within: 15
+        - name: "svc itself was never down -- it answered again after the heal"
+          run: assert-evidence recovered --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        netsim partition caller svc
+        docker exec caller wget -q -T 3 -O- http://svc/ >/dev/null 2>&1 && cap sync_call ok=1 || cap sync_call ok=0
+        docker exec caller redis-cli -h broker XADD events '*' type Thing id t1 >/dev/null 2>&1 && cap async_pub ok=1 || cap async_pub ok=0
+        netsim heal caller svc
+        wait-for "docker exec caller wget -q -T 3 -O- http://svc/" --timeout 30
+        cap recovered ok=1

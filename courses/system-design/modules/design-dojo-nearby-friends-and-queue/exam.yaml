@@ -1,0 +1,576 @@
+id: design-dojo-nearby-friends-and-queue-exam
+title: "[[design-dojo-nearby-friends-and-queue]] exam: Design dojo: nearby friends and a message queue"
+intro: |
+  This design dojo builds a nearby-friends fan-out over a real geospatial index and a partitioned,
+  replicated message queue, then ends on the course's one rule: no claim without a measurement. The
+  practical part fans a position out to the friends who are both near and in the friend set, kills a
+  queue's leader and proves nothing was lost and order held, and presents the queue as a design whose
+  every claim carries a measurement.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-nearby-bottleneck
+    question: 'In a nearby-friends design, which operation is the real scaling bottleneck, and why?'
+    options:
+      - text: 'The fan-out deliveries: one location update becomes one write per nearby friend, so total write load is the update rate times the average nearby-friend count -- an amplification the index itself does not have'
+        correct: true
+      - 'The geospatial radius query, because computing distance in two dimensions is inherently slow'
+      - 'Indexing the location, because GEOADD must rebalance a tree on every insert'
+      - 'Reading a user''s inbox, because each read recomputes the nearby set from scratch'
+    explain: 'A geohash-backed index answers a radius query in a bounded range scan, well under a millisecond, and ingest is just as cheap. The cost is delivery: every update to a user with k nearby friends triggers k inbox writes, so the write rate is the update rate times the average nearby-friend count. That multiplier is what a real design tames by capping the radius and the fan-out degree.'
+
+  - id: e-nearby-intersection
+    question: 'Why is the delivery set the nearby set intersected with the friend set, rather than just the nearby set?'
+    options:
+      - text: 'A user near you but not your friend must not receive your position (privacy and relevance), and a friend far away is not nearby, so only users who pass both tests should get the update'
+        correct: true
+      - 'Intersecting is a performance optimization; delivering to everyone nearby would be correct but slower'
+      - 'The friend set is only used to break ties when two users are the same distance away'
+      - 'The nearby set already contains only friends, so the intersection is redundant'
+    explain: 'Nearby friends is the circle meeting the graph. Proximity alone leaks your location to strangers who happen to be close, which is wrong on privacy and useless on relevance; friendship alone pushes your position to friends on another continent, which is not nearby. Only the overlap -- near AND a friend -- is a correct delivery.'
+
+  - id: e-geohash
+    question: 'Redis stores a geospatial set as a sorted set scored by a 52-bit interleaving of latitude and longitude (a geohash as a number). What does that buy a radius query?'
+    options:
+      - text: 'Points close on the map get scores close in the sorted set, so a two-dimensional circle becomes a one-dimensional range scan an ordered index can answer efficiently'
+        correct: true
+      - 'It compresses coordinates so the whole index fits in CPU cache, which is the only reason it is fast'
+      - 'It makes every point unique, so there are never two users at the same location'
+      - 'It encrypts the coordinates so nearby queries cannot leak exact positions'
+    explain: 'The interleaving is a space-filling curve: it maps two dimensions to one while mostly preserving locality, so neighbours on the map land near each other in the single ordered score space. That turns "all points in this circle" into a handful of bounded range scans over a sorted set. The curve is imperfect at cell boundaries, so the index checks a few neighbouring cells, but the core win is trading a 2D search for a 1D range query.'
+
+  - id: e-geo-cheap
+    question: 'The lab measures the index ingest and the radius query, then says the design does not fall over on either. What does it fall over on?'
+    options:
+      - text: 'The deliveries the index and query trigger: at a million active users updating every few seconds with a hundred nearby friends each, it is the billions of inbox writes, not the geo-queries, that decide how many machines you buy'
+        correct: true
+      - 'The GEOADD calls, because indexing is the slowest operation'
+      - 'The sorted-set memory, because scores are 52 bits each'
+      - 'The clock, because every update needs a synchronized timestamp'
+    explain: 'The index is a bounded range scan and ingest is a fast pipeline, so neither buckles. The fan-out does: each update to a user with k nearby friends is k inbox writes, so the write load is the update rate times the nearby-friend count. That is the number a design review puts a measurement behind, and the reason the honest design caps the radius and the fan-out degree before buying hardware.'
+
+  - id: e-drop-self
+    question: 'The radius query returns the user at the centre of the circle. What does the fan-out do about that, and why?'
+    options:
+      - text: 'It drops the user themselves from the delivery set, because distance zero is inside any radius, so otherwise every update fans out one useless write and the user''s inbox fills with their own positions'
+        correct: true
+      - 'It delivers to the user first, since they should see their own position confirmed'
+      - 'It keeps the user, because the query guarantees they are also their own friend'
+      - 'Nothing, because the index never returns the querying user'
+    explain: 'A user is at distance zero from their own position, so the radius query always returns them. The fan-out must skip the user themselves, or every update does one extra write delivering a user their own position. Dropping self is part of getting the delivery set right.'
+
+  - id: e-drop-near-not-friend
+    question: 'In the lab, `near2` is inside the 500 m circle but gets no delivery. Why is that correct?'
+    options:
+      - text: 'near2 is not in the friend set, and delivering a position to someone near but not a friend would leak your location to a stranger -- a privacy bug, not a performance shortcut'
+        correct: true
+      - 'near2 is too close, and the index drops the nearest user to avoid duplicates'
+      - 'near2 has a full inbox, so the write is rejected'
+      - 'near2 moved out of the circle between the query and the write'
+    explain: 'The delivery set is the circle intersected with the friend graph. near2 passes the radius test but fails the membership test, so it is dropped. Delivering to it would push your position to a stranger who happens to be nearby, which is exactly the privacy failure the intersection exists to prevent.'
+
+  - id: e-drop-friend-not-near
+    question: 'In the lab, `far1` is in `me`''s friend set but gets no delivery. Why?'
+    options:
+      - text: 'far1 is outside the 500 m radius, so the geospatial query does not return it at all -- a friend who is far away is not nearby, and nearby friends delivers only to the overlap'
+        correct: true
+      - 'far1 unfriended me between the two steps'
+      - 'far1 already has the position cached, so the write is skipped'
+      - 'far1 is delivered to, but on a slower path that the check does not see'
+    explain: 'far1 is a friend but outside the circle, so the radius query never includes it and there is nothing to intersect. Nearby friends delivers to users who are near AND a friend; a far-away friend fails the proximity half and is correctly left out.'
+
+  - id: e-nearby-capture
+    question: 'Why does the lab capture each delivery as an evidence event and assert the delivery set over the record, rather than reading the live store during the update?'
+    options:
+      - text: 'The membership and radius tests depend on the exact state at the instant you look, so a live check can race the writes; capturing each delivery as it happens lets you assert which friends got the update and which did not over a stable record'
+        correct: true
+      - 'cap recomputes the nearby set, which the check needs'
+      - 'Reading the live store is blocked after a GEOADD'
+      - 'assert-evidence is faster than redis-cli, so it wins the race'
+    explain: 'Whether a given delivery landed depends on the store''s state at that instant, so a live re-read races the writes. The evidence contract records each delivery as it happens and then asserts the stable invariant -- near1 and ghost got the update, near2 and far1 did not -- which is the methodology every measured lab in the course uses.'
+
+  - id: e-two-promises
+    question: 'A message queue makes two core promises that fight each other at scale. What are they?'
+    options:
+      - text: 'Durability -- once accepted, a message is not lost even if a node dies -- and ordering -- messages come out in a defined order, not a random shuffle'
+        correct: true
+      - 'Low latency and high throughput, traded against each other by batching'
+      - 'Exactly-once delivery and at-most-once delivery, chosen per topic'
+      - 'Encryption at rest and encryption in transit'
+    explain: 'A queue''s value is durability and ordering. Both are easy on one node that never fails and hard once the queue is distributed, because the two mechanisms you reach for -- partitioning for throughput and replication for durability -- each bend one of the promises.'
+
+  - id: e-per-partition-order
+    question: 'A distributed queue partitions messages across nodes for throughput. What happens to the ordering guarantee, and how is it made usable?'
+    options:
+      - text: 'Ordering becomes per-partition, not global; you pick a key per message and route all messages with the same key to one partition, so that key''s messages stay in order relative to each other'
+        correct: true
+      - 'Ordering is unaffected; partitions are kept in lockstep so global order is preserved for free'
+      - 'Ordering is lost entirely; a partitioned queue can make no ordering promise'
+      - 'Ordering is preserved globally by timestamping every message and sorting on the consumer'
+    explain: 'A global order across partitions needs coordination on every message, which cancels the throughput partitioning buys. The usable promise is per-key: route by key, and all messages sharing a key land on one ordered partition, so that key''s messages keep their order. Everything that must be ordered -- all events for one user, account or device -- shares a key.'
+
+  - id: e-route-by-key
+    question: 'What makes per-key ordering enough for almost everything, despite there being no global order?'
+    options:
+      - text: 'The things that genuinely must be ordered -- all events for one user, one account, one device -- share a key, so routing by key keeps exactly the order you actually needed'
+        correct: true
+      - 'Consumers re-sort all partitions by timestamp, recovering the global order'
+      - 'Keys are chosen so that every partition holds exactly one key'
+      - 'Per-key order is a stepping stone; production queues always add global order later'
+    explain: 'You almost never need a total order across unrelated messages -- you need the events for one entity in order. Giving those a shared key routes them to one partition, where appends never jump the line, so their relative order holds. That is the promise Kafka makes, and it is sufficient because the things that must be ordered share a key.'
+
+  - id: e-ack-after-replicate
+    question: 'The queue acknowledges a write to the producer only after the follower has a copy, not when the leader first accepts it. Why does the order of those two steps matter?'
+    options:
+      - text: 'If the producer were told "accepted" before the follower had the message, a leader crash in that window would lose a message the producer believes is safe; replicating before acknowledging is what makes "we will not lose it" true'
+        correct: true
+      - 'It does not matter; the message is safe as soon as the leader has it in memory'
+      - 'Acknowledging first is faster and just as safe, because the follower always catches up'
+      - 'The order only matters for ordering, not for durability'
+    explain: 'Durability is a promise about acknowledged writes. If the leader acknowledges before the follower has replicated, there is a window where the producer thinks the message is durable but only one copy exists, and a crash in that window loses an acknowledged message. Replicating first, then acknowledging, closes the window -- which is why the lab waits for the follower to hold all fifteen before the kill.'
+
+  - id: e-promote
+    question: 'After the leader dies, the follower is still read-only. What single command makes it a writable standalone master, and what does it mirror in production?'
+    options:
+      - text: 'REPLICAOF NO ONE, which is exactly what an automated failover does after its failure detector fires'
+        correct: true
+      - 'FLUSHALL, which clears the stale replica state so writes resume'
+      - 'SAVE, which persists the keyspace and unlocks writes'
+      - 'DEBUG RELOAD, which reloads the data as a master'
+    explain: 'A replica still following a dead leader is read-only and useless for writes. REPLICAOF NO ONE promotes it to a standalone master, which is what an automated failover does once its failure detector decides the leader is gone. After it, the follower reports role:master and serves writes.'
+
+  - id: e-kill-to-test
+    question: 'Why does the lab actually `docker stop` the leader instead of just trusting that the replica setting provides durability?'
+    options:
+      - text: 'A queue that has never lost its leader has never been tested; killing it and reading the messages back from the promoted follower is the only evidence the replica was a live copy and not a hopeful setting'
+        correct: true
+      - 'Stopping the leader frees memory the replica needs to promote'
+      - 'The replica cannot be promoted while the leader is running, for any reason'
+      - 'docker stop is the only way to flush the replication buffer'
+    explain: 'Durability is a claim about surviving a node death, and the only honest way to test it is to cause one. Kill the leader for real, promote the follower, and read the messages back from it; if they are all there in order, the replica was a live second copy. Asserting the leader is genuinely down is what makes the survival you measured mean something.'
+
+  - id: e-prove-not-claim
+    question: 'Why does the lab capture each message''s presence on the promoted follower and assert over the evidence, rather than reading the partitions once after the failover?'
+    options:
+      - text: 'Whether a given message survived depends on whether replication had caught up at the instant the leader died, so the fact is transient; capturing it makes a stable record for the invariants "nothing missing" and "all fifteen present"'
+        correct: true
+      - 'Reading the partitions once is impossible after a failover, because the follower is read-only'
+      - 'assert-evidence is the only command allowed to run after docker stop'
+      - 'Capturing evidence automatically re-replicates any messages that were lost'
+    explain: 'The drill is the failure, and the failure is timing-dependent: a message is safe only if it replicated before the crash. The evidence contract separates capturing whether each expected message is present from asserting the stable invariants -- found=0 count 0 means nothing lost, found=1 min 15 means everything survived. The waits before the kill make the outcome deterministic; the evidence lets you prove it.'
+
+  - id: e-order-and-presence
+    question: 'A failover can keep one of the queue''s two promises while breaking the other. What must a durability drill assert, therefore?'
+    options:
+      - text: 'Both that every message is present (nothing lost) and that each key''s sequence numbers come out strictly increasing on the promoted follower (order held) -- presence alone is half a proof'
+        correct: true
+      - 'Only that the messages are present, since order is guaranteed by replication'
+      - 'Only that the order held, since a reordered queue has clearly lost nothing'
+      - 'Only that the follower was promoted, since promotion implies both promises'
+    explain: 'Durability and ordering are separate promises, and a failover can preserve one while breaking the other. So the drill asserts both: every message present (nothing lost) and each key''s sequence numbers strictly increasing on the promoted follower (order survived). Proving presence without proving order leaves half the guarantee untested.'
+
+  - id: e-claim-vs-mood
+    question: 'Which of these is a claim a design review can defend, as opposed to a mood?'
+    options:
+      - text: '"When the leader dies, no acknowledged message is lost" -- it is either true or false under a leader kill, so a measurement can back it'
+        correct: true
+      - '"The system is highly scalable" -- a summary judgment that names no testable property'
+      - '"We use a modern, cloud-native architecture" -- a description of the tools, not the behaviour'
+      - '"The design follows best practices" -- an appeal to authority with nothing to measure'
+    explain: 'A claim is something you could be wrong about, which is what makes it checkable: "no acknowledged message is lost when the leader dies" is falsified by a single lost message, so you can kill the leader and measure it. "Scalable", "cloud-native", "best practices" name no testable property, so no run could back them. A review is credible to the degree its claims are falsifiable and each carries the measurement that failed to falsify it.'
+
+  - id: e-budget-forces
+    question: 'In the review method, what is the role of the back-of-the-envelope budget?'
+    options:
+      - text: 'It forces the design: each number -- write QPS, read QPS, storage, key space -- picks a piece of the architecture, so every box can be justified by an earlier number rather than by taste'
+        correct: true
+      - 'It is a formality to show arithmetic skill; the real design is chosen independently'
+      - 'It sets the project timeline and team size'
+      - 'It is only needed for storage-heavy systems; latency-sensitive designs skip it'
+    explain: 'The budget turns a design from a guess into a derivation. A 100-to-1 read ratio is why a cache fronts the store; terabytes of storage is why the store is sharded; a ten-year key space is why the code is seven characters. When an interviewer pushes on a box, the answer is the number that forced it. Boxes not traceable to budget numbers are a drawing.'
+
+  - id: e-no-claim-without-measurement
+    question: 'The review lab asserts that no `claim` event has `backed=0` and that at least three have `backed=1`. Why is that the right invariant for a design review?'
+    options:
+      - text: 'It encodes the course''s one rule -- every claim carries a measurement -- so the review passes only if each stated claim was run and backed, and fails the moment a claim is asserted without a measurement behind it'
+        correct: true
+      - 'It checks that the queue has exactly three partitions, the real property under test'
+      - 'It measures latency, the only thing a review should assert'
+      - 'It is an arbitrary threshold; any two of the three assertions would do'
+    explain: 'The invariant is the method made mechanical. backed=0 count 0 means no claim was left as a bare assertion; backed=1 min 3 means the claims that matter were each genuinely backed. Together they are "nothing claimed that was not measured", which is the thesis of grading a design by building rather than drawing.'
+
+  - id: e-four-moves
+    question: 'The review method is four moves and one rule. What are the four moves, in order?'
+    options:
+      - text: 'Requirements, budget, design, claims -- name what it does and the hard property, size it with back-of-the-envelope numbers, draw the shape the numbers force, then pick the two or three claims that decide if it is good'
+        correct: true
+      - 'Diagram, demo, discussion, decision'
+      - 'Collect metrics, fit a model, forecast, provision'
+      - 'Code, test, deploy, monitor'
+    explain: 'Requirements say what it does and name the hard property; the budget sizes it in numbers; the design is the shape those numbers force; the claims are the two or three falsifiable properties that decide whether it is good. The one rule binds them: every claim carries a measurement, or it is a hope.'
+
+  - id: e-diagram-after-numbers
+    question: 'The method says not to open a review with the architecture diagram. What should come first, and why?'
+    options:
+      - text: 'Requirements and a budget -- the diagram is the shape the numbers force, so it comes after them, drawn only once each box traces to a write QPS, a storage figure or a key-space count'
+        correct: true
+      - 'The team roster, so everyone knows who owns which box'
+      - 'The latency graph, since performance is what reviewers care about most'
+      - 'The failure drills, since durability is the only thing that matters'
+    explain: 'A diagram presented before the numbers is a guess you will defend by taste. Open with requirements and a budget; then draw the diagram as the shape the numbers force, with each box traceable to a QPS, a storage figure or a key-space count. The order is what makes every box defensible.'
+
+  - id: e-measure-right-thing
+    question: 'The method warns against "measuring the easy thing instead of the thing that decides the design". What does measuring the right thing look like for the queue?'
+    options:
+      - text: 'The survival of acknowledged messages on a leader kill -- the property the design lives or dies on -- not a green health check or a fast single request'
+        correct: true
+      - 'The time to start the Redis container, since startup is the first thing users see'
+      - 'The number of partitions, since more partitions is always better'
+      - 'The size of the Docker image, since smaller images deploy faster'
+    explain: 'A green health check or a fast single request proves little. Measure the property that actually matters: for the queue, that no acknowledged message is lost when the leader dies and that each key''s order survives. Pick the two or three claims the design lives or dies on and put a measurement behind each of those.'
+
+  - id: e-defend-with-run
+    question: 'A reviewer asks "how do you know?" about a claim. What is the method''s answer?'
+    options:
+      - text: 'A measurement you already took -- walk in having killed the shard, dropped the leader, and timed the index, so every challenge is answered with a result, not a louder restatement'
+        correct: true
+      - 'A more detailed diagram of the component in question'
+      - 'A confident restatement of the claim, since conviction carries a room'
+      - 'A promise to measure it later, after the design is approved'
+    explain: '"How do you know?" is answered with a measurement, not volume. Walk in having already run the drills -- killed the shard, dropped the leader, timed the index -- so the answer to every challenge is a result you can point at. A claim with no run behind it does not survive a serious reviewer, however confidently repeated.'
+
+  - id: e-distributed-partial-failure
+    question: 'The final lesson ties the whole course to one definition of a distributed system. What is it, and what does it demand of a design review?'
+    options:
+      - text: 'A distributed system is one where failure is partial and no node sees the whole truth, so you cannot reason about it from a diagram -- you have to run it, break it, and read what actually happened'
+        correct: true
+      - 'A system spread across regions, so a review must show a world map'
+      - 'A system with more than one database, so a review must list every store'
+      - 'A system that uses microservices, so a review must count the services'
+    explain: 'The defining trait of a distributed system is partial failure and no global view, which is why a diagram cannot settle whether it works -- only running it, breaking it, and reading the result can. The whole course built pieces you could measure that way, and the final review is the discipline of refusing to claim anything about such a system you have not watched it do.'
+
+  - id: e-cmd-net-nearby
+    kind: command
+    question: 'Create the Docker network `nearby` for the geospatial index container.'
+    accept:
+      - docker network create nearby
+    pattern: '^docker network create nearby$'
+    explain: 'The geo container runs on its own user-defined network, the same move every lab in this part uses to stand up a cluster.'
+
+  - id: e-cmd-run-geo
+    kind: command
+    question: 'Start the geospatial index Redis in the background, named `geo`, attached to `nearby`, from `redis:7-alpine`.'
+    accept:
+      - docker run -d --name geo --network nearby redis:7-alpine
+    pattern: '^docker run -d --name geo --network nearby redis:7-alpine$'
+    explain: 'redis:7-alpine carries the GEOADD and GEOSEARCH commands; -d detaches it so the command returns.'
+
+  - id: e-cmd-wait-geo
+    kind: command
+    question: 'Wait up to 30 seconds for the `geo` container to answer PING, polling rather than sleeping.'
+    accept:
+      - wait-for --timeout 30 -- docker exec geo redis-cli PING
+    pattern: '^wait-for --timeout 30 -- docker exec geo redis-cli PING$'
+    explain: 'wait-for polls PING until Redis is ready or the timeout fires, so you never GEOADD before the server is listening.'
+
+  - id: e-cmd-geoadd
+    kind: command
+    question: 'Index user `near1` at longitude 0, latitude 0.001 into the geospatial key `loc`.'
+    accept:
+      - docker exec geo redis-cli GEOADD loc 0 0.001 near1
+    pattern: '^docker exec geo redis-cli GEOADD loc 0 0\.001 near1$'
+    explain: 'GEOADD stores the point as a sorted-set score (the geohash), so near1 at 0.001 degrees is about 111 m north of the origin.'
+
+  - id: e-cmd-geosearch
+    kind: command
+    question: 'List every user within 500 metres of the origin (longitude 0, latitude 0) from the key `loc`.'
+    accept:
+      - docker exec geo redis-cli GEOSEARCH loc FROMLONLAT 0 0 BYRADIUS 500 m
+    pattern: '^docker exec geo redis-cli GEOSEARCH loc FROMLONLAT 0 0 BYRADIUS 500 m$'
+    explain: 'GEOSEARCH FROMLONLAT ... BYRADIUS answers the circle as a bounded range scan over the geohash-ordered sorted set, returning the members inside the radius.'
+
+  - id: e-cmd-sismember
+    kind: command
+    question: 'Test whether `near1` is in `me`''s friend set, to apply the second filter in the fan-out.'
+    accept:
+      - docker exec geo redis-cli SISMEMBER friends:me near1
+    pattern: '^docker exec geo redis-cli SISMEMBER friends:me near1$'
+    explain: 'The delivery set is the circle intersected with the friend graph; SISMEMBER is the membership test each nearby candidate must pass before it gets the update.'
+
+  - id: e-cmd-llen
+    kind: command
+    question: 'Read the number of messages in `near1`''s inbox, to confirm the position was delivered.'
+    accept:
+      - docker exec geo redis-cli LLEN inbox:near1
+    pattern: '^docker exec geo redis-cli LLEN inbox:near1$'
+    explain: 'Each delivery is one LPUSH into a friend''s inbox list; LLEN reads the count back, which is 1 for a friend who was near and 0 for one who was dropped.'
+
+  - id: e-cmd-rpush
+    kind: command
+    question: 'Append the message `alice:0` to the tail of partition list `part0` on the queue leader `lead`.'
+    accept:
+      - docker exec lead redis-cli RPUSH part0 alice:0
+    pattern: '^docker exec lead redis-cli RPUSH part0 alice:0$'
+    explain: 'A partition is an ordered list; RPUSH appends to the tail, so the list preserves the order messages arrived in, which is all ordering ever is.'
+
+  - id: e-cmd-run-replica
+    kind: command
+    question: 'Start a follower Redis named `repl` on the `mq` network that replicates the leader `lead` on port 6379.'
+    accept:
+      - docker run -d --name repl --network mq redis:7-alpine redis-server --replicaof lead 6379
+    pattern: '^docker run -d --name repl --network mq redis:7-alpine redis-server --replicaof lead 6379$'
+    explain: 'The --replicaof directive makes the follower copy the leader''s whole keyspace and then stream every write, a live second copy of all the partitions.'
+
+  - id: e-cmd-stop-lead
+    kind: command
+    question: 'Kill the queue leader `lead` to test durability for real.'
+    accept:
+      - docker stop lead
+    pattern: '^docker stop lead$'
+    explain: 'docker stop is a clean death: the leader is gone and its name stops resolving, which is the failure the replica exists to survive.'
+
+  - id: e-cmd-promote
+    kind: command
+    question: 'Promote the follower `repl` to a writable standalone master after the leader dies.'
+    accept:
+      - docker exec repl redis-cli REPLICAOF NO ONE
+    pattern: '^docker exec repl redis-cli REPLICAOF NO ONE$'
+    explain: 'REPLICAOF NO ONE is what an automated failover runs after its detector fires: it turns the read-only replica into a master that serves writes, reporting role:master.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the dojo's labs over Redis -- a nearby-friends fan-out on a geospatial
+    index, a partitioned queue that survives its leader dying, and a design review whose every claim is
+    measured -- capturing the transient facts with cap so the checks assert invariants, not a live race.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-nearby-fanout
+      title: "Index, query, and fan a position out to the right friends"
+      goal: |
+        The setup has built a docker network `nearby` and a Redis container `geo`, empty. Build the
+        nearby-friends fan-out and prove both filters work.
+
+        Index six users into the geospatial key `loc`:
+
+        - `me` at `0 0`
+        - `near1` at `0 0.001` (about 111 m away)
+        - `near2` at `0 0.002` (about 222 m away)
+        - `far1` at `0 0.01` (about 1.1 km away)
+        - `far2` at `0 0.02` (about 2.2 km away)
+        - `ghost` at `0 0.0015` (about 167 m away)
+
+        Give `me` a friend set `friends:me` of `near1`, `far1` and `ghost`. Then do one location update
+        for `me`: find every user within 500 metres of `me`'s position, keep only the ones in `me`'s
+        friend set, drop `me` itself, and deliver the string `me@0,0` to each survivor's inbox with
+        `LPUSH inbox:<user> "me@0,0"`.
+
+        Capture each delivery as the event `deliver` with field `to=<user>`, so the checks can assert the
+        fan-out set over the record rather than racing the live store.
+      hints:
+        - "GEOADD loc <lon> <lat> <member> indexes one user; GEOSEARCH loc FROMLONLAT 0 0 BYRADIUS 500 m lists the members inside the circle, one per line."
+        - "The delivery set is the nearby set intersected with the friend set, minus me: SISMEMBER friends:me <user> tells you if a user is a friend; skip the member literally named me."
+        - "For each survivor: docker exec geo redis-cli LPUSH inbox:<user> \"me@0,0\" and then cap deliver to=<user>."
+        - "near2 is inside but not a friend (dropped); far1 and far2 are outside the circle (dropped); ghost is inside and a friend (delivered)."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f geo >/dev/null 2>&1 || true
+        docker network rm nearby >/dev/null 2>&1 || true
+        docker network create nearby >/dev/null
+        docker run -d --name geo --network nearby redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec geo redis-cli PING
+        docker exec geo redis-cli FLUSHALL >/dev/null
+      checks:
+        - name: "all six users were indexed"
+          run: docker exec geo redis-cli ZCARD loc
+          expect: "6"
+          within: 15
+        - name: "near1 is inside the 500 m circle"
+          run: docker exec geo redis-cli GEOSEARCH loc FROMLONLAT 0 0 BYRADIUS 500 m | grep -qx near1 && echo yes
+          expect: yes
+          within: 15
+        - name: "far1 is outside the 500 m circle"
+          run: docker exec geo redis-cli GEOSEARCH loc FROMLONLAT 0 0 BYRADIUS 500 m | grep -qx far1 && echo in || echo out
+          expect: out
+          within: 15
+        - name: "the position was delivered to near1 (near and a friend)"
+          run: docker exec geo redis-cli LLEN inbox:near1
+          expect: "1"
+          within: 15
+        - name: "the position was delivered to ghost (near and a friend)"
+          run: docker exec geo redis-cli LLEN inbox:ghost
+          expect: "1"
+          within: 15
+        - name: "near2 got nothing -- near but not a friend"
+          run: docker exec geo redis-cli LLEN inbox:near2
+          expect: "0"
+          within: 15
+        - name: "me did not deliver to itself"
+          run: docker exec geo redis-cli LLEN inbox:me
+          expect: "0"
+          within: 15
+        - name: "exactly the two right friends were in the fan-out"
+          run: assert-evidence deliver --where to=near1 --min 1 >/dev/null 2>&1 && assert-evidence deliver --where to=ghost --min 1 >/dev/null 2>&1 && assert-evidence deliver --where to=far1 --count 0 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec geo redis-cli GEOADD loc 0 0 me
+        docker exec geo redis-cli GEOADD loc 0 0.001 near1
+        docker exec geo redis-cli GEOADD loc 0 0.002 near2
+        docker exec geo redis-cli GEOADD loc 0 0.01 far1
+        docker exec geo redis-cli GEOADD loc 0 0.02 far2
+        docker exec geo redis-cli GEOADD loc 0 0.0015 ghost
+        docker exec geo redis-cli SADD friends:me near1 far1 ghost
+        for u in $(docker exec geo redis-cli GEOSEARCH loc FROMLONLAT 0 0 BYRADIUS 500 m); do
+          [ "$u" = "me" ] && continue
+          if [ "$(docker exec geo redis-cli SISMEMBER friends:me "$u")" = "1" ]; then
+            docker exec geo redis-cli LPUSH inbox:"$u" "me@0,0" >/dev/null
+            cap deliver to="$u"
+          fi
+        done
+
+    - id: p-queue-failover
+      title: "Kill the leader and prove the queue kept its promises"
+      goal: |
+        The setup has built a docker network `mq`, a leader Redis `lead`, and a follower Redis `repl`
+        replicating `lead`. Both are empty and reachable. Build the partitioned queue, replicate it, kill
+        the leader, and prove nothing was lost and order held.
+
+        1. Produce fifteen messages: for each `seq` in 0..4, and each `key` in `alice`, `bob`, `carol`,
+           route the key to a partition with `h = cksum(key) mod 3` and append `"<key>:<seq>"` to the
+           list `part<h>` on the leader with `RPUSH`.
+        2. Wait until the follower holds all fifteen messages across `part0`, `part1`, `part2`.
+        3. Stop the leader with `docker stop lead`, then promote the follower with `REPLICAOF NO ONE`.
+        4. On the promoted follower, for each of the fifteen expected `"<key>:<seq>"` messages, check
+           whether it is present in its partition and capture the event `deliver` with `found=1` if
+           present, else `found=0`.
+
+        Capture each presence check with `cap` so the checks assert delivery over the record, and read
+        the order back directly from the follower.
+      hints:
+        - "Partition of a key: h=$(( $(printf '%s' \"$key\" | cksum | cut -d' ' -f1) % 3 )). Append with docker exec lead redis-cli RPUSH part$h \"$key:$seq\"."
+        - "Wait for the follower to catch up before killing the leader: poll until the three LLENs on repl sum to 15 -- never a fixed sleep."
+        - "After docker stop lead, run docker exec repl redis-cli REPLICAOF NO ONE to make the follower a writable standalone master."
+        - "Presence: docker exec repl redis-cli LRANGE part$h 0 -1 | grep -qx \"$key:$seq\" && cap deliver found=1 || cap deliver found=0."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f lead repl >/dev/null 2>&1 || true
+        docker network rm mq >/dev/null 2>&1 || true
+        docker network create mq >/dev/null
+        docker run -d --name lead --network mq redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec lead redis-cli PING
+        docker run -d --name repl --network mq redis:7-alpine redis-server --replicaof lead 6379 >/dev/null
+        wait-for --timeout 30 -- docker exec repl redis-cli PING
+      checks:
+        - name: "the leader is actually down -- the test means something"
+          run: docker inspect -f '{{.State.Running}}' lead
+          expect: "false"
+          within: 15
+        - name: "the follower was promoted to a standalone master"
+          run: docker exec repl redis-cli INFO replication | grep -q '^role:master' && echo CONFIRMED
+          expect: CONFIRMED
+          within: 15
+        - name: "every message survived -- all fifteen present"
+          run: assert-evidence deliver --where found=1 --min 15 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "nothing was lost across the failover -- no message missing"
+          run: assert-evidence deliver --where found=1 --min 15 >/dev/null 2>&1 && assert-evidence deliver --where found=0 --count 0 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "alice's order held through the failover"
+          run: "H=$(( $(printf '%s' alice | cksum | cut -d' ' -f1) % 3 )); docker exec repl redis-cli LRANGE part$H 0 -1 | grep '^alice:' | cut -d: -f2 | paste -sd' ' -"
+          expect: "0 1 2 3 4"
+          within: 15
+      solution: |
+        for seq in 0 1 2 3 4; do
+          for key in alice bob carol; do
+            h=$(( $(printf '%s' "$key" | cksum | cut -d' ' -f1) % 3 ))
+            docker exec lead redis-cli RPUSH part$h "$key:$seq" >/dev/null
+          done
+        done
+        wait-for --timeout 30 -- sh -c 't=0; for p in 0 1 2; do n=$(docker exec repl redis-cli LLEN part$p); t=$((t+n)); done; test "$t" -eq 15'
+        docker stop lead
+        docker exec repl redis-cli REPLICAOF NO ONE
+        : > /tmp/evidence.jsonl
+        for seq in 0 1 2 3 4; do
+          for key in alice bob carol; do
+            h=$(( $(printf '%s' "$key" | cksum | cut -d' ' -f1) % 3 ))
+            if docker exec repl redis-cli LRANGE part$h 0 -1 | grep -qx "$key:$seq"; then
+              cap deliver key="$key" seq="$seq" found=1
+            else
+              cap deliver key="$key" seq="$seq" found=0
+            fi
+          done
+        done
+
+    - id: p-backed-review
+      title: "Present the queue as a design whose every claim is measured"
+      goal: |
+        The setup has built a docker network `review` and a Redis container `qc`, empty. You are
+        presenting the distributed message queue as a design under constraints, and the rule is that
+        every claim carries a measurement.
+
+        First build the evidence. Produce thirty messages: for each `seq` in 0..5, and each `key` in
+        `alice`, `bob`, `carol`, `dave`, `erin`, route the key to a partition with `h = cksum(key) mod 3`
+        and append `"<key>:<seq>"` to the list `part<h>` on `qc` with `RPUSH`.
+
+        Then run three measurements and record each as the event `claim` with a field `backed`:
+
+        1. `ordering`: for every key, read its partition, keep that key's messages, and confirm its
+           sequence numbers come out `0 1 2 3 4 5`. Capture `claim name=ordering backed=1` if it holds
+           for all five keys, else `backed=0`.
+        2. `delivery`: confirm all thirty messages are present -- the three partitions' lengths sum to
+           30. Capture `claim name=delivery backed=1` if so, else `backed=0`.
+        3. `partitioning`: confirm the load spread -- no single partition holds all thirty (the largest
+           has fewer than 30). Capture `claim name=partitioning backed=1` if so, else `backed=0`.
+
+        The checks assert the invariant a review must satisfy: no claim is left unbacked, and all three
+        are backed by their measurement.
+      hints:
+        - "Partition of a key: h=$(( $(printf '%s' \"$key\" | cksum | cut -d' ' -f1) % 3 )); append with docker exec qc redis-cli RPUSH part$h \"$key:$seq\"."
+        - "Ordering per key: docker exec qc redis-cli LRANGE part$h 0 -1 | grep \"^$key:\" | cut -d: -f2 | paste -sd' ' - should equal '0 1 2 3 4 5'."
+        - "Delivery: sum LLEN of part0, part1, part2 and test it equals 30. Partitioning: the max of the three LLENs must be less than 30."
+        - "Record each result with cap claim name=<name> backed=1 (or backed=0); the checks read it back with assert-evidence."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f qc >/dev/null 2>&1 || true
+        docker network rm review >/dev/null 2>&1 || true
+        docker network create review >/dev/null
+        docker run -d --name qc --network review redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec qc redis-cli PING
+        docker exec qc redis-cli FLUSHALL >/dev/null
+      checks:
+        - name: "all three claims are backed"
+          run: assert-evidence claim --where backed=1 --min 3 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "no claim was left unbacked by a measurement"
+          run: assert-evidence claim --where backed=1 --min 3 >/dev/null 2>&1 && assert-evidence claim --where backed=0 --count 0 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the ordering claim specifically is backed"
+          run: assert-evidence claim --where name=ordering --min 1 >/dev/null 2>&1 && assert-evidence claim --where backed=1 --min 3 >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the evidence rests on real messages -- all thirty are in the queue"
+          run: t=0; for p in 0 1 2; do n=$(docker exec qc redis-cli LLEN part$p); t=$((t+n)); done; echo $t
+          expect: "30"
+          within: 15
+      solution: |
+        for seq in 0 1 2 3 4 5; do
+          for key in alice bob carol dave erin; do
+            h=$(( $(printf '%s' "$key" | cksum | cut -d' ' -f1) % 3 ))
+            docker exec qc redis-cli RPUSH part$h "$key:$seq" >/dev/null
+          done
+        done
+        ord=1
+        for key in alice bob carol dave erin; do
+          h=$(( $(printf '%s' "$key" | cksum | cut -d' ' -f1) % 3 ))
+          got=$(docker exec qc redis-cli LRANGE part$h 0 -1 | grep "^$key:" | cut -d: -f2 | paste -sd' ' -)
+          [ "$got" = "0 1 2 3 4 5" ] || ord=0
+        done
+        cap claim name=ordering backed=$ord
+        total=0; max=0
+        for p in 0 1 2; do
+          n=$(docker exec qc redis-cli LLEN part$p)
+          total=$((total+n))
+          [ "$n" -gt "$max" ] && max=$n
+        done
+        [ "$total" = "30" ] && cap claim name=delivery backed=1 || cap claim name=delivery backed=0
+        [ "$max" -lt 30 ] && cap claim name=partitioning backed=1 || cap claim name=partitioning backed=0

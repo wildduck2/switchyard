@@ -1,0 +1,514 @@
+id: monolith-to-services-exam
+title: "[[monolith-to-services]] exam: Monolith to services"
+intro: |
+  This module's lessons name the couplings worth paying a network boundary to break, carve one
+  capability out of a monolith with the strangler fig, and measure the network and operational bill the
+  split adds. The practical part rebuilds those labs: two endpoints sharing one fate, one route flipped
+  behind a facade, and a partition that fails the split route while the in-process route survives.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-real-reason
+    question: 'Which of these is a reason to split a monolith that survives a cost-benefit check?'
+    options:
+      - text: 'Release coordination is the bottleneck: many teams merging into one artifact ship on each other''s schedule and bugs, and a service lets each deploy on its own cadence'
+        correct: true
+      - 'A split makes each individual request faster than the equivalent function call'
+      - 'Microservices are the modern architecture and a monolith is outdated'
+      - 'Turning the capability into a service means every other team can finally reuse it'
+    explain: 'Independent deployability is a concrete coupling you can pay to remove, and it pays most when release coordination is genuinely the bottleneck. Speed, fashion and reuse do not survive the arithmetic: a split usually makes a single request slower, age is not an argument, and a shared service tends to become a shared dependency with a shared outage.'
+
+  - id: e-independent-scaling
+    question: 'When does splitting for independent scaling actually pay off?'
+    options:
+      - text: 'When the components'' resource profiles genuinely diverge -- one CPU-bound, one memory-bound, one bursty -- so bundling them forces one machine shape on all and wastes a lot'
+        correct: true
+      - 'Always, because more containers is always more throughput'
+      - 'When the whole application is slow and you want every part to run faster'
+      - 'Only when the team is large enough to run one service per person'
+    explain: 'A monolith scales as a block: to give one endpoint more CPU you run more copies of everything, including the idle parts. Splitting lets each service pick its own instance count and type, which is worth it exactly when the resource profiles diverge and the waste from one-shape-fits-all is large.'
+
+  - id: e-fault-isolation-conditional
+    question: 'A split gives the catalog and checkout separate failure domains. Why is the fault isolation called conditional?'
+    options:
+      - text: 'The isolation is only realized to the extent the caller is designed to degrade when the callee is gone, which is work you now have to do'
+        correct: true
+      - 'It is conditional on the two services running on different physical hosts'
+      - 'It is conditional on both services using the same programming language'
+      - 'It is automatic the moment you split; there is no further condition'
+    explain: 'Separate processes are separate failure domains, so catalog can be down while checkout stays up -- but only if checkout was built to tolerate catalog being gone. The isolation exists only as far as the caller degrades gracefully, which is a cost the split adds, not a gift it hands you.'
+
+  - id: e-team-autonomy-conway
+    question: 'What does team autonomy, dressed up as a technical decision, really optimize for, and what law names it?'
+    options:
+      - text: 'Organizational scaling: past a headcount, one codebase with one deploy becomes a coordination tax, and giving a team its own service, API and on-call removes it -- Conway''s law says the architecture mirrors the org'
+        correct: true
+      - 'Raw request latency, which a service per team always reduces'
+      - 'Database normalization, which Conway''s law requires for each team'
+      - 'Nothing real; team structure has no bearing on a good architecture'
+    explain: 'A system''s structure comes to mirror the communication structure of the organization that builds it. Past a certain size, one deploy becomes a negotiation, and a service per team buys autonomy. That organizational force is often the real driver of a split, and it is legitimate as long as you admit that is what you are optimizing.'
+
+  - id: e-tech-choice
+    question: 'Technology choice per service lets each team pick its own stack. When does that turn from a benefit into a tax?'
+    options:
+      - text: 'When it just fragments operational knowledge into ten stacks nobody fully understands, rather than serving genuinely different needs'
+        correct: true
+      - 'When all the teams happen to choose the same language'
+      - 'The moment you use more than one database engine anywhere in the company'
+      - 'It is never a tax; more technology choice is always better'
+    explain: 'A boundary lets the search team run its own datastore and the ML team run Python without forcing one runtime on everyone, which is valuable when the needs truly differ. It becomes a tax when the needs do not differ and you have simply scattered your operational knowledge across stacks nobody can fully support.'
+
+  - id: e-modular-monolith-default
+    question: 'The lesson calls a well-structured modular monolith an underrated choice. Why is the monolith the correct default?'
+    options:
+      - text: 'A modular monolith gives most of the design discipline of services -- clear internal boundaries enforced by the compiler or lint -- with none of the network, so you leave it only when a named pressure forces you to'
+        correct: true
+      - 'Because monoliths are always faster to build than services, in every case'
+      - 'Because a monolith can never have a bug that takes down the whole process'
+      - 'Because the compiler cannot enforce boundaries inside one process, so discipline is impossible'
+    explain: 'A modular monolith draws the same boundaries services would and enforces them in one process, keeping the discipline and skipping the network. Many systems that went microservices would have been better served this way. You leave the monolith for a specific pressure -- a release bottleneck, a scaling mismatch, a blast radius -- not because of its age.'
+
+  - id: e-distributed-monolith
+    question: 'A team splits a monolith into services that must be deployed together, call each other synchronously in a chain, and share one database. What have they built?'
+    options:
+      - text: 'A distributed monolith: all the cost of distribution with none of the independence that was supposed to pay for it'
+        correct: true
+      - 'A correct microservices architecture, since the code now lives in separate services'
+      - 'A modular monolith, because the modules are clearly separated'
+      - 'An event-driven system, because the services talk over the network'
+    explain: 'Deploying together removes independent deployability, a synchronous chain removes fault isolation, and a shared database couples at the worst layer. They now carry network latency, partial failure and double the operational surface with none of the autonomy that was the point -- the most common way a split goes wrong, usually from cargo-cult rather than a named pressure.'
+
+  - id: e-performance-fallacy
+    question: 'Why is "we will split it to make it faster" almost always backwards?'
+    options:
+      - text: 'A function call is nanoseconds and a network call is milliseconds plus serialization, a round trip and a possible retry, so a split almost always makes a single request slower, not faster'
+        correct: true
+      - 'A split is faster, but only if you also rewrite the code in a compiled language'
+      - 'A split has no effect on latency either way; only hardware matters'
+      - 'A split is faster for reads but slower for writes, so it averages out'
+    explain: 'Splitting adds a network hop, serialization and the chance of a retry to what was an in-address-space call. You can scale throughput by running more copies, but you could usually do that with the monolith too. Splitting for lower latency on a single request is backwards in the overwhelming majority of cases.'
+
+  - id: e-reuse-fallacy
+    question: 'A team splits a capability into a service so "everyone can reuse it." What tends to happen instead?'
+    options:
+      - text: 'The shared service becomes a shared dependency with a shared release schedule and a shared outage, turning the imagined reuse into coupling nobody wanted -- a library is often the better unit of reuse'
+        correct: true
+      - 'Every team reuses it exactly as planned, with no new coupling at all'
+      - 'The service becomes faster because more callers warm its caches'
+      - 'Reuse is guaranteed because a service has a network API and a library does not'
+    explain: 'In practice a shared service is a shared dependency: its release schedule and its outages are now everyone''s. The reuse you imagined becomes coupling you did not want. When the goal is reuse and not independent deployment, a library is frequently the better unit, with none of the network and operational surface.'
+
+  - id: e-shared-fate-definition
+    question: 'You put /catalog and /orders in one process and killing the process takes both down together. What does that demonstrate?'
+    options:
+      - text: 'A monolith is one failure domain, so there is no "crash only the catalog part" -- shared fate is the definition of a monolith, not a defect you could fix'
+        correct: true
+      - 'The monolith has a bug; a correctly written one keeps /orders up when /catalog crashes'
+      - 'Nothing -- the two endpoints are independent and failed together by coincidence'
+      - 'Fault isolation is automatic once you split, with no further work required'
+    explain: 'One process is one fate: there is only ever one thing to crash, so both endpoints die together. That shared fate is the definition of a monolith, not a bug. The only way to let one be down while the other stays up is to make them separate processes -- and even then the caller must be designed to degrade.'
+
+  - id: e-trade-not-upgrade
+    question: 'In the first lesson''s diagram, every benefit of a split -- deployability, scaling, fault isolation, autonomy, tech choice -- ends in the same box. What is that box, and what is the point?'
+    options:
+      - text: 'The box is the cost: network calls, partial failure and operational overhead. Every benefit is purchased with it, so a split is always a trade, never a free upgrade'
+        correct: true
+      - 'The box is performance, because every benefit also makes the system faster'
+      - 'The box is the database, because every service must share one'
+      - 'The box is the facade, which every benefit requires you to run'
+    explain: 'There is no benefit on the list that arrives for free; each one is bought with the network and operational costs the module''s last lesson measures. The decision is always a trade between a coupling you remove and a bill you take on, never an upgrade you simply apply.'
+
+  - id: e-strangler-vs-bigbang
+    question: 'Why is the strangler fig preferred over stopping to rewrite the monolith as services and switching over at the end?'
+    options:
+      - text: 'It migrates one capability at a time behind a facade, so every step is small, independently shippable and reversible, and the system keeps delivering value throughout'
+        correct: true
+      - 'It is faster to complete than a big-bang rewrite in every case'
+      - 'It avoids needing a facade or any routing layer'
+      - 'It lets the new services share the monolith''s database, which simplifies the data migration'
+    explain: 'The strangler''s advantage is incrementalism, not raw speed: each route moves on its own, each move is a small reversible config flip, and you ship continuously. A big-bang rewrite is one terrifying switchover with no incremental proof, while the old system keeps changing underneath the clone.'
+
+  - id: e-facade-role
+    question: 'The client calls http://facade/catalog before and after the catalog capability moves to a new service. What makes that possible?'
+    options:
+      - text: 'The facade is the single entry point, so moving a capability changes only the facade''s routing behind it and the client-facing URL never moves'
+        correct: true
+      - 'The client is reconfigured to point at the new service''s address after the move'
+      - 'The new service is given the same IP address as the monolith'
+      - 'nginx discovers the new service automatically and notifies the client to switch'
+    explain: 'Everything flows through the facade, so the migration lives entirely in the facade''s routing table. Re-pointing /catalog from the monolith to the catalog service is a change behind the facade; the URL the client calls does not move. That invisibility is the whole value of the pattern.'
+
+  - id: e-rollback-one-flip
+    question: 'The new catalog v2 service misbehaves right after the flip. What is the rollback?'
+    options:
+      - text: 'Restore the phase-0 facade config and reload -- one change puts /catalog back on the monolith, so you are never more than one flip from the last known-good state'
+        correct: true
+      - 'Redeploy the entire monolith from a backup taken before the migration began'
+      - 'Delete the catalog service and rewrite the facade from scratch'
+      - 'Nothing can be done; once a route is flipped the migration is irreversible'
+    explain: 'Because the migration is a facade config change, so is the rollback: re-point /catalog back at the monolith and reload. Each strangler step is reversible in one change, which is why the pattern turns a terrifying rewrite into a sequence of boring, provable flips.'
+
+  - id: e-facade-chokepoint
+    question: 'What has to be true about the facade for a strangler migration to actually work?'
+    options:
+      - text: 'The facade must be the only way in -- a true chokepoint -- because if clients can still reach the monolith directly, re-pointing a route moves nothing and the old path stays live'
+        correct: true
+      - 'The facade must cache every response so the backends are never called twice'
+      - 'The facade must run on the same host as the monolith to share its memory'
+      - 'The facade must be rewritten in the same language as the new service'
+    explain: 'The facade only makes the migration invisible if every request flows through it and the monolith is unreachable except behind it. If clients can bypass the facade and hit the monolith directly, flipping a route in the facade changes nothing, because the old path is still serving. In production that means network rules, not just hope.'
+
+  - id: e-moved-owns-data
+    question: 'You flip /catalog to a new catalog service, but the service reads and writes the same catalog tables the monolith still uses. What have you actually achieved?'
+    options:
+      - text: 'Almost nothing: the two now share a database, which is the distributed-monolith trap -- a real carve-out must migrate the capability''s data to its own store'
+        correct: true
+      - 'A complete, correct split, since the catalog code now runs in its own service'
+      - 'Better fault isolation, because the service and monolith are separate processes'
+      - 'A faster catalog, because the service has less code than the monolith'
+    explain: 'Moving the code behind the facade is the easy half; the data is the hard half. If the new service and the monolith share the catalog tables, a schema change or a lock in one hits the other, and you have a network hop with none of the independence. A real step migrates the data to the service''s own store, often with dual-writing or change-data-capture during cutover.'
+
+  - id: e-bigbang-failure
+    question: 'Why is the big-bang rewrite called the most reliable way to fail?'
+    options:
+      - text: 'It takes longer than planned while the old system keeps changing, the switchover is one terrifying moment with no incremental proof, and you ship no new value for the whole duration'
+        correct: true
+      - 'It is illegal to run two versions of a system at once, so the rewrite cannot be tested'
+      - 'A rewrite always produces slower code than the original'
+      - 'It requires a facade, which a strangler migration does not'
+    explain: 'The rewrite overruns, the original keeps evolving so the clone chases a moving target, and the cutover is a single high-stakes switch with nothing proving it works until it is live -- all while no new value ships. The industry has a graveyard of these, which is why incremental, reversible migration wins.'
+
+  - id: e-function-to-network
+    question: 'After the catalog is carved into its own service behind the facade, what fundamentally changed about calling it?'
+    options:
+      - text: 'It became a network call: non-zero latency on every call, and it can fail or partition independently of the caller -- none of which an in-process function call can do'
+        correct: true
+      - 'Nothing fundamental; it is just routed through one extra hop but behaves the same'
+      - 'It became faster, because the catalog service has less code to execute'
+      - 'It became more reliable, because the service is a separate process'
+    explain: 'An in-process call is nanoseconds, in the same address space and transaction, and cannot partially fail. Across the facade it is a network call that inherits latency on every invocation and the possibility of timing out or being partitioned while both processes stay healthy. That is the fallacies of distributed computing made physical.'
+
+  - id: e-fallacies
+    question: 'The fallacies of distributed computing are a list of assumptions carried over from in-process code. What is the point the lesson makes with them?'
+    options:
+      - text: 'They -- the network is reliable, latency is zero, bandwidth is infinite, and the rest -- were all true enough inside the monolith to ignore and are all false across the facade; the split did not add a bug, it added a network that brings all of them'
+        correct: true
+      - 'They are a list of bugs in nginx that the facade introduces'
+      - 'They prove that distributed systems are impossible to build correctly'
+      - 'They apply only to gRPC, not to REST over a facade'
+    explain: 'Each fallacy -- reliability, zero latency, infinite bandwidth, a secure and homogeneous network, a fixed topology, one administrator, zero transport cost -- was safe to assume in one process and is false across a network. The split introduced a network, and the network brings all eight assumptions'' failures with it.'
+
+  - id: e-latency-cost
+    question: 'You add 200 ms of delay on the facade-to-catalog link. The catalog route slows, the orders route does not. What is the lesson about that latency?'
+    options:
+      - text: 'It is not a failure you can fix; it is the cost of the distance, paid on every call, and it compounds when one request fans out to several services in a chain'
+        correct: true
+      - 'It is a bug in netsim that a real network would not have'
+      - 'It only appears under test and disappears once the service is warmed up'
+      - 'It affects orders too; the orders route was just cached this time'
+    explain: 'In-process the call cost zero; across the facade it costs however long the network and the service take, on every single call. There is no fix -- it is the distance -- and it adds up as a request fans out across a chain of services, each hop contributing its own latency and its own tail.'
+
+  - id: e-partition-asymmetry
+    question: 'You partition the facade from the catalog service. The /catalog route times out but /orders answers immediately. Why?'
+    options:
+      - text: 'Orders never left the monolith, so its route is still an in-process call behind an uncut link, while catalog is now across the partitioned network from the facade'
+        correct: true
+      - 'The catalog service crashed when the partition was applied'
+      - 'nginx failed catalog over to the monolith, which is slower'
+      - 'The orders route is cached by the facade, so it does not need the network'
+    explain: 'The catalog service is healthy throughout -- it serves nothing only because the cut drops every packet between it and the facade. Orders is still served in-process by the monolith and the facade-to-monolith link was not cut, so that route is unaffected. One capability unreachable while another is fine is partial failure.'
+
+  - id: e-partial-failure-new-state
+    question: 'Partial failure -- one service unreachable while another is fine -- is described as a state the monolith did not have. Why not?'
+    options:
+      - text: 'In the monolith the catalog capability was reachable exactly when the orders capability was, because they were the same process; splitting bought independence and, in the same move, the possibility that one half is unreachable while the other is fine'
+        correct: true
+      - 'The monolith had partial failure too; the lesson is wrong about that'
+      - 'The monolith avoided it only because it never used the network at all for anything'
+      - 'Partial failure cannot happen in any system with a facade in front of it'
+    explain: 'A monolith''s capabilities share one process and one fate, so they are reachable or gone together -- there is no in-between. A split creates separate failure domains, and the price of that independence is a new state where one service is down or unreachable while another is perfectly healthy. Timeouts, retries and circuit breakers exist to manage it.'
+
+  - id: e-op-consistency
+    question: 'Beyond latency and partitions, which operational cost does the split add that a single-process monolith largely avoided?'
+    options:
+      - text: 'A change spanning catalog and orders can no longer ride one database transaction, so it needs a saga, outbox or compensation and must tolerate being half-applied'
+        correct: true
+      - 'The code must be rewritten in a different programming language'
+      - 'The facade removes the need for any logging or monitoring'
+      - 'Function calls inside each service become slower after the split'
+    explain: 'Inside the monolith a change touching both capabilities was one local transaction -- atomic and caught by the compiler if it broke. Once catalog has its own store, that atomicity is gone: a cross-boundary change needs a saga, an outbox or compensating actions and must survive being partially applied.'
+
+  - id: e-op-versioned-contract
+    question: 'Why can the facade-to-catalog call no longer be changed in one atomic commit the way an in-process call could?'
+    options:
+      - text: 'It is now an API two separately deployed things depend on, so you version it, support old and new shapes during rollout, and coordinate the retirement -- the compiler no longer catches a breaking change'
+        correct: true
+      - 'nginx forbids changing a route once it has served a request'
+      - 'The call is encrypted, so its shape is fixed for the life of the certificate'
+      - 'A versioned contract is only needed for gRPC, never for a REST facade'
+    explain: 'Two separately deployed components now depend on the shape of that call, so an old caller will always be talking to a new callee somewhere. You cannot change it in one commit; you version it, run both shapes during the rollout, and retire the old one deliberately. The compiler that used to catch a breaking change across a function boundary is gone.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `shop` that the monolith, facade, catalog and client share.'
+    accept:
+      - docker network create shop
+    pattern: '^docker network create shop$'
+    explain: 'The lab puts every container on one user-defined network so they can reach each other by name -- the client calls http://facade and the facade proxies to http://monolith and http://catalog.'
+
+  - id: e-cmd-run-monolith
+    kind: command
+    question: 'Start the monolith in the background, named `monolith`, attached to `shop`, from the `nginx:1.27-alpine` image.'
+    accept:
+      - docker run -d --name monolith --network shop nginx:1.27-alpine
+    pattern: '^docker run -d --name monolith --network shop nginx:1\.27-alpine$'
+    explain: 'The monolith is a detached nginx serving /catalog and /orders; -d returns the prompt instead of blocking on the server process.'
+
+  - id: e-cmd-run-facade
+    kind: command
+    question: 'Start the facade named `facade` on `shop` from `nginx:1.27-alpine`, publishing its port 80 on host port 8080.'
+    accept:
+      - docker run -d --name facade --network shop -p 8080:80 nginx:1.27-alpine
+    pattern: '^docker run -d --name facade --network shop -p 8080:80 nginx:1\.27-alpine$'
+    explain: 'The facade is the single entry point; -p 8080:80 exposes it so the migration can be driven from outside, while clients inside the network reach it by name.'
+
+  - id: e-cmd-run-client
+    kind: command
+    question: 'Start a client container named `client` on `shop` from `alpine:3.21` that stays alive doing nothing.'
+    accept:
+      - docker run -d --name client --network shop alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name client --network shop alpine:3\.21 tail -f /dev/null$'
+    explain: 'tail -f /dev/null keeps the container running so you can docker exec curl into it; the image is plain alpine and curl is added with apk.'
+
+  - id: e-cmd-reload-facade
+    kind: command
+    question: 'After writing a new facade config, make nginx in the `facade` container pick it up without a restart.'
+    accept:
+      - docker exec facade nginx -s reload
+    pattern: '^docker exec facade nginx -s reload$'
+    explain: 'nginx -s reload signals the running master to re-read its config, which is how a strangler route flip takes effect behind the facade.'
+
+  - id: e-cmd-wait-catalog
+    kind: command
+    question: 'Before using the facade, wait up to 30 seconds for the `/catalog` route to answer from the `client`, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec client curl -s http://facade/catalog -o /dev/null" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec client curl -s http://facade/catalog -o /dev/null"'
+    pattern: '^wait-for ("docker exec client curl -s http://facade/catalog -o /dev/null" --timeout 30|--timeout 30 "docker exec client curl -s http://facade/catalog -o /dev/null")$'
+    explain: 'A fixed sleep is a bet on how fast nginx reloads; wait-for polls the route and fails loudly if it never answers, instead of racing the config.'
+
+  - id: e-cmd-stop-monolith
+    kind: command
+    question: 'Take the monolith down the way a crash would, stopping its one process.'
+    accept:
+      - docker stop monolith
+    pattern: '^docker stop monolith$'
+    explain: 'There is no "stop only the catalog part" -- the monolith is one process, so stopping it takes every endpoint it serves down together, which is the shared-fate point.'
+
+  - id: e-cmd-netsim-delay
+    kind: command
+    question: 'Add 200 ms of delay each way on the link between `facade` and `catalog`.'
+    accept:
+      - netsim link facade catalog --delay 200ms
+    pattern: '^netsim link facade catalog --delay 200ms$'
+    explain: 'netsim link shapes the facade-to-catalog hop so the split route carries a round trip it never paid as a function call, while the in-process orders route is untouched.'
+
+  - id: e-cmd-netsim-partition
+    kind: command
+    question: 'Cut the network between `facade` and `catalog` so every packet between them is dropped.'
+    accept:
+      - netsim partition facade catalog
+    pattern: '^netsim partition facade catalog$'
+    explain: 'The partition drops traffic both ways between just those two, leaving both processes healthy but the catalog route unreachable -- partial failure the monolith never had.'
+
+  - id: e-cmd-netsim-heal
+    kind: command
+    question: 'Restore the `facade`-to-`catalog` link after the partition so the catalog route recovers.'
+    accept:
+      - netsim heal facade catalog
+    pattern: '^netsim heal facade catalog$'
+    explain: 'netsim heal removes the drop rules between the two containers; because the catalog service was never down, the route recovers on its own once the link is back.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s own labs on the `shop` network with nginx and alpine
+    containers, and captures the transient moment with `cap` so the checks assert an invariant rather
+    than racing the stop or the partition.
+  setup: docker pull -q nginx:1.27-alpine && docker pull -q alpine:3.21
+  tasks:
+    - id: p-shared-fate
+      title: "Two endpoints, one fate"
+      goal: |
+        The setup has built a `shop` network, a `monolith` container serving `/catalog` and `/orders`
+        from one nginx process, and a `client` with curl. Show the property a monolith cannot avoid.
+
+        1. While the monolith is up, confirm both endpoints answer. Capture `/catalog` as event
+           `up_catalog` with `ok=1` on success (`ok=0` on failure), and `/orders` as `up_orders` the same
+           way.
+        2. Stop the monolith with `docker stop monolith` -- the one process, the one failure domain.
+        3. Request both endpoints again with a short timeout. Both will fail. Capture `/catalog` as
+           `down_catalog` with `ok=0` on failure (`ok=1` if it somehow answers), and `/orders` as
+           `down_orders` the same way.
+
+        Each request's result is transient, so record it with `cap` and let the checks assert the
+        invariant on the evidence.
+      hints:
+        - "`docker exec client curl -sf -m 3 http://monolith/catalog >/dev/null 2>&1 && cap up_catalog ok=1 || cap up_catalog ok=0` records whichever happened; -f makes curl fail on a non-200."
+        - "`docker stop monolith` ends the single process; there is no way to stop only one endpoint."
+        - "After the stop, the same curl against either path fails -- capture `down_catalog ok=0` and `down_orders ok=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f monolith client >/dev/null 2>&1 || true
+        docker network rm shop >/dev/null 2>&1 || true
+        docker network create shop >/dev/null
+        docker run -d --name monolith --network shop nginx:1.27-alpine >/dev/null
+        docker run -d --name client --network shop alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec client sh -c 'apk add --no-cache curl >/dev/null'
+        docker exec monolith sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gPSAvY2F0YWxvZyB7IGRlZmF1bHRfdHlwZSB0ZXh0L3BsYWluOyByZXR1cm4gMjAwICJjYXRhbG9nIHYxIHNlcnZlZC1ieT1tb25vbGl0aFxuIjsgfQogIGxvY2F0aW9uID0gL29yZGVycyAgeyBkZWZhdWx0X3R5cGUgdGV4dC9wbGFpbjsgcmV0dXJuIDIwMCAib3JkZXJzIHNlcnZlZC1ieT1tb25vbGl0aFxuIjsgfQogIGxvY2F0aW9uIC8geyBkZWZhdWx0X3R5cGUgdGV4dC9wbGFpbjsgcmV0dXJuIDIwMCAibW9ub2xpdGggcm9vdFxuIjsgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec monolith nginx -s reload
+        wait-for "docker exec client curl -s http://monolith/catalog -o /dev/null" --timeout 30
+      checks:
+        - name: "both endpoints answered while the one process was up"
+          run: assert-evidence up_catalog --where ok=1 >/dev/null && assert-evidence up_orders --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "catalog died when the process died"
+          run: assert-evidence down_catalog --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "orders died at the same moment -- shared fate"
+          run: assert-evidence down_orders --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the one process really is stopped"
+          run: docker inspect -f '{{.State.Running}}' monolith
+          expect: "false"
+          within: 15
+      solution: |
+        docker exec client curl -sf -m 3 http://monolith/catalog >/dev/null 2>&1 && cap up_catalog ok=1 || cap up_catalog ok=0
+        docker exec client curl -sf -m 3 http://monolith/orders  >/dev/null 2>&1 && cap up_orders ok=1 || cap up_orders ok=0
+        docker stop monolith
+        docker exec client curl -sf -m 3 http://monolith/catalog >/dev/null 2>&1 && cap down_catalog ok=1 || cap down_catalog ok=0
+        docker exec client curl -sf -m 3 http://monolith/orders  >/dev/null 2>&1 && cap down_orders ok=1 || cap down_orders ok=0
+
+    - id: p-strangler-flip
+      title: "Flip one route behind the facade"
+      goal: |
+        The setup has built a `shop` network with a `monolith` serving `/catalog` and `/orders`, a
+        `facade` that currently forwards everything to the monolith, a new `catalog` service already
+        running, and a `client` with curl. Perform one strangler step and prove it.
+
+        1. Before changing anything, capture what the facade serves for each route. Request
+           `http://facade/catalog` and capture event `before_catalog` with `src=monolith` if the response
+           contains `served-by=monolith` (else `src=service`). Do the same for `http://facade/orders` as
+           `before_orders`.
+        2. Re-point only `/catalog` at the `catalog` service by writing the phase-1 facade config and
+           reloading nginx. Leave `/orders` on the monolith.
+        3. Capture the routes again from the same facade URLs: `after_catalog` with `src=service` if the
+           response now contains `served-by=service` (else `src=monolith`), and `after_orders` as
+           `src=monolith` if it still contains `served-by=monolith`.
+
+        Capture each observation with `cap` and let the checks assert the invariant on the evidence.
+      hints:
+        - "The phase-1 facade config routes /catalog to the service and / to the monolith; write it with `docker exec facade sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gL2NhdGFsb2cgeyBwcm94eV9wYXNzIGh0dHA6Ly9jYXRhbG9nLzsgfQogIGxvY2F0aW9uIC8geyBwcm94eV9wYXNzIGh0dHA6Ly9tb25vbGl0aDsgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf' then `docker exec facade nginx -s reload`."
+        - "Decide the field in the shell: `R=$(docker exec client curl -s http://facade/catalog); echo \"$R\" | grep -q served-by=service && cap after_catalog src=service || cap after_catalog src=monolith`."
+        - "`cap <event> k=v` appends one JSON line; `assert-evidence <event> --where k=v` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f monolith facade catalog client >/dev/null 2>&1 || true
+        docker network rm shop >/dev/null 2>&1 || true
+        docker network create shop >/dev/null
+        docker run -d --name monolith --network shop nginx:1.27-alpine >/dev/null
+        docker run -d --name facade   --network shop nginx:1.27-alpine >/dev/null
+        docker run -d --name catalog  --network shop nginx:1.27-alpine >/dev/null
+        docker run -d --name client   --network shop alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec client sh -c 'apk add --no-cache curl >/dev/null'
+        docker exec monolith sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gPSAvY2F0YWxvZyB7IGRlZmF1bHRfdHlwZSB0ZXh0L3BsYWluOyByZXR1cm4gMjAwICJjYXRhbG9nIHYxIHNlcnZlZC1ieT1tb25vbGl0aFxuIjsgfQogIGxvY2F0aW9uID0gL29yZGVycyAgeyBkZWZhdWx0X3R5cGUgdGV4dC9wbGFpbjsgcmV0dXJuIDIwMCAib3JkZXJzIHNlcnZlZC1ieT1tb25vbGl0aFxuIjsgfQogIGxvY2F0aW9uIC8geyBkZWZhdWx0X3R5cGUgdGV4dC9wbGFpbjsgcmV0dXJuIDIwMCAibW9ub2xpdGggcm9vdFxuIjsgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec monolith nginx -s reload
+        docker exec catalog sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gLyB7IGRlZmF1bHRfdHlwZSB0ZXh0L3BsYWluOyByZXR1cm4gMjAwICJjYXRhbG9nIHYyIHNlcnZlZC1ieT1zZXJ2aWNlXG4iOyB9Cn0K | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec catalog nginx -s reload
+        docker exec facade sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gLyB7IHByb3h5X3Bhc3MgaHR0cDovL21vbm9saXRoOyB9Cn0K | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec facade nginx -s reload
+        wait-for "docker exec client curl -s http://facade/catalog -o /dev/null" --timeout 30
+      checks:
+        - name: "before the flip, catalog came from the monolith"
+          run: assert-evidence before_catalog --where src=monolith >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "after the flip, catalog comes from the new service"
+          run: assert-evidence after_catalog --where src=service >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "orders stayed on the monolith across the flip"
+          run: assert-evidence after_orders --where src=monolith >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the same facade URL now serves the moved catalog"
+          run: docker exec client curl -s http://facade/catalog | grep -q served-by=service && echo CONFIRMED
+          expect: CONFIRMED
+          within: 15
+      solution: |
+        R=$(docker exec client curl -s http://facade/catalog); echo "$R" | grep -q served-by=service && cap before_catalog src=service || cap before_catalog src=monolith
+        R=$(docker exec client curl -s http://facade/orders);  echo "$R" | grep -q served-by=monolith && cap before_orders src=monolith || cap before_orders src=service
+        docker exec facade sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gL2NhdGFsb2cgeyBwcm94eV9wYXNzIGh0dHA6Ly9jYXRhbG9nLzsgfQogIGxvY2F0aW9uIC8geyBwcm94eV9wYXNzIGh0dHA6Ly9tb25vbGl0aDsgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec facade nginx -s reload
+        wait-for "docker exec client curl -s http://facade/catalog | grep -q served-by=service" --timeout 15
+        R=$(docker exec client curl -s http://facade/catalog); echo "$R" | grep -q served-by=service && cap after_catalog src=service || cap after_catalog src=monolith
+        R=$(docker exec client curl -s http://facade/orders);  echo "$R" | grep -q served-by=monolith && cap after_orders src=monolith || cap after_orders src=service
+
+    - id: p-pay-partition
+      title: "The split route fails, the in-process route survives"
+      goal: |
+        The setup has built the split system on the `shop` network: a `monolith` serving `/orders`, a
+        `catalog` service, a `facade` routing `/catalog` to the service and `/orders` to the monolith, and
+        a `client` with curl. The `facade` and `catalog` carry NET_ADMIN and tc/iptables for `netsim`.
+        Show the new failure mode the split introduced.
+
+        1. Partition the network between `facade` and `catalog` with `netsim partition`.
+        2. From the client, request `http://facade/catalog` with a short timeout. It will fail, because
+           the carved-out service is now unreachable across the cut. Capture event `split_route` with
+           `ok=0` on failure (`ok=1` if it somehow answers).
+        3. From the client, request `http://facade/orders` the same way. It will succeed, because orders
+           never left the monolith and that link was not cut. Capture `inproc_route` with `ok=1` on
+           success (`ok=0` on failure).
+        4. Heal the network with `netsim heal`, wait for the catalog route to answer again, and capture
+           event `healed` with `ok=1`.
+
+        Each outcome is transient, so capture it with `cap` and let the checks assert the invariant on the
+        evidence rather than racing the live partition.
+      hints:
+        - "`netsim partition facade catalog` drops traffic both ways between just those two; the monolith and its link to the facade are untouched."
+        - "`docker exec client curl -sf -m 3 http://facade/catalog >/dev/null 2>&1 && cap split_route ok=1 || cap split_route ok=0` records whichever happened."
+        - "After `netsim heal facade catalog`, `wait-for \"docker exec client curl -s http://facade/catalog -o /dev/null\" --timeout 30` before you `cap healed ok=1`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f monolith facade catalog client >/dev/null 2>&1 || true
+        docker network rm shop >/dev/null 2>&1 || true
+        docker network create shop >/dev/null
+        docker run -d --name monolith --network shop nginx:1.27-alpine >/dev/null
+        docker run -d --name facade  --network shop --cap-add NET_ADMIN nginx:1.27-alpine >/dev/null
+        docker run -d --name catalog --network shop --cap-add NET_ADMIN nginx:1.27-alpine >/dev/null
+        docker run -d --name client  --network shop alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec facade  sh -c 'apk add --no-cache iproute2 iptables >/dev/null'
+        docker exec catalog sh -c 'apk add --no-cache iproute2 iptables >/dev/null'
+        docker exec client  sh -c 'apk add --no-cache curl >/dev/null'
+        docker exec monolith sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gPSAvY2F0YWxvZyB7IGRlZmF1bHRfdHlwZSB0ZXh0L3BsYWluOyByZXR1cm4gMjAwICJjYXRhbG9nIHYxIHNlcnZlZC1ieT1tb25vbGl0aFxuIjsgfQogIGxvY2F0aW9uID0gL29yZGVycyAgeyBkZWZhdWx0X3R5cGUgdGV4dC9wbGFpbjsgcmV0dXJuIDIwMCAib3JkZXJzIHNlcnZlZC1ieT1tb25vbGl0aFxuIjsgfQogIGxvY2F0aW9uIC8geyBkZWZhdWx0X3R5cGUgdGV4dC9wbGFpbjsgcmV0dXJuIDIwMCAibW9ub2xpdGggcm9vdFxuIjsgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec monolith nginx -s reload
+        docker exec catalog sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gLyB7IGRlZmF1bHRfdHlwZSB0ZXh0L3BsYWluOyByZXR1cm4gMjAwICJjYXRhbG9nIHYyIHNlcnZlZC1ieT1zZXJ2aWNlXG4iOyB9Cn0K | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec catalog nginx -s reload
+        docker exec facade sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gL2NhdGFsb2cgeyBwcm94eV9wYXNzIGh0dHA6Ly9jYXRhbG9nLzsgfQogIGxvY2F0aW9uIC8geyBwcm94eV9wYXNzIGh0dHA6Ly9tb25vbGl0aDsgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec facade nginx -s reload
+        wait-for "docker exec client curl -s http://facade/catalog -o /dev/null" --timeout 30
+      checks:
+        - name: "the split route failed under the partition"
+          run: assert-evidence split_route --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the in-process route survived at the same moment"
+          run: assert-evidence inproc_route --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "catalog was never down -- it answered again after the heal"
+          run: assert-evidence healed --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        netsim partition facade catalog
+        docker exec client curl -sf -m 3 http://facade/catalog >/dev/null 2>&1 && cap split_route ok=1 || cap split_route ok=0
+        docker exec client curl -sf -m 3 http://facade/orders  >/dev/null 2>&1 && cap inproc_route ok=1 || cap inproc_route ok=0
+        netsim heal facade catalog
+        wait-for "docker exec client curl -s http://facade/catalog -o /dev/null" --timeout 30
+        cap healed ok=1

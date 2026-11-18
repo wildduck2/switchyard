@@ -1,0 +1,414 @@
+id: reloads-and-upgrades-exam
+title: "[[reloads-and-upgrades]] exam: Reloads and upgrades"
+intro: |
+  The theory part asks how a reload works and fails, what state survives it, how long old workers live, how QUIC behaves across reloads, how a binary upgrade runs and is undone, and how to deploy without dropping a connection. The practical part asks you to repair a refused reload, upgrade the lab's nginx to the debug build, and withdraw an upgrade halfway through.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-returns
+    question: '`sudo nginx -s reload` exits with status 0. What do you know?'
+    options:
+      - text: 'Only that the files parsed and the signal was sent; the master may still refuse the new configuration'
+        correct: true
+      - 'That the new workers are serving'
+      - 'That the old workers have exited'
+      - 'That the configuration passed every check a reload makes'
+    explain: 'The reload happens in the master after the command returns; a refusal shows only in the error log.'
+
+  - id: e-test-port
+    question: 'A new server asks for a port another program holds. `nginx -t` passes. Why?'
+    options:
+      - text: 'The test ignores "Address already in use", since the running nginx would hold its own ports; the reload then fails to bind'
+        correct: true
+      - '`nginx -t` does not read listen directives'
+      - 'The port is free at the time of the test'
+      - 'nginx -t binds with SO_REUSEPORT'
+    explain: 'The master tries five times, half a second apart, then logs `still could not bind()` and keeps the old configuration.'
+
+  - id: e-refused
+    question: 'The master refuses a reload. What runs afterwards?'
+    options:
+      - text: 'The old configuration, on the old workers, with the reason in the error log'
+        correct: true
+      - 'Nothing: nginx stops'
+      - 'The new configuration, without the part that failed'
+      - 'The default configuration'
+    explain: 'No line says "reload failed"; the reason is usually an emerg line after `reconfiguring`.'
+
+  - id: e-poll
+    question: 'Why must a check after a reload poll, with a bound, instead of testing once?'
+    options:
+      - text: 'The reload returns before the new workers start, and old workers keep accepting for a moment, so the first answers may still be old'
+        correct: true
+      - 'Because curl caches answers'
+      - 'Because the reload restarts nginx'
+      - 'Because the error log is written once a second'
+    explain: 'Poll for the new behaviour, give up after a bound, and print what was seen.'
+
+  - id: e-zone
+    question: 'On a reload, when does a shared memory zone keep its contents?'
+    options:
+      - text: 'When its name, the module that declares it and its size are all unchanged'
+        correct: true
+      - 'Whenever its name is unchanged'
+      - 'Never'
+      - 'Only with `ssl_object_cache_inheritable on`'
+    explain: 'A new size or a new name makes a new, empty zone. An upstream group''s zone is the exception: it is rebuilt at every reload.'
+
+  - id: e-key
+    question: 'You change a `limit_req_zone` key from `$binary_remote_addr` to `$remote_addr`, same name and size. What happens?'
+    options:
+      - text: '`nginx -t` passes and the reload is refused: `uses the "$remote_addr" key while previously it used the "$binary_remote_addr" key`'
+        correct: true
+      - 'Both pass and the zone is emptied'
+      - 'nginx -t fails'
+      - 'The new key applies to new clients only'
+    explain: 'Renaming or resizing the zone makes a new, empty one, which the master accepts.'
+
+  - id: e-cert
+    question: 'With `ssl_object_cache_inheritable on`, a tool writes a new certificate into the existing file and puts the old modification time back. After a reload, which certificate does nginx serve?'
+    options:
+      - text: 'The old one: the file''s time and inode are unchanged, so the loaded certificate is inherited'
+        correct: true
+      - 'The new one: nginx compares the contents'
+      - 'None: the reload is refused'
+      - 'The new one, but only to new clients'
+    explain: 'Touch the files, or turn the directive off, to make a reload read them again.'
+
+  - id: e-shutting-down
+    question: 'After a reload, `ps` shows `nginx: worker process is shutting down`. What is that process doing?'
+    options:
+      - text: 'It closed its listening sockets and accepts nothing new, and it serves the connections it has until they end'
+        correct: true
+      - 'It is waiting to be killed by the master'
+      - 'It is reading the new configuration'
+      - 'It is serving new connections at a lower priority'
+    explain: 'A TCP connection stays with the worker that accepted it.'
+
+  - id: e-wst
+    question: '`worker_shutdown_timeout 30s;` is added and the server is reloaded once. Which workers does the 30 seconds bound?'
+    options:
+      - text: 'The workers that reload started, when a later reload or a quit shuts them down'
+        correct: true
+      - 'The workers that reload replaced'
+      - 'Only the master'
+      - 'Every worker, from the moment the file is saved'
+    explain: 'A worker reads the timeout from the configuration it was started with.'
+
+  - id: e-quit-stop
+    question: 'Which is true of `nginx -s quit` and `nginx -s stop`?'
+    options:
+      - text: '`quit` (QUIT) lets workers finish their clients; `stop` (TERM) closes every connection at once'
+        correct: true
+      - 'Both wait for clients; `stop` also removes the pid file'
+      - '`quit` reloads first, then stops'
+      - '`stop` is graceful, `quit` is fast'
+    explain: 'INT does the same as TERM. `worker_shutdown_timeout` bounds a graceful quit too.'
+
+  - id: e-systemctl
+    question: 'On a host with nginx.org''s systemd unit, what does `systemctl reload nginx` run?'
+    options:
+      - text: 'A HUP to the PID in /run/nginx.pid, with no test first'
+        correct: true
+      - '`nginx -t`, then a HUP'
+      - 'A stop and a start'
+      - 'A binary upgrade'
+    explain: 'Test with `nginx -t` yourself; `systemctl restart` is a fast stop and a start.'
+
+  - id: e-quic
+    question: 'Without `quic_bpf`, why can a reload break established QUIC connections?'
+    options:
+      - text: 'Old and new workers read the same UDP sockets, and a new worker that gets a packet of a connection it does not know answers with a stateless reset'
+        correct: true
+      - 'The master closes the UDP sockets during a reload'
+      - 'QUIC has no connection IDs'
+      - 'TLS session tickets change'
+    explain: 'With quic_bpf, an eBPF program steers each packet to the worker that owns its connection.'
+
+  - id: e-quic-bpf
+    question: 'You add `quic_bpf on;` and reload. What happens?'
+    options:
+      - text: 'The master logs `cannot change "quic_bpf" after reload, ignoring` and it stays off until a restart'
+        correct: true
+      - 'The reload is refused'
+      - '`nginx -t` fails'
+      - 'It applies to the new workers'
+    explain: 'It also needs Linux 5.7 or later, reuseport on the quic listen, and the right to load BPF programs.'
+
+  - id: e-usr2
+    question: 'Right after `kill -USR2` to the master of a daemonised nginx, what is true?'
+    options:
+      - text: 'nginx.pid.oldbin names the old master, nginx.pid the new one, and the workers of both accept'
+        correct: true
+      - 'The old workers have stopped accepting'
+      - 'The old master has exited'
+      - 'The new master bound the ports again'
+    explain: 'The new master inherits the sockets and logs `using inherited sockets from "..."`.'
+
+  - id: e-winch
+    question: 'What does WINCH to the old master do during an upgrade?'
+    options:
+      - text: 'Its workers shut down gracefully and none are started; the master stays with its sockets, so you can still go back'
+        correct: true
+      - 'It stops the old master'
+      - 'It hands the old workers'' connections to the new ones'
+      - 'It re-reads the configuration'
+    explain: 'A master that is not a daemon ignores WINCH.'
+
+  - id: e-rollback
+    question: 'After USR2 and WINCH, the new build misbehaves. What is the graceful way back?'
+    options:
+      - text: 'HUP the old master so it starts workers, then QUIT the new master, and put the old program file back'
+        correct: true
+      - 'QUIT the old master, then start the old program'
+      - 'Send USR2 to the new master'
+      - 'Reload the new master with the old configuration'
+    explain: 'TERM to the new master is the fast way: the old master then starts workers by itself, and the new workers'' clients are cut.'
+
+  - id: e-argv
+    question: 'A master''s command line reads `nginx: master process nginx`. You send USR2. What happens?'
+    options:
+      - text: 'The child''s execve() of `nginx` fails with No such file or directory, logged at alert, and the old master serves on'
+        correct: true
+      - 'The new program starts from PATH'
+      - 'The master exits'
+      - 'kill prints an error'
+    explain: 'execve() does not search PATH. Start nginx with its full path to be able to upgrade it.'
+
+  - id: e-resets
+    question: 'Which of these start over after a binary upgrade but not after a reload? Choose all that apply.'
+    options:
+      - text: 'The state of rate limits in a `limit_req_zone`'
+        correct: true
+      - text: 'stub_status counters'
+        correct: true
+      - 'The listening sockets'
+      - 'The files in a proxy cache folder'
+    explain: 'The new master builds every shared memory zone from nothing; sockets are handed over, and cache files stay on disk.'
+
+  - id: e-package
+    question: 'What does the nginx.org package''s `/etc/init.d/nginx upgrade` do after apt has put the new program in place?'
+    options:
+      - text: 'Tests the configuration with the new program, sends USR2, and QUITs the old master once both pid files exist'
+        correct: true
+      - 'Stops nginx and starts it again'
+      - 'Sends USR2, WINCH, waits for the operator, then QUIT'
+      - 'Sends HUP to the master'
+    explain: 'It skips WINCH and any check of the new workers, so there is no moment to roll back.'
+
+  - id: e-api
+    question: 'nginx 1.31.8 runs with `-l unix:/run/nginx-ctl.sock`. `PATCH /1/control/config` answers 422. What happened?'
+    options:
+      - text: 'The master refused the new configuration; the log lines in the answer say why, and the old configuration runs on'
+        correct: true
+      - 'The API is turned off'
+      - 'The new configuration was applied with warnings'
+      - 'The request needs a body with the new configuration'
+    explain: 'The control API (1.31.5) has no authentication, so keep it on a Unix socket.'
+
+  - id: e-down
+    question: 'You mark a back end `down` and reload. When can you stop the back end without failing a request?'
+    options:
+      - text: 'When nginx has no connection to it left, after the old workers that were using it are done'
+        correct: true
+      - 'As soon as the reload command returns'
+      - 'After 100 milliseconds'
+      - 'Only after a restart of nginx'
+    explain: 'New workers send it nothing; old workers finish what they had sent, and their keep-alive connections close when they exit.'
+
+  - id: e-cmd-reload
+    kind: command
+    question: 'Test the system nginx''s configuration and reload it only if the test passes, in one line.'
+    accept:
+      - sudo nginx -t && sudo nginx -s reload
+    pattern: '^(sudo )?nginx -t && (sudo )?nginx -s reload$'
+    explain: '`&&` runs the reload only when the test exits 0.'
+
+  - id: e-cmd-usr2
+    kind: command
+    question: 'Start a binary upgrade of the system nginx: send its master, named in /run/nginx.pid, the signal that runs the new program.'
+    accept:
+      - sudo kill -USR2 $(cat /run/nginx.pid)
+    pattern: '^(sudo )?kill (-s (SIG)?USR2|-(SIG)?USR2|-12) "?\$\(cat /run/nginx\.pid\)"?$'
+    explain: 'The master renames its pid file to nginx.pid.oldbin and runs its program file again as its own child.'
+
+practical:
+  intro: |
+    Three tasks on the node, each from its own starting point. The first two work on the system nginx with sudo; the third on a private nginx that runs as the learner.
+  tasks:
+    - id: p-cert
+      title: A reload refused for a certificate
+      goal: |
+        `/etc/nginx/conf.d/admin.conf` now says `admin v2` for `https://admin.example.test/`, but the site still answers `admin v1`: the master refused the last reload. Find out why, and fix it without changing `admin.conf` and without a restart, so that `https://admin.example.test/` answers `admin v2`. The lab's `nlab cert` makes certificates signed by the CA the node trusts.
+      setup: |
+        mkdir -p /home/learner/lab
+        nlab cert admin.example.test > /dev/null
+        sudo tee /etc/nginx/conf.d/admin.conf > /dev/null <<'EOF'
+        server {
+            listen 443 ssl;
+            server_name admin.example.test;
+            ssl_certificate     /home/learner/lab/certs/admin.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/admin.example.test.key;
+            return 200 "admin v1\n";
+        }
+        EOF
+        n=$(wc -c < /var/log/nginx/error.log)
+        sudo nginx -t -q && sudo nginx -s reload
+        i=0; until tail -c +$((n + 1)) /var/log/nginx/error.log | grep -q 'start worker process' || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+        cat /run/nginx.pid > /home/learner/lab/.master
+        rm -f /home/learner/lab/certs/admin.example.test.crt /home/learner/lab/certs/admin.example.test.key
+        sudo sed -i 's/admin v1/admin v2/' /etc/nginx/conf.d/admin.conf
+        n=$(wc -c < /var/log/nginx/error.log)
+        sudo kill -HUP "$(cat /run/nginx.pid)"
+        i=0; until tail -c +$((n + 1)) /var/log/nginx/error.log | grep -q 'cannot load certificate' || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+        wc -c < /var/log/nginx/error.log > /home/learner/lab/.mark
+      hints:
+        - "`grep emerg /var/log/nginx/error.log | tail -n 2` shows the reason."
+        - "`nlab cert admin.example.test` writes the two files again; then test and reload."
+      checks:
+        - name: https://admin.example.test/ answers admin v2
+          run: curl -sS -m 5 https://admin.example.test/ 2>&1
+          expect: admin v2
+          within: 30
+        - name: admin.conf still names the same files and says admin v2
+          run: |
+            f=/etc/nginx/conf.d/admin.conf
+            if grep -q 'ssl_certificate  */home/learner/lab/certs/admin.example.test.crt;' $f && grep -q 'ssl_certificate_key  */home/learner/lab/certs/admin.example.test.key;' $f && grep -q 'admin v2' $f; then echo unchanged; else echo "admin.conf was changed"; fi
+          expect: unchanged
+        - name: The last reload since the task started was applied
+          run: |
+            n=$(cat /home/learner/lab/.mark)
+            tail -c +$((n + 1)) /var/log/nginx/error.log | awk '/ reconfiguring$/ {r = 1; ok = 0; err = ""} r && /start worker process/ {ok = 1} r && /\[emerg\]/ {err = $0} END {if (r == 0) print "no reload since the task started"; else if (ok) print "applied"; else print "refused: " err}'
+          expect: applied
+          within: 30
+        - name: The master is the one that was running before
+          run: |
+            [ "$(cat /run/nginx.pid)" = "$(cat /home/learner/lab/.master)" ] && echo same || echo "the master is now $(cat /run/nginx.pid), it was $(cat /home/learner/lab/.master): reload instead of restarting"
+          expect: same
+      solution: |
+        grep emerg /var/log/nginx/error.log | tail -n 2
+        nlab cert admin.example.test
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-upgrade
+      title: Upgrade to the debug build
+      goal: |
+        Replace the running system nginx with `/usr/sbin/nginx-debug` by a binary upgrade, without a restart: put the program at `/usr/sbin/nginx`, start the new master, send the old workers away and end the old master. When you are done, one master runs as root, it runs the debug build, it took its sockets over from the master that was running when this task started, `/run/nginx.pid.oldbin` is gone, and `http://localhost/` answers.
+      setup: |
+        mkdir -p /home/learner/lab
+        [ -s /home/learner/lab/.exam-master ] || cat /run/nginx.pid > /home/learner/lab/.exam-master
+      hints:
+        - "Copy to `/usr/sbin/nginx.new`, `mv -f` it over `/usr/sbin/nginx`, and test with `sudo nginx -t`."
+        - "USR2 to the PID in `/run/nginx.pid`; then WINCH and QUIT the PID in `/run/nginx.pid.oldbin`."
+      checks:
+        - name: The master was started by USR2 from the one running before
+          run: |
+            m=$(cat /run/nginx.pid); o=$(cat /home/learner/lab/.exam-master)
+            if [ "$m" = "$o" ]; then echo "the master is still $o: no upgrade yet"
+            elif grep -qF "] $m#$m: using inherited sockets" /var/log/nginx/error.log; then echo upgraded
+            else echo "master $m did not inherit its sockets: it was started, not upgraded to"; fi
+          expect: upgraded
+        - name: The master runs nginx-debug
+          run: sudo cmp -s /proc/"$(cat /run/nginx.pid)"/exe /usr/sbin/nginx-debug && echo debug || echo "master $(cat /run/nginx.pid) runs another program"
+          expect: debug
+        - name: The old master is gone
+          run: |
+            if [ -e /run/nginx.pid.oldbin ]; then echo "the old master $(cat /run/nginx.pid.oldbin) is still running"; else echo gone; fi
+          expect: gone
+          within: 30
+        - name: One master runs as root
+          run: |
+            ps -u root -o args= | grep -c '^nginx: master process'
+          expect: "1"
+          within: 30
+        - name: nginx answers
+          run: curl -sS -m 5 -o /dev/null -w '%{http_code}' http://localhost/ 2>&1
+          expect: "200"
+      solution: |
+        sudo cp /usr/sbin/nginx-debug /usr/sbin/nginx.new && sudo mv -f /usr/sbin/nginx.new /usr/sbin/nginx
+        sudo nginx -t
+        sudo kill -USR2 "$(cat /run/nginx.pid)"
+        i=0; until [ -e /run/nginx.pid.oldbin ] && [ -s /run/nginx.pid ] || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+        sudo kill -WINCH "$(cat /run/nginx.pid.oldbin)"
+        sudo kill -QUIT "$(cat /run/nginx.pid.oldbin)"
+        i=0; while [ -e /run/nginx.pid.oldbin ] && [ $i -lt 80 ]; do i=$((i+1)); sleep 0.25; done
+
+    - id: p-withdraw
+      title: Withdraw an upgrade before WINCH
+      goal: |
+        A private nginx in `/home/learner/lab/exam`, on `127.0.0.1:8096`, has just been sent USR2: its new master runs the debug build, and the workers of both masters accept. Withdraw the new build without a restart: the old master keeps its PID and serves `exam`, the new master is gone, `logs/nginx.pid` names the old master and no `logs/nginx.pid.oldbin` is left, and `sbin/nginx` holds the stock program again (a copy is in `sbin/nginx.stock`). This nginx is yours: no `sudo`.
+      folder: /home/learner/lab/exam
+      setup: |
+        u=/home/learner/lab/exam
+        mkdir -p $u/sbin $u/logs $u/temp $u/html
+        echo exam > $u/html/index.html
+        cat > $u/nginx.conf <<'EOF'
+        worker_processes  1;
+        pid        logs/nginx.pid;
+        error_log  logs/error.log notice;
+        events {
+            worker_connections  64;
+        }
+        http {
+            include       /etc/nginx/mime.types;
+            default_type  application/octet-stream;
+            access_log    logs/access.log;
+            client_body_temp_path  temp/client_body;
+            proxy_temp_path        temp/proxy;
+            fastcgi_temp_path      temp/fastcgi;
+            uwsgi_temp_path        temp/uwsgi;
+            scgi_temp_path         temp/scgi;
+            server {
+                listen  127.0.0.1:8096;
+                root    html;
+            }
+        }
+        EOF
+        pkill -TERM -u learner -x nginx || true
+        i=0; while pgrep -u learner -x nginx > /dev/null && [ $i -lt 40 ]; do i=$((i+1)); sleep 0.25; done
+        rm -f $u/logs/nginx.pid $u/logs/nginx.pid.oldbin
+        cp /usr/sbin/nginx $u/sbin/nginx.stock
+        cp $u/sbin/nginx.stock $u/sbin/nginx
+        cd /home/learner && $u/sbin/nginx -p $u -c nginx.conf -e logs/error.log
+        i=0; until curl -s -m 2 -o /dev/null http://127.0.0.1:8096/ || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+        cat $u/logs/nginx.pid > /home/learner/lab/.exam-old
+        cp /usr/sbin/nginx-debug $u/sbin/nginx.new && mv -f $u/sbin/nginx.new $u/sbin/nginx
+        kill -USR2 "$(cat /home/learner/lab/.exam-old)"
+        i=0; until [ -e $u/logs/nginx.pid.oldbin ] && [ -s $u/logs/nginx.pid ] || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+        cat $u/logs/nginx.pid > /home/learner/lab/.exam-new
+      hints:
+        - "The old master still has its workers, so it needs no HUP."
+        - "QUIT (or TERM) the PID in `logs/nginx.pid`, wait for `logs/nginx.pid.oldbin` to go, then copy `sbin/nginx.stock` to `sbin/nginx.new` and `mv -f` it over `sbin/nginx`."
+      checks:
+        - name: logs/nginx.pid names the old master
+          run: |
+            o=$(cat /home/learner/lab/.exam-old); p=$(cat /home/learner/lab/exam/logs/nginx.pid 2>/dev/null)
+            if [ "$p" = "$o" ]; then echo "old master"; else echo "logs/nginx.pid holds ${p:-nothing}, the old master is $o"; fi
+          expect: old master
+          within: 30
+        - name: The new master is gone and no nginx.pid.oldbin is left
+          run: |
+            n=$(cat /home/learner/lab/.exam-new)
+            if [ -e /home/learner/lab/exam/logs/nginx.pid.oldbin ]; then echo "logs/nginx.pid.oldbin is still there"
+            elif [ "$(cat /proc/$n/comm 2>/dev/null)" = nginx ]; then echo "the new master $n is still running"
+            else echo gone; fi
+          expect: gone
+          within: 30
+        - name: The old master has a worker that accepts
+          run: |
+            c=$(ps --ppid "$(cat /home/learner/lab/.exam-old)" -o args= | grep -cx 'nginx: worker process')
+            [ "$c" -ge 1 ] && echo yes || echo "the old master has no accepting worker"
+          expect: "yes"
+          within: 30
+        - name: 127.0.0.1:8096 answers exam
+          run: curl -sS -m 5 http://127.0.0.1:8096/ 2>&1
+          expect: exam
+        - name: sbin/nginx is the stock program
+          run: cmp -s /home/learner/lab/exam/sbin/nginx /home/learner/lab/exam/sbin/nginx.stock && echo stock || echo "sbin/nginx is not the stock program"
+          expect: stock
+      solution: |
+        kill -QUIT "$(cat ~/lab/exam/logs/nginx.pid)"
+        i=0; while [ -e ~/lab/exam/logs/nginx.pid.oldbin ] && [ $i -lt 80 ]; do i=$((i+1)); sleep 0.25; done
+        cp ~/lab/exam/sbin/nginx.stock ~/lab/exam/sbin/nginx.new && mv -f ~/lab/exam/sbin/nginx.new ~/lab/exam/sbin/nginx

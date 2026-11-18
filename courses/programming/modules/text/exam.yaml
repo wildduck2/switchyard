@@ -1,0 +1,514 @@
+id: text-exam
+title: "[[text]] exam: Text"
+intro: Questions on `String` and `&str`, bytes and characters, building, splitting, parsing and searching text, most of them asking what a line of code gives, then three small libraries to finish in `~/lab/text/exam`.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-literal-type
+    question: "What is the type of a string literal such as `\"Dune\"`?"
+    options:
+      - text: "`&str`"
+        correct: true
+      - text: "`String`"
+        why: "A literal is part of the program file, and the program only looks at it. `String::from(\"Dune\")` makes a `String`."
+      - text: "`char`"
+        why: "A `char` is one character in single quotes."
+    explain: "Every string literal is a `&str`, a view of text stored in the program."
+
+  - id: e-make-string
+    question: "`title` is a `&str`. Which of these give a `String` holding the same text? Pick every one."
+    options:
+      - text: "`String::from(title)`"
+        correct: true
+      - text: "`title.to_string()`"
+        correct: true
+      - text: "`&title`"
+        why: "That is a reference to `title`, still a view, not text you own."
+      - text: "`title.as_str()`"
+        why: "`as_str` goes the other way, from a `String` to a `&str`."
+    explain: "Making a `String` copies the text into memory the new `String` owns."
+
+  - id: e-lend
+    question: "`fn shout(text: &str)` and `let word = String::from(\"hi\");`. Which call builds?"
+    options:
+      - text: "`shout(&word);`"
+        correct: true
+      - text: "`shout(word);`"
+        why: "That passes the `String` itself: E0308, expected `&str`, found `String`."
+      - text: "`shout(String::from(word));`"
+        why: "That is still a `String`, not a `&str`."
+    explain: "`&word` lends the `String` to the function as a `&str`."
+
+  - id: e-len-cafe
+    question: "What is `\"café\".len()`?"
+    options:
+      - text: "`5`"
+        correct: true
+      - text: "`4`"
+        why: "`len` counts bytes, and `é` takes two of them in UTF-8."
+      - text: "`8`"
+        why: "Only `é` takes more than one byte here, and it takes two."
+    explain: "Four characters, five bytes. `\"café\".chars().count()` is 4."
+
+  - id: e-chars-japan
+    question: "What is `\"日本\".chars().count()`?"
+    options:
+      - text: "`2`"
+        correct: true
+      - text: "`6`"
+        why: "6 is `len()`, the bytes. `chars().count()` counts characters."
+      - text: "`1`"
+        why: "日 and 本 are two characters."
+    explain: "Each of the two characters takes three bytes, so the text is 6 bytes long."
+
+  - id: e-index
+    question: "`let word = \"tea\";` and then `let first = word[0];`. What happens?"
+    options:
+      - text: "It does not build: the type `str` cannot be indexed by an integer"
+        correct: true
+      - text: "`first` is `'t'`"
+        why: "Rust does not allow indexing a string by one number, because a position might fall inside a character."
+      - text: "It builds and panics when it runs"
+        why: "It is caught when the program is compiled, as error E0277."
+    explain: "To get characters, walk `word.chars()`."
+
+  - id: e-slice-boundary
+    question: "`println!(\"{}\", &\"café\"[0..4]);` What happens?"
+    options:
+      - text: "It builds, then panics: byte 4 is not a char boundary"
+        correct: true
+      - text: "It prints `café`"
+        why: "`0..4` is bytes 0 to 3, and `é` is bytes 3 and 4."
+      - text: "It prints `caf`"
+        why: "That would be `0..3`. Byte 4 cuts `é` in half."
+    explain: "The message says \"it is inside 'é' (bytes 3..5 of string)\"."
+
+  - id: e-push-comma
+    question: "`list` is a `mut String`. Which lines add a comma to its end? Pick every one."
+    options:
+      - text: "`list.push(',');`"
+        correct: true
+      - text: "`list.push_str(\",\");`"
+        correct: true
+      - text: "`list.push(\",\");`"
+        why: "`push` takes a `char`, in single quotes: E0308, expected `char`, found `&str`."
+      - text: "`list.push_str(',');`"
+        why: "`push_str` takes a `&str`, in double quotes: E0308, expected `&str`, found `char`."
+    explain: "`push` adds one `char`; `push_str` adds a `&str`."
+
+  - id: e-missing-mut
+    question: "`let list = String::new();` and then `list.push('a');`. What does rustc say?"
+    options:
+      - text: "E0596: cannot borrow `list` as mutable, as it is not declared as mutable"
+        correct: true
+      - text: "Nothing: a `String` can always grow"
+        why: "Changing a variable needs `mut`, for a `String` as for a number."
+      - text: "E0308: mismatched types"
+        why: "`'a'` is a `char`, which is what `push` takes. The problem is the missing `mut`."
+    explain: "`let mut list = String::new();` fixes it."
+
+  - id: e-format-width
+    question: "What is `format!(\"[{:<5}]\", \"ab\")`?"
+    options:
+      - text: "`[ab   ]`"
+        correct: true
+      - text: "`[   ab]`"
+        why: "`<` puts the text on the left and the padding on the right."
+      - text: "`[ab]`"
+        why: "`{:<5}` pads the text with spaces to 5 characters."
+    explain: "\"ab\" and three spaces make 5 characters, inside the brackets."
+
+  - id: e-format-cents
+    question: "What is `format!(\"{}.{:02}\", 705 / 100, 705 % 100)`?"
+    options:
+      - text: "`7.05`"
+        correct: true
+      - text: "`7.5`"
+        why: "`{:02}` pads 5 to two digits, `05`."
+      - text: "`7.050`"
+        why: "`705 % 100` is 5, printed at least two digits wide."
+    explain: "705 / 100 is 7 and 705 % 100 is 5, padded with a zero."
+
+  - id: e-plus
+    question: "`let name = \"Ada\" + \" Lovelace\";` What happens?"
+    options:
+      - text: "It does not build: E0369, cannot add `&str` to `&str`"
+        correct: true
+      - text: "`name` is `\"Ada Lovelace\"`"
+        why: "`+` needs an owned `String` on its left, and a literal is a `&str`."
+      - text: "`name` is `\"Ada\"`"
+        why: "It never runs; the compiler stops it."
+    explain: "`format!(\"{} {}\", \"Ada\", \"Lovelace\")` builds the name."
+
+  - id: e-split-space
+    question: "`for piece in \"a  b\".split(' ') { print!(\"[{piece}]\"); }` (with two spaces between a and b). What does it print?"
+    options:
+      - text: "`[a][][b]`"
+        correct: true
+      - text: "`[a][b]`"
+        why: "`split(' ')` cuts at every space, and there is nothing between the two spaces."
+      - text: "`[a][ ][b]`"
+        why: "The spaces are where it cuts; they are in no piece."
+    explain: "Use `split_whitespace` to treat any run of spaces as one separator."
+
+  - id: e-split-whitespace
+    question: "How many times does `for word in \"  one two  three \".split_whitespace()` run its body?"
+    options:
+      - text: "3"
+        correct: true
+      - text: "4"
+        why: "`split_whitespace` skips the spaces at both ends."
+      - text: "7"
+        why: "7 is how many pieces `split(' ')` gives, the empty ones included. `split_whitespace` gives only the words."
+    explain: "The words are \"one\", \"two\" and \"three\"."
+
+  - id: e-trim-len
+    question: "What is `\"  hi  \".trim().len()`?"
+    options:
+      - text: "`2`"
+        correct: true
+      - text: "`6`"
+        why: "That is the length before `trim` takes the spaces off both ends."
+      - text: "`4`"
+        why: "`trim` takes the spaces off both ends, not one."
+    explain: "Only \"hi\" is left."
+
+  - id: e-trim-unused
+    question: "A line says only `name.trim();`. What does it do to `name`?"
+    options:
+      - text: "Nothing: `trim` returns the trimmed text, and the compiler warns that the result is unused"
+        correct: true
+      - text: "It removes the spaces from `name`"
+        why: "`trim` never changes the text it is called on. Keep its answer: `let name = name.trim();`."
+    explain: "The warning is \"unused return value ... that must be used\"."
+
+  - id: e-parse-space
+    question: "What does `\" 5\".parse::<i32>()` give?"
+    options:
+      - text: "`Err`, with \"invalid digit found in string\""
+        correct: true
+      - text: "`Ok(5)`"
+        why: "`parse` does not skip spaces. `\" 5\".trim().parse::<i32>()` is `Ok(5)`."
+      - text: "`Ok(0)`"
+        why: "`parse` never makes up a number; it reports what was wrong."
+    explain: "The space is a character that is not a digit."
+
+  - id: e-parse-negative-u8
+    question: "What does `\"-1\".parse::<u8>()` give?"
+    options:
+      - text: "`Err`, with \"invalid digit found in string\""
+        correct: true
+      - text: "`Ok(255)`"
+        why: "Parsing never wraps around. A `u8` has no minus sign at all."
+      - text: "`Ok(1)`"
+        why: "The minus sign is not skipped; for a `u8` it is not a digit."
+    explain: "A `u8` holds 0 to 255, so a minus sign cannot be part of one. For an `i32`, `\"-1\"` is `Ok(-1)`."
+
+  - id: e-parse-no-type
+    question: "`match text.parse() { Ok(n) => println!(\"{n}\"), Err(e) => println!(\"{e}\"), }` What does rustc say?"
+    options:
+      - text: "E0284: type annotations needed"
+        correct: true
+      - text: "Nothing; `parse` makes an `i32` when no type is given"
+        why: "Nothing in the code says which type to make, and `parse` can make many."
+    explain: "Name the type: `text.parse::<i32>()`."
+
+  - id: e-text-compare
+    question: "What is `\"100\" < \"99\"`?"
+    options:
+      - text: "`true`"
+        correct: true
+      - text: "`false`"
+        why: "That is the answer for the numbers. Text is compared character by character, and `'1'` comes before `'9'`."
+    explain: "Parse numbers before comparing them."
+
+  - id: e-contains-case
+    question: "What is `\"Moby Dick\".contains(\"dick\")`?"
+    options:
+      - text: "`false`"
+        correct: true
+      - text: "`true`"
+        why: "`contains` compares characters exactly, and `D` is not `d`."
+    explain: "For a search that ignores case, lower both sides: `title.to_lowercase().contains(&query.to_lowercase())`."
+
+  - id: e-replace-original
+    question: "`let a = \"a-b\"; let b = a.replace('-', \"+\"); println!(\"{a} {b}\");` What does it print?"
+    options:
+      - text: "`a-b a+b`"
+        correct: true
+      - text: "`a+b a+b`"
+        why: "`replace` makes a new `String`; `a` is unchanged."
+      - text: "`a-b a-b`"
+        why: "`b` is the new text, with the `-` replaced."
+    explain: "Keep the `String` that `replace` returns; the original stays as it was."
+
+  - id: e-sharp-s
+    question: "What is `\"ß\".to_uppercase()`?"
+    options:
+      - text: "`\"SS\"`"
+        correct: true
+      - text: "`\"ß\"`"
+        why: "Rust follows Unicode's case rules, which make `ß` two capital letters."
+      - text: "`'S'`"
+        why: "`to_uppercase` on a `&str` returns a `String`, and here it is two letters long."
+    explain: "Changing case can change the length of text."
+
+  - id: e-find
+    question: "`match \"hello\".find('l') { Some(i) => println!(\"{i}\"), None => println!(\"none\") }` What does it print?"
+    options:
+      - text: "`2`"
+        correct: true
+      - text: "`3`"
+        why: "Positions count from 0, and `find` gives the first match: `h` 0, `e` 1, `l` 2."
+      - text: "`none`"
+        why: "There is an `l` in \"hello\"."
+    explain: "`find` gives the byte index of the first match, inside `Some`."
+
+  - id: e-count-chars
+    question: "Type the expression that counts the characters, not the bytes, of a `&str` called `name`."
+    accept: ["name.chars().count()"]
+    pattern: '^name\.chars\(\)\.count\(\)$'
+    placeholder: name.…
+    explain: "`name.len()` would count bytes."
+
+practical:
+  intro: |
+    Three libraries in `~/lab/text/exam`, each with one function to finish. Replace each `todo!()` with your code. The checks call your functions with many inputs, and every build must have no warnings.
+  setup: |
+    @include shared/exam.sh
+  tasks:
+    - id: p-initials
+      title: Initials
+      goal: |
+        In `~/lab/text/exam/initials/src/lib.rs`, finish `initials`. It returns one capital letter and a dot for each word of a name, in order. Words are separated by any whitespace, and a small first letter is made a capital, in any language. For example:
+
+        - `initials("ada lovelace")` is `"A.L."`
+        - `initials("  Grace   Brewster Hopper ")` is `"G.B.H."`
+        - `initials("émile zola")` is `"É.Z."`
+        - `initials("")` is `""`
+      hints:
+        - "Walk the words with `split_whitespace`, and in each word walk its `chars()`: push the first one and `break`."
+        - "`c.to_uppercase().to_string()` is the capital of any letter as a `String`, ready for `push_str`."
+      folder: /home/learner/lab/text/exam/initials
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Initials of names in small letters
+          run: |
+            sy-test /home/learner/lab/text/exam/initials <<'RS'
+            use initials::initials;
+            #[test]
+            fn small() { assert_eq!(initials("ada lovelace"), "A.L."); assert_eq!(initials("alan turing"), "A.T."); }
+            RS
+          expect: ok
+        - name: Extra spaces and three names
+          run: |
+            sy-test /home/learner/lab/text/exam/initials <<'RS'
+            use initials::initials;
+            #[test]
+            fn spaces() { assert_eq!(initials("  Grace   Brewster Hopper "), "G.B.H."); assert_eq!(initials(""), ""); }
+            RS
+          expect: ok
+        - name: Letters outside ASCII
+          run: |
+            sy-test /home/learner/lab/text/exam/initials <<'RS'
+            use initials::initials;
+            #[test]
+            fn unicode() { assert_eq!(initials("émile zola"), "É.Z."); assert_eq!(initials("zoë ångström"), "Z.Å."); }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/text/exam/initials
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/text/exam/initials
+        cat > src/lib.rs <<'RS'
+        // The initials of a name, each one a capital letter followed by a dot:
+        // "ada lovelace" gives "A.L.".
+        pub fn initials(name: &str) -> String {
+            let mut result = String::new();
+            for word in name.split_whitespace() {
+                for c in word.chars() {
+                    result.push_str(&c.to_uppercase().to_string());
+                    result.push('.');
+                    break;
+                }
+            }
+            result
+        }
+        RS
+        cargo build
+
+    - id: p-best-score
+      title: The best score
+      goal: |
+        In `~/lab/text/exam/scores/src/lib.rs`, finish `best`. It takes a score sheet with one line per person, a name, a colon and a whole number, and returns the line with the highest score as `"name (score)"`. For example, `best("Ana: 17\nBen: 20\nCleo: 19")` is `"Ben (20)"`.
+
+        - Spaces around the name and the score do not matter.
+        - A line whose score is not a whole number, or that has no colon, is skipped.
+        - Scores may be negative.
+        - When two people share the best score, the first of them wins.
+        - With no line that has a score, the answer is `"no scores"`.
+      hints:
+        - "Walk the lines, and split each one at `':'`, counting the fields: field 1 is the name, field 2 the score."
+        - "Keep the best name, the best score, and a `bool` that says whether you have found any score yet; a new score wins only when it is greater."
+      folder: /home/learner/lab/text/exam/scores
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The highest score wins
+          run: |
+            sy-test /home/learner/lab/text/exam/scores <<'RS'
+            use scores::best;
+            #[test]
+            fn highest() { assert_eq!(best("Ana: 17\nBen: 20\nCleo: 19"), "Ben (20)"); }
+            RS
+          expect: ok
+        - name: Spaces are trimmed and bad lines are skipped
+          run: |
+            sy-test /home/learner/lab/text/exam/scores <<'RS'
+            use scores::best;
+            #[test]
+            fn messy() { assert_eq!(best("  Ana : 17 \nBen: absent\nCleo:9\nDev"), "Ana (17)"); }
+            RS
+          expect: ok
+        - name: A tie goes to the first, and negative scores count
+          run: |
+            sy-test /home/learner/lab/text/exam/scores <<'RS'
+            use scores::best;
+            #[test]
+            fn ties() { assert_eq!(best("Ana: 18\nBen: 18"), "Ana (18)"); assert_eq!(best("Ben: -3\nAna: -5"), "Ben (-3)"); }
+            RS
+          expect: ok
+        - name: A sheet with no scores
+          run: |
+            sy-test /home/learner/lab/text/exam/scores <<'RS'
+            use scores::best;
+            #[test]
+            fn none() { assert_eq!(best(""), "no scores"); assert_eq!(best("Ana\nBen: x"), "no scores"); }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/text/exam/scores
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/text/exam/scores
+        cat > src/lib.rs <<'RS'
+        // The best line of a score sheet such as "Ana: 17\nBen: 20", as "Ben (20)".
+        pub fn best(sheet: &str) -> String {
+            let mut best_name = "";
+            let mut best_score = 0;
+            let mut found = false;
+
+            for line in sheet.lines() {
+                let mut column = 0;
+                let mut name = "";
+                for field in line.split(':') {
+                    column += 1;
+                    if column == 1 {
+                        name = field.trim();
+                    }
+                    if column == 2 {
+                        match field.trim().parse::<i32>() {
+                            Ok(score) => {
+                                if !found || score > best_score {
+                                    best_name = name;
+                                    best_score = score;
+                                    found = true;
+                                }
+                            }
+                            Err(_) => {}
+                        }
+                    }
+                }
+            }
+
+            if found {
+                format!("{best_name} ({best_score})")
+            } else {
+                String::from("no scores")
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-slug
+      title: A title for a web address
+      goal: |
+        In `~/lab/text/exam/slugs/src/lib.rs`, finish `slug`. It turns a title into the part of a web address that names it: all in small letters, keeping only the letters and digits of each word, with the words joined by `-`. A word with no letter or digit left, such as a lone `-`, is dropped. Letters of any language count. For example:
+
+        - `slug("War and Peace!")` is `"war-and-peace"`
+        - `slug("  The   Hobbit ")` is `"the-hobbit"`
+        - `slug("Dune - Part Two")` is `"dune-part-two"`
+        - `slug("2001: A Space Odyssey")` is `"2001-a-space-odyssey"`
+        - `slug("Les Misérables")` is `"les-misérables"`
+      hints:
+        - "Lower the whole title first and keep it in a variable, then walk its words with `split_whitespace`."
+        - "For each word, push the characters that are `is_alphabetic()` or `is_ascii_digit()` into a new `String`. Skip the word if that `String` is empty; otherwise add it to the result, with a `-` in front when the result already holds a word."
+      folder: /home/learner/lab/text/exam/slugs
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Words in small letters joined by dashes
+          run: |
+            sy-test /home/learner/lab/text/exam/slugs <<'RS'
+            use slugs::slug;
+            #[test]
+            fn words() { assert_eq!(slug("War and Peace!"), "war-and-peace"); assert_eq!(slug("  The   Hobbit "), "the-hobbit"); }
+            RS
+          expect: ok
+        - name: Words with nothing left are dropped, and digits are kept
+          run: |
+            sy-test /home/learner/lab/text/exam/slugs <<'RS'
+            use slugs::slug;
+            #[test]
+            fn dropped() { assert_eq!(slug("Dune - Part Two"), "dune-part-two"); assert_eq!(slug("2001: A Space Odyssey"), "2001-a-space-odyssey"); assert_eq!(slug(""), ""); }
+            RS
+          expect: ok
+        - name: Letters outside ASCII are kept
+          run: |
+            sy-test /home/learner/lab/text/exam/slugs <<'RS'
+            use slugs::slug;
+            #[test]
+            fn unicode() { assert_eq!(slug("Les Misérables"), "les-misérables"); assert_eq!(slug("ÉLAN VITAL"), "élan-vital"); }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/text/exam/slugs
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/text/exam/slugs
+        cat > src/lib.rs <<'RS'
+        // The part of a web address made from a title: "War and Peace!" gives
+        // "war-and-peace".
+        pub fn slug(title: &str) -> String {
+            let lower = title.to_lowercase();
+            let mut result = String::new();
+
+            for word in lower.split_whitespace() {
+                let mut kept = String::new();
+                for c in word.chars() {
+                    if c.is_alphabetic() || c.is_ascii_digit() {
+                        kept.push(c);
+                    }
+                }
+                if !kept.is_empty() {
+                    if !result.is_empty() {
+                        result.push('-');
+                    }
+                    result.push_str(&kept);
+                }
+            }
+
+            result
+        }
+        RS
+        cargo build

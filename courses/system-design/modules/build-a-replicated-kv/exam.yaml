@@ -1,0 +1,1296 @@
+id: build-a-replicated-kv-exam
+title: "[[build-a-replicated-kv]] exam: Build a replicated key-value store"
+intro: |
+  This module builds a single-leader replicated key-value store in Rust: an ordered, fsynced
+  replication log, a follower that pulls it and replays each entry in sequence-number order, reads
+  served from the follower with a lag you can measure, and recovery after the follower is cut off and
+  comes back. The practical part rebuilds those pieces: it implements the log''s append and cursor,
+  implements the follower''s apply-in-order consume, and then runs a real leader and follower to
+  capture the lag window and prove the follower converges.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-seq
+    question: 'Why does every entry in the replication log carry a monotonically increasing sequence number?'
+    options:
+      - text: 'It is the follower''s cursor: a follower that has applied up to N asks the leader for everything after N, and the leader can answer because position in the log equals the sequence number'
+        correct: true
+      - 'To sort the writes, because they can arrive at the leader out of order'
+      - 'So the leader can detect and reject duplicate keys'
+      - 'It is a checksum that detects corruption in the log file'
+    explain: 'The sequence number is an address into the log. A follower names the last position it applied and the leader returns everything after it, in order. Because a single leader assigns seq = last + 1 and only appends, the numbers are gapless and position equals the sequence number, so answering the pull is a slice.'
+
+  - id: e-fsync-order
+    question: 'append writes the line, calls sync_all, and only then pushes the entry into the in-memory Vec and returns the seq. Why that order?'
+    options:
+      - text: 'So an acknowledged write is always on disk: a crash can only lose a write whose seq the caller never received, which the caller retries -- the log is never missing a write the leader claimed to take'
+        correct: true
+      - 'Because Vec::push can fail and must run last so the file is not left half-written'
+      - 'sync_all empties the Vec, so it has to run before the push or the entry is erased'
+      - 'The order does not matter; it is only a style choice'
+    explain: 'Durability is defined against the acknowledgement: once the leader returns a seq, that write must survive, because a follower will replay it and the copies must agree. Logging and fsyncing first makes it-is-on-disk true before the write is acknowledged, so the worst a crash does is drop an unacknowledged write the caller retries.'
+
+  - id: e-entries-after
+    question: 'A follower has applied up to 40 and calls entries_after(40). How does the leader answer so cheaply, and what property makes that possible?'
+    options:
+      - text: 'It returns the slice of the entry list from index 40 onward; because one leader assigns gapless sequence numbers by appending, the entry with seq N sits at index N-1, so after 40 is just a slice'
+        correct: true
+      - 'It scans the whole log comparing each entry''s seq to 40 and collecting the larger ones'
+      - 'It re-reads the file from disk and filters it every time a follower asks'
+      - 'It cannot answer cheaply; the follower must always replay from the beginning'
+    explain: 'Because a single leader only appends and assigns seq = last + 1, the numbers are contiguous from 1 and the entry with seq N is at index N-1. So everything after 40 is the slice starting at index 40 -- no scan, no filter. That gapless, position-equals-seq property is a direct benefit of having one writer decide the order.'
+
+  - id: e-delete-is-record
+    question: 'How does the log record a delete, and why not just drop the key?'
+    options:
+      - text: 'A delete is logged as its own entry with a sequence number, exactly like a put, because the log is a record of what happened in order and a follower must apply the delete at the right moment relative to a later re-put'
+        correct: true
+      - 'The key is removed from the in-memory map and nothing is logged, to save space'
+      - 'The delete overwrites the earlier put entry in place so the log stays small'
+      - 'A delete is recorded only on the follower, never on the leader'
+    explain: 'The log records events in order, and a delete is an event with its own position. A follower replaying the log must apply the delete between the put before it and any re-put after it, so dropping the key instead of logging a DEL would leave the follower unable to reproduce the leader''s state. A delete is a record, not the absence of one.'
+
+  - id: e-total-order
+    question: 'Why does replaying the log from the start give a follower exactly the leader''s state, not merely a similar one?'
+    options:
+      - text: 'There is one log, one counter, and the single leader decides every write''s position, so a follower that applies entries 1..N in that order is only ever in a state the leader passed through on its way to N'
+        correct: true
+      - 'The follower periodically compares its map to the leader''s and copies any differences'
+      - 'The entries are commutative, so any apply order reaches the same state'
+      - 'The leader sends a checksum the follower matches against'
+    explain: 'The order is total: one leader, one counter, every write at exactly one position. Replaying 1..N in that order reconstructs the same sequence of states the leader went through, so the follower ends at the identical state -- same writes, same order. That is what replication is log shipping means.'
+
+  - id: e-repllog-vs-wal
+    question: 'How does a replication log differ from a plain write-ahead log you can truncate as soon as the data is stored?'
+    options:
+      - text: 'A WAL has one reader -- recovery -- so it can be freed once the data is durable; a replication log has followers that may be behind or gone, so the leader must retain entries until every follower has them'
+        correct: true
+      - 'A replication log never touches the disk, so there is nothing to truncate'
+      - 'They are identical; replication log is just another name for a WAL'
+      - 'A replication log can be truncated sooner, because followers keep their own copies'
+    explain: 'A WAL exists to make one machine''s writes survive a crash and can be freed the moment the data is durable. A replication log has other readers -- followers that may be behind or temporarily gone -- so the leader must keep entries until every follower has them. That retention is what a replication slot tracks, and forgetting it is how a reconnecting follower finds its entries gone.'
+
+  - id: e-pull-model
+    question: 'In the pull model this node uses, how does a follower get the writes it is missing?'
+    options:
+      - text: 'It periodically sends the leader its own cursor (SINCE N) and the leader returns the entries after N; the follower owns how far it has got'
+        correct: true
+      - 'The leader pushes each new entry to every follower the instant it is appended, tracking per-follower acknowledgements'
+      - 'The follower asks the leader for a full snapshot of the map on every interval'
+      - 'The leader broadcasts every write and followers keep whatever they happen to receive'
+    explain: 'In a pull model the follower drives: it tells the leader the last sequence number it applied and the leader replies with everything after it, in order. The follower owning its cursor is what makes a slow or briefly-absent follower cheap for the leader -- no per-follower retry state, the follower just asks again from where it was.'
+
+  - id: e-order-not-delivery
+    question: 'A follower receives every entry but a bug applies them in arrival order, not sequence-number order. For PUT alice=100 (seq 1), DEL alice (seq 3), what can go wrong?'
+    options:
+      - text: 'If DEL alice is applied before PUT alice=100, the follower ends with alice=100 while the leader has alice deleted -- the copies disagree even though every entry was delivered'
+        correct: true
+      - 'Nothing: as long as every entry arrives, the final state is the same regardless of order'
+      - 'The follower crashes, because applying a delete before the matching put is an error'
+      - 'The leader rejects the follower for applying out of order'
+    explain: 'The operations do not commute: put-then-delete leaves the key gone, delete-then-put leaves it present. Delivery of every entry is necessary but not sufficient; the replica matches the leader only if it applies the entries in the one order the log fixed. That is why consume walks the batch in sequence-number order.'
+
+  - id: e-idempotent
+    question: 'After a restart a follower re-requests SINCE 40 but had applied up to 42, so the leader re-delivers 41 and 42. Why does consume''s guard `if e.seq > self.offset` matter?'
+    options:
+      - text: 'It makes the apply idempotent: 41 and 42 are skipped because they are not newer than the cursor, so a re-delivered entry is never applied twice and the cursor never moves backward'
+        correct: true
+      - 'It speeds up the loop by skipping entries, but applying them twice would be harmless anyway'
+      - 'It prevents the follower from ever pulling the same range twice'
+      - 'It is only a safety check for malformed entries from the leader'
+    explain: 'Delivery can repeat -- a half-finished pull, a restart from a slightly stale cursor, a retry after a timeout -- so application must be idempotent. The guard applies an entry only when its seq is beyond the cursor, so a re-delivered 41 and 42 are no-ops and the cursor only advances. The cursor, not the sender, is the authority on what has been applied.'
+
+  - id: e-readonly-structural
+    question: 'Why is a follower read-only, and why is that not even an extra rule to enforce?'
+    options:
+      - text: 'A follower''s only way to change state is to apply an entry from the leader''s log; it has no log of its own to append to, so a write sent to it is simply refused -- the read-only guarantee is structural'
+        correct: true
+      - 'The follower checks a read_only flag on every request and rejects writes when it is set'
+      - 'The leader tells the follower to reject writes each time it pulls'
+      - 'The follower accepts writes but silently discards them'
+    explain: 'A follower has no path that invents an entry of its own, so there is nothing to forbid -- a write to it is refused because it has no log to append to. The read-only guarantee is structural, the same way a PostgreSQL standby in recovery cannot originate a write. Single-leader replication scales reads, not writes.'
+
+  - id: e-catchup-same-loop
+    question: 'A follower that has run since the start and one that just joined differ only in one number. What is it, and why does that matter?'
+    options:
+      - text: 'They differ only in the cursor they start from (40 versus 0); both run the identical pull-and-apply loop, so there is no special initial-sync path -- catching up and keeping up are the same operation'
+        correct: true
+      - 'They differ in their interval, so the new one pulls faster to catch up'
+      - 'They differ in a mode flag that puts the new one into a one-time bulk-copy path'
+      - 'They differ in which leader they pull from during the initial sync'
+    explain: 'Catching up is applying the entries after your cursor, and keeping up at the front is the same thing with a higher cursor. A follower at 0 and one at 40 run the identical loop. There is no separate initial-sync code: the cursor is the only difference, which is what keeps the design small.'
+
+  - id: e-lag-is-count
+    question: 'In this store, what exactly is the replication lag of a follower, and how do you read it off?'
+    options:
+      - text: 'The number of writes the follower has not applied yet: the leader''s last sequence number minus the follower''s offset'
+        correct: true
+      - 'The wall-clock time since the follower last contacted the leader'
+      - 'The number of keys that differ between the leader''s map and the follower''s map'
+      - 'The size of the follower''s pull interval, a fixed property of the follower'
+    explain: 'Both nodes count in the same units -- sequence numbers in the one shared log -- so the lag is the leader''s last_seq minus the follower''s offset, a count of writes still in flight. It is not a wall-clock time, not a diff of the maps, and not the pull interval; the interval bounds how often the gap closes, but the gap is the sequence-number difference.'
+
+  - id: e-read-your-writes
+    question: 'A user updates their profile (a write to the leader that succeeds) and immediately reloads (a read routed to a follower) and sees the old profile. What happened, and what is the standard fix?'
+    options:
+      - text: 'The follower had not pulled the write yet, so the read fell in the lag window; read-your-writes consistency -- route the user''s reads to the leader, or to a follower caught up to their write, for a while -- fixes it'
+        correct: true
+      - 'The write was silently lost by the leader and must be retried'
+      - 'The follower is corrupt and must be rebuilt from a snapshot'
+      - 'Nothing can be done; stale reads after a write are unavoidable in any replicated system'
+    explain: 'The write is safely on the leader; the follower just has not caught up, so a read routed there in the lag window returns the pre-write value. This is the read-your-writes anomaly. The fix is stronger routing for that client for a short window: read from the leader, or from a follower whose offset reached their write''s seq. It is not data loss.'
+
+  - id: e-capture-not-race
+    question: 'Why does the lag lab capture the stale read with cap and then assert convergence with assert-evidence, instead of a check that reads the follower right after a write and asserts it is stale?'
+    options:
+      - text: 'Whether a read is stale depends on the exact instant it runs relative to the follower''s next pull, so asserting staleness races the pull and grades at random; convergence is the invariant that always holds'
+        correct: true
+      - 'cap is faster than a network read, so it lowers the lab''s runtime'
+      - 'assert-evidence can force the follower to stay stale, which the check needs'
+      - 'Checks are forbidden from reading over the network, so the result must come from a file'
+    explain: 'Staleness is transient and timing-dependent: run the read a little later and the follower may already have pulled, so a check demanding a stale result is flaky. The durable truth is that the follower always converges -- its offset reaches the leader''s and the value becomes readable. Capture the transient window, assert the convergence invariant.'
+
+  - id: e-static-binary
+    question: 'In the partition lab the node is compiled as a static (musl) binary before being copied into the containers. Why?'
+    options:
+      - text: 'A statically linked binary has no shared-library dependencies, so the single file runs on any Linux of the same architecture -- including the minimal container image -- with no toolchain or libraries inside the container'
+        correct: true
+      - 'Static linking makes the binary run faster, which matters for replication'
+      - 'The containers cannot run 64-bit binaries unless they are static'
+      - 'netsim only works on statically linked programs'
+    explain: 'The sandbox has the Rust toolchain; the minimal container image does not. A dynamically linked binary would need the right shared libraries present inside, which they are not. A static musl build bundles everything into one self-contained executable, so copying that one file into any Linux container of the same architecture is enough to run it.'
+
+  - id: e-partition-behavior
+    question: 'While netsim has partitioned the follower from the leader and clients keep writing to the leader, what happens to the leader''s sequence number and the follower''s offset?'
+    options:
+      - text: 'The leader''s sequence number keeps climbing as it appends and acknowledges; the follower''s offset is frozen because its pulls fail, and the gap between them is the writes it is missing'
+        correct: true
+      - 'The leader stops accepting writes until the follower is reachable again, so both stay equal'
+      - 'The follower keeps serving and advancing from a cached copy of the leader''s log'
+      - 'Both the leader and the follower freeze, because a partition halts the whole cluster'
+    explain: 'A single leader does not wait for an asynchronous follower -- it appends, fsyncs, acknowledges, and its sequence number rises. The partitioned follower''s pulls fail, so its offset does not move. The difference is exactly the set of writes it has missed and will pull once the link is restored. The cost of the partition is follower lag, not lost write availability.'
+
+  - id: e-catchup-precondition
+    question: 'The partition heals and the follower, whose offset is 1, pulls again. How does it recover, and what had to be true for recovery to be possible?'
+    options:
+      - text: 'It asks SINCE 1, the leader returns the entries it missed, and it applies them in order; this works only because the leader still had those entries -- it had not discarded them'
+        correct: true
+      - 'It discards its state and copies the leader''s whole map over the network from scratch'
+      - 'The leader re-sends every entry from the beginning and the follower replays all of them'
+      - 'It cannot recover without a human promoting it and resetting its cursor'
+    explain: 'Recovery is the normal pull loop resuming from the follower''s durable cursor: it names its last applied seq, the leader returns everything after it, and the follower applies those in order -- no full rebuild. The one precondition is retention: the leader must still hold the entries after the follower''s cursor, or the returning follower asks for a seq that no longer exists.'
+
+  - id: e-replication-slot
+    question: 'A real leader cannot keep an ever-growing log. What does a replication slot do, and what is its own failure mode?'
+    options:
+      - text: 'It records how far each follower has got and promises not to discard any entry a follower still needs; its failure mode is a follower that leaves and never returns, which pins the log forever and fills the disk with entries kept for a ghost'
+        correct: true
+      - 'It compresses old entries so the log never needs to grow'
+      - 'It replicates the slot itself to every follower for redundancy'
+      - 'It deletes the slowest follower automatically, so the log can always shrink'
+    explain: 'A slot is the leader''s record of each follower''s position and its promise to retain entries until the slowest follower has them. The cost is a failure mode: a follower that never comes back keeps the log from being reclaimed, so production bounds slot retention and, past a limit, drops the too-far-behind follower and forces a resync -- a cheap rebuild over an unbounded log.'
+
+  - id: e-scales-reads
+    question: 'This single-leader design scales one thing and not another. Which, and why?'
+    options:
+      - text: 'It scales reads -- add more followers, each with its own cursor pulling the same log -- but not writes, because every write still goes through the one leader''s log'
+        correct: true
+      - 'It scales writes, because the leader batches them, but not reads'
+      - 'It scales both equally, since followers can take writes too'
+      - 'It scales neither; replication only adds durability'
+    explain: 'Point read traffic at the followers and the leader only has to take the writes, so reads scale with the number of followers. Writes do not: every write goes through the one leader''s log, which is the single ordering point. Those are the single-leader trade-offs from the start of this part, now in code.'
+
+  - id: e-leader-no-wait
+    question: 'What does it mean that this leader is asynchronous with respect to its followers?'
+    options:
+      - text: 'It appends, fsyncs and acknowledges a write without waiting for any follower to have it, so a write is durable on the leader but a follower may not hold it yet'
+        correct: true
+      - 'It waits for every follower to acknowledge before returning to the client'
+      - 'It applies writes in the background and may lose them on a crash'
+      - 'It sends writes to followers before writing its own log'
+    explain: 'Asynchronous means the leader does not block on followers: it makes the write durable in its own log and returns, and the followers catch up on their own. That is why a follower can be behind or gone without stalling writes. Waiting for a follower before acknowledging is synchronous replication, which trades write availability for freshness.'
+
+  - id: e-rebuild-when
+    question: 'When should a returning follower be rebuilt from a fresh snapshot rather than resuming from its cursor?'
+    options:
+      - text: 'Only when the leader has discarded entries the follower still needs -- when it was gone longer than the log''s retention; for a brief absence it resumes from its cursor and pulls only what it missed'
+        correct: true
+      - 'Every time it reconnects, to guarantee a clean copy'
+      - 'Whenever it has been behind by more than one write'
+      - 'Never; a follower can always catch up from its cursor'
+    explain: 'A follower resumes from its durable cursor and pulls only the entries it missed, which is far cheaper than a snapshot. Rebuild from a snapshot only when the leader bounded its log and discarded entries the follower needs -- when it was gone longer than retention. A brief absence is a pull, not a rebuild.'
+
+  - id: e-bounded-log
+    question: 'Why must a real leader bound its log, and what does bounding introduce?'
+    options:
+      - text: 'An ever-growing log fills the disk, so the leader discards old entries once every follower has them -- which introduces the risk of discarding entries an absent follower still needs'
+        correct: true
+      - 'A bounded log replicates faster because it is smaller'
+      - 'Bounding is only about performance and has no correctness consequence'
+      - 'A bounded log removes the need for a replication slot'
+    explain: 'A log that only grows fills the disk, so a real leader bounds it, discarding entries once every follower has them. Bounding is what makes catch-up able to fail: if a follower is gone longer than retention, the entries it needs are gone and it must resync. The replication slot and a retention limit are how that trade is managed.'
+
+  - id: e-what-crosses-wire
+    question: 'In this replicated store, what actually crosses the network between leader and follower?'
+    options:
+      - text: 'The ordered log entries -- the follower pulls the entries after its cursor and replays them; only the log travels, not the materialised map'
+        correct: true
+      - 'A full copy of the leader''s key-value map on every pull'
+      - 'Each key''s current value, with no ordering information'
+      - 'The leader''s disk pages, byte for byte'
+    explain: 'Replication is log shipping: the follower pulls the ordered entries after its cursor and applies them with the same apply the leader uses, arriving at the leader''s exact state. The map is never sent -- it is rebuilt locally from the log. The order is what keeps the copies identical, which is why an ordered log, not a bag of changes, is what crosses the wire.'
+
+  - id: e-lag-vs-walltime
+    question: 'Why is the lag measured as a count of un-applied writes (last_seq minus offset) rather than as a wall-clock duration?'
+    options:
+      - text: 'In a log-shipping store the lag is a count of writes still in flight, which is directly comparable across followers; a wall-clock figure mixes in each follower''s pull interval and the write rate and tells you less'
+        correct: true
+      - 'Wall-clock time cannot be measured on the follower, only on the leader'
+      - 'The count is an approximation, while the wall-clock time is exact'
+      - 'A count is required because sequence numbers reset every pull'
+    explain: 'Both nodes count in the same unit -- sequence numbers in the shared log -- so last_seq minus offset is an exact count of un-applied writes you can compare directly across followers. A wall-clock duration folds in the pull interval and the write rate, so it is harder to compare and conveys less about how far behind a follower really is.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the crate''s tests quietly to check the log implementation.'
+    accept:
+      - cargo test -q
+    pattern: '^cargo test( -q)?$'
+    explain: 'cargo test builds and runs the crate''s tests, including the one that reopens the log and checks the order and the next sequence number survived a restart.'
+
+  - id: e-cmd-put
+    kind: command
+    question: 'Using the node binary, write key `alice` with value `100` to the leader on `127.0.0.1:7000`.'
+    accept:
+      - ./target/debug/kvrepl put 127.0.0.1:7000 alice 100
+    pattern: '^\./target/debug/kvrepl put 127\.0\.0\.1:7000 alice 100$'
+    explain: 'A put to the leader appends the write to the log, which replies with the sequence number the log assigned it.'
+
+  - id: e-cmd-offset
+    kind: command
+    question: 'Read the follower''s applied offset from the node on `127.0.0.1:7001`.'
+    accept:
+      - ./target/debug/kvrepl offset 127.0.0.1:7001
+    pattern: '^\./target/debug/kvrepl offset 127\.0\.0\.1:7001$'
+    explain: 'OFFSET returns the follower''s cursor -- the sequence number of the last entry it has applied -- which the lag is measured against.'
+
+  - id: e-cmd-get
+    kind: command
+    question: 'Read key `bob` from the follower on `127.0.0.1:7001`.'
+    accept:
+      - ./target/debug/kvrepl get 127.0.0.1:7001 bob
+    pattern: '^\./target/debug/kvrepl get 127\.0\.0\.1:7001 bob$'
+    explain: 'A read served from the follower returns whatever it has applied so far, which is the leader''s value once the follower has pulled past that write.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 20 seconds for the leader on `127.0.0.1:7000` to answer, polling the offset command rather than sleeping.'
+    accept:
+      - 'wait-for "./target/debug/kvrepl offset 127.0.0.1:7000" --timeout 20'
+      - 'wait-for --timeout 20 "./target/debug/kvrepl offset 127.0.0.1:7000"'
+    pattern: '^wait-for ("\./target/debug/kvrepl offset 127\.0\.0\.1:7000" --timeout 20|--timeout 20 "\./target/debug/kvrepl offset 127\.0\.0\.1:7000")$'
+    explain: 'The server takes a moment to bind its port; wait-for polls the offset command until it answers and fails loudly if it never does, instead of guessing a sleep.'
+
+  - id: e-cmd-musl-build
+    kind: command
+    question: 'Build the node as a static release binary for this machine''s architecture, quietly.'
+    accept:
+      - cargo build --release --target "$(uname -m)-unknown-linux-musl" -q
+    pattern: '^cargo build --release --target "\$\(uname -m\)-unknown-linux-musl"( -q)?$'
+    explain: 'The musl target produces a self-contained executable with no shared-library dependencies, so the single file runs inside the minimal container; $(uname -m) picks the right architecture.'
+
+  - id: e-cmd-leader-exec
+    kind: command
+    question: 'Inside the `leader` container, start the node as a leader listening on `0.0.0.0:7000` with its log at `/tmp/leader.log`, detached.'
+    accept:
+      - docker exec -d leader kvrepl leader --listen 0.0.0.0:7000 --wal /tmp/leader.log
+    pattern: '^docker exec -d leader kvrepl leader --listen 0\.0\.0\.0:7000 --wal /tmp/leader\.log$'
+    explain: 'docker exec -d runs the server detached inside the container so the command returns; the leader binds the port and opens its log for appends.'
+
+  - id: e-cmd-cp-binary
+    kind: command
+    question: 'Copy the static binary (in the shell variable `$BIN`) into the `f1` container at `/usr/local/bin/kvrepl`.'
+    accept:
+      - docker cp "$BIN" f1:/usr/local/bin/kvrepl
+    pattern: '^docker cp "\$BIN" f1:/usr/local/bin/kvrepl$'
+    explain: 'The container has no toolchain, so the self-contained binary is copied in; because it is static, one file is all the container needs to run the node.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut the link between the `f1` follower container and the `leader` container.'
+    accept:
+      - netsim partition f1 leader
+    pattern: '^netsim partition f1 leader$'
+    explain: 'netsim partition drops every packet between the two containers both ways, so the follower''s pulls fail and its offset freezes while the leader keeps taking writes.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Heal the link between `f1` and `leader` so the follower can pull again.'
+    accept:
+      - netsim heal f1 leader
+    pattern: '^netsim heal f1 leader$'
+    explain: 'After the heal the follower''s next pull succeeds, it asks SINCE its cursor, and the leader returns the entries it missed, which it applies in order to catch up.'
+
+practical:
+  intro: |
+    Each task rebuilds a piece of the module''s own store. The first two implement the library in a
+    scaffolded crate and are checked with its tests; the third runs a real leader and follower as two
+    processes and captures the lag window with `cap`, so the checks assert the convergence invariant
+    rather than racing the next pull.
+  tasks:
+    - id: p-log-restart
+      title: "Assign the sequence number, serve the cursor"
+      goal: |
+        The crate at `/home/learner/lab/exam-kvlog` is the replication log. `open` already replays the
+        file, and `last_seq`, `encode_entry`, `parse_entry` and `apply` are written. Two methods are stubbed
+        with `todo!()`: `append` and `entries_after`.
+
+        Implement both so the log is durable and addressable:
+
+        - `append(op)` assigns the next sequence number (`last_seq() + 1`), writes the entry's line to the
+          file with `encode_entry`, fsyncs the file with `sync_all`, then pushes the `Entry` into `self.entries`
+          and returns the new sequence number. The disk steps must come before the in-memory push, so a crash
+          can never acknowledge a write the log does not hold.
+        - `entries_after(after)` returns the slice of `self.entries` whose sequence number is greater than
+          `after`, in order. Because sequence numbers are gapless and start at 1, that is the slice starting at
+          index `after` (clamped to the length so a follower that is fully caught up gets an empty slice).
+
+        When you are done, `cargo test` must pass, including the test that reopens the log and checks the order
+        and the next sequence number survived.
+      folder: /home/learner/lab/exam-kvlog
+      setup: |
+        if [ ! -e /home/learner/lab/exam-kvlog/Cargo.toml ]; then
+          mkdir -p /home/learner/lab/exam-kvlog/src
+          cd /home/learner/lab/exam-kvlog
+          printf '[package]\nname = "kvlog"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+          cat > src/lib.rs <<'RS'
+        //! A replication log: an append-only, totally ordered list of writes.
+
+        use std::collections::BTreeMap;
+        use std::fs::{File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Op {
+            Put(String, String),
+            Delete(String),
+        }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Entry {
+            pub seq: u64,
+            pub op: Op,
+        }
+
+        pub struct ReplLog {
+            entries: Vec<Entry>,
+            file: File,
+            path: PathBuf,
+        }
+
+        impl ReplLog {
+            pub fn open(path: &Path) -> io::Result<ReplLog> {
+                let mut entries = Vec::new();
+                if path.exists() {
+                    let f = File::open(path)?;
+                    for line in BufReader::new(f).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        if let Some(e) = parse_entry(&line) { entries.push(e); }
+                    }
+                }
+                let file = OpenOptions::new().create(true).append(true).open(path)?;
+                Ok(ReplLog { entries, file, path: path.to_path_buf() })
+            }
+
+            pub fn last_seq(&self) -> u64 {
+                self.entries.last().map(|e| e.seq).unwrap_or(0)
+            }
+
+            pub fn append(&mut self, op: Op) -> io::Result<u64> {
+                todo!("assign last_seq()+1, writeln! the encoded entry, sync_all, push the Entry, return seq")
+            }
+
+            pub fn entries_after(&self, after: u64) -> &[Entry] {
+                todo!("return the slice of self.entries starting at index `after`, clamped to the length")
+            }
+
+            pub fn len(&self) -> usize { self.entries.len() }
+            pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+            pub fn path(&self) -> &Path { &self.path }
+        }
+
+        pub fn encode_entry(seq: u64, op: &Op) -> String {
+            match op {
+                Op::Put(k, v) => format!("{seq}\tPUT\t{k}\t{v}"),
+                Op::Delete(k) => format!("{seq}\tDEL\t{k}"),
+            }
+        }
+
+        pub fn parse_entry(line: &str) -> Option<Entry> {
+            let mut parts = line.splitn(4, '\t');
+            let seq: u64 = parts.next()?.parse().ok()?;
+            let op = match parts.next()? {
+                "PUT" => Op::Put(parts.next()?.to_string(), parts.next().unwrap_or("").to_string()),
+                "DEL" => Op::Delete(parts.next()?.to_string()),
+                _ => return None,
+            };
+            Some(Entry { seq, op })
+        }
+
+        pub fn apply(map: &mut BTreeMap<String, String>, op: &Op) {
+            match op {
+                Op::Put(k, v) => { map.insert(k.clone(), v.clone()); }
+                Op::Delete(k) => { map.remove(k); }
+            }
+        }
+        RS
+        fi
+      hints:
+        - "append: let seq = self.last_seq() + 1; writeln!(self.file, \"{}\", encode_entry(seq, &op))?; self.file.sync_all()?; self.entries.push(Entry { seq, op }); Ok(seq)"
+        - "The fsync (sync_all) must happen before the push, so a crash cannot leave an acknowledged write out of the log."
+        - "entries_after: let start = (after as usize).min(self.entries.len()); &self.entries[start..]  -- clamping to the length makes a caught-up follower get an empty slice instead of a panic."
+      checks:
+        - name: "the log assigns seqs, serves the cursor, and survives a restart"
+          run: |
+            sy-test /home/learner/lab/exam-kvlog <<'RS'
+            use kvlog::{apply, Entry, Op, ReplLog};
+            use std::collections::BTreeMap;
+            use std::path::PathBuf;
+
+            fn tmp(tag: &str) -> PathBuf {
+                let t = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+                let p = std::env::temp_dir().join(format!("kvlogtask_{tag}_{t}"));
+                std::fs::create_dir_all(&p).unwrap();
+                p
+            }
+
+            #[test]
+            fn seqs_and_cursor() {
+                let path = tmp("c").join("repl.log");
+                let mut log = ReplLog::open(&path).unwrap();
+                assert_eq!(log.append(Op::Put("a".into(), "1".into())).unwrap(), 1);
+                assert_eq!(log.append(Op::Put("b".into(), "2".into())).unwrap(), 2);
+                assert_eq!(log.append(Op::Delete("a".into())).unwrap(), 3);
+                assert_eq!(log.last_seq(), 3);
+                let tail: Vec<Entry> = log.entries_after(1).to_vec();
+                assert_eq!(tail.len(), 2);
+                assert_eq!(tail[0].seq, 2);
+                assert_eq!(tail[1].seq, 3);
+                assert_eq!(log.entries_after(3).len(), 0);
+                assert_eq!(log.entries_after(99).len(), 0); // caught-up, clamped, no panic
+            }
+
+            #[test]
+            fn order_survives_reopen() {
+                let path = tmp("r").join("repl.log");
+                {
+                    let mut log = ReplLog::open(&path).unwrap();
+                    log.append(Op::Put("alice".into(), "100".into())).unwrap();
+                    log.append(Op::Put("bob".into(), "50".into())).unwrap();
+                    log.append(Op::Delete("alice".into())).unwrap();
+                }
+                let log = ReplLog::open(&path).unwrap();
+                assert_eq!(log.last_seq(), 3);
+                let mut map = BTreeMap::new();
+                for e in log.entries_after(0) { apply(&mut map, &e.op); }
+                assert_eq!(map.get("bob").map(|s| s.as_str()), Some("50"));
+                assert_eq!(map.get("alice"), None);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the stubs are implemented and the append is fsynced"
+          run: |
+            cd /home/learner/lab/exam-kvlog
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED
+            elif grep -q 'sync_all' src/lib.rs; then echo WIRED
+            else echo NO_FSYNC; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-kvlog
+        cat > src/lib.rs <<'RS'
+        //! A replication log: an append-only, totally ordered list of writes.
+
+        use std::collections::BTreeMap;
+        use std::fs::{File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Op {
+            Put(String, String),
+            Delete(String),
+        }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Entry {
+            pub seq: u64,
+            pub op: Op,
+        }
+
+        pub struct ReplLog {
+            entries: Vec<Entry>,
+            file: File,
+            path: PathBuf,
+        }
+
+        impl ReplLog {
+            pub fn open(path: &Path) -> io::Result<ReplLog> {
+                let mut entries = Vec::new();
+                if path.exists() {
+                    let f = File::open(path)?;
+                    for line in BufReader::new(f).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        if let Some(e) = parse_entry(&line) { entries.push(e); }
+                    }
+                }
+                let file = OpenOptions::new().create(true).append(true).open(path)?;
+                Ok(ReplLog { entries, file, path: path.to_path_buf() })
+            }
+
+            pub fn last_seq(&self) -> u64 {
+                self.entries.last().map(|e| e.seq).unwrap_or(0)
+            }
+
+            pub fn append(&mut self, op: Op) -> io::Result<u64> {
+                let seq = self.last_seq() + 1;
+                writeln!(self.file, "{}", encode_entry(seq, &op))?;
+                self.file.sync_all()?;
+                self.entries.push(Entry { seq, op });
+                Ok(seq)
+            }
+
+            pub fn entries_after(&self, after: u64) -> &[Entry] {
+                let start = (after as usize).min(self.entries.len());
+                &self.entries[start..]
+            }
+
+            pub fn len(&self) -> usize { self.entries.len() }
+            pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+            pub fn path(&self) -> &Path { &self.path }
+        }
+
+        pub fn encode_entry(seq: u64, op: &Op) -> String {
+            match op {
+                Op::Put(k, v) => format!("{seq}\tPUT\t{k}\t{v}"),
+                Op::Delete(k) => format!("{seq}\tDEL\t{k}"),
+            }
+        }
+
+        pub fn parse_entry(line: &str) -> Option<Entry> {
+            let mut parts = line.splitn(4, '\t');
+            let seq: u64 = parts.next()?.parse().ok()?;
+            let op = match parts.next()? {
+                "PUT" => Op::Put(parts.next()?.to_string(), parts.next().unwrap_or("").to_string()),
+                "DEL" => Op::Delete(parts.next()?.to_string()),
+                _ => return None,
+            };
+            Some(Entry { seq, op })
+        }
+
+        pub fn apply(map: &mut BTreeMap<String, String>, op: &Op) {
+            match op {
+                Op::Put(k, v) => { map.insert(k.clone(), v.clone()); }
+                Op::Delete(k) => { map.remove(k); }
+            }
+        }
+        RS
+        cargo test -q
+    - id: p-apply-in-order
+      title: "Replay the log in order"
+      goal: |
+        The crate at `/home/learner/lab/exam-kvship` is the networked node. The replication log, the leader,
+        the networking and the client are all written. One method is stubbed with `todo!()`: the follower's
+        `Follower::consume`.
+
+        Implement it so a follower replays the leader's entries correctly:
+
+        - Walk `entries` in order. Apply an entry (with `apply(&mut self.map, &e.op)`) only when its sequence
+          number is greater than `self.offset`, and when you apply it, advance `self.offset` to that entry's
+          sequence number.
+        - The guard is what makes the apply idempotent: a re-pulled, overlapping batch must not apply an entry
+          twice, and the offset must never move backward.
+
+        When you are done, `cargo test` must pass, including the test that feeds an overlapping re-pull and a
+        delete and checks the final state and offset.
+      folder: /home/learner/lab/exam-kvship
+      setup: |
+        if [ ! -e /home/learner/lab/exam-kvship/Cargo.toml ]; then
+          mkdir -p /home/learner/lab/exam-kvship/src
+          cd /home/learner/lab/exam-kvship
+          printf '[package]\nname = "kvrepl"\nversion = "0.1.0"\nedition = "2021"\n\n[[bin]]\nname = "kvrepl"\npath = "src/main.rs"\n\n[dependencies]\n' > Cargo.toml
+          cat > src/lib.rs <<'RS'
+        //! A replicated key-value store: log + follower consume. Networking in main.rs.
+
+        use std::collections::BTreeMap;
+        use std::fs::{File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Op {
+            Put(String, String),
+            Delete(String),
+        }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Entry {
+            pub seq: u64,
+            pub op: Op,
+        }
+
+        pub struct ReplLog {
+            entries: Vec<Entry>,
+            file: File,
+            path: PathBuf,
+        }
+
+        impl ReplLog {
+            pub fn open(path: &Path) -> io::Result<ReplLog> {
+                let mut entries = Vec::new();
+                if path.exists() {
+                    let f = File::open(path)?;
+                    for line in BufReader::new(f).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        if let Some(e) = parse_entry(&line) { entries.push(e); }
+                    }
+                }
+                let file = OpenOptions::new().create(true).append(true).open(path)?;
+                Ok(ReplLog { entries, file, path: path.to_path_buf() })
+            }
+
+            pub fn last_seq(&self) -> u64 {
+                self.entries.last().map(|e| e.seq).unwrap_or(0)
+            }
+
+            pub fn append(&mut self, op: Op) -> io::Result<u64> {
+                let seq = self.last_seq() + 1;
+                writeln!(self.file, "{}", encode_entry(seq, &op))?;
+                self.file.sync_all()?;
+                self.entries.push(Entry { seq, op });
+                Ok(seq)
+            }
+
+            pub fn entries_after(&self, after: u64) -> &[Entry] {
+                let start = (after as usize).min(self.entries.len());
+                &self.entries[start..]
+            }
+
+            pub fn len(&self) -> usize { self.entries.len() }
+            pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+            pub fn path(&self) -> &Path { &self.path }
+        }
+
+        pub fn encode_entry(seq: u64, op: &Op) -> String {
+            match op {
+                Op::Put(k, v) => format!("{seq}\tPUT\t{k}\t{v}"),
+                Op::Delete(k) => format!("{seq}\tDEL\t{k}"),
+            }
+        }
+
+        pub fn parse_entry(line: &str) -> Option<Entry> {
+            let mut parts = line.splitn(4, '\t');
+            let seq: u64 = parts.next()?.parse().ok()?;
+            let op = match parts.next()? {
+                "PUT" => Op::Put(parts.next()?.to_string(), parts.next().unwrap_or("").to_string()),
+                "DEL" => Op::Delete(parts.next()?.to_string()),
+                _ => return None,
+            };
+            Some(Entry { seq, op })
+        }
+
+        pub fn apply(map: &mut BTreeMap<String, String>, op: &Op) {
+            match op {
+                Op::Put(k, v) => { map.insert(k.clone(), v.clone()); }
+                Op::Delete(k) => { map.remove(k); }
+            }
+        }
+
+        #[derive(Default)]
+        pub struct Follower {
+            pub map: BTreeMap<String, String>,
+            pub offset: u64,
+        }
+
+        impl Follower {
+            pub fn new() -> Follower { Follower { map: BTreeMap::new(), offset: 0 } }
+
+            pub fn consume(&mut self, entries: &[Entry]) {
+                todo!("apply each entry in order only if e.seq > self.offset, then set self.offset = e.seq")
+            }
+
+            pub fn get(&self, key: &str) -> Option<&str> {
+                self.map.get(key).map(|s| s.as_str())
+            }
+        }
+        RS
+          cat > src/main.rs <<'RS'
+        use kvrepl::{apply, encode_entry, parse_entry, Follower, Op, ReplLog};
+        use std::collections::BTreeMap;
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+        use std::path::Path;
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+
+        struct Leader { log: ReplLog, map: BTreeMap<String, String> }
+
+        fn main() {
+            let args: Vec<String> = std::env::args().collect();
+            let cmd = args.get(1).map(String::as_str).unwrap_or("");
+            let r = match cmd {
+                "leader" => run_leader(
+                    &flag(&args, "--listen").unwrap_or_else(|| "0.0.0.0:7000".into()),
+                    Path::new(&flag(&args, "--wal").unwrap_or_else(|| "/tmp/kvrepl.log".into()))),
+                "follower" => run_follower(
+                    &flag(&args, "--listen").unwrap_or_else(|| "0.0.0.0:7001".into()),
+                    &flag(&args, "--leader").unwrap_or_else(|| "127.0.0.1:7000".into()),
+                    flag(&args, "--interval").and_then(|s| s.parse().ok()).unwrap_or(200)),
+                "put" => client_put(&args),
+                "del" => client_del(&args),
+                "get" => client_get(&args),
+                "offset" => client_offset(&args),
+                _ => { eprintln!("usage: kvrepl <leader|follower|put|del|get|offset> ..."); std::process::exit(2); }
+            };
+            if let Err(e) = r { eprintln!("kvrepl: {e}"); std::process::exit(1); }
+        }
+
+        fn flag(args: &[String], name: &str) -> Option<String> {
+            args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+        }
+
+        fn run_leader(addr: &str, wal: &Path) -> std::io::Result<()> {
+            let log = ReplLog::open(wal)?;
+            let mut map = BTreeMap::new();
+            for e in log.entries_after(0) { apply(&mut map, &e.op); }
+            let state = Arc::new(Mutex::new(Leader { log, map }));
+            let listener = TcpListener::bind(addr)?;
+            eprintln!("leader on {addr}, log {}", wal.display());
+            for conn in listener.incoming() {
+                if let Ok(conn) = conn {
+                    let state = Arc::clone(&state);
+                    std::thread::spawn(move || { let _ = serve_leader(conn, state); });
+                }
+            }
+            Ok(())
+        }
+
+        fn serve_leader(stream: TcpStream, state: Arc<Mutex<Leader>>) -> std::io::Result<()> {
+            let mut reader = BufReader::new(stream.try_clone()?);
+            let mut writer = stream;
+            let mut line = String::new();
+            if reader.read_line(&mut line)? == 0 { return Ok(()); }
+            let line = line.trim_end();
+            let mut parts = line.splitn(3, ' ');
+            match parts.next().unwrap_or("") {
+                "PUT" => {
+                    let k = parts.next().unwrap_or("").to_string();
+                    let v = parts.next().unwrap_or("").to_string();
+                    let mut g = state.lock().unwrap();
+                    let seq = g.log.append(Op::Put(k.clone(), v.clone()))?;
+                    apply(&mut g.map, &Op::Put(k, v));
+                    writeln!(writer, "OK {seq}")?;
+                }
+                "DEL" => {
+                    let k = parts.next().unwrap_or("").to_string();
+                    let mut g = state.lock().unwrap();
+                    let seq = g.log.append(Op::Delete(k.clone()))?;
+                    apply(&mut g.map, &Op::Delete(k));
+                    writeln!(writer, "OK {seq}")?;
+                }
+                "GET" => {
+                    let k = parts.next().unwrap_or("");
+                    let g = state.lock().unwrap();
+                    match g.map.get(k) { Some(v) => writeln!(writer, "VALUE {v}")?, None => writeln!(writer, "NONE")? }
+                }
+                "OFFSET" => { let g = state.lock().unwrap(); writeln!(writer, "{}", g.log.last_seq())?; }
+                "SINCE" => {
+                    let after: u64 = parts.next().unwrap_or("0").trim().parse().unwrap_or(0);
+                    let g = state.lock().unwrap();
+                    for e in g.log.entries_after(after) { writeln!(writer, "{}", encode_entry(e.seq, &e.op))?; }
+                    writeln!(writer, "END {}", g.log.last_seq())?;
+                }
+                _ => { writeln!(writer, "ERR unknown")?; }
+            }
+            Ok(())
+        }
+
+        fn run_follower(addr: &str, leader: &str, interval_ms: u64) -> std::io::Result<()> {
+            let state = Arc::new(Mutex::new(Follower::new()));
+            {
+                let state = Arc::clone(&state);
+                let leader = leader.to_string();
+                std::thread::spawn(move || loop {
+                    let _ = pull_once(&leader, &state);
+                    std::thread::sleep(Duration::from_millis(interval_ms));
+                });
+            }
+            let listener = TcpListener::bind(addr)?;
+            eprintln!("follower on {addr}, pulling {leader}");
+            for conn in listener.incoming() {
+                if let Ok(conn) = conn {
+                    let state = Arc::clone(&state);
+                    std::thread::spawn(move || { let _ = serve_follower(conn, state); });
+                }
+            }
+            Ok(())
+        }
+
+        fn pull_once(leader: &str, state: &Arc<Mutex<Follower>>) -> std::io::Result<()> {
+            let after = state.lock().unwrap().offset;
+            let stream = connect_timeout(leader, Duration::from_millis(800))?;
+            stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+            let mut writer = stream.try_clone()?;
+            writeln!(writer, "SINCE {after}")?;
+            writer.flush()?;
+            let mut batch = Vec::new();
+            for line in BufReader::new(stream).lines() {
+                let line = line?;
+                if line.starts_with("END ") { break; }
+                if let Some(e) = parse_entry(&line) { batch.push(e); }
+            }
+            state.lock().unwrap().consume(&batch);
+            Ok(())
+        }
+
+        fn serve_follower(stream: TcpStream, state: Arc<Mutex<Follower>>) -> std::io::Result<()> {
+            let mut reader = BufReader::new(stream.try_clone()?);
+            let mut writer = stream;
+            let mut line = String::new();
+            if reader.read_line(&mut line)? == 0 { return Ok(()); }
+            let line = line.trim_end();
+            let mut parts = line.splitn(3, ' ');
+            match parts.next().unwrap_or("") {
+                "GET" => {
+                    let k = parts.next().unwrap_or("");
+                    let g = state.lock().unwrap();
+                    match g.get(k) { Some(v) => writeln!(writer, "VALUE {v}")?, None => writeln!(writer, "NONE")? }
+                }
+                "OFFSET" => { writeln!(writer, "{}", state.lock().unwrap().offset)?; }
+                "PUT" | "DEL" => { writeln!(writer, "ERR readonly")?; }
+                _ => { writeln!(writer, "ERR unknown")?; }
+            }
+            Ok(())
+        }
+
+        fn connect_timeout(addr: &str, d: Duration) -> std::io::Result<TcpStream> {
+            let mut last = std::io::Error::new(std::io::ErrorKind::Other, "no address resolved");
+            for sa in addr.to_socket_addrs()? {
+                match TcpStream::connect_timeout(&sa, d) { Ok(s) => return Ok(s), Err(e) => last = e }
+            }
+            Err(last)
+        }
+
+        fn request(addr: &str, line: &str) -> std::io::Result<String> {
+            let stream = connect_timeout(addr, Duration::from_secs(3))?;
+            stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+            let mut writer = stream.try_clone()?;
+            writeln!(writer, "{line}")?;
+            writer.flush()?;
+            let mut buf = String::new();
+            BufReader::new(stream).read_line(&mut buf)?;
+            Ok(buf.trim_end().to_string())
+        }
+
+        fn client_put(args: &[String]) -> std::io::Result<()> {
+            let addr = args.get(2).cloned().unwrap_or_default();
+            let key = args.get(3).cloned().unwrap_or_default();
+            let value = args.get(4..).map(|s| s.join(" ")).unwrap_or_default();
+            println!("{}", request(&addr, &format!("PUT {key} {value}"))?); Ok(())
+        }
+        fn client_del(args: &[String]) -> std::io::Result<()> {
+            let addr = args.get(2).cloned().unwrap_or_default();
+            let key = args.get(3).cloned().unwrap_or_default();
+            println!("{}", request(&addr, &format!("DEL {key}"))?); Ok(())
+        }
+        fn client_get(args: &[String]) -> std::io::Result<()> {
+            let addr = args.get(2).cloned().unwrap_or_default();
+            let key = args.get(3).cloned().unwrap_or_default();
+            let r = request(&addr, &format!("GET {key}"))?;
+            match r.strip_prefix("VALUE ") { Some(v) => println!("{v}"), None => println!() }
+            Ok(())
+        }
+        fn client_offset(args: &[String]) -> std::io::Result<()> {
+            let addr = args.get(2).cloned().unwrap_or_default();
+            println!("{}", request(&addr, "OFFSET")?); Ok(())
+        }
+        RS
+        fi
+      hints:
+        - "The whole body is a for loop: for e in entries { if e.seq > self.offset { apply(&mut self.map, &e.op); self.offset = e.seq; } }"
+        - "apply is the free function in this crate: apply(&mut self.map, &e.op) mutates the follower's map."
+        - "Advance the offset only inside the guard, so an entry that is not newer than the cursor leaves the offset untouched."
+      checks:
+        - name: "consume applies in order and is idempotent under an overlapping re-pull"
+          run: |
+            sy-test /home/learner/lab/exam-kvship <<'RS'
+            use kvrepl::{Entry, Follower, Op};
+
+            fn put(seq: u64, k: &str, v: &str) -> Entry { Entry { seq, op: Op::Put(k.into(), v.into()) } }
+
+            #[test]
+            fn converges_in_order() {
+                let mut f = Follower::new();
+                f.consume(&[
+                    put(1, "alice", "100"),
+                    put(2, "bob", "50"),
+                    Entry { seq: 3, op: Op::Delete("alice".into()) },
+                    put(4, "carol", "7"),
+                ]);
+                assert_eq!(f.offset, 4);
+                assert_eq!(f.get("bob"), Some("50"));
+                assert_eq!(f.get("carol"), Some("7"));
+                assert_eq!(f.get("alice"), None); // put then deleted, delete wins
+            }
+
+            #[test]
+            fn idempotent_re_pull() {
+                let mut f = Follower::new();
+                f.consume(&[put(1, "a", "1"), put(2, "b", "2")]);
+                assert_eq!(f.offset, 2);
+                // an overlapping re-pull: 1 and 2 again, then 3
+                f.consume(&[put(1, "a", "CHANGED"), put(2, "b", "CHANGED"), put(3, "c", "3")]);
+                assert_eq!(f.offset, 3);
+                assert_eq!(f.get("a"), Some("1")); // overlap ignored, not re-applied
+                assert_eq!(f.get("b"), Some("2"));
+                assert_eq!(f.get("c"), Some("3"));
+                // a stale batch strictly behind the cursor changes nothing
+                f.consume(&[put(1, "a", "STALE")]);
+                assert_eq!(f.offset, 3);
+                assert_eq!(f.get("a"), Some("1"));
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the consume stub is implemented with the cursor guard"
+          run: |
+            cd /home/learner/lab/exam-kvship
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED
+            elif grep -q 'e.seq > self.offset' src/lib.rs; then echo WIRED
+            else echo NO_GUARD; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-kvship
+        python3 - <<'PY'
+        src = open("src/lib.rs").read()
+        src = src.replace(
+            '    pub fn consume(&mut self, entries: &[Entry]) {\n'
+            '        todo!("apply each entry in order only if e.seq > self.offset, then set self.offset = e.seq")\n'
+            '    }',
+            '    pub fn consume(&mut self, entries: &[Entry]) {\n'
+            '        for e in entries {\n'
+            '            if e.seq > self.offset {\n'
+            '                apply(&mut self.map, &e.op);\n'
+            '                self.offset = e.seq;\n'
+            '            }\n'
+            '        }\n'
+            '    }')
+        open("src/lib.rs", "w").write(src)
+        PY
+        cargo test -q
+    - id: p-converge
+      title: "Measure the window, prove it closes"
+      goal: |
+        The setup has built the `kvrepl` node at `/home/learner/lab/exam-kvconverge`, started an empty
+        leader on `127.0.0.1:7000`, and a follower on `127.0.0.1:7001` pulling every two seconds. It has
+        truncated `/tmp/evidence.jsonl`. The node binary is `./target/debug/kvrepl` in that folder.
+
+        Reproduce the lag window, capture it, and prove it closes.
+
+        1. Write `score 42` to the leader (`kvrepl put 127.0.0.1:7000 score 42`).
+        2. Immediately read the leader's offset and the follower's offset, and capture the lag as the event
+           `lag` with fields `leader=<leader offset>` and `follower=<follower offset>`. (During the window the
+           follower is behind, so a read of `score` from the follower comes back empty -- that is the window.)
+        3. Wait for the follower's offset to reach the leader's -- poll, do not sleep -- then capture the event
+           `converged` with `same=true`.
+
+        Capture the transient lag with `cap`; assert the invariant (the follower converges and serves the
+        value) rather than racing the pull.
+      folder: /home/learner/lab/exam-kvconverge
+      setup: |
+        pkill -x kvrepl 2>/dev/null || true
+        : > /tmp/evidence.jsonl
+        rm -f /tmp/exam-kvconverge-leader.log
+        if [ ! -e /home/learner/lab/exam-kvconverge/Cargo.toml ]; then
+          mkdir -p /home/learner/lab/exam-kvconverge/src
+          cd /home/learner/lab/exam-kvconverge
+          printf '[package]\nname = "kvrepl"\nversion = "0.1.0"\nedition = "2021"\n\n[[bin]]\nname = "kvrepl"\npath = "src/main.rs"\n\n[dependencies]\n' > Cargo.toml
+          cat > src/lib.rs <<'RS'
+        use std::collections::BTreeMap;
+        use std::fs::{File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Op { Put(String, String), Delete(String) }
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Entry { pub seq: u64, pub op: Op }
+        pub struct ReplLog { entries: Vec<Entry>, file: File, path: PathBuf }
+        impl ReplLog {
+            pub fn open(path: &Path) -> io::Result<ReplLog> {
+                let mut entries = Vec::new();
+                if path.exists() {
+                    let f = File::open(path)?;
+                    for line in BufReader::new(f).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        if let Some(e) = parse_entry(&line) { entries.push(e); }
+                    }
+                }
+                let file = OpenOptions::new().create(true).append(true).open(path)?;
+                Ok(ReplLog { entries, file, path: path.to_path_buf() })
+            }
+            pub fn last_seq(&self) -> u64 { self.entries.last().map(|e| e.seq).unwrap_or(0) }
+            pub fn append(&mut self, op: Op) -> io::Result<u64> {
+                let seq = self.last_seq() + 1;
+                writeln!(self.file, "{}", encode_entry(seq, &op))?;
+                self.file.sync_all()?;
+                self.entries.push(Entry { seq, op });
+                Ok(seq)
+            }
+            pub fn entries_after(&self, after: u64) -> &[Entry] {
+                let start = (after as usize).min(self.entries.len());
+                &self.entries[start..]
+            }
+            pub fn len(&self) -> usize { self.entries.len() }
+            pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+            pub fn path(&self) -> &Path { &self.path }
+        }
+        pub fn encode_entry(seq: u64, op: &Op) -> String {
+            match op {
+                Op::Put(k, v) => format!("{seq}\tPUT\t{k}\t{v}"),
+                Op::Delete(k) => format!("{seq}\tDEL\t{k}"),
+            }
+        }
+        pub fn parse_entry(line: &str) -> Option<Entry> {
+            let mut parts = line.splitn(4, '\t');
+            let seq: u64 = parts.next()?.parse().ok()?;
+            let op = match parts.next()? {
+                "PUT" => Op::Put(parts.next()?.to_string(), parts.next().unwrap_or("").to_string()),
+                "DEL" => Op::Delete(parts.next()?.to_string()),
+                _ => return None,
+            };
+            Some(Entry { seq, op })
+        }
+        pub fn apply(map: &mut BTreeMap<String, String>, op: &Op) {
+            match op {
+                Op::Put(k, v) => { map.insert(k.clone(), v.clone()); }
+                Op::Delete(k) => { map.remove(k); }
+            }
+        }
+        #[derive(Default)]
+        pub struct Follower { pub map: BTreeMap<String, String>, pub offset: u64 }
+        impl Follower {
+            pub fn new() -> Follower { Follower { map: BTreeMap::new(), offset: 0 } }
+            pub fn consume(&mut self, entries: &[Entry]) {
+                for e in entries { if e.seq > self.offset { apply(&mut self.map, &e.op); self.offset = e.seq; } }
+            }
+            pub fn get(&self, key: &str) -> Option<&str> { self.map.get(key).map(|s| s.as_str()) }
+        }
+        RS
+          cat > src/main.rs <<'RS'
+        use kvrepl::{apply, encode_entry, parse_entry, Follower, Op, ReplLog};
+        use std::collections::BTreeMap;
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+        use std::path::Path;
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+        struct Leader { log: ReplLog, map: BTreeMap<String, String> }
+        fn main() {
+            let args: Vec<String> = std::env::args().collect();
+            let cmd = args.get(1).map(String::as_str).unwrap_or("");
+            let r = match cmd {
+                "leader" => run_leader(&flag(&args, "--listen").unwrap_or_else(|| "0.0.0.0:7000".into()),
+                    Path::new(&flag(&args, "--wal").unwrap_or_else(|| "/tmp/kvrepl.log".into()))),
+                "follower" => run_follower(&flag(&args, "--listen").unwrap_or_else(|| "0.0.0.0:7001".into()),
+                    &flag(&args, "--leader").unwrap_or_else(|| "127.0.0.1:7000".into()),
+                    flag(&args, "--interval").and_then(|s| s.parse().ok()).unwrap_or(200)),
+                "put" => client_put(&args), "del" => client_del(&args),
+                "get" => client_get(&args), "offset" => client_offset(&args),
+                _ => { eprintln!("usage: kvrepl <leader|follower|put|del|get|offset> ..."); std::process::exit(2); }
+            };
+            if let Err(e) = r { eprintln!("kvrepl: {e}"); std::process::exit(1); }
+        }
+        fn flag(args: &[String], name: &str) -> Option<String> {
+            args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+        }
+        fn run_leader(addr: &str, wal: &Path) -> std::io::Result<()> {
+            let log = ReplLog::open(wal)?;
+            let mut map = BTreeMap::new();
+            for e in log.entries_after(0) { apply(&mut map, &e.op); }
+            let state = Arc::new(Mutex::new(Leader { log, map }));
+            let listener = TcpListener::bind(addr)?;
+            eprintln!("leader on {addr}");
+            for conn in listener.incoming() {
+                if let Ok(conn) = conn { let state = Arc::clone(&state);
+                    std::thread::spawn(move || { let _ = serve_leader(conn, state); }); }
+            }
+            Ok(())
+        }
+        fn serve_leader(stream: TcpStream, state: Arc<Mutex<Leader>>) -> std::io::Result<()> {
+            let mut reader = BufReader::new(stream.try_clone()?);
+            let mut writer = stream;
+            let mut line = String::new();
+            if reader.read_line(&mut line)? == 0 { return Ok(()); }
+            let line = line.trim_end();
+            let mut parts = line.splitn(3, ' ');
+            match parts.next().unwrap_or("") {
+                "PUT" => {
+                    let k = parts.next().unwrap_or("").to_string();
+                    let v = parts.next().unwrap_or("").to_string();
+                    let mut g = state.lock().unwrap();
+                    let seq = g.log.append(Op::Put(k.clone(), v.clone()))?;
+                    apply(&mut g.map, &Op::Put(k, v));
+                    writeln!(writer, "OK {seq}")?;
+                }
+                "DEL" => {
+                    let k = parts.next().unwrap_or("").to_string();
+                    let mut g = state.lock().unwrap();
+                    let seq = g.log.append(Op::Delete(k.clone()))?;
+                    apply(&mut g.map, &Op::Delete(k));
+                    writeln!(writer, "OK {seq}")?;
+                }
+                "GET" => {
+                    let k = parts.next().unwrap_or("");
+                    let g = state.lock().unwrap();
+                    match g.map.get(k) { Some(v) => writeln!(writer, "VALUE {v}")?, None => writeln!(writer, "NONE")? }
+                }
+                "OFFSET" => { let g = state.lock().unwrap(); writeln!(writer, "{}", g.log.last_seq())?; }
+                "SINCE" => {
+                    let after: u64 = parts.next().unwrap_or("0").trim().parse().unwrap_or(0);
+                    let g = state.lock().unwrap();
+                    for e in g.log.entries_after(after) { writeln!(writer, "{}", encode_entry(e.seq, &e.op))?; }
+                    writeln!(writer, "END {}", g.log.last_seq())?;
+                }
+                _ => { writeln!(writer, "ERR unknown")?; }
+            }
+            Ok(())
+        }
+        fn run_follower(addr: &str, leader: &str, interval_ms: u64) -> std::io::Result<()> {
+            let state = Arc::new(Mutex::new(Follower::new()));
+            { let state = Arc::clone(&state); let leader = leader.to_string();
+                std::thread::spawn(move || loop {
+                    let _ = pull_once(&leader, &state);
+                    std::thread::sleep(Duration::from_millis(interval_ms));
+                }); }
+            let listener = TcpListener::bind(addr)?;
+            eprintln!("follower on {addr}");
+            for conn in listener.incoming() {
+                if let Ok(conn) = conn { let state = Arc::clone(&state);
+                    std::thread::spawn(move || { let _ = serve_follower(conn, state); }); }
+            }
+            Ok(())
+        }
+        fn pull_once(leader: &str, state: &Arc<Mutex<Follower>>) -> std::io::Result<()> {
+            let after = state.lock().unwrap().offset;
+            let stream = connect_timeout(leader, Duration::from_millis(800))?;
+            stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+            let mut writer = stream.try_clone()?;
+            writeln!(writer, "SINCE {after}")?;
+            writer.flush()?;
+            let mut batch = Vec::new();
+            for line in BufReader::new(stream).lines() {
+                let line = line?;
+                if line.starts_with("END ") { break; }
+                if let Some(e) = parse_entry(&line) { batch.push(e); }
+            }
+            state.lock().unwrap().consume(&batch);
+            Ok(())
+        }
+        fn serve_follower(stream: TcpStream, state: Arc<Mutex<Follower>>) -> std::io::Result<()> {
+            let mut reader = BufReader::new(stream.try_clone()?);
+            let mut writer = stream;
+            let mut line = String::new();
+            if reader.read_line(&mut line)? == 0 { return Ok(()); }
+            let line = line.trim_end();
+            let mut parts = line.splitn(3, ' ');
+            match parts.next().unwrap_or("") {
+                "GET" => {
+                    let k = parts.next().unwrap_or("");
+                    let g = state.lock().unwrap();
+                    match g.get(k) { Some(v) => writeln!(writer, "VALUE {v}")?, None => writeln!(writer, "NONE")? }
+                }
+                "OFFSET" => { writeln!(writer, "{}", state.lock().unwrap().offset)?; }
+                "PUT" | "DEL" => { writeln!(writer, "ERR readonly")?; }
+                _ => { writeln!(writer, "ERR unknown")?; }
+            }
+            Ok(())
+        }
+        fn connect_timeout(addr: &str, d: Duration) -> std::io::Result<TcpStream> {
+            let mut last = std::io::Error::new(std::io::ErrorKind::Other, "no address resolved");
+            for sa in addr.to_socket_addrs()? {
+                match TcpStream::connect_timeout(&sa, d) { Ok(s) => return Ok(s), Err(e) => last = e }
+            }
+            Err(last)
+        }
+        fn request(addr: &str, line: &str) -> std::io::Result<String> {
+            let stream = connect_timeout(addr, Duration::from_secs(3))?;
+            stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+            let mut writer = stream.try_clone()?;
+            writeln!(writer, "{line}")?;
+            writer.flush()?;
+            let mut buf = String::new();
+            BufReader::new(stream).read_line(&mut buf)?;
+            Ok(buf.trim_end().to_string())
+        }
+        fn client_put(args: &[String]) -> std::io::Result<()> {
+            let addr = args.get(2).cloned().unwrap_or_default();
+            let key = args.get(3).cloned().unwrap_or_default();
+            let value = args.get(4..).map(|s| s.join(" ")).unwrap_or_default();
+            println!("{}", request(&addr, &format!("PUT {key} {value}"))?); Ok(())
+        }
+        fn client_del(args: &[String]) -> std::io::Result<()> {
+            let addr = args.get(2).cloned().unwrap_or_default();
+            let key = args.get(3).cloned().unwrap_or_default();
+            println!("{}", request(&addr, &format!("DEL {key}"))?); Ok(())
+        }
+        fn client_get(args: &[String]) -> std::io::Result<()> {
+            let addr = args.get(2).cloned().unwrap_or_default();
+            let key = args.get(3).cloned().unwrap_or_default();
+            let r = request(&addr, &format!("GET {key}"))?;
+            match r.strip_prefix("VALUE ") { Some(v) => println!("{v}"), None => println!() }
+            Ok(())
+        }
+        fn client_offset(args: &[String]) -> std::io::Result<()> {
+            let addr = args.get(2).cloned().unwrap_or_default();
+            println!("{}", request(&addr, "OFFSET")?); Ok(())
+        }
+        RS
+        fi
+        cd /home/learner/lab/exam-kvconverge
+        cargo build -q
+        nohup ./target/debug/kvrepl leader --listen 127.0.0.1:7000 --wal /tmp/exam-kvconverge-leader.log >/tmp/exam-kvconverge-leader.out 2>&1 &
+        nohup ./target/debug/kvrepl follower --listen 127.0.0.1:7001 --leader 127.0.0.1:7000 --interval 2000 >/tmp/exam-kvconverge-follower.out 2>&1 &
+        wait-for "./target/debug/kvrepl offset 127.0.0.1:7000" --timeout 30
+        wait-for "./target/debug/kvrepl offset 127.0.0.1:7001" --timeout 30
+      hints:
+        - "The binary is ./target/debug/kvrepl in the task folder. Write with: ./target/debug/kvrepl put 127.0.0.1:7000 score 42"
+        - "Read offsets into shell variables: L=$(./target/debug/kvrepl offset 127.0.0.1:7000); F=$(./target/debug/kvrepl offset 127.0.0.1:7001); then cap lag leader=$L follower=$F"
+        - "Wait for convergence: wait-for \"test \\\"$(./target/debug/kvrepl offset 127.0.0.1:7001)\\\" = \\\"$(./target/debug/kvrepl offset 127.0.0.1:7000)\\\"\" --timeout 15, then cap converged same=true"
+      checks:
+        - name: "a lag measurement was captured"
+          run: assert-evidence lag >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the follower was recorded as converged"
+          run: assert-evidence converged --where same=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the follower really caught up and now serves the written value"
+          run: cd /home/learner/lab/exam-kvconverge && ./target/debug/kvrepl get 127.0.0.1:7001 score
+          expect: "42"
+          within: 15
+      solution: |
+        cd /home/learner/lab/exam-kvconverge
+        ./target/debug/kvrepl put 127.0.0.1:7000 score 42
+        L=$(./target/debug/kvrepl offset 127.0.0.1:7000)
+        F=$(./target/debug/kvrepl offset 127.0.0.1:7001)
+        echo "follower during window: [$(./target/debug/kvrepl get 127.0.0.1:7001 score)]  lag=$((L - F))"
+        cap lag leader=$L follower=$F
+        wait-for 'test "$(./target/debug/kvrepl offset 127.0.0.1:7001)" = "$(./target/debug/kvrepl offset 127.0.0.1:7000)"' --timeout 15
+        cap converged same=true

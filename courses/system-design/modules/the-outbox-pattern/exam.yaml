@@ -1,0 +1,533 @@
+id: the-outbox-pattern-exam
+title: "[[the-outbox-pattern]] exam: The outbox pattern"
+intro: |
+  This module runs a Postgres and a Redis broker to show the dual-write problem (a committed row with
+  no event), the transactional outbox that fixes it (write the event into an outbox table in the same
+  transaction, then relay it), and the inbox that makes the relay''s at-least-once duplicates harmless.
+  The practical part reproduces the divergence, survives a broker outage and relays the backlog, and
+  dedupes a redelivered event so it has exactly one effect.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-dual-write
+    question: 'What exactly is the dual-write problem?'
+    options:
+      - text: 'A request must write to two systems that share no transaction, so one write can succeed while the other fails, leaving the two permanently inconsistent'
+        correct: true
+      - 'Two clients write to the same database row at once and the second overwrites the first'
+      - 'A database commit is slower than a broker publish, so events arrive before the data is visible'
+      - 'A broker delivers the same message twice, so a consumer processes it twice'
+    explain: 'The defining feature is two separate systems with no transaction spanning both. The database commit is atomic within the database and the publish is atomic within the broker, but nothing makes the pair atomic together, so a failure in the gap leaves one with the write and the other without.'
+
+  - id: e-reproduce-consequence
+    question: 'In the experiment the order-2 INSERT committed and then the LPUSH failed because the broker was stopped. What is the lasting consequence?'
+    options:
+      - text: 'Order 2 exists in the database but no OrderPlaced event will ever be delivered for it, and no error fires because the request already returned success'
+        correct: true
+      - 'Order 2 is rolled back automatically when the broker publish fails'
+      - 'The event is queued locally and delivered as soon as the broker returns'
+      - 'The database detects the broker failure and marks order 2 as unpublished'
+    explain: 'The commit is independent of the broker, so it stands; the publish is gone, with no local queue holding it. From the caller''s side the request succeeded, so nothing retries and nothing alerts -- a silent divergence rather than a loud failure.'
+
+  - id: e-reorder-doesnt-help
+    question: 'Why does publishing the event first and committing the database row second not solve the problem?'
+    options:
+      - text: 'It moves the failure instead of removing it: if the commit then fails you have published an event for an order that does not exist -- a ghost event, often worse than a lost one'
+        correct: true
+      - 'It fully solves it, because the broker publish is the more reliable of the two writes'
+      - 'It cannot work because brokers refuse to accept an event before its row exists'
+      - 'It only helps if the broker and database run on the same host'
+    explain: 'The gap between two independent writes is the problem, and reordering just decides which side of the gap the orphan lands on. Commit-first risks a lost event; publish-first risks a ghost event, which downstream acts on -- shipping a phantom order.'
+
+  - id: e-not-2pc
+    question: 'Why is two-phase commit across the database and the broker not the everyday fix?'
+    options:
+      - text: 'Many brokers do not support XA at all, and where it exists 2PC couples the two systems'' availability and can leave a participant blocked in-doubt if the coordinator crashes'
+        correct: true
+      - '2PC is impossible in theory, so no system has ever implemented it'
+      - '2PC is slower but otherwise strictly better, so it is always the right default'
+      - '2PC only works between two databases, never between a database and anything else'
+    explain: '2PC makes the dual write atomic in principle, but it requires both participants to speak prepare/commit, which many brokers do not, and it trades a rare divergence for a new failure mode: a prepared participant holds locks until the coordinator resolves it, and a coordinator crash wedges it in-doubt.'
+
+  - id: e-gap-is-problem
+    question: 'The lesson says there is no ordering of two independent writes that is safe. Why?'
+    options:
+      - text: 'The failure can always land in the gap between the two writes, so whichever write is second can be the one that fails; the gap is the problem, not which write is on which side of it'
+        correct: true
+      - 'Databases are always slower than brokers, so the second write always loses the race'
+      - 'Brokers reject any write that arrives after a database commit'
+      - 'The two writes always execute at exactly the same instant, so ordering is meaningless'
+    explain: 'Reordering only chooses between a lost event and a ghost event; both are divergences. A crash or network blip can always fall between two independent writes, so the only real fix is to stop doing two independent writes -- write once, relay separately.'
+
+  - id: e-lost-vs-ghost
+    question: 'Why is a ghost event often worse than a lost event?'
+    options:
+      - text: 'A lost event is an omission the business may catch by reconciliation, while a ghost event is an action taken on a lie -- the warehouse ships a phantom order that never really existed'
+        correct: true
+      - 'A ghost event uses more disk than a lost one'
+      - 'A lost event triggers an alert while a ghost event does not, so the lost one is handled'
+      - 'They are equally bad; the distinction is purely academic'
+    explain: 'A lost event means downstream misses something that happened, which reconciliation can surface. A ghost event means downstream acts on something that never happened -- shipping, charging -- which is a wrong action already taken, usually harder to undo than a missed one.'
+
+  - id: e-outbox-atomic
+    question: 'Why does writing the event into an outbox table in the same transaction as the order avoid the dual-write problem?'
+    options:
+      - text: 'Both inserts are in one database transaction, so the database''s own atomicity commits them together or not at all -- there is no longer a second system in the write path to diverge from'
+        correct: true
+      - 'The outbox table is replicated to the broker automatically by Postgres'
+      - 'The broker participates in the database transaction via two-phase commit'
+      - 'The outbox write is faster, so it always finishes before any failure can occur'
+    explain: 'The event becomes just another row written in the same local transaction as the business data, and local transactions are atomic within one database. No broker is involved at commit time, so there is no interleaving where the order exists and its event does not.'
+
+  - id: e-relay-order
+    question: 'Why must the relay publish to the broker before marking the outbox row sent, rather than the other way around?'
+    options:
+      - text: 'Publish-first means the worst case is a duplicate (crash after publish, before the mark), which is recoverable; mark-first risks losing the event entirely if the publish then fails'
+        correct: true
+      - 'The broker rejects any event whose outbox row is not yet marked sent'
+      - 'Marking first is faster, so it should always go first'
+      - 'The order makes no difference as long as both eventually happen'
+    explain: 'Marking the row sent is a second write that can fail after the publish, so the relay faces the two-write dilemma in miniature. Publish-then-mark risks a duplicate on a crash in the gap; mark-then-publish risks a lost event. You always prefer the duplicate.'
+
+  - id: e-at-least-once
+    question: 'The outbox relay guarantees at-least-once delivery. What does that mean and why can it not be exactly-once?'
+    options:
+      - text: 'Every event is delivered one or more times, never zero; it cannot be exactly-once because the relay can crash between a successful publish and marking the row sent, causing a replay'
+        correct: true
+      - 'Every event is delivered at most once; duplicates are impossible because the outbox row is unique'
+      - 'Events may be delivered zero or more times, so some are lost and some duplicated'
+      - 'Exactly-once is achieved automatically once the partial index is in place'
+    explain: 'At-least-once means no event is lost but some may arrive more than once. The duplicate comes from the relay''s crash window: it published, then died before committing sent_at, so on restart it finds the row still unsent and publishes again. The consumer must deduplicate.'
+
+  - id: e-polling-vs-cdc
+    question: 'How does a log-based (CDC) relay differ from the polling relay, and what do they have in common?'
+    options:
+      - text: 'CDC tails the database write-ahead log instead of querying the outbox table, giving lower latency and no query load; both are the same pattern -- atomic write into one database, separate process carries it to the broker'
+        correct: true
+      - 'CDC writes directly to the broker from within the transaction, so no relay is needed'
+      - 'CDC removes the need for an outbox table because the broker reads the orders table directly'
+      - 'They are unrelated patterns that happen to share a name'
+    explain: 'A polling relay queries for unsent rows on an interval -- simple and portable, with poll-interval latency and steady query load. A CDC relay reads the WAL (as Debezium does against Postgres) for lower latency and no polling. Both keep the event''s write atomic with the data and move delivery to a separate step.'
+
+  - id: e-outbox-survives-outage
+    question: 'With the outbox pattern, what happens to an event when the broker is down at the moment of the write?'
+    options:
+      - text: 'Nothing is lost: the event is committed as an outbox row in the one database transaction, parked unsent, and the relay drains it once the broker recovers -- it costs a delay, not the event'
+        correct: true
+      - 'The write is rejected until the broker returns, so the order cannot commit'
+      - 'The event is lost exactly as in the dual-write case, because the broker is unreachable'
+      - 'The database buffers the publish and retries it to the broker itself'
+    explain: 'The event is durable the instant the transaction commits, sitting in the outbox even if the broker is on fire. The broker is no longer on the write path, so a broker outage just means the rows accumulate and the relay drains them on recovery.'
+
+  - id: e-partial-index
+    question: 'Why does the outbox table carry a partial index on the unsent rows (WHERE sent_at IS NULL)?'
+    options:
+      - text: 'So the relay''s query for unsent rows stays cheap no matter how many sent rows pile up, instead of scanning the whole table as the sent rows accumulate'
+        correct: true
+      - 'So the broker can read the outbox table directly without the relay'
+      - 'So unsent rows are deleted automatically once marked sent'
+      - 'So the outbox write becomes atomic with the broker publish'
+    explain: 'The relay repeatedly queries for rows with sent_at IS NULL. A partial index on exactly those rows keeps that query fast even as millions of sent rows accumulate; you also prune or archive old sent rows on a schedule.'
+
+  - id: e-skip-relay-is-dualwrite
+    question: 'Why is publishing the event from the application request right after the commit -- skipping the relay -- the dual-write problem all over again?'
+    options:
+      - text: 'The publish is back on the critical path, so a failure after the commit loses the event; the whole point is to commit the event into the outbox and let a separate relay deliver it'
+        correct: true
+      - 'It is fine, because the commit guarantees the publish will also succeed'
+      - 'It works only if the broker and database share a transaction'
+      - 'It duplicates every event, which is worse than losing it'
+    explain: 'Publishing from the request after the commit puts the broker back on the write path: commit succeeds, publish fails, event lost. The outbox exists precisely to move the publish off that path, into a separate relay that reads the durably committed outbox row.'
+
+  - id: e-outbox-guarantee
+    question: 'What is the guarantee the transactional outbox buys, even when a broker outage sits in the middle of a write?'
+    options:
+      - text: 'Every committed order has its event delivered: the event is committed atomically with the order into one database and a separate relay carries it to the broker, so an outage delays delivery but never loses the event'
+        correct: true
+      - 'Every event is delivered to the broker before the order is allowed to commit'
+      - 'The broker and database are kept byte-for-byte identical at all times'
+      - 'No order can commit while the broker is unreachable'
+    explain: 'The outbox makes the event durable the instant the transaction commits, parked in the outbox table whatever the broker is doing. The relay drains it when the broker recovers, so a committed order always gets its event -- the outage costs a delay, not the event.'
+
+  - id: e-why-idempotent
+    question: 'Why does an at-least-once delivery source force the consumer to be idempotent?'
+    options:
+      - text: 'At-least-once means some events are delivered more than once, so a consumer whose effect is not idempotent will apply that effect too many times and corrupt its state'
+        correct: true
+      - 'Because at-least-once delivery is slower, and idempotency speeds it back up'
+      - 'Because the broker requires consumers to acknowledge each message exactly once'
+      - 'It does not; at-least-once already guarantees each event is processed once'
+    explain: 'At-least-once trades the risk of loss for the certainty of occasional duplicates. If applying an event twice changes the result (balance = balance + 50 run twice), state goes wrong. Idempotency at the consumer lets the guaranteed duplicates land without doing damage.'
+
+  - id: e-inbox-one-tx
+    question: 'Why must the inbox insert and the effect be in the same transaction?'
+    options:
+      - text: 'So that event-recorded-as-processed and effect-applied are atomic -- a crash between two separate commits would either reprocess the event or lose the effect'
+        correct: true
+      - 'Because Postgres requires inserts and updates to share a transaction'
+      - 'To make the consumer faster by batching two statements'
+      - 'So the inbox row can be rolled back without touching the effect'
+    explain: 'Record the id in one transaction and apply the effect in another, and a crash in the gap breaks the pairing: record-then-crash loses the effect but skips the redelivery, apply-then-crash reapplies on redelivery. One transaction makes processed mean exactly effect-applied.'
+
+  - id: e-effectively-once
+    question: 'After the inbox dedupes a redelivered event, we say the system has effectively-once processing. What does that actually mean?'
+    options:
+      - text: 'The event may still be delivered more than once, but it produces exactly one effect because the consumer refuses to apply a duplicate'
+        correct: true
+      - 'The network now guarantees each message is transmitted exactly one time'
+      - 'The producer stops sending duplicates once the consumer acknowledges the first copy'
+      - 'Duplicates are silently dropped by the broker before the consumer sees them'
+    explain: 'Effectively-once is about effects, not transmissions. The duplicate still arrives; the broker and relay are unchanged. The consumer checks the event id against its inbox and declines to apply one it has already applied, so two deliveries yield one credit.'
+
+  - id: e-natural-idempotency
+    question: 'When can you skip the inbox and rely on natural idempotency instead?'
+    options:
+      - text: 'When the effect is a blind write that does not depend on current state -- setting a row to a fixed value -- so applying it twice lands on the same result; it does not help for deltas or external side effects'
+        correct: true
+      - 'Whenever the broker is configured for at-least-once delivery'
+      - 'Only when there is a single consumer, never with a consumer group'
+      - 'Never; the inbox is always strictly required'
+    explain: 'SET balance = 50 is idempotent by nature: run it any number of times and the balance is 50, so a duplicate is harmless. This is why events are often modeled as states. But read-modify-write effects and external side effects (charge a card, send an email) are not, and for those you need the inbox or an idempotency key.'
+
+  - id: e-idempotency-keys
+    question: 'How is a client-supplied idempotency key (as Stripe uses) related to the inbox?'
+    options:
+      - text: 'It is the same pattern at an API boundary: the client sends a unique key it reuses on every retry, and the server keeps a table of keys it has acted on -- an inbox by another name -- returning the stored result on a repeat instead of doing the work again'
+        correct: true
+      - 'It is unrelated; an idempotency key encrypts the request rather than deduplicating it'
+      - 'It replaces the inbox entirely, so a server with idempotency keys never needs one'
+      - 'It is a key the broker generates to order messages, not to deduplicate them'
+    explain: 'A client that retries a POST it is unsure about might act twice. An idempotency key is a stable id the client reuses across retries; the server records keys it has acted on and returns the first result on a repeat. The inbox and the idempotency key are the same pattern -- dedupe by a stable id -- at two boundaries.'
+
+  - id: e-double-credit
+    question: 'The naive consumer processed event e1 (credit 50) twice and the balance read 100. Why, and what does it show?'
+    options:
+      - text: 'The effect is a read-modify-write (balance = balance + 50) with no memory of what was seen, so the second delivery credits another 50; at-least-once guarantees the duplicate, so a consumer that cannot tolerate it is simply wrong'
+        correct: true
+      - 'Postgres doubled the write because the broker sent two copies'
+      - 'The balance started at 50, not 0, so one credit reached 100'
+      - 'The duplicate corrupted the row, which happened to read 100'
+    explain: 'e1 represents one real-world 50-credit, delivered twice by the at-least-once relay. A read-modify-write with no dedupe applies the credit each time, so the balance reaches 100. This is not a rare edge case; at-least-once guarantees it will happen.'
+
+  - id: e-pkey-dedup
+    question: 'How does the primary key on inbox.event_id do the deduplication?'
+    options:
+      - text: 'A second insert of the same id raises a unique violation, and with ON_ERROR_STOP the whole transaction -- the credit included -- is rolled back, so a redelivered event records once and applies once'
+        correct: true
+      - 'The primary key makes the second insert overwrite the first, keeping one row'
+      - 'The primary key tells the broker not to redeliver the event'
+      - 'The primary key sorts the events so duplicates are processed in order'
+    explain: 'The id is the dedupe key: inserting it twice violates the primary key, the transaction that would have double-credited aborts whole, and the balance stays at 50 with exactly one inbox row for e1. The database enforces exactly-one-effect for you.'
+
+  - id: e-on-error-stop
+    question: 'What role does running psql with -v ON_ERROR_STOP=1 play in the inbox transaction?'
+    options:
+      - text: 'It turns the duplicate-key error into a non-zero exit so the COMMIT never runs, discarding the whole transaction including the credit; without it, psql would keep going after the failed insert'
+        correct: true
+      - 'It makes psql retry the failed insert until it succeeds'
+      - 'It disables the primary key so the second insert is allowed'
+      - 'It commits each statement separately, so the credit lands even when the insert fails'
+    explain: 'ON_ERROR_STOP=1 makes a failed statement abort the script with a non-zero exit, so the COMMIT after the duplicate insert never executes and the credit is thrown away with the rolled-back transaction. Without it, psql would continue past the error.'
+
+  - id: e-inbox-retention
+    question: 'Why should the inbox table not grow without bound, and what bounds it safely?'
+    options:
+      - text: 'You only need to remember ids long enough to outlast any possible redelivery, so you prune inbox rows older than the broker''s maximum redelivery horizon rather than storing every id forever'
+        correct: true
+      - 'The inbox must keep every id forever or duplicates slip through'
+      - 'The broker prunes the inbox automatically once each event is acknowledged'
+      - 'The inbox is capped by Postgres at a fixed number of rows'
+    explain: 'The inbox only needs to recognise a redelivery, and a redelivery cannot arrive after the broker''s retention horizon. Keep a retention window and prune ids older than that, instead of storing every id processed for all time.'
+
+  - id: e-outbox-inbox-pair
+    question: 'How do the outbox and the inbox together give end-to-end exactly-once effects across a database and a broker?'
+    options:
+      - text: 'The outbox makes the producer never lose an event, at the cost of sometimes sending it twice; the inbox makes the consumer never act on an event twice, so the duplicates cost nothing -- a committed change on one side produces exactly one effect on the other'
+        correct: true
+      - 'The outbox alone guarantees exactly-once; the inbox is an optional optimization'
+      - 'They cancel out, so you can use either one alone with the same result'
+      - 'The inbox makes the producer exactly-once and the outbox makes the consumer idempotent'
+    explain: 'Neither works without the other. The outbox never loses an event but admits duplicates; the inbox never applies a duplicate. Put them together and a committed change produces exactly one effect across two systems that share no transaction, through every crash in between.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start the service''s Postgres in the background, named `pg`, on network `obx`, from `postgres:17`, with trust auth and user `postgres`.'
+    accept:
+      - 'docker run -d --name pg --network obx -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17'
+    pattern: '^docker run -d --name pg --network obx -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17$'
+    explain: 'Trust auth with a fixed user keeps the lab login-free; -d detaches the server so the command returns while Postgres boots.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Wait up to 60 seconds for Postgres to accept connections, polling `pg_isready` inside `pg` rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 60 -- docker exec pg pg_isready -U postgres -q'
+      - 'wait-for "docker exec pg pg_isready -U postgres -q" --timeout 60'
+    pattern: '^wait-for (--timeout 60 -- docker exec pg pg_isready -U postgres -q|"docker exec pg pg_isready -U postgres -q" --timeout 60)$'
+    explain: 'pg_isready returns success only once Postgres accepts connections; wait-for polls it and fails loudly instead of betting on a fixed boot time.'
+
+  - id: e-cmd-wait-broker
+    kind: command
+    question: 'Wait up to 30 seconds for the broker to answer PING from the `app` container, polling rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec app redis-cli -h broker PING'
+      - 'wait-for "docker exec app redis-cli -h broker PING" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec app redis-cli -h broker PING|"docker exec app redis-cli -h broker PING" --timeout 30)$'
+    explain: 'The `app` container carries redis-cli and reaches the broker by name; wait-for polls PING so the lab proceeds only once the broker is live.'
+
+  - id: e-cmd-create-orders
+    kind: command
+    question: 'Create the `orders` table with columns `id int PRIMARY KEY` and `item text`, through `psql` on `pg`.'
+    accept:
+      - 'docker exec pg psql -U postgres -c "CREATE TABLE orders (id int PRIMARY KEY, item text)"'
+    pattern: '^docker exec pg psql -U postgres -c "CREATE TABLE orders \(id int PRIMARY KEY, item text\)"$'
+    explain: 'The business table the event is about; database writes go straight to Postgres with psql -c.'
+
+  - id: e-cmd-insert-order
+    kind: command
+    question: 'Insert order 1 (item widget) into `orders` through `psql` on `pg`.'
+    accept:
+      - 'docker exec pg psql -U postgres -c "INSERT INTO orders VALUES (1, ''widget'')"'
+    pattern: '^docker exec pg psql -U postgres -c "INSERT INTO orders VALUES \(1, ''widget''\)"$'
+    explain: 'The INSERT commits locally and independently of the broker, which is exactly why a later publish failure cannot take it back.'
+
+  - id: e-cmd-lpush-event
+    kind: command
+    question: 'Publish the event `OrderPlaced:1` to the broker''s list `order_events`, from the `app` container.'
+    accept:
+      - 'docker exec app redis-cli -h broker LPUSH order_events "OrderPlaced:1"'
+      - 'docker exec app redis-cli -h broker LPUSH order_events OrderPlaced:1'
+    pattern: '^docker exec app redis-cli -h broker LPUSH order_events ("OrderPlaced:1"|OrderPlaced:1)$'
+    explain: 'A Redis list is the minimal broker: LPUSH is publishing an event, and it fails outright when the broker is down -- the dual-write failure.'
+
+  - id: e-cmd-llen-events
+    kind: command
+    question: 'Read how many events are in the broker''s backlog list `order_events`, from the `app` container.'
+    accept:
+      - docker exec app redis-cli -h broker LLEN order_events
+    pattern: '^docker exec app redis-cli -h broker LLEN order_events$'
+    explain: 'LLEN is the backlog length; comparing it to the order count in the database is how the divergence is made visible.'
+
+  - id: e-cmd-stop-broker
+    kind: command
+    question: 'Take the broker down to simulate a broker outage mid-request.'
+    accept:
+      - docker stop broker
+    pattern: '^docker stop broker$'
+    explain: 'Stopping the broker between the two writes is exactly what a crash or network blip does in production, and it is how the lab forces the publish to fail.'
+
+  - id: e-cmd-start-broker
+    kind: command
+    question: 'Bring the broker back up after the outage.'
+    accept:
+      - docker start broker
+    pattern: '^docker start broker$'
+    explain: 'With the broker live again the relay can drain the outbox backlog; the lab then waits for PING before counting what each system holds.'
+
+  - id: e-cmd-count-orders
+    kind: command
+    question: 'Count the rows in the `orders` table, printed tuples-only, through `psql` on `pg`.'
+    accept:
+      - 'docker exec pg psql -U postgres -tAc "SELECT count(*) FROM orders"'
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT count\(\*\) FROM orders"$'
+    explain: 'The -tAc flags print just the value with no header or padding, so the count is a clean number to compare against the broker''s backlog.'
+
+practical:
+  intro: |
+    Each task rebuilds the module''s own lab -- a Postgres `pg`, a Redis broker `broker`, and an `app`
+    container with `redis-cli` on network `obx` -- and captures the transient success or failure of each
+    write with `cap` so the checks assert an invariant (a divergence, a surviving event, a deduped
+    effect) over stable records rather than a live race.
+  setup: docker pull -q postgres:17 && docker pull -q redis:7-alpine
+  tasks:
+    - id: p-lose-the-event
+      title: "Commit the order, lose the event"
+      goal: |
+        The setup has built a network `obx` with a Postgres `pg` (an empty `orders` table already
+        created), a Redis broker `broker`, and an `app` container that carries `redis-cli`. An event is
+        an `LPUSH` to the list `order_events`; the backlog length is `LLEN order_events`.
+
+        Reproduce the dual-write divergence and capture it.
+
+        1. Insert order 1 into `orders` and publish its event `OrderPlaced:1`. Both should succeed --
+           capture `wrote who=1 ok=1` and `event who=1 ok=1`.
+        2. Stop the broker with `docker stop broker`.
+        3. Insert order 2 into `orders` (this commits), then try to publish `OrderPlaced:2`, which fails
+           against the stopped broker. Capture `wrote who=2 ok=1` and `event who=2 ok=0`.
+        4. Start the broker again and `wait-for` it to answer `PING`.
+
+        Which writes succeeded is the transient fact, so record each with `cap` and let the checks assert
+        the invariant: two orders committed, one event delivered.
+      hints:
+        - "A publish succeeded if redis-cli returned cleanly: `docker exec app redis-cli -h broker LPUSH order_events OrderPlaced:2 >/dev/null 2>&1 && cap event who=2 ok=1 || cap event who=2 ok=0`."
+        - "The INSERT for order 2 commits even though the later publish fails; capture `wrote who=2 ok=1` right after it returns."
+        - "`wait-for --timeout 30 -- docker exec app redis-cli -h broker PING` brings you back to a live broker before the final counts."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg broker app >/dev/null 2>&1 || true
+        docker network rm obx >/dev/null 2>&1 || true
+        docker network create obx >/dev/null
+        docker run -d --name pg --network obx -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        docker run -d --name broker --network obx redis:7-alpine >/dev/null
+        docker run -d --name app --network obx redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 60 -- docker exec pg pg_isready -U postgres -q
+        wait-for --timeout 30 -- docker exec app redis-cli -h broker PING
+        docker exec pg psql -U postgres -q -c "CREATE TABLE orders (id int PRIMARY KEY, item text)"
+      checks:
+        - name: "both orders committed to the database"
+          run: docker exec pg psql -U postgres -tAc "SELECT count(*) FROM orders"
+          expect: "2"
+          within: 15
+        - name: "only one event reached the broker"
+          run: docker exec app redis-cli -h broker LLEN order_events
+          expect: "1"
+          within: 15
+        - name: "the second publish was captured as a failure"
+          run: assert-evidence event --where ok=0 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "both orders were captured as committed"
+          run: assert-evidence wrote --where ok=1 --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec pg psql -U postgres -c "INSERT INTO orders VALUES (1, 'widget')" && cap wrote who=1 ok=1 || cap wrote who=1 ok=0
+        docker exec app redis-cli -h broker LPUSH order_events OrderPlaced:1 >/dev/null 2>&1 && cap event who=1 ok=1 || cap event who=1 ok=0
+        docker stop broker
+        docker exec pg psql -U postgres -c "INSERT INTO orders VALUES (2, 'gadget')" && cap wrote who=2 ok=1 || cap wrote who=2 ok=0
+        docker exec app redis-cli -h broker LPUSH order_events OrderPlaced:2 >/dev/null 2>&1 && cap event who=2 ok=1 || cap event who=2 ok=0
+        docker start broker
+        wait-for --timeout 30 -- docker exec app redis-cli -h broker PING
+
+    - id: p-outbox-relay
+      title: "Write atomically, relay after the outage"
+      goal: |
+        The setup has built a network `obx` with Postgres `pg` (an empty `orders` table, an `outbox`
+        table with columns `id`, `payload`, `sent_at`, and a partial index on the unsent rows), a Redis
+        broker `broker`, and an `app` container with `redis-cli`. An event is an `LPUSH` to
+        `order_events`.
+
+        Prove the outbox survives a broker outage, then relay the backlog.
+
+        1. Stop the broker with `docker stop broker`.
+        2. In one transaction, insert order 1 into `orders` and insert `OrderPlaced:1` into `outbox`.
+           Capture `committed id=1 ok=1` if the transaction committed.
+        3. Start the broker and `wait-for` it to answer `PING`.
+        4. Run one relay pass: select the oldest unsent outbox row, `LPUSH` its payload to
+           `order_events`, and only on a successful publish set its `sent_at = now()`. Capture
+           `relayed id=1 ok=1`.
+
+        The commit and the relay each depend on timing, so capture them with `cap` and let the checks
+        assert the end state.
+      hints:
+        - "Feed the transaction to psql over a heredoc with ON_ERROR_STOP=1: `docker exec -i pg psql -U postgres -v ON_ERROR_STOP=1 <<'SQL' ... SQL`."
+        - "Publish before marking sent: `docker exec app redis-cli -h broker LPUSH order_events \"$pay\" >/dev/null 2>&1 && docker exec pg psql -U postgres -c \"UPDATE outbox SET sent_at=now() WHERE id=$row\"`."
+        - "The event was written with the broker down, so the LLEN after the relay should be exactly 1 and the unsent count 0."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg broker app >/dev/null 2>&1 || true
+        docker network rm obx >/dev/null 2>&1 || true
+        docker network create obx >/dev/null
+        docker run -d --name pg --network obx -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        docker run -d --name broker --network obx redis:7-alpine >/dev/null
+        docker run -d --name app --network obx redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 60 -- docker exec pg pg_isready -U postgres -q
+        wait-for --timeout 30 -- docker exec app redis-cli -h broker PING
+        docker exec pg psql -U postgres -q -c "CREATE TABLE orders (id int PRIMARY KEY, item text)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE outbox (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, payload text NOT NULL, sent_at timestamptz)"
+        docker exec pg psql -U postgres -q -c "CREATE INDEX outbox_unsent ON outbox (id) WHERE sent_at IS NULL"
+      checks:
+        - name: "the order committed even though the broker was down"
+          run: docker exec pg psql -U postgres -tAc "SELECT count(*) FROM orders"
+          expect: "1"
+          within: 15
+        - name: "the outbox has no unsent rows after the relay"
+          run: docker exec pg psql -U postgres -tAc "SELECT count(*) FROM outbox WHERE sent_at IS NULL"
+          expect: "0"
+          within: 15
+        - name: "the event was delivered to the broker exactly once"
+          run: docker exec app redis-cli -h broker LLEN order_events
+          expect: "1"
+          within: 15
+        - name: "the atomic write and the relay were both captured"
+          run: assert-evidence committed --where ok=1 --count 1 >/dev/null && assert-evidence relayed --where ok=1 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker stop broker
+        docker exec -i pg psql -U postgres -v ON_ERROR_STOP=1 <<'SQL' && cap committed id=1 ok=1 || cap committed id=1 ok=0
+        BEGIN;
+        INSERT INTO orders VALUES (1, 'widget');
+        INSERT INTO outbox (payload) VALUES ('OrderPlaced:1');
+        COMMIT;
+        SQL
+        docker start broker
+        wait-for --timeout 30 -- docker exec app redis-cli -h broker PING
+        row=$(docker exec pg psql -U postgres -tAc "SELECT id FROM outbox WHERE sent_at IS NULL ORDER BY id LIMIT 1")
+        pay=$(docker exec pg psql -U postgres -tAc "SELECT payload FROM outbox WHERE id = $row")
+        docker exec app redis-cli -h broker LPUSH order_events "$pay" >/dev/null 2>&1 && docker exec pg psql -U postgres -c "UPDATE outbox SET sent_at = now() WHERE id = $row" && cap relayed id=$row ok=1 || cap relayed id=$row ok=0
+
+    - id: p-dedupe-inbox
+      title: "Dedupe a redelivered event"
+      goal: |
+        The setup has built a network `obx` with Postgres `pg`, a Redis broker `broker`, and an `app`
+        container with `redis-cli`. In Postgres: an `accounts` table with account 1 at balance 0, and an
+        empty `inbox` table whose primary key is `event_id text`. The broker''s list `stream` already
+        holds the event `e1:credit:1:50` twice -- a single credit the at-least-once relay delivered twice.
+
+        Make the duplicate harmless.
+
+        1. Process the first delivery: in one transaction, `INSERT INTO inbox (event_id) VALUES ('e1')`
+           and `UPDATE accounts SET balance = balance + 50 WHERE id = 1`, then `COMMIT`. Capture
+           `applied event=e1 ok=1`.
+        2. Process the second (duplicate) delivery with the exact same transaction. The inbox insert
+           violates the primary key and the transaction aborts. Capture `applied event=e1 ok=0`.
+
+        Run psql with `-v ON_ERROR_STOP=1` so the duplicate id aborts the whole transaction, credit
+        included. Capture each attempt with `cap` and let the checks assert the balance.
+      hints:
+        - "Feed each transaction over a heredoc: `docker exec -i pg psql -U postgres -v ON_ERROR_STOP=1 <<'SQL' ... SQL` and branch on its exit status with `&& cap applied event=e1 ok=1 || cap applied event=e1 ok=0`."
+        - "The second transaction is byte-for-byte the first; the primary key on event_id is what makes it fail."
+        - "A balance of 50 and one inbox row for e1 is the effectively-once result -- delivered twice, applied once."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg broker app >/dev/null 2>&1 || true
+        docker network rm obx >/dev/null 2>&1 || true
+        docker network create obx >/dev/null
+        docker run -d --name pg --network obx -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres postgres:17 >/dev/null
+        docker run -d --name broker --network obx redis:7-alpine >/dev/null
+        docker run -d --name app --network obx redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 60 -- docker exec pg pg_isready -U postgres -q
+        wait-for --timeout 30 -- docker exec app redis-cli -h broker PING
+        docker exec pg psql -U postgres -q -c "CREATE TABLE accounts (id int PRIMARY KEY, balance int NOT NULL)"
+        docker exec pg psql -U postgres -q -c "INSERT INTO accounts VALUES (1, 0)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE inbox (event_id text PRIMARY KEY, processed_at timestamptz NOT NULL DEFAULT now())"
+        docker exec app redis-cli -h broker RPUSH stream "e1:credit:1:50" >/dev/null
+        docker exec app redis-cli -h broker RPUSH stream "e1:credit:1:50" >/dev/null
+      checks:
+        - name: "the account was credited exactly once despite two deliveries"
+          run: docker exec pg psql -U postgres -tAc "SELECT balance FROM accounts WHERE id = 1"
+          expect: "50"
+          within: 15
+        - name: "the inbox records the event id once"
+          run: docker exec pg psql -U postgres -tAc "SELECT count(*) FROM inbox WHERE event_id = 'e1'"
+          expect: "1"
+          within: 15
+        - name: "the first application was captured as applied"
+          run: assert-evidence applied --where ok=1 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the duplicate was captured as refused"
+          run: assert-evidence applied --where ok=0 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec -i pg psql -U postgres -v ON_ERROR_STOP=1 <<'SQL' && cap applied event=e1 ok=1 || cap applied event=e1 ok=0
+        BEGIN;
+        INSERT INTO inbox (event_id) VALUES ('e1');
+        UPDATE accounts SET balance = balance + 50 WHERE id = 1;
+        COMMIT;
+        SQL
+        docker exec -i pg psql -U postgres -v ON_ERROR_STOP=1 <<'SQL' && cap applied event=e1 ok=1 || cap applied event=e1 ok=0
+        BEGIN;
+        INSERT INTO inbox (event_id) VALUES ('e1');
+        UPDATE accounts SET balance = balance + 50 WHERE id = 1;
+        COMMIT;
+        SQL

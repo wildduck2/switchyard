@@ -1,0 +1,783 @@
+id: structs-exam
+title: "[[structs]] exam: Structs"
+intro: |
+  The theory part asks you to trace short programs with tuples, structs and methods by hand, and to say what the compiler answers when one goes wrong. The practical part asks you to finish a playlist, fix a garden program and model a car park from its description.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-tuple-element
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let order = ("pen", 3, 120);
+          println!("{}", order.1 * order.2);
+      }
+      ```
+    options:
+      - text: "`360`"
+        correct: true
+      - text: "`123`"
+        why: "`.1` and `.2` are the second and third elements, 3 and 120, multiplied."
+      - text: It does not build, because the elements have different types
+        why: "Each element has its own type. `order.1` and `order.2` are both whole numbers, so they multiply."
+    explain: "Elements are numbered from 0: `order.0` is `\"pen\"`, `order.1` is 3 and `order.2` is 120."
+
+  - id: e-tuple-swap
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let (a, b) = (5, 9);
+          let (b, a) = (a, b);
+          println!("{a} {b}");
+      }
+      ```
+    options:
+      - text: "`9 5`"
+        correct: true
+      - text: "`5 9`"
+        why: "The second `let` makes new variables: `b` gets the old `a`, 5, and `a` gets the old `b`, 9."
+      - text: It does not build, because `a` and `b` are made twice
+        why: "A second `let` with the same name shadows the first, as in [[variables-and-state]]."
+    explain: "The right side, `(a, b)`, is `(5, 9)`, worked out first. The pattern `(b, a)` then puts 5 in `b` and 9 in `a`."
+
+  - id: e-tuple-compare
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          println!("{} {}", (2, 30) < (2, 5), (1, 59) < (2, 0));
+      }
+      ```
+    options:
+      - text: "`false true`"
+        correct: true
+      - text: "`true false`"
+        why: "Tuples compare from the left. In the first pair the 2s are equal, so 30 and 5 decide; in the second, 1 and 2 decide."
+      - text: "`false false`"
+        why: "In `(1, 59) < (2, 0)` the first elements differ, and 1 < 2, so the minutes are never looked at."
+    explain: "The first pair of elements that differ decides, the way a dictionary orders words by their first different letter."
+
+  - id: e-tuple-type
+    question: "What is the type of `(\"tea\", 2.5, true)`?"
+    options:
+      - text: "`(&str, f64, bool)`"
+        correct: true
+      - text: "`[&str; 3]`"
+        why: "That is an array of three pieces of text. A tuple's type lists each element's own type in round brackets."
+      - text: "`(String, f64, bool)`"
+        why: "Text in quotes is a `&str`. A `String` is made with `String::from`."
+    explain: "A tuple's type is its elements' types, in order, between round brackets."
+
+  - id: e-unit
+    question: "A function has no `->` in its first line. What does a call to it give back?"
+    options:
+      - text: "`()`, the unit value, the empty tuple"
+        correct: true
+      - text: "0"
+        why: "Rust has no default number. A function with nothing to return gives `()`."
+      - text: Nothing at all; it cannot be used in a `let`
+        why: "`let nothing = greet();` builds, and `nothing` is `()`."
+    explain: "`()` means \"nothing to give back\". You meet it in errors as \"expected `()`\"."
+
+  - id: e-missing-field
+    question: "`struct Book` has the fields `title`, `author` and `year`. What happens with `let b = Book { title: String::from(\"Emma\"), year: 1815 };`?"
+    options:
+      - text: "It does not build: E0063, missing field `author` in initializer of `Book`"
+        correct: true
+      - text: It builds, and `author` is empty text
+        why: Rust never fills in a field for you. Every value of a struct has every field given to it.
+      - text: It builds, and the program panics when `b.author` is read
+        why: The compiler checks this before the program can run.
+    explain: "Every field must get a value, each exactly once. The order does not matter."
+
+  - id: e-derive-debug
+    question: "`println!(\"{:?}\", book);` gives E0277, `Book` doesn't implement `Debug`. What is the usual fix?"
+    options:
+      - text: "Put `#[derive(Debug)]` on the line above `struct Book`"
+        correct: true
+      - text: "Use `{}` instead of `{:?}`"
+        why: "`{}` needs `Display`, which a struct of your own does not have either."
+      - text: "Write `println!(\"{:?}\", book.title);` for every field"
+        why: "That prints the fields one by one, but the error asks for the whole struct to have `Debug`."
+    explain: "`derive` asks the compiler to write the printing code for `{:?}` and `{:#?}`."
+
+  - id: e-pretty-print
+    question: |
+      What does this program print?
+
+      ```rust
+      #[derive(Debug)]
+      struct Size {
+          width: u32,
+          height: u32,
+      }
+
+      fn main() {
+          let photo = Size { height: 4, width: 6 };
+          println!("{:#?}", photo);
+          println!("{}", photo.width * photo.height);
+      }
+      ```
+    options:
+      - text: "`Size {`, then `width: 6,` and `height: 4,` on their own lines, then `}`, then `24`"
+        correct: true
+      - text: "`Size {`, then `height: 4,` and `width: 6,` on their own lines, then `}`, then `24`"
+        why: "The fields print in the definition's order, whatever order the value was written in."
+      - text: "`Size { width: 6, height: 4 }`, then `24`"
+        why: "That is `{:?}`. The `#` in `{:#?}` spreads the fields over several lines."
+    explain: "`{:#?}` pretty-prints: one field per line, in the order the struct defines them."
+
+  - id: e-struct-update
+    question: |
+      What does this program print?
+
+      ```rust
+      struct Order {
+          item: u32,
+          quantity: u32,
+          gift_wrap: bool,
+      }
+
+      fn main() {
+          let first = Order { item: 17, quantity: 2, gift_wrap: true };
+          let second = Order { quantity: 5, ..first };
+          let third = Order { gift_wrap: false, ..second };
+          println!("{} {} {}", third.item, third.quantity, third.gift_wrap);
+          println!("{} {} {}", first.item, first.quantity, first.gift_wrap);
+      }
+      ```
+    options:
+      - text: "`17 5 false`, then `17 2 true`"
+        correct: true
+      - text: "`17 2 false`, then `17 2 true`"
+        why: "`third` takes its quantity from `second`, which has its own `quantity: 5`."
+      - text: "`17 5 false`, then `17 5 false`"
+        why: "`..first` copies fields from `first`; it never changes `first`."
+    explain: "Each `..` fills in only the fields not written. Every field here is a number or a `bool`, so they are copied, and `first` can still be used."
+
+  - id: e-update-moves
+    question: "`struct Pass { name: String, zone: String, rides: u32 }`. After `let b = Pass { name: String::from(\"Bo\"), ..a };`, which line does not build?"
+    options:
+      - text: "`println!(\"{}\", a.zone);`"
+        correct: true
+      - text: "`println!(\"{}\", a.name);`"
+        why: "`b` got a new name of its own, so `a.name` never moved."
+      - text: "`println!(\"{}\", a.rides);`"
+        why: "A `u32` is copied, so `a` still has its `rides`."
+    explain: "`..a` moved `a.zone`, a `String`, into `b`. Using it afterwards is E0382, borrow of moved value."
+
+  - id: e-mut-whole-value
+    question: "How do you make it possible to change one field of a struct value?"
+    options:
+      - text: "Make the whole variable `mut`: `let mut account = Account { ... };`"
+        correct: true
+      - text: "Write `mut` before the field in the definition: `mut balance: i64`"
+        why: "Rust has no `mut` for one field. Either every field of a value can change, or none can."
+      - text: Nothing; fields can always be changed
+        why: "Changing a field of a value that is not `mut` is E0594, cannot assign."
+    explain: "`mut` goes on the variable, and then every field of that value can change."
+
+  - id: e-lend-to-change
+    question: "A function must add points to a `Player`'s score. Which first line lets it change the caller's player?"
+    options:
+      - text: "`fn add_points(player: &mut Player, points: u32)`"
+        correct: true
+      - text: "`fn add_points(player: &Player, points: u32)`"
+        why: "A `&` loan is for looking only. Changing `player.score` through it is E0594."
+      - text: "`fn add_points(&mut player: Player, points: u32)`"
+        why: "The `&mut` goes in the type, after the colon: `player: &mut Player`."
+    explain: "The caller then writes `add_points(&mut ana, 10)`, and `ana` must be `let mut`."
+
+  - id: e-which-self
+    question: "A `Basket` method `is_empty` answers whether the basket has no items. What should its first parameter be?"
+    options:
+      - text: "`&self`"
+        correct: true
+      - text: "`&mut self`"
+        why: "It only looks. `&mut self` would also make every caller's basket `let mut` for no reason."
+      - text: "`basket: &Basket`"
+        why: "That makes a function that takes a basket. A method's first parameter is `self`."
+    explain: "Choose `&self` for a method that only reads, so the reader knows it never changes the value."
+
+  - id: e-stairs-trace
+    question: |
+      What does this program print?
+
+      ```rust
+      struct Stairs {
+          step: u32,
+      }
+
+      impl Stairs {
+          fn up(&mut self, steps: u32) -> u32 {
+              self.step += steps;
+              self.step
+          }
+
+          fn down(&mut self) {
+              if self.step > 0 {
+                  self.step -= 1;
+              }
+          }
+      }
+
+      fn main() {
+          let mut climb = Stairs { step: 0 };
+          let a = climb.up(3);
+          climb.down();
+          climb.down();
+          let b = climb.up(1);
+          climb.down();
+          climb.down();
+          climb.down();
+          println!("{a} {b} {}", climb.step);
+      }
+      ```
+    options:
+      - text: "`3 2 0`"
+        correct: true
+      - text: "`3 4 1`"
+        why: "The two `down` calls after `up(3)` take the step to 1 before `up(1)` makes it 2."
+      - text: It panics with attempt to subtract with overflow
+        why: "`down` only subtracts when `self.step > 0`, so the third `down` at 0 changes nothing."
+    explain: "The step goes 3, 2, 1, 2, 1, 0, 0. `up` returns the step it reached; `down` keeps the step from going below 0."
+
+  - id: e-cookie-jar
+    question: |
+      What does this program print?
+
+      ```rust
+      struct Jar {
+          cookies: u32,
+      }
+
+      impl Jar {
+          fn full() -> Self {
+              Self { cookies: 12 }
+          }
+
+          fn eat(&mut self, n: u32) -> u32 {
+              if n > self.cookies {
+                  let had = self.cookies;
+                  self.cookies = 0;
+                  had
+              } else {
+                  self.cookies -= n;
+                  n
+              }
+          }
+      }
+
+      fn main() {
+          let mut jar = Jar::full();
+          let a = jar.eat(5);
+          let b = jar.eat(9);
+          let c = jar.eat(1);
+          println!("{a} {b} {c} {}", jar.cookies);
+      }
+      ```
+    options:
+      - text: "`5 7 0 0`"
+        correct: true
+      - text: "`5 9 1 0`"
+        why: "After the first call 7 are left, and 9 > 7, so `eat(9)` gives the 7 there were."
+      - text: "`5 7 1 0`"
+        why: "After the second call the jar is empty, and 1 > 0, so `eat(1)` gives back 0."
+    explain: "`eat` returns how many were really eaten, and never takes the count below 0: 12, 7, 0, 0."
+
+  - id: e-method-call-mut
+    question: "`deposit` is a method with `&mut self`. `let savings = Account { ... };` then `savings.deposit(15);` What happens?"
+    options:
+      - text: "It does not build: E0596, cannot borrow `savings` as mutable"
+        correct: true
+      - text: "It does not build, because the call must be written `savings.deposit(&mut 15)`"
+        why: "The value before the dot is lent automatically. The arguments after it are ordinary."
+      - text: It builds and adds 15
+        why: "The method needs to change `savings`, and a variable without `mut` can never be changed."
+    explain: "The call lends `savings` as `&mut` by itself, but only a `let mut` variable can be lent that way."
+
+  - id: e-call-new
+    question: "`impl Ticket { fn new(passenger: &str, age: u32) -> Self { ... } }`. Which line makes a ticket?"
+    options:
+      - text: "`let t = Ticket::new(\"Ana\", 34);`"
+        correct: true
+      - text: "`let t = Ticket.new(\"Ana\", 34);`"
+        why: "A dot comes after a value. After a type, write `::`. This is E0423."
+      - text: "`let t = new(\"Ana\", 34);`"
+        why: "`new` belongs to `Ticket`, so its name comes first: E0425, cannot find function `new`."
+    explain: "`new` has no `self`, so it is an associated function, called on the type with the path separator `::`."
+
+  - id: e-assoc-or-method
+    question: "In `impl Room`, which of these is an associated function and not a method?"
+    options:
+      - text: "`fn square(side: f64) -> Self`"
+        correct: true
+      - text: "`fn area(&self) -> f64`"
+        why: "Its first parameter is `self`, so it is a method, called as `kitchen.area()`."
+      - text: "`fn widen(&mut self, by: f64)`"
+        why: "`&mut self` makes it a method that changes the room."
+    explain: "An associated function has no `self`. It is called on the type, as `Room::square(3.0)`."
+
+  - id: e-self-type
+    question: "Inside `impl Thermostat`, what does `-> Self` mean?"
+    options:
+      - text: "The function returns a `Thermostat`"
+        correct: true
+      - text: "The function returns the value it was called on"
+        why: "That would be `self`, the lowercase one. `Self` is the type."
+      - text: The function returns nothing
+        why: "A function that returns nothing has no `->` at all."
+    explain: "`Self` is another name for the type the `impl` block is for."
+
+  - id: e-shorthand
+    question: "In a constructor with the parameters `name` and `age`, what does `Self { name, age }` mean?"
+    options:
+      - text: "`Self { name: name, age: age }`"
+        correct: true
+      - text: A struct with two fields that have no values yet
+        why: "Every field must have a value. A field name on its own takes the value of the variable with the same name."
+      - text: "It does not build; each field needs `name: value`"
+        why: "When a variable has the field's name, the field init shorthand lets you write it once."
+    explain: "That is the field init shorthand."
+
+  - id: e-invariant
+    question: "A `Percent` struct must always hold a number from 0 to 100. Where should that rule be kept?"
+    options:
+      - text: "In its constructor and in every method that changes the number"
+        correct: true
+      - text: In every place in the program that uses a `Percent`
+        why: "Then one forgotten check breaks it. The point of an invariant is that users never have to check."
+      - text: Nowhere; a `u32` already stops at 100
+        why: "A `u32` goes up to more than four billion."
+    explain: "The constructor makes the rule true from the start, and the methods keep it true. That is encapsulation."
+
+  - id: e-derived-eq
+    question: |
+      What does this program print?
+
+      ```rust
+      #[derive(Debug, PartialEq)]
+      struct Card {
+          suit: char,
+          rank: u32,
+      }
+
+      fn main() {
+          let a = Card { suit: 'H', rank: 12 };
+          let b = Card { rank: 12, suit: 'H' };
+          let c = Card { suit: 'S', rank: 12 };
+          println!("{} {} {}", a == b, a == c, b != c);
+      }
+      ```
+    options:
+      - text: "`true false true`"
+        correct: true
+      - text: "`false false true`"
+        why: "`b` writes its fields in another order, but has the same suit and rank as `a`."
+      - text: "`true true false`"
+        why: "`a` and `c` have different suits, and the derived `==` needs every field equal."
+    explain: "The derived `PartialEq` compares field by field. One different field makes two values different."
+
+  - id: e-field-in-braces
+    question: "`println!(\"{account.balance}\");` What happens?"
+    options:
+      - text: "It does not build: \"invalid format string: field access isn't supported\""
+        correct: true
+      - text: It prints the balance
+        why: "Only a plain variable name works inside the braces."
+      - text: "It prints `{account.balance}` as it is"
+        why: "Braces in the text are always a place for a value; this one is refused when the program is built."
+    explain: "Write `println!(\"{}\", account.balance);`."
+
+  - id: e-tuple-struct
+    question: |
+      What does this program print?
+
+      ```rust
+      struct Metres(u32);
+
+      fn double(length: Metres) -> Metres {
+          Metres(length.0 * 2)
+      }
+
+      fn main() {
+          let rope = Metres(3);
+          let longer = double(rope);
+          println!("{}", longer.0 + 1);
+      }
+      ```
+    options:
+      - text: "`7`"
+        correct: true
+      - text: "`8`"
+        why: "`double` makes 6, and then 1 is added: 6 + 1."
+      - text: It does not build, because `Metres` cannot be added to
+        why: "`longer.0` is the `u32` inside, and a `u32` can be added to."
+    explain: "`.0` reads the value inside a tuple struct. `double(rope)` is `Metres(6)`, so `longer.0 + 1` is 7."
+
+  - id: e-impl-line
+    kind: command
+    question: "Type the first line of the block where the methods of a struct called `Recipe` are written, ending with its opening curly bracket."
+    accept: ["impl Recipe {"]
+    pattern: '^impl\s+Recipe\s*\{$'
+    placeholder: impl ...
+    explain: "`impl Recipe { ... }` is the implementation block: every method and associated function of `Recipe` goes inside it."
+
+practical:
+  intro: Starting the practical part resets the sandbox, which empties `~/lab`. Each task's **Prepare** button makes its project in `~/lab/structs/exam`, and the checks build your code without a network, as in the lessons.
+  tasks:
+    - id: p-playlist
+      title: Finish the playlist
+      goal: |
+        `~/lab/structs/exam/playlist` keeps songs in a playlist. Three functions are `todo!()`. Write them:
+
+        - `Song::new(title, minutes, seconds)` makes a song and keeps its length as seconds only, so `Song::new("Home", 2, 50)` has `seconds: 170`.
+        - `add(&mut self, song: Song)` adds a song at the end of the playlist.
+        - `length(&self) -> (u32, u32)` gives the length of all the songs together as a tuple of minutes and seconds, with the seconds below 60. An empty playlist is `(0, 0)`.
+
+        The program should then print this, with no warnings:
+
+        ```text
+        3 songs, 12:05
+        Overture (225 s)
+        Long Road (330 s)
+        Home (170 s)
+        ```
+      hints:
+        - "A song's seconds are `minutes * 60 + seconds`."
+        - "In `length`, add up every song's seconds first, then split the total with `/ 60` and `% 60`."
+      folder: /home/learner/lab/structs/exam/playlist
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the playlist's length and its songs
+          run: sy-run /home/learner/lab/structs/exam/playlist
+          expect: |-
+            3 songs, 12:05
+            Overture (225 s)
+            Long Road (330 s)
+            Home (170 s)
+        - name: Song::new, add and length are right for other playlists
+          run: |
+            sy-test /home/learner/lab/structs/exam/playlist <<'RS'
+            include!("../src/main.rs");
+            #[test]
+            fn song_length_in_seconds() {
+                assert_eq!(Song::new("a", 0, 59).seconds, 59);
+                assert_eq!(Song::new("a", 1, 0).seconds, 60);
+                assert_eq!(Song::new("a", 4, 5).seconds, 245);
+            }
+            #[test]
+            fn an_empty_playlist() { assert_eq!(Playlist::new().length(), (0, 0)); }
+            #[test]
+            fn add_keeps_the_order() {
+                let mut p = Playlist::new();
+                p.add(Song::new("one", 1, 0));
+                p.add(Song::new("two", 2, 0));
+                assert_eq!(p.songs.len(), 2);
+                assert_eq!(p.songs[0].title, "one");
+                assert_eq!(p.songs[1].title, "two");
+            }
+            #[test]
+            fn seconds_carry_into_minutes() {
+                let mut p = Playlist::new();
+                p.add(Song::new("a", 0, 40));
+                p.add(Song::new("b", 0, 40));
+                assert_eq!(p.length(), (1, 20));
+                p.add(Song::new("c", 58, 40));
+                assert_eq!(p.length(), (60, 0));
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/structs/exam/playlist
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/structs/exam/playlist
+        cat > src/main.rs <<'RS'
+        struct Song {
+            title: String,
+            seconds: u32,
+        }
+
+        impl Song {
+            // a song some minutes and seconds long, kept as seconds only
+            fn new(title: &str, minutes: u32, seconds: u32) -> Self {
+                Self {
+                    title: String::from(title),
+                    seconds: minutes * 60 + seconds,
+                }
+            }
+        }
+
+        struct Playlist {
+            songs: Vec<Song>,
+        }
+
+        impl Playlist {
+            fn new() -> Self {
+                Self { songs: Vec::new() }
+            }
+
+            // adds a song at the end
+            fn add(&mut self, song: Song) {
+                self.songs.push(song);
+            }
+
+            // the length of all the songs together as (minutes, seconds), with seconds below 60
+            fn length(&self) -> (u32, u32) {
+                let mut total = 0;
+                for song in &self.songs {
+                    total += song.seconds;
+                }
+                (total / 60, total % 60)
+            }
+        }
+
+        fn main() {
+            let mut road_trip = Playlist::new();
+            road_trip.add(Song::new("Overture", 3, 45));
+            road_trip.add(Song::new("Long Road", 5, 30));
+            road_trip.add(Song::new("Home", 2, 50));
+
+            let (minutes, seconds) = road_trip.length();
+            println!("{} songs, {}:{:02}", road_trip.songs.len(), minutes, seconds);
+            for song in &road_trip.songs {
+                println!("{} ({} s)", song.title, song.seconds);
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-garden
+      title: Fix the garden
+      goal: |
+        `~/lab/structs/exam/garden` models a tomato plant that starts 30 cm tall and not yet watered. `main` waters it and lets it grow 5 cm, then describes it, but the program does not build. Fix the struct value, the methods and `main`, so that it prints this, with no warnings:
+
+        ```text
+        tomato: 35 cm, watered: true
+        ```
+
+        Keep the three methods: the checks call them on other plants.
+      hints:
+        - "Read the errors one at a time: a text field, a missing field, a missing `self.`, a method that changes its value without `&mut self`, and a method called without parentheses."
+        - "A plant that is not yet watered starts with `watered: false`."
+        - "Calling methods that change the plant needs `let mut tomato`."
+      folder: /home/learner/lab/structs/exam/garden
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the tomato after watering and growing
+          run: sy-run /home/learner/lab/structs/exam/garden
+          expect: "tomato: 35 cm, watered: true"
+        - name: grow, water and describe work on other plants
+          run: |
+            sy-test /home/learner/lab/structs/exam/garden <<'RS'
+            include!("../src/main.rs");
+            #[test]
+            fn grow_adds_to_the_height() {
+                let mut p = Plant { name: String::from("basil"), height_cm: 12, watered: false };
+                p.grow(3);
+                p.grow(4);
+                assert_eq!(p.height_cm, 19);
+                assert!(!p.watered);
+            }
+            #[test]
+            fn water_sets_watered() {
+                let mut p = Plant { name: String::from("mint"), height_cm: 8, watered: false };
+                p.water();
+                assert!(p.watered);
+                assert_eq!(p.height_cm, 8);
+            }
+            #[test]
+            fn describe_says_everything() {
+                let p = Plant { name: String::from("fern"), height_cm: 40, watered: false };
+                assert_eq!(p.describe(), "fern: 40 cm, watered: false");
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/structs/exam/garden
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/structs/exam/garden
+        cat > src/main.rs <<'RS'
+        struct Plant {
+            name: String,
+            height_cm: u32,
+            watered: bool,
+        }
+
+        impl Plant {
+            fn grow(&mut self, cm: u32) {
+                self.height_cm += cm;
+            }
+
+            fn water(&mut self) {
+                self.watered = true;
+            }
+
+            fn describe(&self) -> String {
+                format!("{}: {} cm, watered: {}", self.name, self.height_cm, self.watered)
+            }
+        }
+
+        fn main() {
+            let mut tomato = Plant {
+                name: String::from("tomato"),
+                height_cm: 30,
+                watered: false,
+            };
+            tomato.water();
+            tomato.grow(5);
+
+            println!("{}", tomato.describe());
+        }
+        RS
+        cargo run
+
+    - id: p-car-park
+      title: Model a car park
+      goal: |
+        A car park is described like this: *it has a number of spaces and counts the cars parked in it. A car can come in only when a space is free, and leave only when a car is there. It never holds more cars than spaces.*
+
+        `~/lab/structs/exam/car_park` has a `main` that uses a `CarPark` type, which does not exist yet. Above `main`, write it:
+
+        - a struct `CarPark` with the fields `spaces: u32` and `parked: u32`, deriving `Debug` and `PartialEq`
+        - `CarPark::new(spaces: u32) -> Self`, an empty car park with that many spaces
+        - `arrive(&mut self) -> bool`: if a space is free, one more car is parked and it returns `true`; if the car park is full, it changes nothing and returns `false`
+        - `leave(&mut self) -> bool`: if a car is parked, one fewer is and it returns `true`; if none is, it changes nothing and returns `false`
+        - `free(&self) -> u32`: how many spaces are free
+
+        Leave `main` as it is. The program should then print this, with no warnings:
+
+        ```text
+        arrive: true
+        arrive: true
+        arrive: false
+        free: 0
+        leave: true
+        leave: true
+        leave: false
+        CarPark { spaces: 2, parked: 0 }
+        empty again: true
+        ```
+      hints:
+        - "Keep the facts once: `free` is `self.spaces - self.parked`, worked out, not stored."
+        - "`arrive` checks `self.parked < self.spaces` before it adds 1; `leave` checks `self.parked > 0` before it takes 1 away."
+      folder: /home/learner/lab/structs/exam/car_park
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the arrivals, the departures and the empty car park
+          run: sy-run /home/learner/lab/structs/exam/car_park
+          expect: |-
+            arrive: true
+            arrive: true
+            arrive: false
+            free: 0
+            leave: true
+            leave: true
+            leave: false
+            CarPark { spaces: 2, parked: 0 }
+            empty again: true
+        - name: The car park keeps its rule for other sizes
+          run: |
+            sy-test /home/learner/lab/structs/exam/car_park <<'RS'
+            include!("../src/main.rs");
+            #[test]
+            fn new_is_empty() { assert_eq!(CarPark::new(50), CarPark { spaces: 50, parked: 0 }); }
+            #[test]
+            fn fills_up_and_refuses() {
+                let mut p = CarPark::new(3);
+                assert!(p.arrive());
+                assert!(p.arrive());
+                assert_eq!(p.free(), 1);
+                assert!(p.arrive());
+                assert!(!p.arrive());
+                assert_eq!(p, CarPark { spaces: 3, parked: 3 });
+            }
+            #[test]
+            fn leaving_an_empty_car_park() {
+                let mut p = CarPark::new(1);
+                assert!(!p.leave());
+                assert_eq!(p.free(), 1);
+                assert!(p.arrive());
+                assert!(p.leave());
+                assert_eq!(p, CarPark::new(1));
+            }
+            #[test]
+            fn no_spaces_at_all() {
+                let mut p = CarPark::new(0);
+                assert!(!p.arrive());
+                assert_eq!(p.free(), 0);
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/structs/exam/car_park
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/structs/exam/car_park
+        cat > src/main.rs <<'RS'
+        #[derive(Debug, PartialEq)]
+        struct CarPark {
+            spaces: u32,
+            parked: u32,
+        }
+
+        impl CarPark {
+            fn new(spaces: u32) -> Self {
+                Self { spaces, parked: 0 }
+            }
+
+            fn arrive(&mut self) -> bool {
+                if self.parked < self.spaces {
+                    self.parked += 1;
+                    true
+                } else {
+                    false
+                }
+            }
+
+            fn leave(&mut self) -> bool {
+                if self.parked > 0 {
+                    self.parked -= 1;
+                    true
+                } else {
+                    false
+                }
+            }
+
+            fn free(&self) -> u32 {
+                self.spaces - self.parked
+            }
+        }
+
+        fn main() {
+            let mut station = CarPark::new(2);
+            println!("arrive: {}", station.arrive());
+            println!("arrive: {}", station.arrive());
+            println!("arrive: {}", station.arrive());
+            println!("free: {}", station.free());
+            println!("leave: {}", station.leave());
+            println!("leave: {}", station.leave());
+            println!("leave: {}", station.leave());
+            println!("{:?}", station);
+            println!("empty again: {}", station == CarPark::new(2));
+        }
+        RS
+        cargo run

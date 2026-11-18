@@ -1,0 +1,573 @@
+id: cdns-and-edge-exam
+title: "[[cdns-and-edge]] exam: CDNs and the edge"
+intro: |
+  This module's lessons put an nginx cache in front of an origin and read the caching rules out of the
+  wire, design the cache key and confront invalidation, then draw the line between what belongs at the
+  edge and what must stay at the origin. The practical part rebuilds that edge: it reads the cache
+  status off real responses, normalizes a key and purges a stale object, and shows the edge serving a
+  cached hit locally while a dynamic request must cross to the origin.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-is-a-cdn
+    question: 'What is a CDN, structurally, and what does it buy you?'
+    options:
+      - text: 'A reverse proxy with a cache, replicated in many locations near users, which cuts latency because responses travel a shorter distance and cuts origin load because hits never reach the origin'
+        correct: true
+      - 'A faster database that replaces your origin''s storage layer so reads are served from memory'
+      - 'A global load balancer that spreads write traffic evenly across your origin servers'
+      - 'A compression service that shrinks responses so they transfer faster, with no caching involved'
+    explain: 'A CDN is the reverse-proxy-plus-cache you already know, run in many points of presence close to users. The win is two-sided: a hit is served from an edge a few milliseconds away instead of an origin across the world, so latency drops, and because the hit never reaches the origin, origin load drops too.'
+
+  - id: e-max-age-switch
+    question: 'What does `Cache-Control: max-age=N` do, and why is it the main switch for a shared cache?'
+    options:
+      - text: 'It says the response may be reused for N seconds; without a freshness lifetime from max-age, s-maxage, or an Expires date, a shared cache has no license to reuse the response at all'
+        correct: true
+      - 'It sets how long the origin keeps the file on disk before deleting it'
+      - 'It forces the cache to revalidate with the origin every N seconds'
+      - 'It limits the response body to N bytes so it fits in the cache'
+    explain: 'max-age is the freshness lifetime: it is the directive that grants reuse. With no lifetime at all, a shared cache like a CDN cannot reuse the response, so without max-age (or s-maxage or Expires) every request falls through to the origin.'
+
+  - id: e-public-private
+    question: 'How does a CDN treat a response marked `private` versus one marked `public`?'
+    options:
+      - text: 'public may be stored by any cache including a shared one like a CDN; private may be stored only by the user''s own browser, so a shared cache must not store it'
+        correct: true
+      - 'public and private both allow caching; private just encrypts the stored copy'
+      - 'private is cached but served only to the first user; public is served to everyone'
+      - 'public means cache forever and private means cache for one second'
+    explain: 'The distinction exists precisely because a CDN is shared across all users. A private response is one user''s and must never be handed to another, so a shared cache refuses to store it; public explicitly authorises a shared cache to hold it.'
+
+  - id: e-no-store
+    question: 'Your origin returns a response with `Cache-Control: private, no-store`. How does a CDN edge treat it?'
+    options:
+      - text: 'It fetches the response from the origin on every request and stores nothing, so the status is a MISS every time'
+        correct: true
+      - 'It caches it like any other 200 response, because the status code is what decides caching'
+      - 'It caches it but only serves it to the one user who first requested it'
+      - 'It rejects the request with an error, because no-store is not a valid directive for a proxy'
+    explain: 'private means only a private cache may store it, and no-store reinforces that: store nothing at all. The edge fetches from the origin for every request and keeps nothing, reporting MISS each time -- correct for per-user or secret data, but it gives no latency win and no origin relief.'
+
+  - id: e-cookie-veto
+    question: 'A response carries both `Cache-Control: public, max-age=60` and a `Set-Cookie` header. Does a shared cache store it?'
+    options:
+      - text: 'No -- by default a shared cache treats a response with Set-Cookie as uncacheable, because the cookie is usually per-user state and caching it would leak one user''s cookie to others, and the public directive does not override that'
+        correct: true
+      - 'Yes -- public, max-age=60 is an explicit instruction to cache, and it takes precedence over the cookie'
+      - 'Yes, but only for 60 seconds, after which the cookie forces a refetch'
+      - 'No, because max-age=60 is too short for a CDN to bother caching'
+    explain: 'A Set-Cookie almost always carries per-user state -- a session id, a cart, a login -- so a shared cache refuses to store a response that sets one, regardless of a public max-age. This is the most common reason a page you expected cached is fetched every time: something upstream attached a Set-Cookie.'
+
+  - id: e-miss-then-hit
+    question: 'A public, max-age=60 object is requested through an edge twice in quick succession. What do the two X-Cache statuses read, and what does the second request cost the origin?'
+    options:
+      - text: 'MISS then HIT; the second request costs the origin nothing, because the edge serves it from its own cache without contacting the origin'
+        correct: true
+      - 'HIT then HIT; the edge pre-warms the cache before the first request arrives'
+      - 'MISS then MISS; the edge revalidates with the origin on every request to be safe'
+      - 'HIT then MISS; the cached copy is evicted immediately after it is served once'
+    explain: 'The first request has never been seen, so the edge fetches from the origin and stores it -- a MISS. While the object is still fresh the next request is answered entirely from the edge -- a HIT -- and the origin is never contacted. Every HIT is load the origin never had to carry.'
+
+  - id: e-s-maxage
+    question: 'What does `s-maxage=N` let you express that `max-age=N` alone cannot?'
+    options:
+      - text: 'A freshness lifetime that applies only to shared caches, letting you tell the CDN one lifetime and the browser another'
+        correct: true
+      - 'A lifetime measured in minutes instead of seconds'
+      - 'A maximum size for the shared cache in megabytes'
+      - 'A lifetime that survives a cache restart, unlike max-age'
+    explain: 's-maxage is a max-age that applies only to shared caches. It lets the shared CDN hold a response for one duration while the user''s browser uses a different max-age, separating the two caches'' freshness policies.'
+
+  - id: e-status-code
+    question: 'Why can you not predict whether a response is cached from its HTTP status code alone?'
+    options:
+      - text: 'Cacheability is decided by Cache-Control (max-age, public/private, no-store), Expires, Vary, and the presence of Set-Cookie -- not by the status code; a 200 is not automatically cacheable and an uncommon status is not automatically uncacheable'
+        correct: true
+      - 'Only 304 responses are ever cached, so any other status means no caching'
+      - 'The status code is encrypted, so the cache cannot read it'
+      - 'Status codes above 400 are always cached and below 400 never are'
+    explain: 'A 200 with no freshness lifetime, or marked private or no-store, or carrying a Set-Cookie, is not stored; the status code decides nothing about caching. Read the Cache-Control, Expires, Vary and Set-Cookie headers -- and the X-Cache status the edge reports -- to know what is actually stored.'
+
+  - id: e-cache-key-parts
+    question: 'What does a CDN compose a cache key from, and why is the composition a design decision?'
+    options:
+      - text: 'The request method, host, path, and a chosen subset of the query string and request headers; everything you put in the key splits the cache and everything you leave out merges requests onto one entry, so you want exactly the things that change the response'
+        correct: true
+      - 'A random id assigned when the object is first stored, so every object has a unique key'
+      - 'The response body hashed, so identical bodies always share a key'
+      - 'Only the full URL, with no choice involved -- the key is fixed by the standard'
+    explain: 'The key is a string computed from the request, and the art is in what you choose to include. Put something in and you split the cache; leave it out and you merge requests onto one entry. You want exactly the inputs that genuinely change the response and nothing else.'
+
+  - id: e-key-fragmentation
+    question: 'An edge keys on the full request URI including the query string. A popular article is linked from many campaigns, each adding a different `?utm_source=...`. What happens?'
+    options:
+      - text: 'Each distinct URL computes a different key, so the one article is cached many times over, each copy filled by its own origin miss, and the hit rate drops while origin load rises'
+        correct: true
+      - 'The edge recognises the article is identical and serves one cached copy to all of them'
+      - 'The tracking parameters are stripped automatically because they are a well-known standard set'
+      - 'The requests collide on one key and users occasionally get the wrong article'
+    explain: 'Including the whole query string makes every tracking-parameter variant a distinct key for identical content, so the article is cached once per variant and each first request is an origin miss. Nothing strips utm/fbclid/gclid automatically -- that is a normalization you must configure.'
+
+  - id: e-normalize-key
+    question: 'What is the fix for cache fragmentation from tracking parameters, and what is the matching danger?'
+    options:
+      - text: 'Normalize the key -- drop the parameters that do not change the response and sort the ones that do -- but never drop a parameter that does matter (a page number, a search term, a variant), or you serve one request''s answer to another'
+        correct: true
+      - 'Include every parameter so no two requests ever collide, accepting the lower hit rate'
+      - 'Hash the full URL so the keys are shorter, which merges the variants automatically'
+      - 'Disable caching for any URL that has a query string at all'
+    explain: 'Normalizing merges equivalent URLs onto one entry so a hot page is cached once. The counter-warning is just as real: strip a parameter that genuinely changes the response and you serve page 1 to someone who asked for page 2. The key must separate exactly the responses that differ and merge exactly the ones that do not.'
+
+  - id: e-vary
+    question: 'What does `Vary: User-Agent` do to a shared cache, and why is it usually a mistake?'
+    options:
+      - text: 'It adds the User-Agent to the cache key, so the response is cached separately per user-agent string; because there are thousands of distinct user-agents, the cache fragments and the hit rate collapses toward zero'
+        correct: true
+      - 'It tells the cache to ignore the User-Agent, improving the hit rate'
+      - 'It makes the cache revalidate with the origin on every request regardless of the user-agent'
+      - 'It is required for any response that depends on the browser and has no downside'
+    explain: 'Vary names request headers that become part of the key, so each distinct value gets its own copy. Accept-Encoding is the honest case -- a few values. User-Agent has effectively unbounded cardinality, so varying on it stores a near-unique copy per client and the cache stops sharing anything. Keep Vary to the smallest set that truly changes the response.'
+
+  - id: e-invalidation-hard
+    question: 'Why is invalidating a cached object across a real CDN genuinely hard, rather than a simple delete?'
+    options:
+      - text: 'A CDN is many independent edges with no shared global state, so a purge is a distributed delete that must fan out to every edge that might hold the key, over an unreliable network where messages can be lost, edges can be briefly unreachable, and the purge races live reads refilling the key'
+        correct: true
+      - 'Deleting a cache entry corrupts the surrounding entries, so the whole cache must be rebuilt each time'
+      - 'CDNs forbid deletes entirely, so the only option is to wait for the TTL'
+      - 'The hard part is computing the cache key''s hash, which is slow at CDN scale'
+    explain: 'On one edge, invalidation is a local delete. The difficulty is that a CDN is a hundred independent caches with no central registry of what each holds. A purge must reach every edge that might hold the key, and that fan-out inherits lost messages, unreachable edges, and races where an edge refills from a stale upstream just as the purge lands.'
+
+  - id: e-three-invalidations
+    question: 'The lesson names three ways to get a stale object out of a cache. What are they?'
+    options:
+      - text: 'Wait out the TTL (let it expire on its own), purge (tell the cache to drop the key now), and versioned keys (change the key so the new content lives at a new address)'
+        correct: true
+      - 'Restart the edge, flush the whole cache, and lower the max-age to zero'
+      - 'Delete the origin file, block the client, and disable the cache zone'
+      - 'Compress the object, re-sign it, and re-upload it under the same key'
+    explain: 'Waiting out the TTL is free and right when you already chose the staleness window. A purge is a targeted delete so the next request refetches. Versioned keys change the address so the new content is a brand-new key -- fresh on every edge by definition, needing no purge at all.'
+
+  - id: e-versioned-keys
+    question: 'Why do build tools fingerprint static asset filenames (app.a1b2c3.css), and how does that relate to invalidation?'
+    options:
+      - text: 'Changing the content changes the filename, so the new version lives at a new key that nothing has cached yet -- guaranteed fresh on every edge with no purge, no fan-out, and no race; you invalidate by never needing to'
+        correct: true
+      - 'The hash makes the file smaller, so it transfers faster from the edge'
+      - 'The hash lets the CDN verify the file was not corrupted in transit before caching it'
+      - 'It forces the browser to revalidate the asset with the origin on every page load'
+    explain: 'A content hash makes the URL change whenever the bytes change, so a new version is a new cache key -- and a key never cached is fresh on every edge by definition, needing no purge message and losing no race. The old entry simply stops being requested and ages out, which sidesteps distributed invalidation entirely.'
+
+  - id: e-purge-everything
+    question: 'Why is purging the whole cache to get rid of one stale object a bad idea?'
+    options:
+      - text: 'A blunt purge-everything evicts millions of good entries along with the one you meant, and every one cold-starts on its next request, hammering the origin -- a self-inflicted thundering herd; a precise key lets you purge exactly what changed'
+        correct: true
+      - 'Purging everything is slower than purging one key, but otherwise harmless'
+      - 'Purging everything permanently disables the cache until it is reconfigured'
+      - 'Purging everything is impossible on a real CDN, so the question is moot'
+    explain: 'Purge-everything throws away every good entry to remove one, and each one cold-starts on its next request and stampedes the origin. The reason to design a precise key is so you can purge exactly the object that changed; needing to purge broadly because you cannot name the thing means the key is the real problem.'
+
+  - id: e-edge-origin-tradeoffs
+    question: 'How are the edge and the origin characterised by their opposite trade-offs?'
+    options:
+      - text: 'The edge is near, plentiful, and weak (a thin, mostly stateless box with a small local cache and no authoritative data); the origin is far, scarce, and authoritative (the single source of truth, the write path, the full dataset)'
+        correct: true
+      - 'The edge is far and authoritative; the origin is near and stateless'
+      - 'Both are identical boxes; the only difference is the amount of RAM installed'
+      - 'The edge holds the primary database and the origin holds the cache'
+    explain: 'The edge is a few milliseconds from the user, there are hundreds of them, and each is a thin stateless box that answers questions it already knows. The origin is across a continent, there are a handful, and it holds the one source of truth. Holding these opposites clearly is most of the design.'
+
+  - id: e-what-belongs-edge
+    question: 'Which piece of work is the best fit to run at the edge rather than the origin?'
+    options:
+      - text: 'Terminating the user''s TLS connection and serving a cached, cacheable response'
+        correct: true
+      - 'Committing a purchase to the primary database'
+      - 'A read that must reflect the user''s own write from one second ago'
+      - 'A query that joins across the entire dataset to compute a recommendation'
+    explain: 'TLS termination and serving a cached response need only the request and the edge''s local cache -- no authoritative data -- so they belong near the user, saving a full origin round trip. The other three all need the single source of truth, so they stay at the origin.'
+
+  - id: e-no-edge-writes
+    question: 'Why can''t you simply accept authoritative writes at every edge to make writes fast everywhere?'
+    options:
+      - text: 'Independent writes at many edges give you many conflicting truths with no single authority -- the multi-leader conflict problem -- so there is no longer one coherent state; being the authority means being the single point all writes agree at, which is the opposite of being everywhere'
+        correct: true
+      - 'Edges are too slow to handle writes, only reads'
+      - 'Write traffic is encrypted and edges cannot decrypt it'
+      - 'It would work fine; the only reason not to is that edge storage is more expensive'
+    explain: 'Authoritative state needs a single place all writes agree at so there is one coherent truth. Accepting writes independently at a hundred edges recreates multi-leader replication: concurrent writes to the same thing conflict. The edge''s strength -- being everywhere -- is exactly what disqualifies it from being the authority.'
+
+  - id: e-edge-state
+    question: 'An engineer wants an edge function to keep a running per-user counter that must never lose a count. Why is the edge the wrong place for it?'
+    options:
+      - text: 'Edge state is ephemeral and local -- each edge has only scratch memory, not a shared durable store -- so a count written at one edge is not seen at the others and can vanish when the instance recycles; durable, shared, never-lose state belongs at the origin'
+        correct: true
+      - 'Edge functions cannot do arithmetic, only serve static files'
+      - 'The counter would be fast enough but would violate TLS termination'
+      - 'Edges can store state but only read it, never write it'
+    explain: 'The edge offers a cache and scratch memory, not a durable shared database. A count incremented at one edge is invisible to the others and may be lost on recycle, with no coordination to make the total coherent -- a textbook origin responsibility. Edge functions run under tight limits and are meant to shape a request, not own must-not-lose state.'
+
+  - id: e-edge-constraints
+    question: 'What three constraints on edge compute keep the line between edge and origin where it is?'
+    options:
+      - text: 'Ephemeral local-only state (a cache and scratch memory, not a database), a small bounded runtime (tight CPU, memory, and time limits), and eventual consistency with the origin (what it serves can lag by up to its TTL)'
+        correct: true
+      - 'Unlimited state, unlimited runtime, and strong consistency, which is why anything can run there'
+      - 'No network, no storage, and no CPU, which is why nothing can run there'
+      - 'A fixed language, a fixed region, and a fixed TTL set by the standard'
+    explain: 'Edge state is local and may vanish on recycle; edge functions run under tight CPU, memory and wall-clock limits meant to shape a request, not run a service; and what the edge serves from cache is a snapshot that can lag the origin by up to its TTL. Put together, read-mostly, request-scoped, staleness-tolerant work goes out and truth stays in.'
+
+  - id: e-edge-needs-origin-data
+    question: 'An edge function has to call back to the origin for data before it can make its decision. What has gone wrong?'
+    options:
+      - text: 'An edge decision is cheap only when it needs just the request and edge config; if it must fetch origin data to decide, you have added a hop rather than saved one, so either cache that data with a suitable TTL or move the decision to the origin'
+        correct: true
+      - 'Nothing -- calling the origin from the edge is always free'
+      - 'The edge function should retry the origin call until it succeeds, which fixes the latency'
+      - 'The edge should store the origin''s whole database locally to avoid the call'
+    explain: 'Keep edge logic request-local -- a cookie bucket, a geo header, a path -- so it needs only the request and a little config. If the function calls back to the origin for data, the round trip you were trying to avoid is back, so cache that data with a suitable TTL or move the decision to the origin.'
+
+  - id: e-why-measure-gap
+    question: 'The lesson makes the edge-to-origin distance real and times a cache hit against an uncacheable request. What is the point of the measurement?'
+    options:
+      - text: 'To make the physical fact the design rests on concrete: a hit served at the near edge returns fast, while anything that must reach the far origin pays the full round trip every time, which is why you push as much work to the edge as you honestly can'
+        correct: true
+      - 'To prove that cache hits are correct, which a latency measurement establishes'
+      - 'To show the origin is faster than the edge once the link is shaped'
+      - 'To measure the exact TTL of the cached object'
+    explain: 'The edge''s whole value is proximity, which is a latency claim, so the lesson measures it. The hit never leaves the near edge; the uncacheable request crosses to the far origin and back, every request, for every distant user. That gap is why the design goal is to enlarge the set of edge-serviceable work.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `cdn` that the origin, the edge, and the client share.'
+    accept:
+      - docker network create cdn
+    pattern: '^docker network create cdn$'
+    explain: 'The lab puts the origin, edge and client on one user-defined network so the edge can reach the origin by name and the client can reach the edge.'
+
+  - id: e-cmd-run-origin
+    kind: command
+    question: 'Start the source-of-truth origin in the background, named `origin`, attached to `cdn`, from `nginx:1.27-alpine`.'
+    accept:
+      - docker run -d --name origin --network cdn nginx:1.27-alpine
+    pattern: '^docker run -d --name origin --network cdn nginx:1.27-alpine$'
+    explain: 'The origin is a plain nginx serving the real files; it is detached with -d so the command returns.'
+
+  - id: e-cmd-run-edge
+    kind: command
+    question: 'Start the caching edge in the background, named `edge`, attached to `cdn`, from `nginx:1.27-alpine`.'
+    accept:
+      - docker run -d --name edge --network cdn nginx:1.27-alpine
+    pattern: '^docker run -d --name edge --network cdn nginx:1.27-alpine$'
+    explain: 'The edge is an nginx reverse proxy with a cache zone in front of the origin; it reports its decision on every response in the X-Cache header.'
+
+  - id: e-cmd-run-client
+    kind: command
+    question: 'Start the client container `client` on `cdn` from `alpine:3.21`, kept alive with `tail -f /dev/null`.'
+    accept:
+      - docker run -d --name client --network cdn alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name client --network cdn alpine:3.21 tail -f /dev/null$'
+    explain: 'tail -f /dev/null keeps the client running so you can docker exec wget into it; alpine carries wget for driving the edge.'
+
+  - id: e-cmd-nginx-reload
+    kind: command
+    question: 'Make the `origin` nginx reload its configuration after you write a new one.'
+    accept:
+      - docker exec origin nginx -s reload
+    pattern: '^docker exec origin nginx -s reload$'
+    explain: 'nginx -s reload signals the running nginx to re-read its config, applying the new server block without restarting the container.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for the edge to serve `/static.txt`, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec client wget -q -T 2 -O- http://edge/private.txt" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec client wget -q -T 2 -O- http://edge/private.txt"'
+    pattern: '^wait-for ("docker exec client wget -q -T 2 -O- http://edge/private\.txt" --timeout 30|--timeout 30 "docker exec client wget -q -T 2 -O- http://edge/private\.txt")$'
+    explain: 'A fixed sleep is a bet on how fast nginx starts; wait-for polls the fetch until it succeeds and fails loudly if it never does, instead of hanging.'
+
+  - id: e-cmd-read-headers
+    kind: command
+    question: 'From the client, fetch `/static.txt` through the edge, discarding the body but printing the response headers so you can read X-Cache.'
+    accept:
+      - docker exec client wget -S -O /dev/null http://edge/static.txt
+    pattern: '^docker exec client wget -S -O /dev/null http://edge/static\.txt$'
+    explain: 'wget -S prints the response headers to stderr; -O /dev/null throws away the body, leaving the X-Cache and Cache-Control headers to grep.'
+
+  - id: e-cmd-purge
+    kind: command
+    question: 'Purge the edge by deleting its stored cache objects so the next request misses and refetches.'
+    accept:
+      - docker exec edge find /var/cache/nginx -type f -delete
+    pattern: '^docker exec edge find /var/cache/nginx -type f -delete$'
+    explain: 'Open-source nginx has no purge directive, so the mechanism underneath -- deleting the stored files -- is run by hand; on a real CDN you call a purge API that fans the delete out to its edges.'
+
+  - id: e-cmd-fetch-body
+    kind: command
+    question: 'From the client, fetch the body of `/page.txt` through the edge and print it to stdout.'
+    accept:
+      - docker exec client wget -q -O- http://edge/page.txt
+    pattern: '^docker exec client wget -q -O- http://edge/page\.txt$'
+    explain: '-q silences wget''s progress and -O- writes the body to stdout, so command substitution captures just the value the edge served.'
+
+  - id: e-cmd-netsim-delay
+    kind: command
+    question: 'Shape the edge-to-origin link with 200 ms of delay to make the origin "far", the way the edge lesson makes distance real.'
+    accept:
+      - netsim link edge origin --delay 200
+    pattern: '^netsim link edge origin --delay 200$'
+    explain: 'netsim link adds delay to the path between the two named containers, standing in for a continent of distance, while the client-to-edge path is left fast because the client is right next to its edge.'
+
+practical:
+  intro: |
+    Each task rebuilds the nginx edge the lessons use -- an `origin`, a caching `edge`, and a `client` on
+    the `cdn` network -- and captures the cache status or body each response got with `cap`, so the
+    checks assert the invariant rather than racing a live request. The setups truncate the evidence
+    file, so the assertions fail until your solution captures the evidence.
+  setup: |
+    docker pull -q nginx:1.27-alpine
+    docker pull -q alpine:3.21
+  tasks:
+    - id: p-read-the-rule
+      title: "Read the caching rule off the wire"
+      goal: |
+        The setup has built a network `cdn`, an `origin` nginx that serves `static.txt` with
+        `Cache-Control: public, max-age=60` and `private.txt` with `Cache-Control: private, no-store`, an
+        `edge` nginx caching in front of it that adds an `X-Cache` header reporting MISS or HIT, and a
+        `client` container.
+
+        Drive the edge from the client and capture the cache status each response got. The status is the
+        value of the `X-Cache` response header, which you read with `wget -S` and pull out with `grep`
+        and `awk`.
+
+        1. Request `http://edge/static.txt` twice. Capture the first status as event `static_first` with
+           field `status=<value>` and the second as `static_second` with `status=<value>`.
+        2. Request `http://edge/private.txt` twice. Capture the first as `private_first` with
+           `status=<value>` and the second as `private_second` with `status=<value>`.
+
+        The status of a request depends on the requests before it, so capture each with `cap` and let the
+        checks assert the rule rather than reading a live response.
+      hints:
+        - "docker exec client wget -S -O /dev/null http://edge/static.txt 2>&1 | grep -i 'X-Cache:' | awk '{print $2}' | tr -d '\\r' gives MISS or HIT."
+        - "A cacheable response is a MISS the first time (fetched and stored) and a HIT the second (served from the edge); a private, no-store response is a MISS every time."
+        - "cap <event> status=<value> appends one JSON line; assert-evidence <event> --where status=HIT reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f origin edge client >/dev/null 2>&1
+        docker network rm cdn >/dev/null 2>&1
+        docker network create cdn >/dev/null
+        docker run -d --name origin --network cdn nginx:1.27-alpine >/dev/null
+        docker run -d --name edge   --network cdn nginx:1.27-alpine >/dev/null
+        docker run -d --name client --network cdn alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec origin sh -c 'echo "static asset" > /usr/share/nginx/html/static.txt; echo "secret for one user" > /usr/share/nginx/html/private.txt'
+        docker exec -i origin sh -c 'cat > /etc/nginx/conf.d/default.conf' <<'CONF'
+        server {
+          listen 80;
+          server_name _;
+          root /usr/share/nginx/html;
+          default_type text/plain;
+          location = /static.txt  { add_header Cache-Control "public, max-age=60"; }
+          location = /private.txt { add_header Cache-Control "private, no-store"; }
+        }
+        CONF
+        docker exec origin nginx -s reload
+        docker exec -i edge sh -c 'cat > /etc/nginx/conf.d/default.conf' <<'CONF'
+        proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=edge:10m max_size=100m inactive=60m;
+        server {
+          listen 80;
+          server_name _;
+          location / {
+            proxy_pass http://origin;
+            proxy_cache edge;
+            proxy_cache_valid 200 10m;
+            add_header X-Cache $upstream_cache_status;
+          }
+        }
+        CONF
+        docker exec edge nginx -s reload
+        wait-for "docker exec client wget -q -T 2 -O- http://edge/private.txt" --timeout 30
+      checks:
+        - name: "the public object was a MISS on the first request"
+          run: assert-evidence static_first --where status=MISS >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the public object was a HIT on the second request"
+          run: assert-evidence static_second --where status=HIT >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the private object was a MISS both times"
+          run: assert-evidence private_first --where status=MISS >/dev/null && assert-evidence private_second --where status=MISS >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the origin still serves the object now"
+          run: docker exec client wget -q -T 3 -O- http://edge/static.txt
+          expect: static asset
+          within: 15
+      solution: |
+        status() { docker exec client wget -S -O /dev/null "$1" 2>&1 | grep -i 'X-Cache:' | awk '{print $2}' | tr -d '\r'; }
+        cap static_first  status=$(status http://edge/static.txt)
+        cap static_second status=$(status http://edge/static.txt)
+        cap private_first  status=$(status http://edge/private.txt)
+        cap private_second status=$(status http://edge/private.txt)
+
+    - id: p-normalize-and-purge
+      title: "Normalize a key, then purge a stale object"
+      goal: |
+        The setup has built a network `cdn`, an `origin` nginx serving `page.txt` (holding `v1`) with a
+        long `max-age`, an `edge` nginx caching in front of it with a key of
+        `$scheme$request_method$host$uri` (the path without the query string) and an `X-Cache` header
+        reporting MISS or HIT, and a `client`.
+
+        Show the key folds tracking parameters together, then reproduce and fix a stale object.
+
+        1. Request `http://edge/page.txt?utm_source=a`, then `http://edge/page.txt?utm_source=b`. Capture
+           the second request's status as event `keytest` with field `status=<value>` (it should be a
+           HIT, because the key ignores the query string).
+        2. Change the origin's `page.txt` to hold `v2`
+           (`docker exec origin sh -c 'echo v2 > /usr/share/nginx/html/page.txt'`).
+        3. Request `http://edge/page.txt` and capture the body as event `stale` with field `body=<value>`
+           (still `v1`, because the edge has not heard about the change).
+        4. Purge the edge: `docker exec edge find /var/cache/nginx -type f -delete`.
+        5. Request `http://edge/page.txt` again and capture the body as event `fresh` with field
+           `body=<value>` (now `v2`).
+
+        Each step's result depends on what came before, so capture with `cap` and let the checks assert
+        the invariants rather than reading the live cache.
+      hints:
+        - "Pull the status with wget -S: docker exec client wget -S -O /dev/null URL 2>&1 | grep -i 'X-Cache:' | awk '{print $2}' | tr -d '\\r'."
+        - "Pull the body with docker exec client wget -q -O- URL -- command substitution strips the trailing newline, so v1 comes back as v1."
+        - "find /var/cache/nginx -type f -delete is the purge: it removes the stored objects so the next request misses and refetches."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f origin edge client >/dev/null 2>&1
+        docker network rm cdn >/dev/null 2>&1
+        docker network create cdn >/dev/null
+        docker run -d --name origin --network cdn nginx:1.27-alpine >/dev/null
+        docker run -d --name edge   --network cdn nginx:1.27-alpine >/dev/null
+        docker run -d --name client --network cdn alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec origin sh -c 'echo v1 > /usr/share/nginx/html/page.txt'
+        docker exec -i origin sh -c 'cat > /etc/nginx/conf.d/default.conf' <<'CONF'
+        server {
+          listen 80;
+          server_name _;
+          root /usr/share/nginx/html;
+          default_type text/plain;
+          location / { add_header Cache-Control "public, max-age=600"; }
+        }
+        CONF
+        docker exec origin nginx -s reload
+        docker exec -i edge sh -c 'cat > /etc/nginx/conf.d/default.conf' <<'CONF'
+        proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=edge:10m max_size=100m inactive=60m;
+        server {
+          listen 80;
+          server_name _;
+          location / {
+            proxy_pass http://origin;
+            proxy_cache edge;
+            proxy_cache_key "$scheme$request_method$host$uri";
+            proxy_cache_valid 200 10m;
+            add_header X-Cache $upstream_cache_status;
+          }
+        }
+        CONF
+        docker exec edge nginx -s reload
+        wait-for "docker exec client wget -q -T 2 -O- http://edge/page.txt" --timeout 30
+      checks:
+        - name: "the normalized key folded the two query variants onto one entry (HIT)"
+          run: assert-evidence keytest --where status=HIT >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the edge served the stale value while the origin already held the new one"
+          run: assert-evidence stale --where body=v1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "after the purge the edge served the new value"
+          run: assert-evidence fresh --where body=v2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the edge is serving v2 now"
+          run: docker exec client wget -q -T 3 -O- http://edge/page.txt
+          expect: v2
+          within: 15
+      solution: |
+        status() { docker exec client wget -S -O /dev/null "$1" 2>&1 | grep -i 'X-Cache:' | awk '{print $2}' | tr -d '\r'; }
+        docker exec client wget -q -O /dev/null "http://edge/page.txt?utm_source=a"
+        cap keytest status=$(status "http://edge/page.txt?utm_source=b")
+        docker exec origin sh -c 'echo v2 > /usr/share/nginx/html/page.txt'
+        cap stale body=$(docker exec client wget -q -O- http://edge/page.txt)
+        docker exec edge find /var/cache/nginx -type f -delete
+        cap fresh body=$(docker exec client wget -q -O- http://edge/page.txt)
+
+    - id: p-edge-vs-origin
+      title: "Serve a hit at the edge, cross to the origin for the rest"
+      goal: |
+        The setup has built a network `cdn`, an `origin` nginx serving a cacheable `static.txt`
+        (`public, max-age=600`) and an uncacheable `/now` (`no-store`, returns `dynamic`), an `edge`
+        nginx caching in front of it with an `X-Cache` header reporting MISS or HIT, and a `client`. The
+        static file has already been warmed into the edge cache.
+
+        Show the split the edge draws: the cacheable object is served locally at the edge, while the
+        dynamic endpoint must cross to the origin every time.
+
+        1. Request `http://edge/static.txt`. It is served from the edge cache. Capture its status as event
+           `edge_hit` with field `status=<value>` (it should be a HIT -- the origin is untouched).
+        2. Request `http://edge/now` twice. It is uncacheable, so each request crosses to the origin.
+           Capture the first as `now_first` with `status=<value>` and the second as `now_second` with
+           `status=<value>` (both MISS).
+
+        Each status depends on what the response is allowed to do, so capture them with `cap` and let the
+        checks assert the invariant -- the cacheable thing stays at the edge, the dynamic thing reaches
+        the origin -- rather than timing a live request.
+      hints:
+        - "docker exec client wget -S -O /dev/null URL 2>&1 | grep -i 'X-Cache:' | awk '{print $2}' | tr -d '\\r' gives the status."
+        - "A warmed public object is served from the edge as a HIT; a no-store response is a MISS every time because the edge stores nothing."
+        - "Capture the three statuses with cap edge_hit status=..., cap now_first status=..., cap now_second status=...."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f origin edge client >/dev/null 2>&1
+        docker network rm cdn >/dev/null 2>&1
+        docker network create cdn >/dev/null
+        docker run -d --name origin --network cdn nginx:1.27-alpine >/dev/null
+        docker run -d --name edge   --network cdn nginx:1.27-alpine >/dev/null
+        docker run -d --name client --network cdn alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec origin sh -c 'echo "static asset" > /usr/share/nginx/html/static.txt'
+        docker exec -i origin sh -c 'cat > /etc/nginx/conf.d/default.conf' <<'CONF'
+        server {
+          listen 80;
+          server_name _;
+          root /usr/share/nginx/html;
+          default_type text/plain;
+          location = /static.txt { add_header Cache-Control "public, max-age=600"; }
+          location = /now { add_header Cache-Control "no-store"; return 200 "dynamic\n"; }
+        }
+        CONF
+        docker exec origin nginx -s reload
+        docker exec -i edge sh -c 'cat > /etc/nginx/conf.d/default.conf' <<'CONF'
+        proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=edge:10m max_size=100m inactive=60m;
+        server {
+          listen 80;
+          server_name _;
+          location / {
+            proxy_pass http://origin;
+            proxy_cache edge;
+            proxy_cache_valid 200 10m;
+            add_header X-Cache $upstream_cache_status;
+          }
+        }
+        CONF
+        docker exec edge nginx -s reload
+        wait-for "docker exec client wget -q -T 2 -O- http://edge/private.txt" --timeout 30
+        docker exec client wget -q -O /dev/null http://edge/static.txt
+      checks:
+        - name: "the cacheable object was served at the edge (HIT)"
+          run: assert-evidence edge_hit --where status=HIT >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the dynamic endpoint crossed to the origin on the first request (MISS)"
+          run: assert-evidence now_first --where status=MISS >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the dynamic endpoint crossed to the origin again on the second request (MISS)"
+          run: assert-evidence now_second --where status=MISS >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        status() { docker exec client wget -S -O /dev/null "$1" 2>&1 | grep -i 'X-Cache:' | awk '{print $2}' | tr -d '\r'; }
+        cap edge_hit status=$(status http://edge/static.txt)
+        cap now_first status=$(status http://edge/now)
+        cap now_second status=$(status http://edge/now)

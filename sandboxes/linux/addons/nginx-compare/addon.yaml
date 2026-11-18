@@ -1,0 +1,144 @@
+name: nginx-compare
+title: Servers compared with nginx
+description: >-
+  The servers the nginx course's comparison lessons run beside nginx: Apache httpd and HAProxy
+  from Ubuntu 26.04, their packaged configuration untouched; Caddy 2.11.9, Traefik 3.7.19 and
+  Envoy 1.40.2 as their projects' release binaries, checked by their SHA-256; and Angie 1.12.4,
+  the nginx fork, from Angie's own apt repository. None starts with the machine: nlab start
+  PRODUCT CONFIG runs one as the learner with a lesson's configuration, on its lab port (Apache
+  8180, HAProxy 8280, Caddy 8380, Traefik 8480, Envoy 8580, Angie 8680), and nlab stop PRODUCT
+  stops it. Goes with the nginx add-on, whose nlab runs them. About 400 MB on disk.
+install: |
+  # Network services installs Ubuntu's Apache and HAProxy too, with its own configuration, and
+  # the two courses reset them differently
+  if [ -e /usr/local/lib/lab/web-lab ]; then
+    echo "Servers compared with nginx cannot go on while Network services is on: both install Apache and HAProxy. Turn Network services off, then start the lesson again." >&2
+    exit 1
+  fi
+  # from here on the remove has something to undo; the accounts as they were, for it
+  k=/usr/local/share/sandbox/nginx-compare
+  mkdir -p $k
+  if [ ! -f $k/users ]; then
+    cut -d: -f1 /etc/passwd >$k/users
+    cut -d: -f1 /etc/group >$k/groups
+  fi
+  # Angie's repository for Ubuntu 26.04, its key checked against the SHA-256 pinned here: one
+  # binary OpenPGP key, EB8EAF3D4EF1B1ECF34865A2617AB978CB849A76, which signs the repository
+  key=$(get https://angie.software/keys/angie-signing.gpg 06ef4d35c4f3cf1dfa2dc37751bdd51a95a5fb64390ac11f60587e06183ebfe7 angie-signing.gpg)
+  install -d -m 755 /etc/apt/keyrings
+  install -m 644 "$key" /etc/apt/keyrings/angie.gpg
+  printf '%s\n' 'Types: deb' 'URIs: https://download.en.angie.software/angie/ubuntu/26.04' 'Suites: resolute' \
+    'Components: main' 'Signed-By: /etc/apt/keyrings/angie.gpg' >/etc/apt/sources.list.d/angie.sources
+  # the packages' scripts would start each through systemd or its init script; the base's
+  # policy-rc.d stops that, and nothing here starts them
+  # apache2-utils named too, which apache2 needs: the nginx add-on installs it as well, and a
+  # remove of that one alone would purge it, and Apache with it, from under this add-on
+  echo "Installing Apache httpd and HAProxy from Ubuntu, and Angie 1.12.4"
+  packages install apache2 apache2-utils haproxy angie=1.12.4-1~resolute
+  # held, so an upgrade in a node keeps the version the lessons were captured on
+  apt-mark hold angie >/dev/null
+  # the release binaries for this machine's architecture, with their SHA-256: Caddy's and Traefik's
+  # from GitHub's digests of the release files (Caddy's checksums file has SHA-512 sums, which
+  # match the same files), Envoy's from its signed checksums.txt.asc
+  case $(uname -m) in
+    aarch64)
+      a=arm64 e=aarch_64
+      cs=5e377cff994fc9362a6fcf695c53f226cfca3a3ef85bd3a3687cf252d6310165
+      ts=6d796c41b8d3c8c31bb2faf1bfff1b5fcf603676ad9a773b29ffa7efa678881a
+      es=b9d6d1e06dd5838a3506de9f4deebad3de9a2ce6cadb87cd76222ca286213baf
+      ;;
+    x86_64)
+      a=amd64 e=x86_64
+      cs=5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
+      ts=97534a68335a087137d0f2adecefe37c8216ac10114dc7e5b510f2a8a12f89be
+      es=1d64506e25c1844f146162ddb2ece7010fa4e784faddb40a079021491f1f03cc
+      ;;
+    *) echo "No pinned Caddy, Traefik or Envoy for $(uname -m)" >&2; exit 1 ;;
+  esac
+  echo "Installing Caddy 2.11.9, Traefik 3.7.19 and Envoy 1.40.2"
+  t=$(mktemp -d)
+  mkdir $t/caddy $t/traefik
+  tar -xzf "$(get https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_$a.tar.gz $cs)" -C $t/caddy
+  install -m 755 "$(find $t/caddy -type f -name caddy)" /usr/local/bin/caddy
+  tar -xzf "$(get https://github.com/traefik/traefik/releases/download/v3.7.19/traefik_v3.7.19_linux_$a.tar.gz $ts)" -C $t/traefik
+  install -m 755 "$(find $t/traefik -type f -name traefik)" /usr/local/bin/traefik
+  rm -rf $t
+  install -m 755 "$(get https://github.com/envoyproxy/envoy/releases/download/v1.40.2/envoy-1.40.2-linux-$e $es)" /usr/local/bin/envoy
+  # nlab runs Angie as the learner, as it runs a private nginx: the folders its build names for
+  # its logs, temporary files and ACME state are theirs, and so is its pid file, made here
+  # because /run is root's
+  install -d -o learner -g learner -m 755 /var/log/angie /var/cache/angie
+  install -d -o learner -g learner -m 700 /var/lib/angie/acme
+  install -m 644 -o learner -g learner /dev/null /run/angie.pid
+  # the packaged configuration of each, kept for the reset: a lesson may change it
+  rm -rf $k/etc
+  mkdir -p $k/etc
+  cp -a /etc/apache2 /etc/haproxy /etc/angie $k/etc/
+remove: |
+  # an install refused at its first check changed nothing, and must leave Network services' Apache
+  # and HAProxy be
+  k=/usr/local/share/sandbox/nginx-compare
+  [ -d $k ] || exit 0
+  # what nlab started, by its pid files, then by name and user
+  for n in apache haproxy caddy traefik envoy angie; do
+    f=/var/lib/nlab/run/$n.pid
+    [ -f "$f" ] || continue
+    s=$(cat "$f" 2>/dev/null) || continue
+    case "$s" in '' | *[!0-9]* | 0 | 1) continue ;; esac
+    pkill -KILL -s "$s" 2>/dev/null || true
+    rm -f "$f"
+  done
+  for n in apache2 haproxy caddy traefik envoy angie; do pkill -KILL -x -u learner "$n" 2>/dev/null || true; done
+  apt-mark unhold angie >/dev/null 2>&1 || true
+  packages remove apache2 apache2-utils haproxy angie
+  rm -f /usr/local/bin/caddy /usr/local/bin/traefik /usr/local/bin/envoy
+  rm -f /etc/apt/keyrings/angie.gpg /etc/apt/sources.list.d/angie.sources
+  rm -rf /var/log/angie /var/cache/angie /var/lib/angie /run/angie.pid
+  rm -rf /home/learner/.local/share/caddy /home/learner/.config/caddy
+  rm -f /dev/shm/envoy_shared_memory_*
+  # what the packages' scripts leave once they are gone: Apache's welcome page and HAProxy's folders
+  if [ "$(dpkg-query -W -f='${db:Status-Status}' apache2 2>/dev/null)" != installed ]; then
+    rm -f /var/www/html/index.html
+    rmdir /var/www/html /var/www 2>/dev/null || true
+  fi
+  if [ "$(dpkg-query -W -f='${db:Status-Status}' haproxy 2>/dev/null)" != installed ]; then rm -rf /var/lib/haproxy /run/haproxy; fi
+  # the accounts the packages made, when the install found them missing
+  for n in angie haproxy; do
+    if ! grep -qx "$n" $k/users 2>/dev/null && getent passwd "$n" >/dev/null; then userdel "$n" 2>/dev/null || true; fi
+    if ! grep -qx "$n" $k/groups 2>/dev/null && getent group "$n" >/dev/null; then groupdel "$n" 2>/dev/null || true; fi
+  done
+  rm -rf $k
+ready:
+  # each runs and says its version; what it prints is the six
+  run: |
+    a=$(apache2 -v | sed -n 's|^Server version: Apache/\([^ ]*\).*|\1|p') && h=$(haproxy -v | sed -n '1s/^HAProxy version \([^ -]*\).*/\1/p') &&
+      c=$(caddy version | cut -d' ' -f1) && t=$(traefik version | sed -n 's/^Version: *//p') &&
+      e=$(envoy --version | grep -o '/1\.[0-9.]*/' | tr -d /) && g=$(angie -v 2>&1 | sed -n 's|.*Angie/||p') &&
+      [ -n "$a" ] && [ -n "$h" ] && [ -n "$e" ] && [ -n "$g" ] &&
+      echo "Apache $a, HAProxy $h, Caddy ${c#v}, Traefik $t, Envoy $e, Angie $g"
+  timeout: 60
+reset: |
+  # nlab's servers have stopped by now: the nginx add-on's reset runs first and stops all it
+  # started. What is left of them, by pid file, then by name and user
+  for n in apache haproxy caddy traefik envoy angie; do
+    f=/var/lib/nlab/run/$n.pid
+    [ -f "$f" ] || continue
+    s=$(cat "$f" 2>/dev/null)
+    case "$s" in '' | *[!0-9]* | 0 | 1) continue ;; esac
+    pkill -KILL -s "$s" 2>/dev/null
+  done
+  for n in apache2 haproxy caddy traefik envoy angie; do pkill -KILL -x -u learner "$n" 2>/dev/null; done
+  # each one's packaged configuration as the install found it
+  k=/usr/local/share/sandbox/nginx-compare
+  for d in apache2 haproxy angie; do
+    if [ -d $k/etc/$d ]; then
+      rm -rf /etc/$d
+      cp -a $k/etc/$d /etc/$d
+    fi
+  done
+  # what a lesson's servers keep outside ~/lab: Caddy's certificates and autosaved configuration in
+  # the learner's home, Angie's logs, temporary files and ACME state, and Envoy's shared memory
+  rm -rf /home/learner/.local/share/caddy /home/learner/.config/caddy
+  find /var/log/angie /var/cache/angie /var/lib/angie/acme -mindepth 1 -delete 2>/dev/null
+  [ -f /run/angie.pid ] || install -m 644 -o learner -g learner /dev/null /run/angie.pid
+  rm -f /dev/shm/envoy_shared_memory_*

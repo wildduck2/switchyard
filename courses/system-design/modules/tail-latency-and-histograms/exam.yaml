@@ -1,0 +1,635 @@
+id: tail-latency-and-histograms-exam
+title: "[[tail-latency-and-histograms]] exam: Tail latency and histograms"
+intro: |
+  This module's lessons read a Prometheus histogram, compute a quantile off its cumulative buckets the
+  way histogram_quantile does, prove you cannot average quantiles across instances, slice a labelled
+  histogram to pin a production tail on one cohort, and read a heatmap to see a bimodal shape a
+  percentile hides. The practical part reruns that arithmetic on captured latency files -- reading a
+  quantile and merging instead of averaging, attributing a tail to one route, and catching the mean in
+  the valley of a bimodal distribution.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-cumulative
+    question: 'A histogram shows `..._bucket{le="0.01"} 9400` and `..._bucket{le="0.025"} 9800`. How many requests took between 0.01 and 0.025 seconds?'
+    options:
+      - text: '400 -- the buckets are cumulative, so the band count is the difference 9800 - 9400'
+        correct: true
+      - '9800, the value on the 0.025 bucket, which counts only that band'
+      - '9400, because the 0.01 bucket already counted the faster ones'
+      - 'Cannot tell without the _sum line'
+    explain: 'The le label means less than or equal to, so each bucket counts every request that far and faster. The 0.025 bucket''s 9800 includes the 9400 already counted at 0.01, so the band count is the subtraction, 400. Cumulative buckets are what make the quantile a single walk and the metric mergeable across instances.'
+
+  - id: e-inf-bucket
+    question: 'Why does a Prometheus histogram always carry a `le="+Inf"` bucket, and what does its value equal?'
+    options:
+      - text: 'It catches every observation however slow, so nothing is ever dropped, and its value equals the total count -- the same number the _count line carries'
+        correct: true
+      - 'It marks the p100 exactly, so it holds the single slowest request''s latency'
+      - 'It is the error bucket, counting only requests that failed'
+      - 'It is always zero unless the histogram has overflowed its memory'
+    explain: 'The +Inf bucket is the catch-all: a ten-second request still lands in it, so it holds the total number of observations and matches _count. It also means the slowest finite boundary you configured is the finest the histogram can resolve the tail to -- past that, all it knows is "more than the top bucket".'
+
+  - id: e-interpolate
+    question: 'histogram_quantile finds the bucket where the cumulative count crosses the rank and then does one thing more. What, and where does its error come from?'
+    options:
+      - text: 'It interpolates linearly inside the crossing bucket, assuming the samples are spread evenly between the boundaries; latencies clump, so the estimate''s error is the width of that bucket'
+        correct: true
+      - 'It reports the bucket''s upper boundary exactly, so there is no error'
+      - 'It averages the two neighbouring buckets, which smooths away the tail'
+      - 'It fits a normal curve to the buckets, so the error is the curve''s standard deviation'
+    explain: 'After finding the crossing bucket, Prometheus interpolates between its lower and upper boundaries by the fraction of the way the rank sits. The assumption that samples are spread evenly inside the bucket is usually wrong, so the interpolated value is an estimate whose error is the bucket''s width -- the narrower the bucket where the quantile lands, the smaller the lie.'
+
+  - id: e-inf-clamp
+    question: 'histogram_quantile reports a p99 of exactly 0.25, your largest finite bucket boundary, and it stays pinned there through an incident. What does that most likely mean?'
+    options:
+      - text: 'The real p99 is past the top of your bucket ladder; the crossing bucket is +Inf, so Prometheus returns the largest finite boundary and cannot resolve the tail further'
+        correct: true
+      - 'The p99 is genuinely 0.25 seconds, measured precisely'
+      - 'The histogram is broken and should be replaced with a summary'
+      - 'Exactly 1% of requests took 0.25 seconds and the rest were faster'
+    explain: 'When the cumulative count does not reach the rank until the +Inf bucket, there is no finite upper boundary to interpolate toward, so Prometheus returns the largest finite le. A quantile sitting flat on a round boundary is the histogram saying the true value is off the top of its scale. Add higher buckets so the tail has somewhere to land.'
+
+  - id: e-rate
+    question: 'Why is the production expression `histogram_quantile(0.99, rate(..._bucket[5m]))` rather than `histogram_quantile(0.99, ..._bucket)`?'
+    options:
+      - text: 'The buckets are ever-growing counters; rate() turns them into the recent per-second shape and is counter-reset aware, so the quantile reflects now instead of all history and survives restarts'
+        correct: true
+      - 'rate() is required syntax; histogram_quantile rejects raw counters'
+      - 'rate() makes the query faster by reading less data'
+      - 'Without rate() the quantile would be computed per instance instead of fleet-wide'
+    explain: 'A bucket is a monotonic counter over all history, so a quantile over the raw counters barely moves and never alerts, and a restart resets it. rate(..[5m]) computes each bucket''s per-second increase over the last five minutes -- a fresh histogram of recent traffic -- and handles counter resets. Forgetting the rate is the most common histogram mistake in PromQL.'
+
+  - id: e-cannot-average
+    question: 'Ten instances each export a latency histogram. Which expression gives the fleet-wide p99?'
+    options:
+      - text: '`histogram_quantile(0.99, sum by (le) (rate(bucket[5m])))` -- merge the histograms by le, then read the quantile off the sum'
+        correct: true
+      - '`avg(histogram_quantile(0.99, rate(bucket[5m])))` -- take each instance''s p99 and average them'
+      - '`max(histogram_quantile(0.99, rate(bucket[5m])))` -- the fleet p99 is the worst instance''s p99'
+      - '`histogram_quantile(0.99, avg by (le) (rate(bucket[5m])))` -- average the buckets instead of summing'
+    explain: 'A quantile is a position in a distribution and positions do not average, so no function of the ten per-instance p99s gives the fleet p99. You combine the distributions, which with cumulative buckets means sum by (le): add each instance''s le counters into one fleet histogram and read the quantile off it. That mergeability is why a histogram, not a precomputed quantile, is what gets stored.'
+
+  - id: e-avg-buckets-wrong
+    question: 'Summing the buckets by le is the correct fleet merge. Why is averaging them with `avg by (le)` wrong?'
+    options:
+      - text: 'Averaging the le counters throws away how much traffic each instance carried, so a busy instance and an idle one count equally; summing adds the actual observation counts, which is the traffic-weighted merge'
+        correct: true
+      - 'Averaging is correct; summing double-counts shared requests'
+      - 'avg by (le) is forbidden syntax in PromQL'
+      - 'Averaging works only when every instance has the same request rate, which is rare'
+    explain: 'The fleet distribution is the sum of the instances'' observations, so you add their le counters. Averaging them pretends each instance contributed equally regardless of volume, which hides a busy, slow instance behind idle ones. Summing preserves the traffic weighting, which is exactly what a quantile of the whole population needs.'
+
+  - id: e-merge-numbers
+    question: 'A healthy instance of 10000 fast requests (p99 ~5ms) and an overloaded one of 1000 slow requests (p99 ~248ms) give an average of ~127ms, but the true fleet p99 is ~233ms. Why is the average so far off?'
+    options:
+      - text: 'The overloaded instance''s 1000 slow requests are a large enough share of the 11000 total that the 99th percentile of the whole population lands deep in the slow band, which averaging the two positions cannot see'
+        correct: true
+      - 'The average is right; the 233ms figure is a rounding error in the merge'
+      - 'The fast instance''s p99 was measured over too few samples to trust'
+      - 'The slow instance''s latencies were double-counted in the sum'
+    explain: 'Nearly a tenth of all requests are slow, so the top 1% of the combined population is well inside the slow mode -- about 233ms. The average of the two p99s, 127ms, is nearly half the truth, and the gap only widens as the imbalance grows. Alerting on the average would show 127ms while users saw 233ms.'
+
+  - id: e-native-hist
+    question: 'Prometheus native (exponential) histograms remove the need to choose le boundaries up front. Does that change the rule about averaging quantiles?'
+    options:
+      - text: 'No: you still sum the distributions by le and read the quantile off the sum; native histograms fix the bucket-layout cost, not the averaging mistake, which was never about the buckets'
+        correct: true
+      - 'Yes: native histograms let you average per-instance quantiles safely'
+      - 'Yes: native histograms store the p99 directly, so no merge is needed'
+      - 'No, but only because native histograms are not yet usable in production'
+    explain: 'Native histograms use exponentially spaced buckets at a chosen resolution, so you get bounded relative error without guessing a layout. histogram_quantile reads them the same way and the aggregation rule is unchanged -- sum the distributions, read the quantile off the sum. The averaging mistake is about positions not combining, which better buckets do nothing to change.'
+
+  - id: e-global-symptom
+    question: 'Your service''s global p99 is 210ms and alerting. What is the next move, and why?'
+    options:
+      - text: 'Slice the histogram by its labels (route, status, instance, version) to find the cohort that owns the tail, because slowness has causes that correlate with labels and the tail is rarely spread evenly'
+        correct: true
+      - 'Scale the service up, since a high p99 means it is under-provisioned'
+      - 'Switch to watching the mean, which is more stable than the p99'
+      - 'Nothing: a p99 of 210ms is normal for any web service'
+    explain: 'A global p99 says the tail is bad, not why. Almost nothing is uniformly slow; the tail belongs to a cohort -- an endpoint, a cache-miss set, a bad instance, a version. Slicing by the labels you recorded splits the one alarming line into cohorts where the slow one stands out. The mean would hide it, and scaling up is a guess until you know the cause.'
+
+  - id: e-minority-cohort
+    question: 'The /report route is 10% of traffic and takes ~200ms; the other 90% take ~2ms. Why is the whole service''s p99 about 200ms?'
+    options:
+      - text: 'Once a cohort is both slower than the rest and large enough to reach past the 99th percentile of the total, the aggregate tail is that cohort -- here every request past the 90th percentile is a /report'
+        correct: true
+      - 'Because 200ms times 10% averages to the p99'
+      - 'Because the fast requests must wait behind the slow ones'
+      - 'It is a coincidence; the p99 should be about 2ms'
+    explain: 'If 10% of requests are slow, the slowest 10% of the whole population -- everything from the 90th percentile up -- is drawn from that cohort, so the 99th percentile is a /report latency. The slow minority sets the tail for everyone, while the mean is dragged toward the fast majority and reads about 22ms, which is why the tail is invisible in the average and glaring in the p99.'
+
+  - id: e-slice-label
+    question: 'To get a p99 per route instead of over everything, what changes in `histogram_quantile(0.99, sum by (le) (rate(bucket[5m])))`?'
+    options:
+      - text: 'Group by `(le, route)` instead of `(le)`: you still sum the buckets by le, but keep them separated by route, giving one p99 line per route'
+        correct: true
+      - 'Replace histogram_quantile with avg, since per-route numbers are smaller'
+      - 'Drop the rate(), because per-route traffic is already recent'
+      - 'Add the route as a second argument to histogram_quantile'
+    explain: 'The only change is the grouping: `by (le, route)` sums the buckets by le while keeping them separate per route, so you get a p99 line per route. One of those lines stands up at the aggregate''s level and the rest sit on the floor -- that one owns the tail. Repeat with (le, status), (le, instance) to exonerate or convict each dimension.'
+
+  - id: e-cardinality
+    question: 'Why is adding a `user_id` label to a latency histogram dangerous, when a `route` label is fine?'
+    options:
+      - text: 'Every distinct label-value combination is a separate set of bucket counters; route has a bounded, small set, but user_id is unbounded, so it makes one histogram per user, which explodes the monitoring system''s series count'
+        correct: true
+      - 'user_id is private data and route is not'
+      - 'Prometheus forbids numeric label values'
+      - 'A user_id label makes histogram_quantile return the wrong answer'
+    explain: 'A histogram with N buckets becomes N counters per distinct combination of its label values. route has a small bounded set, a handful of histograms you would slice by; user_id (or request_id, raw URL with ids, session) is unbounded, so the metric''s series grow with your user base -- fifty buckets times a million users is fifty million series. Label by bounded cohorts; use sampled exemplars and traces for per-request detail.'
+
+  - id: e-tail-exemplar
+    question: 'Slicing shows the /report cohort owns the tail. What does an exemplar add on top of that?'
+    options:
+      - text: 'A sampled trace id attached to a slow bucket, so you jump from "this bucket is slow" to a full trace of one real request that lived in it and see where its time went'
+        correct: true
+      - 'The exact p99 value without interpolation error'
+      - 'A second opinion on the quantile from a different algorithm'
+      - 'An automatic fix for the slow route'
+    explain: 'The histogram tells you how often and how bad the tail is, not what a slow request was doing. An exemplar is a trace id the client library samples into the bucket when it records a slow observation, so the high buckets carry pointers to real traces. One click takes you from the slow bucket to a distributed trace. Metrics find the tail; the exemplar''s trace explains one instance of it.'
+
+  - id: e-heatmap-axes
+    question: 'What is on each axis of a latency heatmap, and what does a single vertical column represent?'
+    options:
+      - text: 'Time on x, latency buckets on y, count drawn as intensity; a column is a full latency histogram for that time step, standing on end'
+        correct: true
+      - 'Latency on x, time on y, and a column is the p99 over time'
+      - 'Time on x, request count on y, and a column is the throughput at that moment'
+      - 'Instances on x, latency on y, and a column is one server''s average'
+    explain: 'A heatmap puts time across the bottom and the latency buckets up the side, and colours each cell by how many requests fell in that bucket during that step. One column is the whole distribution at one moment -- a histogram turned on its side as brightness -- and reading left to right animates the distribution over time, keeping the shape a percentile line throws away.'
+
+  - id: e-p50-p99-ambiguous
+    question: 'A service reports p50 = 2ms and p99 = 200ms. Why can''t you tell from those two numbers whether the distribution is one broad hump or two sharp modes?'
+    options:
+      - text: 'Percentiles report only the positions of a few marks, not whether the space between them is full or empty; a smooth spread and two spikes can share the same p50 and p99'
+        correct: true
+      - 'You can tell: p50 = 2 and p99 = 200 always means two modes'
+      - 'The p99 is an estimate, so the numbers are too imprecise to compare'
+      - 'You would need the p95 as well, and then it would be unambiguous'
+    explain: 'A percentile is a position in the sorted data. A wide unimodal spread from 2 to 200ms and two needle spikes at 2 and 200 with nothing between put those marks in nearly the same place. The percentiles say where the marks are, never whether the region between holds any requests. The heatmap, which keeps every bucket''s count, shows it directly.'
+
+  - id: e-bimodal
+    question: 'On a heatmap you see two bright horizontal bands with blank rows between them. What does that shape mean and what should you do?'
+    options:
+      - text: 'A bimodal distribution -- two populations (a fast path and a slow path) with no requests between -- so find what sorts requests into the slow band and move them to the fast one'
+        correct: true
+      - 'A gradual regression; restart the service to reset it'
+      - 'A garbage-collection pause that hit every request at once'
+      - 'Measurement noise; widen the buckets until the gap closes'
+    explain: 'Two bands with an empty valley is bimodal latency: two code paths, classically cache hit versus miss, fast path versus fallback, local versus cross-region. The gap means requests are sorted into one path or the other. The fix is not to make the slow path a bit faster but to understand the sorting. A drifting band would be a regression and a vertical smear a GC pause; this horizontal split is the signature of two paths.'
+
+  - id: e-mean-valley
+    question: 'For a 60/40 bimodal service (60% at 2ms, 40% at 200ms) the mean latency is about 81ms, landing in an empty bucket between the two bands. What does that tell you about using the mean for latency?'
+    options:
+      - text: 'The mean is the center of mass of a distribution with nothing at its center, so it names a latency no request actually had; for bimodal (and most) latency the mean describes no real request'
+        correct: true
+      - 'The mean is correct and 81ms is the typical request time'
+      - 'The mean is wrong only because the buckets are too coarse'
+      - 'The mean equals the p50 here, so it is a fine summary'
+    explain: 'With 60% at 2ms and 40% at 200ms the arithmetic mean is 0.6*2 + 0.4*200 = 81ms, in the valley between the bands. No request took anything near 81ms -- every one was fast or slow -- so the average describes a request that does not exist. Latency is reported with percentiles and read with heatmaps because the mean assumes a single central tendency that bimodal latency does not have.'
+
+  - id: e-heatmap-patterns
+    question: 'Besides two bands, the heatmap patterns each mean something different. Which reading is right?'
+    options:
+      - text: 'A vertical stripe is a time-correlated event that hit everything at once (a GC pause, deploy or failover); a band drifting upward over time is a gradual regression (a leak, a growing unindexed table)'
+        correct: true
+      - 'A vertical stripe is a regression and a drifting band is a GC pause'
+      - 'Any upward movement means the same thing: scale the service up'
+      - 'A horizontal band low down is a problem; it should be a single point'
+    explain: 'The patterns are distinct. A vertical smear is one moment that hit every request together -- GC, deploy, failover, a lock held across all requests. A band drifting up over time is a slow regression. A new high band appearing is a slow path taking a larger share. Read which pattern it is before reaching for a fix; a low horizontal band is the healthy case.'
+
+  - id: e-why-histogram-stored
+    question: 'Why do production systems store a latency histogram rather than keeping every sample to sort and select percentiles?'
+    options:
+      - text: 'A histogram costs a fixed, tiny amount of memory no matter how many requests arrive and is mergeable across instances by summing le counters, while keeping and sorting every sample grows without bound'
+        correct: true
+      - 'A histogram gives exact percentiles and sorting does not'
+      - 'Sorting is impossible on streaming data, so no percentile can be computed without it'
+      - 'Histograms store the mean, which is all anyone needs'
+    explain: 'Sorting to pick a percentile needs the whole sample set in memory, hopeless at high request rates. A histogram keeps a fixed set of bucket counts, so its memory is constant regardless of volume, and its cumulative counters make it mergeable -- you add matching le counters to get a fleet histogram. The cost is exactness: it localizes a percentile to a bucket, not an exact value.'
+
+  - id: e-grade-shape
+    question: 'Why do the tasks assert an invariant -- the p99 above the p50, the mean landing in the valley, averaging differing from the truth -- rather than check the exact milliseconds?'
+    options:
+      - text: 'The absolute figures wobble with the data and the box and would flake, while the relationships hold for these distributions on any machine; you compute the comparisons, capture a verdict, and assert on the verdict'
+        correct: true
+      - 'assert-evidence cannot read numbers, only booleans'
+      - 'The exact milliseconds are secret and must not be recorded'
+      - 'Checking a boolean is faster than checking a value'
+    explain: 'A check expecting "175.0ms" would flake on a different data file or a busy box. The invariants -- the tail sits above the median, the bimodal mean falls in an empty bucket, the average of two skewed p99s is materially wrong -- hold for these distributions regardless of exact value. Compute those comparisons, record a verdict with cap, and assert on the verdict.'
+
+  - id: e-interp-assumption
+    question: 'The interpolation inside the crossing bucket assumes the samples are spread evenly between the boundaries. Why is that assumption usually wrong, and what is the consequence?'
+    options:
+      - text: 'Latencies clump rather than spreading evenly, so the interpolated point is an estimate whose error is the bucket''s width -- precise-looking but only as good as how narrow the bucket is where the quantile lands'
+        correct: true
+      - 'The assumption is always right, so there is no error'
+      - 'Samples cluster at the boundaries, so interpolation overshoots by exactly one bucket'
+      - 'The assumption only fails for the +Inf bucket; finite buckets are exact'
+    explain: 'Real latencies bunch up -- around a fast path, a timeout, a GC pause -- rather than distributing uniformly inside a bucket, so the even-spread assumption rarely holds. The interpolated value therefore carries an error the width of the bucket, which is why a decimal-looking quantile is still only as accurate as the bucket resolution where it falls.'
+
+  - id: e-cmd-prom-hist
+    kind: command
+    question: 'Build a Prometheus histogram exposition from the latencies in `samples.txt` with the exposition script.'
+    accept:
+      - sh prom-hist.sh samples.txt
+    pattern: '^(sh |\./)prom-hist\.sh samples\.txt$'
+    explain: 'prom-hist.sh reads latencies in seconds and prints cumulative _bucket{le} counters plus _sum and _count over the fixed le ladder -- the exact exposition Prometheus would scrape.'
+
+  - id: e-cmd-hq-p99
+    kind: command
+    question: 'Read the p99 off the exposition `metrics.txt` with the quantile reader.'
+    accept:
+      - sh hq.sh metrics.txt 0.99
+    pattern: '^(sh |\./)hq\.sh metrics\.txt 0\.99$'
+    explain: 'hq.sh applies the histogram_quantile formula: it walks the cumulative buckets to the one that crosses the rank and interpolates inside it, printing the quantile in milliseconds.'
+
+  - id: e-cmd-hq-p50
+    kind: command
+    question: 'Read the p50 (median) off the exposition `metrics.txt`.'
+    accept:
+      - sh hq.sh metrics.txt 0.50
+    pattern: '^(sh |\./)hq\.sh metrics\.txt 0\.50$'
+    explain: 'The same reader with phi 0.50 lands the median in the fast band, which you compare against the p99 to show the tail sits above the middle of the distribution.'
+
+  - id: e-cmd-bands
+    kind: command
+    question: 'Run the band-finder over `samples.txt` to get the number of modes, the mean, and whether the mean falls in a valley.'
+    accept:
+      - sh bands.sh samples.txt
+    pattern: '^(sh |\./)bands\.sh samples\.txt$'
+    explain: 'bands.sh bins the latencies, counts the populated bands (a bucket over 5% of traffic), computes the mean, and reports which bucket the mean falls in and whether that bucket is empty -- the valley test.'
+
+  - id: e-cmd-heatmap
+    kind: command
+    question: 'Render the text heatmap of `samples.txt` across 16 time windows.'
+    accept:
+      - sh heatmap.sh samples.txt 16
+    pattern: '^(sh |\./)heatmap\.sh samples\.txt 16$'
+    explain: 'heatmap.sh slices the samples into 16 sequential windows, bins each into the le ladder, and prints one row per bucket with an intensity character, so two bands and an empty valley show up as bright rows with a dark stripe between.'
+
+  - id: e-cmd-merge
+    kind: command
+    question: 'Merge the two instance expositions `inst-a.txt` and `inst-b.txt` into a fleet exposition `fleet.txt` by summing matching buckets.'
+    accept:
+      - 'paste -d'' '' inst-a.txt inst-b.txt | awk ''/_bucket/{print $1, $2+$4} !/_bucket/{print}'' > fleet.txt'
+    pattern: '^paste -d'' '' inst-a\.txt inst-b\.txt \| awk .+ > fleet\.txt$'
+    explain: 'paste lines the two expositions up side by side and the awk adds each _bucket line''s two counts, which is the sum by le that produces the true fleet histogram you read the quantile off.'
+
+  - id: e-cmd-aggregate
+    kind: command
+    question: 'Build the aggregate histogram `all.txt` from the latency column of the labelled file `labeled.txt`.'
+    accept:
+      - 'awk ''{print $1}'' labeled.txt | sh prom-hist.sh /dev/stdin > all.txt'
+    pattern: '^awk ''\{print \$1\}'' labeled\.txt \| sh prom-hist\.sh /dev/stdin > all\.txt$'
+    explain: 'The first column is the latency and the second the route label; printing just the latency and piping it to prom-hist.sh builds the histogram over all requests, the aggregate whose alarming p99 you then attribute.'
+
+  - id: e-cmd-cohort
+    kind: command
+    question: 'Build the histogram `report.txt` for only the `report` cohort of `labeled.txt`.'
+    accept:
+      - 'awk ''$2=="report"{print $1}'' labeled.txt | sh prom-hist.sh /dev/stdin > report.txt'
+    pattern: '^awk .+ labeled\.txt \| sh prom-hist\.sh /dev/stdin > report\.txt$'
+    explain: 'Filtering on the route label before building the histogram slices the distribution by cohort, which is how a per-route p99 reveals the one route that owns the tail.'
+
+  - id: e-cmd-fast-cohort
+    kind: command
+    question: 'Build the histogram `fast.txt` for only the `fast` cohort of `labeled.txt`.'
+    accept:
+      - 'awk ''$2=="fast"{print $1}'' labeled.txt | sh prom-hist.sh /dev/stdin > fast.txt'
+    pattern: '^awk .+ labeled\.txt \| sh prom-hist\.sh /dev/stdin > fast\.txt$'
+    explain: 'The fast cohort''s histogram gives the healthy baseline p99; comparing it with the report cohort''s shows the tail belongs to one route, not spread evenly.'
+
+  - id: e-cmd-chmod
+    kind: command
+    question: 'Make the two analysis scripts `prom-hist.sh` and `hq.sh` executable.'
+    accept:
+      - chmod +x prom-hist.sh hq.sh
+    pattern: '^chmod \+x prom-hist\.sh hq\.sh$'
+    explain: 'chmod +x lets you run the scripts directly; the lessons do this after writing them so prom-hist.sh and hq.sh can be invoked as commands.'
+
+practical:
+  intro: |
+    The module's lessons build their latency servers with rustc, which this exam's sandbox does not
+    carry, so each task works the same histogram, quantile and heatmap arithmetic on captured latency
+    files with the lessons' own awk scripts. Every check asserts an invariant over a captured verdict,
+    never a wobbling millisecond.
+  tasks:
+    - id: p-merge-not-average
+      title: "Read a quantile, then prove averaging quantiles is wrong"
+      goal: |
+        Work in `/home/learner/lab/exam-hq`. The setup writes the `prom-hist.sh` and `hq.sh` scripts, a
+        latency file `lat.txt` from a bimodal service (most requests fast, a small slow tail), and two
+        fixture expositions: `inst-a.txt` (a healthy instance of 10000 fast requests) and `inst-b.txt`
+        (an overloaded instance of 1000 slow requests). It truncates `/tmp/evidence.jsonl`.
+
+        Produce two findings:
+
+        1. Read the live tail. Build the exposition from `lat.txt` with `prom-hist.sh` and read the p50
+           and p99 off it with `hq.sh`. Record `cap live p50_ms=<v> p99_ms=<v>`, then record
+           `cap verdict tail_above_median=<true|false>`, true when the p99 is greater than the p50.
+        2. Merge, do not average. Compute instance A's p99 and instance B's p99 from the two fixtures,
+           average them, then sum the two expositions bucket by bucket into `fleet.txt` and read the
+           fleet p99 off the sum. Record `cap fleet a_p99_ms=<v> b_p99_ms=<v> avg_p99_ms=<v> true_p99_ms=<v>`,
+           then record `cap verdict averaging_wrong=<true|false>`, true when the true fleet p99 differs
+           from the average of the two p99s by more than 20% of the true value.
+
+        Both verdicts hold for these files: the slow mode sits above the fast median, and the overloaded
+        instance's share drags the true fleet p99 far above the average of the two instance p99s.
+      folder: /home/learner/lab/exam-hq
+      hints:
+        - "Build and read: sh prom-hist.sh lat.txt > m.txt ; sh hq.sh m.txt 0.50 ; sh hq.sh m.txt 0.99"
+        - "Sum two expositions on the same le ladder: paste -d' ' inst-a.txt inst-b.txt | awk '/_bucket/{print $1, $2+$4} !/_bucket/{print}' > fleet.txt"
+        - "averaging_wrong: awk -v t=\"$tp99\" -v a=\"$avg\" 'BEGIN{d=t-a; if(d<0)d=-d; print (d > 0.20*t)?\"true\":\"false\"}'"
+      setup: |
+        mkdir -p /home/learner/lab/exam-hq
+        cd /home/learner/lab/exam-hq
+        : > /tmp/evidence.jsonl
+        cat > prom-hist.sh <<'EOF'
+        #!/bin/sh
+        awk '
+        BEGIN { n = split("0.002 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1", B, " ") }
+        { v = $1; sum += v; total++; for (i = 1; i <= n; i++) if (v <= B[i]) cum[i]++ }
+        END {
+          for (i = 1; i <= n; i++) printf "http_request_duration_seconds_bucket{le=\"%s\"} %d\n", B[i], cum[i]+0
+          printf "http_request_duration_seconds_bucket{le=\"+Inf\"} %d\n", total
+          printf "http_request_duration_seconds_sum %.4f\n", sum
+          printf "http_request_duration_seconds_count %d\n", total
+        }' "$1"
+        EOF
+        cat > hq.sh <<'EOF'
+        #!/bin/sh
+        awk -v phi="$2" '
+        /_bucket\{le=/ {
+          le = $1; sub(/.*le="/, "", le); sub(/".*/, "", le)
+          k++; lab[k] = le; cum[k] = $2
+        }
+        END {
+          total = cum[k]
+          rank = phi * total
+          prevle = 0; prevc = 0
+          for (i = 1; i <= k; i++) {
+            if (cum[i] >= rank) {
+              if (lab[i] == "+Inf") { printf "%.1f\n", prevle * 1000; exit }
+              up = lab[i] + 0
+              q = prevle + (up - prevle) * (rank - prevc) / (cum[i] - prevc)
+              printf "%.1f\n", q * 1000; exit
+            }
+            prevle = lab[i] + 0; prevc = cum[i]
+          }
+        }' "$1"
+        EOF
+        awk 'BEGIN{for(i=1;i<=4000;i++){ if(i%50==0) print 0.200; else print 0.002 }}' > lat.txt
+        cat > inst-a.txt <<'EOF'
+        http_request_duration_seconds_bucket{le="0.002"} 0
+        http_request_duration_seconds_bucket{le="0.005"} 10000
+        http_request_duration_seconds_bucket{le="0.01"} 10000
+        http_request_duration_seconds_bucket{le="0.025"} 10000
+        http_request_duration_seconds_bucket{le="0.05"} 10000
+        http_request_duration_seconds_bucket{le="0.1"} 10000
+        http_request_duration_seconds_bucket{le="0.25"} 10000
+        http_request_duration_seconds_bucket{le="0.5"} 10000
+        http_request_duration_seconds_bucket{le="1"} 10000
+        http_request_duration_seconds_bucket{le="+Inf"} 10000
+        http_request_duration_seconds_count 10000
+        EOF
+        cat > inst-b.txt <<'EOF'
+        http_request_duration_seconds_bucket{le="0.002"} 0
+        http_request_duration_seconds_bucket{le="0.005"} 0
+        http_request_duration_seconds_bucket{le="0.01"} 0
+        http_request_duration_seconds_bucket{le="0.025"} 0
+        http_request_duration_seconds_bucket{le="0.05"} 0
+        http_request_duration_seconds_bucket{le="0.1"} 0
+        http_request_duration_seconds_bucket{le="0.25"} 1000
+        http_request_duration_seconds_bucket{le="0.5"} 1000
+        http_request_duration_seconds_bucket{le="1"} 1000
+        http_request_duration_seconds_bucket{le="+Inf"} 1000
+        http_request_duration_seconds_count 1000
+        EOF
+        chmod +x prom-hist.sh hq.sh
+      checks:
+        - name: "The live p50 and p99 were captured"
+          run: assert-evidence live >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The live tail sits above the median"
+          run: assert-evidence verdict --where tail_above_median=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The fleet merge figures were captured"
+          run: assert-evidence fleet >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "Averaging the two instance p99s is materially wrong"
+          run: assert-evidence verdict --where averaging_wrong=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-hq
+        sh prom-hist.sh lat.txt > m.txt
+        p50=$(sh hq.sh m.txt 0.50)
+        p99=$(sh hq.sh m.txt 0.99)
+        cap live p50_ms="$p50" p99_ms="$p99" >/dev/null 2>&1
+        tam=$(awk -v a="$p99" -v b="$p50" 'BEGIN{print (a>b)?"true":"false"}')
+        cap verdict tail_above_median="$tam" >/dev/null 2>&1
+        ap99=$(sh hq.sh inst-a.txt 0.99)
+        bp99=$(sh hq.sh inst-b.txt 0.99)
+        avg=$(awk -v a="$ap99" -v b="$bp99" 'BEGIN{printf "%.1f", (a+b)/2}')
+        paste -d' ' inst-a.txt inst-b.txt | awk '/_bucket/{print $1, $2+$4} !/_bucket/{print}' > fleet.txt
+        tp99=$(sh hq.sh fleet.txt 0.99)
+        cap fleet a_p99_ms="$ap99" b_p99_ms="$bp99" avg_p99_ms="$avg" true_p99_ms="$tp99" >/dev/null 2>&1
+        aw=$(awk -v t="$tp99" -v a="$avg" 'BEGIN{d=t-a; if(d<0)d=-d; print (d > 0.20*t)?"true":"false"}')
+        cap verdict averaging_wrong="$aw" >/dev/null 2>&1
+
+    - id: p-attribute-the-tail
+      title: "Attribute a service's tail to one route"
+      goal: |
+        Work in `/home/learner/lab/exam-prodtail`. The setup writes `prom-hist.sh` and `hq.sh` and a
+        labelled latency file `labeled.txt`: 3600 lines tagged `fast` and 400 lines tagged `report`, each
+        line a latency in seconds and a route. It truncates `/tmp/evidence.jsonl`.
+
+        Reproduce the production workflow:
+
+        1. Build three histograms -- all latencies, the `fast` cohort only, the `report` cohort only --
+           and read the p99 off each with `hq.sh`. Record
+           `cap tails all_p99_ms=<v> fast_p99_ms=<v> report_p99_ms=<v>`.
+        2. Record two verdicts, comparing against the fast route's typical latency (its p50), since the
+           fast cohort's own p99 picks up load-generator jitter that is not the service's doing:
+           - `cap verdict tail_localized=<true|false>`, true when the report p99 is more than five times
+             the fast p50 (the tail belongs to one cohort, not to the fast majority).
+           - `cap verdict cause_is_report=<true|false>`, true when the aggregate p99 is more than five
+             times the fast p50 AND the aggregate p99 is within 50% of the report p99 (the aggregate tail
+             is the report tail wearing the service's name).
+
+        Both hold for this file: the slow route runs far above the fast route, and the aggregate 99th
+        percentile is drawn from the slow cohort.
+      folder: /home/learner/lab/exam-prodtail
+      hints:
+        - "Aggregate: awk '{print $1}' labeled.txt | sh prom-hist.sh /dev/stdin > all.txt ; then sh hq.sh all.txt 0.99."
+        - "Per cohort: awk '$2==\"report\"{print $1}' labeled.txt | sh prom-hist.sh /dev/stdin > report.txt."
+        - "Read the fast cohort's median too (sh hq.sh fast.txt 0.50) and compare against that: awk -v r=\"$repp\" -v f=\"$fastmed\" 'BEGIN{print (r > 5*f)?\"true\":\"false\"}' -- the fast cohort's p99 carries load-generator jitter, its p50 does not."
+      setup: |
+        mkdir -p /home/learner/lab/exam-prodtail
+        cd /home/learner/lab/exam-prodtail
+        : > /tmp/evidence.jsonl
+        cat > prom-hist.sh <<'EOF'
+        #!/bin/sh
+        awk '
+        BEGIN { n = split("0.002 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1", B, " ") }
+        { v = $1; sum += v; total++; for (i = 1; i <= n; i++) if (v <= B[i]) cum[i]++ }
+        END {
+          for (i = 1; i <= n; i++) printf "http_request_duration_seconds_bucket{le=\"%s\"} %d\n", B[i], cum[i]+0
+          printf "http_request_duration_seconds_bucket{le=\"+Inf\"} %d\n", total
+          printf "http_request_duration_seconds_sum %.4f\n", sum
+          printf "http_request_duration_seconds_count %d\n", total
+        }' "$1"
+        EOF
+        cat > hq.sh <<'EOF'
+        #!/bin/sh
+        awk -v phi="$2" '
+        /_bucket\{le=/ {
+          le = $1; sub(/.*le="/, "", le); sub(/".*/, "", le)
+          k++; lab[k] = le; cum[k] = $2
+        }
+        END {
+          total = cum[k]; rank = phi * total; prevle = 0; prevc = 0
+          for (i = 1; i <= k; i++) {
+            if (cum[i] >= rank) {
+              if (lab[i] == "+Inf") { printf "%.1f\n", prevle * 1000; exit }
+              up = lab[i] + 0
+              q = prevle + (up - prevle) * (rank - prevc) / (cum[i] - prevc)
+              printf "%.1f\n", q * 1000; exit
+            }
+            prevle = lab[i] + 0; prevc = cum[i]
+          }
+        }' "$1"
+        EOF
+        awk 'BEGIN{for(i=1;i<=3600;i++) print "0.002 fast"; for(i=1;i<=400;i++) print "0.200 report"}' > labeled.txt
+        chmod +x prom-hist.sh hq.sh
+      checks:
+        - name: "The three p99s were captured"
+          run: assert-evidence tails >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The tail is localized to one cohort"
+          run: assert-evidence verdict --where tail_localized=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The aggregate tail is the report route's tail"
+          run: assert-evidence verdict --where cause_is_report=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-prodtail
+        awk '{print $1}' labeled.txt | sh prom-hist.sh /dev/stdin > all.txt
+        awk '$2=="fast"{print $1}'   labeled.txt | sh prom-hist.sh /dev/stdin > fast.txt
+        awk '$2=="report"{print $1}' labeled.txt | sh prom-hist.sh /dev/stdin > report.txt
+        allp=$(sh hq.sh all.txt 0.99)
+        fastp=$(sh hq.sh fast.txt 0.99)
+        repp=$(sh hq.sh report.txt 0.99)
+        fastmed=$(sh hq.sh fast.txt 0.50)
+        cap tails all_p99_ms="$allp" fast_p99_ms="$fastp" report_p99_ms="$repp" >/dev/null 2>&1
+        loc=$(awk -v r="$repp" -v f="$fastmed" 'BEGIN{print (r > 5*f)?"true":"false"}')
+        cap verdict tail_localized="$loc" >/dev/null 2>&1
+        cause=$(awk -v a="$allp" -v f="$fastmed" -v r="$repp" 'BEGIN{d=a-r; if(d<0)d=-d; print (a > 5*f && d <= 0.5*r)?"true":"false"}')
+        cap verdict cause_is_report="$cause" >/dev/null 2>&1
+
+    - id: p-mean-in-the-valley
+      title: "Catch the mean in the valley of a bimodal distribution"
+      goal: |
+        Work in `/home/learner/lab/exam-heat`. The setup writes the `heatmap.sh` and `bands.sh` scripts
+        and a latency file `samples.txt` from a bimodal service (60% fast at ~2ms, 40% slow at ~200ms,
+        nothing between). It truncates `/tmp/evidence.jsonl`.
+
+        1. Render the heatmap with `heatmap.sh samples.txt 16` so you can see the two bands and the valley
+           (this is for your eyes; it is not graded).
+        2. Run `bands.sh samples.txt` to get `modes`, `mean_ms`, `mean_bucket` and `mean_in_gap`. Record
+           `cap shape modes=<n> mean_ms=<v> mean_bucket=<le> mean_in_gap=<true|false>`.
+        3. Record two verdicts:
+           - `cap verdict bimodal=<true|false>`, true when `modes` is at least 2.
+           - `cap verdict mean_misleads=<true|false>`, true when `mean_in_gap` is `true` (the mean fell in
+             an empty bucket between the bands).
+
+        Both hold for this file: the fast and slow paths are far apart with nothing between, so there are
+        two bands, and the 60/40 mean lands near 81ms, in the valley.
+      folder: /home/learner/lab/exam-heat
+      hints:
+        - "bands.sh prints a single line of key=value fields; read each with sed and pass them to cap."
+        - "modes counts contiguous populated bands (a bucket over 5% of traffic); the fast band and the slow band give modes=2."
+        - "mean_in_gap is already true/false from bands.sh; pass it to cap verdict mean_misleads unchanged."
+      setup: |
+        mkdir -p /home/learner/lab/exam-heat
+        cd /home/learner/lab/exam-heat
+        : > /tmp/evidence.jsonl
+        cat > heatmap.sh <<'EOF'
+        #!/bin/sh
+        awk -v W="$2" '
+        BEGIN { nb = split("0.002 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1", B, " "); B[nb+1]="+Inf"; nb++ }
+        { v[NR] = $1 }
+        END {
+          total = NR; per = int(total / W); if (per < 1) per = 1
+          max = 0
+          for (i = 1; i <= total; i++) {
+            w = int((i - 1) / per) + 1; if (w > W) w = W
+            band = nb
+            for (b = 1; b < nb; b++) if (v[i] <= B[b]) { band = b; break }
+            cnt[w, band]++
+            if (cnt[w, band] > max) max = cnt[w, band]
+          }
+          ramp = " .:*#"
+          for (b = nb; b >= 1; b--) {
+            line = ""
+            for (w = 1; w <= W; w++) {
+              c = cnt[w, b] + 0
+              lvl = (max > 0) ? int(c * 4 / max + 0.5) : 0
+              line = line substr(ramp, lvl + 1, 1)
+            }
+            printf "%6s |%s|\n", B[b], line
+          }
+          printf "%6s  %s\n", "", "time ->"
+        }' "$1"
+        EOF
+        cat > bands.sh <<'EOF'
+        #!/bin/sh
+        awk '
+        BEGIN { nb = split("0.002 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1", B, " "); B[nb+1]="+Inf" }
+        { v = $1; sum += v; total++
+          band = nb + 1
+          for (b = 1; b <= nb; b++) if (v <= B[b]) { band = b; break }
+          cnt[band]++
+        }
+        END {
+          nbb = nb + 1; thr = 0.05 * total
+          modes = 0; inband = 0
+          for (b = 1; b <= nbb; b++) {
+            pop = (cnt[b] > thr)
+            if (pop && !inband) { modes++; inband = 1 } else if (!pop) { inband = 0 }
+          }
+          mean = sum / total
+          mb = nbb
+          for (b = 1; b <= nb; b++) if (mean <= B[b]) { mb = b; break }
+          gap = (cnt[mb] <= thr) ? "true" : "false"
+          printf "modes=%d mean_ms=%.1f mean_bucket=%s mean_in_gap=%s\n", modes, mean * 1000, B[mb], gap
+        }' "$1"
+        EOF
+        awk 'BEGIN{for(i=1;i<=4000;i++){ if(i%5<3) print 0.002; else print 0.200 }}' > samples.txt
+        chmod +x heatmap.sh bands.sh
+      checks:
+        - name: "The shape fields were captured"
+          run: assert-evidence shape >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The distribution is bimodal (two or more bands)"
+          run: assert-evidence verdict --where bimodal=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "The mean fell in the empty valley between the bands"
+          run: assert-evidence verdict --where mean_misleads=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-heat
+        sh heatmap.sh samples.txt 16
+        out=$(sh bands.sh samples.txt)
+        modes=$(echo "$out" | sed 's/.*modes=\([0-9]*\).*/\1/')
+        meanms=$(echo "$out" | sed 's/.*mean_ms=\([0-9.]*\).*/\1/')
+        mb=$(echo "$out" | sed 's/.*mean_bucket=\([^ ]*\).*/\1/')
+        gap=$(echo "$out" | sed 's/.*mean_in_gap=\([a-z]*\).*/\1/')
+        cap shape modes="$modes" mean_ms="$meanms" mean_bucket="$mb" mean_in_gap="$gap" >/dev/null 2>&1
+        bi=$(awk -v m="$modes" 'BEGIN{print (m>=2)?"true":"false"}')
+        cap verdict bimodal="$bi" >/dev/null 2>&1
+        cap verdict mean_misleads="$gap" >/dev/null 2>&1

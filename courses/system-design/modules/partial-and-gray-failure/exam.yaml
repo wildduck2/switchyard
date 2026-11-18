@@ -1,0 +1,507 @@
+id: partial-and-gray-failure-exam
+title: "[[partial-and-gray-failure]] exam: Partial and gray failure"
+intro: |
+  This module's lessons build the failures that a single machine never had: a node that answers some
+  requests and drops others over one lossy link, a node whose cheap health check stays green while its
+  real work fails behind a cut backend, and the two-generals gap where one node holds the order and the
+  other cannot tell whether the order or its acknowledgement was lost. The practical part rebuilds those
+  three labs and asserts each failure as an invariant captured on the record.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-gray-def
+    question: 'What precisely makes a failure a gray failure rather than an ordinary outage?'
+    options:
+      - text: 'Differential observability: the node''s own view of its health and an outside observer''s view have diverged -- it looks fine to itself while failing for the clients that depend on it'
+        correct: true
+      - 'The failure flips between working and broken several times a second, so no probe catches a stable state'
+      - 'The node corrupts data on disk instead of refusing requests, so the damage is silent'
+      - 'The failure reaches only some clients because a partition sits between them and the node'
+    explain: 'Gray failure is the gap between what a node reports about itself and what an observer experiences. The health check passes and the dashboard is green while a client doing real work sees failure. A clean crash has no such gap, which is exactly why the gray case is the hard one: the signal driving every automated response disagrees with reality.'
+
+  - id: e-gray-worse
+    question: 'Why does a gray-failed node often do more damage than a cleanly crashed one?'
+    options:
+      - text: 'A crash is self-announcing, so failover routes around it; a gray node keeps passing its health check, so the load balancer keeps sending it traffic it silently drops while every dashboard stays green'
+        correct: true
+      - 'A gray node burns more CPU, which starves its neighbours on the same host'
+      - 'A crash is written to the log and a gray failure is not, so nobody can debug it afterward'
+      - 'There is no real difference; the same load-balancer timeout catches both'
+    explain: 'A crashed node refuses connections at once, the detector fires, and traffic shifts to the survivors -- it is honest about being dead. A gray node answers its health check from a path that is not the one doing real work, so nothing routes around it and it sinks a large share of traffic into a black hole. The passing health check is worse than no signal, because it is wrong and the automation trusts it.'
+
+  - id: e-gray-health-static
+    question: 'In the lab, cutting svc from db leaves the /healthz check on port 80 answering healthy. Why is it unmoved by the cut?'
+    options:
+      - text: 'The health responder serves a static string and touches nothing; it never reaches db, and the prober''s link to svc is intact, so it answers healthy exactly as before'
+        correct: true
+      - 'The health responder caches db''s last good reply and keeps serving it for a while after the cut'
+      - 'The partition is one-directional, so the health check''s packets to db still get through'
+      - 'The health check retries db until it succeeds, which it eventually does despite the cut'
+    explain: 'The whole trick is that the cheap health path touches nothing -- it is a fixed string over port 80. The cut is between svc and db only; the prober-to-svc link is untouched, so the shallow check keeps answering healthy. It reports a capability (serving work) it never actually tests.'
+
+  - id: e-gray-deep-probe
+    question: 'You cannot make the node''s self-check catch its own gray failure. What detects it instead?'
+    options:
+      - text: 'A deep end-to-end probe from outside the node that exercises the real path, backend and all, and judges the node by whether real work completed'
+        correct: true
+      - 'A faster health check that polls /healthz every second instead of every ten'
+      - 'A second endpoint on the node that reports its CPU and memory use'
+      - 'A longer timeout on the load balancer so it waits out the slow responses'
+    explain: 'The node cannot report a capability it has lost the ability to test -- that is the trap. Moving the vantage point outside the node and probing the real path, subject to the same dependencies real traffic has, is what surfaces the gap. In the lab that is the port-8080 request, which caught the failure the port-80 check could not.'
+
+  - id: e-gray-probe-promise
+    question: 'What is the design rule the gray-failure lesson draws from the deep probe?'
+    options:
+      - text: 'Probe the thing you promise: if you promise clients the service can do work, probe work, not liveness, and alarm on the gap between the cheap liveness check and the deep probe'
+        correct: true
+      - 'Replace every liveness check with a deep probe, since a cheap health check is never worth running'
+      - 'Make the health check as cheap as possible so it never adds load, and trust it alone'
+      - 'Probe from inside the node with more detail, because an outside probe cannot see the backend'
+    explain: 'The thing you probe should be the thing you promise. Shallow checks are not useless -- they are cheap and catch clean crashes fast -- but they must not be the only signal. Mature monitoring pairs a cheap liveness check with a periodic deep probe and alarms on the gap between them, because the gap is the gray-failure signal.'
+
+  - id: e-gray-why-lb-routes
+    question: 'Why does the load balancer keep sending real traffic to a gray-failed node?'
+    options:
+      - text: 'Every automated response -- failover, eviction, routing -- is driven by the internal view, and the internal view (the passing health check) says nothing is wrong'
+        correct: true
+      - 'The load balancer has no health check and routes purely by round-robin, so it cannot react to any failure'
+      - 'The node reports a high error rate, but the load balancer is configured to ignore error rates'
+      - 'The gray node advertises a lower latency than its peers, so the load balancer prefers it'
+    explain: 'The load balancer acts on the signal the node reports, and a gray node reports healthy from a path that is not doing real work. So the balancer sees green and keeps every client pointed at a node that drops their real requests. Nothing fails over because, as far as the system''s own view is concerned, nothing is wrong.'
+
+  - id: e-gray-more-info-worse
+    question: 'The lesson says a passing health check on a gray-failed node is worse than no signal at all. Why?'
+    options:
+      - text: 'It is wrong information the automation acts on: the green check actively keeps the node in rotation, whereas no signal at least would not falsely vouch for it'
+        correct: true
+      - 'A health check consumes a connection slot that a real request could have used'
+      - 'The health check masks the node''s logs, so the real errors never get recorded'
+      - 'More signals always slow a load balancer down, so fewer checks are faster'
+    explain: 'The health check is not neutral noise; it is a false statement that the automation believes. A green check on a node that cannot do work keeps the node receiving traffic it drops. No signal would force a different, more cautious response; a confidently wrong one steers the system straight into the hole.'
+
+  - id: e-pf-both-true
+    question: 'You send the identical request to one node four times over a lossy link and get success, timeout, success, timeout. What is the correct reading?'
+    options:
+      - text: 'The node is at once usable and failing from the client''s view; which outcome you see depends only on which packets the link dropped, and the node''s own state never changed'
+        correct: true
+      - 'The node is restarting between requests, which is why every other one works'
+      - 'The client is misconfigured, since a correctly built client gets a consistent answer'
+      - 'The node is healthy and the timeouts are a measurement error you should ignore'
+    explain: 'The service served the same bytes each time -- it did not change between calls. The link dropped enough packets on the failing attempts that TCP could not finish inside the timeout, and dropped none that mattered on the others. So up and failing are both accurate descriptions of the same node in the same window, which is what makes intermittent partial failure hard: there is no single true state to detect.'
+
+  - id: e-pf-hard-case
+    question: 'The lesson ranks a clean crash, a clean partition, and an intermittent node by difficulty. Why is the intermittent node the costly one?'
+    options:
+      - text: 'A crash and a clean partition both let the two ends agree on one conclusion and act on it; the intermittent node refuses to hold still long enough to be classified, so nothing is broken enough to evict and nothing is healthy enough to trust'
+        correct: true
+      - 'The intermittent node fails more often in absolute terms than a crashed node, so it drops more traffic'
+      - 'A partition is harder because both ends must coordinate, while the intermittent node only involves one client'
+      - 'The intermittent node corrupts more data per request, so each failure is more expensive'
+    explain: 'A clean crash fires the detector and failover routes around the hole; a clean partition has both ends agree the link is gone. The in-between case costs you because the node accepts a connection, answers one request, times out the next, answers the one after -- every tool you have for handling failure assumes the node will hold a classifiable state, and this one will not.'
+
+  - id: e-pf-detector-flap
+    question: 'Why does no timeout setting let a failure detector cleanly classify an intermittently failing node?'
+    options:
+      - text: 'A patient detector never fires because a success keeps resetting the failure count, and an aggressive one flaps -- evicting then reinstating -- because the node keeps alternating; the quantity being measured has no stable value'
+        correct: true
+      - 'The timeout must be set below the network round-trip time, which is impossible on a lossy link'
+      - 'Failure detectors only work on crashed nodes, because a slow node sends a special rejection packet'
+      - 'The detector would work with a longer timeout; the lesson just used one that was too short'
+    explain: 'Tune for patience and a success always arrives to reset the count before the threshold, so a node sinking a third of its traffic stays in rotation. Tune for aggression and the node oscillates in and out, and each transition is real work. No single timeout fixes it because is this node usable genuinely lacks a stable answer; the honest unit of decision is the recent failure rate.'
+
+  - id: e-pf-flap-cost
+    question: 'The lesson calls an aggressive detector''s oscillation flapping and says it is often worse than either steady state. Why?'
+    options:
+      - text: 'Every eviction and reinstatement is itself work -- connections drain and re-establish, caches cool, load shifts onto neighbours and back -- so the churn costs more than just leaving the node in or out'
+        correct: true
+      - 'Flapping triggers a kernel panic on the node each time it is reinstated'
+      - 'Flapping doubles the node''s memory use every cycle until it runs out'
+      - 'Flapping only looks bad on a dashboard; it has no real cost'
+    explain: 'The transitions are not free. Each time the node is evicted its connections drain and its caches cool, load moves to its neighbours, and then reinstatement reverses all of it. A node that never settles makes a detector that never settles, and the repeated draining and rebalancing can hurt more than steadily keeping the node in rotation or steadily out.'
+
+  - id: e-pf-retry-trap
+    question: 'Against an intermittently failing node, why can a blind retry make things worse, and what makes retries safe?'
+    options:
+      - text: 'The node is often failing because it is overloaded, so a retry adds load to the thing already underwater and can tip it into a full outage; and a retry of a request that actually ran repeats the work unless the operation is idempotent'
+        correct: true
+      - 'Retries are always safe; the only risk is that they are slower than giving up'
+      - 'A retry changes the source port, which the node rejects as a new client'
+      - 'Retries corrupt the TCP stream, so a fresh connection is needed each time'
+    explain: 'Two separate problems. An overloaded node is a common cause of intermittent failure, and retrying piles more load onto it -- the retry-amplified cascade. And silence cannot tell a lost request from a lost reply, so a retry may run an operation that already succeeded a second time. A client-chosen idempotency key lets the server dedupe a replay, turning exactly once into at least once, deduplicated.'
+
+  - id: e-pf-circuit-breaker
+    question: 'The lesson says a circuit breaker is an honest admission about the right unit of decision. What does it mean?'
+    options:
+      - text: 'The single request has no stable truth to report, so the breaker trips the node out after a failure rate rather than a failure count -- the recent rate is the unit of decision that actually carries information'
+        correct: true
+      - 'A circuit breaker counts exactly how many requests failed and evicts the node at a fixed number'
+      - 'A circuit breaker probes the node with a cheaper health check so it can react faster'
+      - 'A circuit breaker opens a second connection to the node to confirm each failure'
+    explain: 'Because a single request to an intermittent node has no stable answer, deciding on one request is deciding on noise. The circuit breaker measures the recent failure rate and trips the whole node out when that rate crosses a threshold. It is the admission that the honest unit of decision is the rate, not the individual verdict.'
+
+  - id: e-pf-loss-compounds
+    question: 'netsim link client svc --loss 30 installs 30 percent loss, yet a round trip feels a higher loss than 30 percent. Why?'
+    options:
+      - text: 'netsim shapes the egress of each container independently, so a round trip crosses two lossy hops and the loss a request actually feels compounds above the dialed number'
+        correct: true
+      - 'netsim always doubles the number you dial as a safety margin'
+      - 'The loss is measured per byte, so a larger request loses proportionally more'
+      - 'TCP retransmissions add their own loss on top of the dialed amount'
+    explain: 'The loss is applied on each container''s egress independently, so the outbound request crosses one lossy hop and the reply crosses another. Two independent chances to drop a needed packet mean the effective loss over a full exchange is higher than the single number you dialed, which is why a 30 percent dial shows the effect so readily.'
+
+  - id: e-pf-assert-invariant
+    question: 'The task fires 24 requests and asserts at least one success and at least one failure, never a fixed failure count. Why that choice?'
+    options:
+      - text: 'The exact number of failures is a property of which packets the link dropped this run, so it differs every time; the invariant that defines intermittent partial failure is the shape -- at least one success and at least one failure -- which is stable'
+        correct: true
+      - 'A fixed count would make the task too easy to pass by luck'
+      - 'assert-evidence cannot compare an exact number, only a minimum'
+      - 'The loss percentage guarantees exactly 7 failures out of 24, so the count is redundant'
+    explain: 'Which specific attempts fail depends on the link''s dropped packets and changes on every run, so asserting a count would grade on luck. What never varies under loss, across enough attempts to one node, is that you get at least one of each outcome. That both-states shape is the invariant that defines the failure, so the check asserts it over captured evidence rather than racing a live count.'
+
+  - id: e-tg-proves
+    question: 'What exactly does the two-generals result prove?'
+    options:
+      - text: 'No protocol with a finite number of messages can guarantee that both generals attack together over a channel that may lose messages'
+        correct: true
+      - 'Messages over a lossy channel are always lost, so the generals can never communicate at all'
+      - 'The generals can coordinate if and only if they send an odd number of messages'
+      - 'Agreement is possible, but only if one general is designated the leader in advance'
+    explain: 'The result is about certainty, not usual success -- the generals can coordinate with very high probability. It says guaranteed agreement is impossible over a lossy channel with any finite protocol. A designated leader does not help, because the leader''s final message faces the same doubt as any other last message.'
+
+  - id: e-tg-proof
+    question: 'How does the impossibility proof run?'
+    options:
+      - text: 'Take the shortest guaranteed protocol; its last message''s sender cannot know it arrived, so the guarantee cannot depend on it; remove that message for a shorter guaranteed protocol, contradicting shortest, and repeat until none remain'
+        correct: true
+      - 'Count the messages and show that an even number always leaves one general uncertain'
+      - 'Show that any message can be captured, so the probability of success is exactly zero'
+      - 'Assume both generals have synchronized clocks and derive a contradiction from the clock skew'
+    explain: 'The technique is reasoning about the last message. Among all working protocols take the one with the fewest messages; its last message cannot be acknowledged, so the sender cannot condition behaviour on its arrival, so the guarantee must hold without it. Then that message is removable, giving a shorter guaranteed protocol -- a contradiction that peels off messages until zero remain, which cannot coordinate anything.'
+
+  - id: e-tg-ack-regress
+    question: 'General B receives the order and sends an acknowledgement. Why does that not resolve the problem?'
+    options:
+      - text: 'B now cannot know whether its acknowledgement arrived, so B is unsure whether A knows B is committed; acknowledging the acknowledgement just moves the same doubt to A, forever'
+        correct: true
+      - 'Acknowledgements travel slower than orders, so they always arrive after the attack would begin'
+      - 'B''s acknowledgement overwrites A''s original order in the channel, cancelling it'
+      - 'It does resolve it; once B acknowledges, both generals have common knowledge of the plan'
+    explain: 'Each message confirms the previous one but is itself unconfirmed, so whoever spoke last is in doubt. An ack gives A the fact that B received the order, but B still does not know A got the ack, so B cannot be sure A knows B is committed. Acking the ack pushes the gap onto A, and the ladder of A knows B knows A knows never terminates -- which is why common knowledge is unreachable.'
+
+  - id: e-tg-gap
+    question: 'In the lab the ack direction is cut, g2 receives the order, and g1 hears nothing. Why can g1 not act?'
+    options:
+      - text: 'From g1''s seat two worlds are indistinguishable -- the order never reached g2, or it reached g2 and only the ack was lost -- and these demand opposite actions while g1 has the same evidence, silence, in both'
+        correct: true
+      - 'g1 knows the order was lost, so it correctly declines to attack'
+      - 'g1 knows the ack was lost, so it correctly attacks anyway'
+      - 'g1 can resend the order and measure the delay to tell which message was lost'
+    explain: 'The cut reduces the whole regress to one observable fact: g2 holds the order and g1 cannot tell whether the order or its ack was the casualty. Those two worlds demand opposite actions -- attack or do not -- and g1 has identical evidence, silence, in each. No cleverness resolves it, because the question g1 would ask travels in the direction that no longer works.'
+
+  - id: e-tg-engineering
+    question: 'Given that exactly-once delivery is impossible, what do real systems do instead?'
+    options:
+      - text: 'Choose at-least-once with idempotent operations so a repeat is harmless, or at-most-once when a duplicate is worse than a miss; drive the probability of a bad outcome low with retries and timeouts rather than seeking certainty'
+        correct: true
+      - 'Use a faster network, which eliminates message loss and therefore the problem'
+      - 'Add a third node to vote, which breaks the tie and restores exactly-once'
+      - 'Encrypt the messages so they cannot be captured in transit'
+    explain: 'Exactly-once is unreachable, so systems buy an achievable guarantee and design around the gap. At-least-once retries until acknowledged and makes operations idempotent with a client-chosen dedupe key. At-most-once sends once and tolerates loss. The uncertainty is real, so you make not-knowing safe rather than trying to remove it.'
+
+  - id: e-tg-tcp
+    question: 'The lesson calls TCP the most familiar witness to the theorem. How does TCP show the two-generals gap?'
+    options:
+      - text: 'Its handshake and acknowledgements make a lost connection unlikely, not impossible -- the final ACK of the handshake can be lost, and for a moment the two ends disagree about whether the connection is open'
+        correct: true
+      - 'TCP defeats the theorem outright by retransmitting every lost packet until it arrives'
+      - 'TCP uses a third party to confirm delivery, which closes the gap'
+      - 'TCP never acknowledges anything, so it ignores the problem entirely'
+    explain: 'TCP does not beat the result; it drives the probability of a bad outcome low enough to ignore and shoves the residue onto timeouts and retries. The final ACK of the three-way handshake can be lost, and in that instant the two ends disagree about whether the connection is established -- the two-generals gap inside the protocol you use every day.'
+
+  - id: e-tg-certainty
+    question: 'A teammate says the two-generals result means two nodes can never coordinate, so retries are pointless. Where are they wrong?'
+    options:
+      - text: 'The result forbids certainty, not usual success -- nodes coordinate with very high probability every day; retries and timeouts drive the chance of a bad outcome low, they just cannot reach guaranteed agreement'
+        correct: true
+      - 'They are right: because agreement is impossible, any retry is wasted effort'
+      - 'They are wrong because a fast enough network makes the channel lossless'
+      - 'They are wrong because a designated leader removes the impossibility'
+    explain: 'The theorem is about the state of certainty -- common knowledge -- which is unreachable over a lossy channel. It says nothing against usual, probabilistic success, which is exactly what retries and timeouts buy. The engineering answer is not to seek certainty but to make the probability of a bad outcome negligible and make the residual not-knowing safe.'
+
+  - id: e-tg-why-cut-one-dir
+    question: 'The lab cuts only the ack direction with an iptables DROP rule rather than relying on random UDP loss. Why?'
+    options:
+      - text: 'Cutting one direction by hand makes the gap deterministic, so the lab shows it on every run instead of waiting for a random drop to land in the right place'
+        correct: true
+      - 'A one-directional cut is the only way UDP can lose a packet'
+      - 'iptables is faster than the network, so the ack is dropped before it is sent'
+      - 'Random loss would also drop the order, which the lab needs to arrive'
+    explain: 'The messengers are UDP datagrams -- fire-and-forget, the lossy channel the story needs -- but relying on a random drop would show the gap only sometimes. Dropping the g2-to-g1 direction deterministically means the order always reaches g2 and its ack is always lost, so the exact moment the regress is about appears on every run.'
+
+  - id: e-tg-common-knowledge
+    question: 'The lesson says the real content of the result is that two generals cannot reach common knowledge. What is common knowledge here?'
+    options:
+      - text: 'The state where A knows B knows A knows ... all the way down; every acknowledgement adds one level but leaves the next unconfirmed, held by whoever spoke last, so the ladder never terminates over a lossy channel'
+        correct: true
+      - 'The shared plan both generals hold the moment either one sends a single message'
+      - 'A neutral third party''s record of both generals'' decisions, which neither can read'
+      - 'The point at which both generals have sent exactly the same number of messages'
+    explain: 'Common knowledge is the infinite tower -- A knows B knows A knows, without end. Each acknowledgement climbs one rung (A now knows B received the order) but always leaves one rung unconfirmed, held by whoever spoke last. Over a lossy channel there is no way to finish the climb, which is why guaranteed coordination is unreachable even though usual success is easy.'
+
+  - id: e-cmd-net-pfnet
+    kind: command
+    question: 'Create the Docker network `pfnet` that the intermittent lab''s service and client share.'
+    accept:
+      - docker network create pfnet
+    pattern: '^docker network create pfnet$'
+    explain: 'The service and client sit on one user-defined network so the client can reach the service by name over a link netsim can shape.'
+
+  - id: e-cmd-run-svc
+    kind: command
+    question: 'Start the service `svc` on `pfnet` with NET_ADMIN from the `nicolaka/netshoot:v0.13` image, idle in the background.'
+    accept:
+      - docker run -d --name svc --network pfnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name svc --network pfnet --cap-add NET_ADMIN nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'NET_ADMIN is needed because shaping the link installs a tc queueing discipline inside the container; sleep infinity keeps the container up so the command returns.'
+
+  - id: e-cmd-link-loss
+    kind: command
+    question: 'Put 30 percent packet loss on the link between `client` and `svc`.'
+    accept:
+      - netsim link client svc --loss 30
+    pattern: '^netsim link client svc --loss 30$'
+    explain: 'netsim link shapes the pair; the loss is a bare percentage installed on each container''s egress, so a round trip crosses two lossy hops.'
+
+  - id: e-cmd-heal-pf
+    kind: command
+    question: 'Remove the shaping between `client` and `svc` so the link is clean again.'
+    accept:
+      - netsim heal client svc
+    pattern: '^netsim heal client svc$'
+    explain: 'netsim heal clears the tc rules on both containers so the next person starts on a healthy link.'
+
+  - id: e-cmd-net-graynet
+    kind: command
+    question: 'Create the Docker network `graynet` for the gray-failure lab''s backend, service and prober.'
+    accept:
+      - docker network create graynet
+    pattern: '^docker network create graynet$'
+    explain: 'All three nodes share one network so the service can reach the backend and the prober can reach the service by name.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut `svc` from `db` in both directions so the service cannot reach its backend, leaving the prober''s link alone.'
+    accept:
+      - netsim partition svc db
+    pattern: '^netsim partition svc db$'
+    explain: 'The partition installs drop rules between just those two containers; the node''s path to the backend is gone while the load-balancer path to the node stays intact, which is what produces the gray failure.'
+
+  - id: e-cmd-deep-probe
+    kind: command
+    question: 'From `prober`, make the deep work probe to `svc` on port 8080 with an 8-second timeout, printing the body.'
+    accept:
+      - docker exec prober sh -c 'wget -q -T 8 -O- http://svc:8080/'
+    pattern: '^docker exec prober sh -c ''wget -q -T 8 -O- http://svc:8080/''$'
+    explain: 'The deep probe exercises the real path -- the work responder reaches db -- so it needs a longer budget for the inner request to time out, and it is what catches the failure the shallow check misses.'
+
+  - id: e-cmd-heal-gray
+    kind: command
+    question: 'Heal the partition between `svc` and `db` so real work recovers.'
+    accept:
+      - netsim heal svc db
+    pattern: '^netsim heal svc db$'
+    explain: 'With the backend reachable again the work responder can complete, so the deep probe returns work ok once more.'
+
+  - id: e-cmd-inspect-ip
+    kind: command
+    question: 'Read `g2`''s IP address on its Docker network, the value the two-generals lab drops with iptables.'
+    accept:
+      - docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' g2
+    pattern: '^docker inspect -f ''\{\{range \.NetworkSettings\.Networks\}\}\{\{\.IPAddress\}\}\{\{end\}\}'' g2$'
+    explain: 'The DROP rule matches on g2''s source IP, so you read it from the container''s network settings before installing the rule inside g1.'
+
+  - id: e-cmd-heal-generals
+    kind: command
+    question: 'Heal the cut between `g1` and `g2` after capturing the two-generals gap.'
+    accept:
+      - netsim heal g1 g2
+    pattern: '^netsim heal g1 g2$'
+    explain: 'Healing removes the one-directional drop so the next run starts from a whole link, after the gap has already been captured on the record.'
+
+practical:
+  intro: |
+    Each task rebuilds one of this module''s labs on the same single node -- a gray-failed service whose
+    health check lies, an intermittent node that answers some requests and drops others, and the
+    two-generals cut -- and captures the transient fact with `cap` so the checks assert an invariant
+    rather than racing the timing.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-gray-two-views
+      title: "Green on the check, dark on the work"
+      goal: |
+        The setup has built a network `gxnet` with three `nicolaka/netshoot` nodes: a backend `gxdb`, a
+        service `gxsvc`, and a `gxprober`, all with NET_ADMIN. `gxsvc` serves a static health responder on
+        port 80 (`healthy`, touching nothing) and a work responder on port 8080 that returns `work ok` only
+        if it can reach `gxdb`. The setup has confirmed both the health and the work probes are green on a
+        healthy backend.
+
+        Reproduce gray failure and capture both views at the same moment.
+
+        1. Cut `gxsvc` from `gxdb` only, with `netsim partition`. Leave the prober's link to `gxsvc` alone.
+        2. From `gxprober`, probe the shallow health path `http://gxsvc/`. Capture the event `health` with
+           `ok=1` if it returned `healthy`, else `ok=0`.
+        3. From `gxprober`, probe the deep work path `http://gxsvc:8080/` with a longer timeout. Capture the
+           event `work` with `ok=1` if it returned `work ok`, else `ok=0`.
+        4. Heal with `netsim heal gxsvc gxdb`.
+
+        Both outcomes are invariants of the partition -- the health path never touches the backend, the work
+        path always needs it -- so capture each with `cap` and let the check assert the gap.
+      hints:
+        - "`netsim partition gxsvc gxdb` cuts both directions between just those two; the prober is untouched."
+        - "Health: `docker exec gxprober sh -c 'wget -q -T 2 -O- http://gxsvc/ | grep -q healthy' && cap health ok=1 || cap health ok=0`."
+        - "Work needs time for the inner wget to gxdb to time out, so give the outer probe a longer budget: `wget -q -T 8 -O- http://gxsvc:8080/ | grep -q \"work ok\"`."
+        - "Heal with `netsim heal gxsvc gxdb` at the end so the final deep probe runs on a restored backend."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f gxdb gxsvc gxprober >/dev/null 2>&1 || true
+        docker network rm gxnet >/dev/null 2>&1 || true
+        docker network create gxnet >/dev/null
+        docker run -d --name gxdb     --network gxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name gxsvc    --network gxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name gxprober --network gxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec -d gxdb sh -c 'printf "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\ndb ok\n" > /tmp/resp; socat TCP-LISTEN:80,fork,reuseaddr SYSTEM:"cat /tmp/resp"'
+        docker exec gxsvc sh -c 'printf "#!/bin/sh\nif wget -q -T 3 -O /dev/null http://gxdb/; then printf \"HTTP/1.0 200 OK\\r\\nConnection: close\\r\\n\\r\\nwork ok\\n\"; else printf \"HTTP/1.0 503 Unavailable\\r\\nConnection: close\\r\\n\\r\\nwork failed\\n\"; fi\n" > /work.sh && chmod +x /work.sh'
+        docker exec -d gxsvc sh -c 'printf "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\nhealthy\n" > /tmp/resp; socat TCP-LISTEN:80,fork,reuseaddr SYSTEM:"cat /tmp/resp"'
+        docker exec -d gxsvc sh -c 'socat TCP-LISTEN:8080,fork,reuseaddr EXEC:/work.sh'
+        wait-for 'docker exec gxprober sh -c 'wget -q -T 2 -O- http://gxsvc/ | grep -q healthy'' --timeout 30
+        wait-for 'docker exec gxprober sh -c 'wget -q -T 5 -O- http://gxsvc:8080/ | grep -q "work ok"'' --timeout 30
+      checks:
+        - name: "the shallow health check stayed green during the cut"
+          run: assert-evidence health --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the deep work probe failed at the same moment"
+          run: assert-evidence work --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "real work recovers once the backend is healed"
+          run: docker exec gxprober sh -c 'wget -q -T 5 -O- http://gxsvc:8080/'
+          expect: work ok
+          within: 20
+      solution: |
+        netsim partition gxsvc gxdb
+        docker exec gxprober sh -c 'wget -q -T 2 -O- http://gxsvc/ | grep -q healthy' && cap health ok=1 || cap health ok=0
+        docker exec gxprober sh -c 'wget -q -T 8 -O- http://gxsvc:8080/ | grep -q "work ok"' && cap work ok=1 || cap work ok=0
+        netsim heal gxsvc gxdb
+
+    - id: p-intermittent-both
+      title: "One node, both answers"
+      goal: |
+        The setup has built a network `pfxnet` with an HTTP service `pfsvc` and a client `pfcli`, both
+        `nicolaka/netshoot` containers with NET_ADMIN, and has confirmed `pfsvc` is reachable from `pfcli`
+        on a healthy link.
+
+        Reproduce intermittent partial failure from one client to one node and capture it.
+
+        1. Put 30 percent loss on the link between `pfcli` and `pfsvc` with `netsim link`.
+        2. Fire the identical request `http://pfsvc/` from `pfcli` 24 times with a 3-second timeout. For
+           each attempt, capture the event `req` with `ok=1` if the request returned `svc alive` and `ok=0`
+           otherwise.
+        3. Heal the link again with `netsim heal`.
+
+        Each outcome is a property of which packets the link dropped, so capture every attempt to evidence
+        with `cap` and let the check assert the invariant, never a fixed count.
+      hints:
+        - "`netsim link pfcli pfsvc --loss 30` shapes the pair; the loss is a bare percentage."
+        - "A loop does it: `for i in $(seq 1 24); do docker exec pfcli sh -c 'wget -q -T 3 -O- http://pfsvc/ | grep -q \"svc alive\"' && cap req ok=1 || cap req ok=0; done`."
+        - "`assert-evidence req --where ok=1 --min 1` passes when at least one request succeeded; `--min 1` is at-least-one, not exactly-one."
+        - "Heal with `netsim heal pfcli pfsvc` so the final reachability check runs on a clean link."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pfsvc pfcli >/dev/null 2>&1 || true
+        docker network rm pfxnet >/dev/null 2>&1 || true
+        docker network create pfxnet >/dev/null
+        docker run -d --name pfsvc --network pfxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name pfcli --network pfxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec -d pfsvc sh -c 'printf "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\nsvc alive\n" > /tmp/resp; socat TCP-LISTEN:80,fork,reuseaddr SYSTEM:"cat /tmp/resp"'
+        wait-for --timeout 30 -- docker exec pfcli sh -c 'wget -q -T 2 -O- http://pfsvc/ | grep -q "svc alive"'
+      checks:
+        - name: "at least one request to the node succeeded"
+          run: assert-evidence req --where ok=1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "at least one request to the same node failed"
+          run: assert-evidence req --where ok=0 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the node was healthy the whole time -- it serves now the link is healed"
+          run: docker exec pfcli sh -c 'wget -q -T 3 -O- http://pfsvc/'
+          expect: svc alive
+          within: 20
+      solution: |
+        netsim link pfcli pfsvc --loss 30
+        for i in $(seq 1 24); do
+          docker exec pfcli sh -c 'wget -q -T 3 -O- http://pfsvc/ | grep -q "svc alive"' && cap req ok=1 || cap req ok=0
+        done
+        netsim heal pfcli pfsvc
+
+    - id: p-order-without-ack
+      title: "The order arrived; the ack did not"
+      goal: |
+        The setup has built a network `tgnet` with two `nicolaka/netshoot` nodes `tg1` and `tg2`, both with
+        NET_ADMIN, each running a UDP receiver on port 9000 that appends datagrams to `/tmp/rx.log`. A
+        healthy `round=1` order-and-ack exchange has already completed both ways.
+
+        Reproduce the two-generals gap deterministically and capture it.
+
+        1. Cut the acknowledgement direction only: look up `tg2`'s IP and install
+           `iptables -A INPUT -s <tg2-ip> -j DROP` inside `tg1`, so `tg2`-to-`tg1` datagrams are dropped
+           while `tg1`-to-`tg2` still flows.
+        2. Send a `round=2` order from `tg1` to `tg2` over UDP port 9000, then `wait-for` `tg2`'s log to
+           contain `order round=2` (the order direction still works).
+        3. Have `tg2` send an `ack round=2` back to `tg1`. It will be dropped.
+        4. Capture `tg2`'s receipt of the order as event `order2` with `got=1` if its log has
+           `order round=2`, else `got=0`. Capture `tg1`'s receipt of the ack as event `ack2` with `got=1`
+           if its log has `ack round=2`, else `got=0`.
+        5. Heal with `netsim heal tg1 tg2`.
+
+        Capture each fact with `cap` and let the check assert the gap, not a live read.
+      hints:
+        - "Read tg2's address with `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' tg2`."
+        - "Send a datagram from inside a node: `echo \"order round=2\" | socat -u - UDP-SENDTO:tg2:9000`."
+        - "`docker exec tg2 sh -c 'grep -q \"order round=2\" /tmp/rx.log' && cap order2 got=1 || cap order2 got=0` records whichever happened."
+        - "assert-evidence takes one --where predicate: assert `order2 --where got=1` and `ack2 --where got=0` separately."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f tg1 tg2 >/dev/null 2>&1 || true
+        docker network rm tgnet >/dev/null 2>&1 || true
+        docker network create tgnet >/dev/null
+        docker run -d --name tg1 --network tgnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name tg2 --network tgnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec -d tg1 sh -c 'socat -u UDP-RECV:9000 OPEN:/tmp/rx.log,creat,append'
+        docker exec -d tg2 sh -c 'socat -u UDP-RECV:9000 OPEN:/tmp/rx.log,creat,append'
+        wait-for 'docker exec tg1 sh -c 'ss -lun | grep -q :9000'' --timeout 15
+        wait-for 'docker exec tg2 sh -c 'ss -lun | grep -q :9000'' --timeout 15
+        docker exec tg1 sh -c 'echo "order round=1" | socat -u - UDP-SENDTO:tg2:9000'
+        wait-for 'docker exec tg2 sh -c 'grep -q "order round=1" /tmp/rx.log'' --timeout 10
+        docker exec tg2 sh -c 'echo "ack round=1" | socat -u - UDP-SENDTO:tg1:9000'
+        wait-for 'docker exec tg1 sh -c 'grep -q "ack round=1" /tmp/rx.log'' --timeout 10
+      checks:
+        - name: "tg2 received the round-2 order"
+          run: assert-evidence order2 --where got=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "tg1 never received the round-2 ack"
+          run: assert-evidence ack2 --where got=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the order direction really was intact -- tg2's log holds round=2"
+          run: docker exec tg2 sh -c 'grep -c "order round=2" /tmp/rx.log'
+          expect: "1"
+          within: 15
+      solution: |
+        G2IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' tg2)
+        docker exec tg1 iptables -A INPUT -s "$G2IP" -j DROP
+        docker exec tg1 sh -c 'echo "order round=2" | socat -u - UDP-SENDTO:tg2:9000'
+        wait-for 'docker exec tg2 sh -c 'grep -q "order round=2" /tmp/rx.log'' --timeout 10
+        docker exec tg2 sh -c 'echo "ack round=2" | socat -u - UDP-SENDTO:tg1:9000'
+        docker exec tg2 sh -c 'grep -q "order round=2" /tmp/rx.log' && cap order2 got=1 || cap order2 got=0
+        docker exec tg1 sh -c 'grep -q "ack round=2" /tmp/rx.log' && cap ack2 got=1 || cap ack2 got=0
+        netsim heal tg1 tg2

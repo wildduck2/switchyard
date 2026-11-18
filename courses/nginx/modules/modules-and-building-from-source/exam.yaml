@@ -1,0 +1,465 @@
+id: modules-and-building-from-source-exam
+title: "[[modules-and-building-from-source]] exam: modules and building from source"
+intro: |
+  The practical part asks you to repair the module loading of the system nginx, to bring up a private nginx whose module files were built for something else, and to write a configure line for a custom build. None of it needs the internet or a compiler.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-since
+    question: 'Since which nginx version can modules be loaded at run time with `load_module`?'
+    options:
+      - text: '1.9.11'
+        correct: true
+      - '1.11.5'
+      - '1.21.5'
+      - '1.31.8'
+    explain: '1.9.11 added dynamic modules; 1.11.5 added --with-compat, which made third-party ones practical for packaged builds.'
+
+  - id: e-dash-v
+    question: 'How do you see which modules and options the lab''s nginx was compiled with?'
+    options:
+      - text: '`nginx -V`, whose last line holds the configure arguments'
+        correct: true
+      - '`nginx -v`'
+      - '`nginx -t`'
+      - '`ls /usr/lib/nginx/modules`'
+    explain: 'nginx -v prints only the version. The modules folder shows the dynamic modules installed, not what is compiled in.'
+
+  - id: e-dynamic-option
+    question: 'Which configure option builds the image filter as a dynamic module?'
+    options:
+      - text: '`--with-http_image_filter_module=dynamic`'
+        correct: true
+      - '`--add-dynamic-module=http_image_filter_module`'
+      - '`--with-http_image_filter_module --with-compat`'
+      - '`--with-dynamic-modules`'
+    explain: 'Only some of nginx''s own modules accept =dynamic; --add-dynamic-module is for third-party module folders.'
+
+  - id: e-load-context
+    question: 'Where may `load_module` appear?'
+    options:
+      - text: 'In the main context, before any `events`, `http`, `stream` or `mail` block'
+        correct: true
+      - 'Anywhere in the main context, even after `http`'
+      - 'Inside `http`, before the first `server`'
+      - 'In any file under `conf.d`'
+    explain: 'After one of those blocks it is "specified too late"; in conf.d, which the lab includes inside http, it is "not allowed here".'
+
+  - id: e-prefix
+    question: 'Which file does `load_module modules/ngx_http_xslt_filter_module.so;` load on the lab''s nginx?'
+    options:
+      - text: '`/etc/nginx/modules/ngx_http_xslt_filter_module.so`, which is `/usr/lib/nginx/modules/...` through the `modules` symlink'
+        correct: true
+      - '`./modules/ngx_http_xslt_filter_module.so` in the current folder'
+      - '`/usr/local/nginx/modules/ngx_http_xslt_filter_module.so`'
+      - 'The first match on the library search path'
+    explain: 'A relative path is resolved against the prefix, /etc/nginx/ for the packaged nginx, or the -p folder of a private one.'
+
+  - id: e-version
+    question: '`nginx -t` says `module "/usr/lib/nginx/modules/ngx_http_foo_module.so" version 1031007 instead of 1031008`. What fixes it?'
+    options:
+      - text: 'Rebuilding the module from the nginx 1.31.8 source'
+        correct: true
+      - 'Adding --with-compat to the module''s build, from the same source as before'
+      - 'Loading it with an absolute path'
+      - 'Reloading instead of restarting'
+    explain: 'The module was compiled from the 1.31.7 source. The version must match exactly; compat does not change that.'
+
+  - id: e-signature
+    question: '`nginx -t` says a module "is not binary compatible". What does that mean?'
+    options:
+      - text: 'The version is right, but its signature differs: it was built with options that change structures nginx shares with modules'
+        correct: true
+      - 'It was built for another CPU architecture'
+      - 'It was built for another nginx version'
+      - 'It is not an nginx module at all'
+    explain: 'Another architecture fails in dlopen, another version with "version N instead of M", and a plain library in dlsym.'
+
+  - id: e-compat
+    question: 'Why does a module built with only `./configure --with-compat --add-dynamic-module=...` load into nginx.org''s nginx, which was built with many more options?'
+    options:
+      - text: 'With --with-compat, both builds keep every optional field in shared structures, so their signatures agree whatever modules each has'
+        correct: true
+      - 'nginx.org''s nginx skips the signature check'
+      - '--with-compat copies the packaged nginx''s configure arguments'
+      - 'A dynamic module carries its own copy of every structure it uses'
+    explain: 'PCRE and the cache still have to match: let configure find PCRE2 and do not disable the cache.'
+
+  - id: e-make-modules
+    question: 'After configuring nginx''s source with a dynamic module, which command builds just the `.so` files?'
+    options:
+      - text: '`make modules`'
+        correct: true
+      - '`make install`'
+      - '`make upgrade`'
+      - '`make -C objs dynamic`'
+    explain: 'The files appear in objs/; you copy the one you need into the modules folder yourself.'
+
+  - id: e-unknown
+    question: '`nginx -t` says `unknown directive "image_filter"`. Which causes are possible? Choose all that apply.'
+    options:
+      - text: 'The image filter module is installed but has no `load_module` line'
+        correct: true
+      - text: 'This nginx binary was built without the module and no dynamic one is installed'
+        correct: true
+      - text: 'The directive is misspelled in the configuration'
+        correct: true
+      - 'The image filter is loaded twice'
+    explain: 'A module loaded twice is "already loaded". Unknown means no loaded module declared that name.'
+
+  - id: e-failed-reload
+    question: 'You add a `load_module` line for a file that does not exist and run `nginx -s reload` without testing. What happens?'
+    options:
+      - text: 'The reload fails with the dlopen error in the error log, and the old workers keep serving the old configuration'
+        correct: true
+      - 'nginx stops'
+      - 'The other modules load and that line is skipped'
+      - 'The workers exit and restart with no modules'
+    explain: 'A configuration that fails to load changes nothing, but the next restart would fail. Test with nginx -t first.'
+
+  - id: e-replace
+    question: 'nginx has a module loaded and you have built a new copy of it. What is the safe way to put it in place?'
+    options:
+      - text: 'Copy it to a temporary name in the same folder, `mv` it over the old file, and restart nginx'
+        correct: true
+      - '`cp` it over the old file and reload'
+      - 'Delete the old file first, then copy the new one and reload'
+      - 'Load both with two `load_module` lines'
+    explain: 'A rename does not touch the file running processes have mapped; writing into it in place does. A reload may keep the old code, so restart.'
+
+  - id: e-pgp
+    question: 'How do you check that `nginx-1.31.8.tar.gz` is the real release?'
+    options:
+      - text: 'Import the developers'' keys from nginx.org''s PGP keys page and run `gpg --verify nginx-1.31.8.tar.gz.asc nginx-1.31.8.tar.gz`'
+        correct: true
+      - 'Compare its size with the download page'
+      - 'Download it twice and compare the two'
+      - 'Check that `./configure` runs without errors'
+    explain: '"Good signature" means the file is what the key''s owner signed; comparing the fingerprint with one published elsewhere is what makes the key itself trusted.'
+
+  - id: e-install-over
+    question: 'Where should `make install` put a source build on a server that also has nginx.org''s package?'
+    options:
+      - text: 'In its own prefix, such as `/usr/local/nginx` or a folder in your home, never in the package''s paths'
+        correct: true
+      - 'Over `/usr/sbin/nginx`, so the start scripts use it'
+      - 'In `/etc/nginx`, so it reads the same configuration'
+      - 'Anywhere, as long as `dpkg -V nginx` is run afterwards'
+    explain: 'Overwriting dpkg''s files breaks the package database, the module packages and the next upgrade.'
+
+  - id: e-flags
+    question: 'A module declares a directive with `NGX_HTTP_LOC_CONF|NGX_CONF_TAKE1`. Which line does `nginx -t` accept?'
+    options:
+      - text: 'The directive with one argument, inside a `location`'
+        correct: true
+      - 'The directive with one argument, in a `server` block outside any location'
+      - 'The directive with no argument, inside a `location`'
+      - 'The directive with two arguments, inside a `location`'
+    explain: 'LOC_CONF is where it may appear, TAKE1 how many arguments it takes; nginx checks both before the module''s code runs.'
+
+  - id: e-phase-order
+    question: 'A location has `deny all;` and `return 200 "ok";`. Why does every client get 200?'
+    options:
+      - text: '`return` runs in the rewrite phase, which comes before the access phase where `deny` would refuse'
+        correct: true
+      - '`return` turns off the access module'
+      - '`deny all` only applies to the server block'
+      - 'The last directive in a location wins'
+    explain: 'Give the answer from a named location that try_files passes to, so the access phase runs first.'
+
+  - id: e-aux-filter
+    question: 'Which `ngx_module_type` does the development guide want in the `config` file of a third-party filter module?'
+    options:
+      - text: '`HTTP_AUX_FILTER`'
+        correct: true
+      - '`HTTP`'
+      - '`MISC`'
+      - '`CORE`'
+    explain: 'It puts the module in the slot of the filter chain meant for add-on filters, as headers-more does.'
+
+  - id: e-mixing
+    question: 'Why should Ubuntu''s `libnginx-mod-*` packages not be installed on a server running nginx.org''s nginx?'
+    options:
+      - text: 'They are built for Ubuntu''s nginx 1.28.3 and depend on its virtual package nginx-abi-1.28.3-1, which nginx.org''s nginx does not provide'
+        correct: true
+      - 'They install into a folder nginx.org''s nginx never reads'
+      - 'They are static modules'
+      - 'They need systemd'
+    explain: 'apt refuses them, and forced in they fail with "version 1028003 instead of 1031008". Take modules from the same source as nginx.'
+
+  - id: e-server-header
+    question: 'How does open-source nginx send `Server: lab` instead of `Server: nginx/1.31.8`?'
+    options:
+      - text: 'With a third-party module such as headers-more: `more_set_headers ''Server: lab'';`'
+        correct: true
+      - '`server_tokens "lab";`'
+      - '`add_header Server lab;`'
+      - '`server_tokens off;`'
+    explain: 'A string in server_tokens is NGINX Plus only, off only drops the version, and add_header cannot replace Server.'
+
+  - id: e-others
+    question: 'Which pairing of server and extension model is right?'
+    options:
+      - text: 'Caddy: a plugin means building a new binary with xcaddy'
+        correct: true
+      - 'HAProxy: C modules loaded at run time with a load directive'
+      - 'Traefik: plugins compiled into a custom binary'
+      - 'Envoy dynamic modules: must be built for the exact Envoy version, like nginx modules'
+    explain: 'HAProxy has no run-time C modules, Traefik interprets Go plugins with Yaegi or runs Wasm, and Envoy''s dynamic module ABI has a no-breaking-change policy.'
+
+  - id: e-cmd-load
+    kind: command
+    question: 'Write the line that loads the packaged image filter module on the lab''s nginx.'
+    accept:
+      - load_module modules/ngx_http_image_filter_module.so;
+      - load_module modules/ngx_http_image_filter_module.so
+      - load_module /usr/lib/nginx/modules/ngx_http_image_filter_module.so;
+      - load_module /etc/nginx/modules/ngx_http_image_filter_module.so;
+    pattern: '^load_module\s+(modules|/usr/lib/nginx/modules|/etc/nginx/modules)/ngx_http_image_filter_module\.so;?$'
+    explain: 'It goes at the top of nginx.conf, in the main context. A relative path resolves against the prefix.'
+
+  - id: e-cmd-configure
+    kind: command
+    question: 'In nginx''s source folder, write the configure command that builds the third-party module in `../mod` as a dynamic module the packaged nginx can load, and nothing more.'
+    accept:
+      - ./configure --with-compat --add-dynamic-module=../mod
+      - ./configure --add-dynamic-module=../mod --with-compat
+      - ./configure --with-compat --add-dynamic-module=../mod/
+    pattern: '^\./configure\s+(--with-compat\s+--add-dynamic-module=\.\./mod/?|--add-dynamic-module=\.\./mod/?\s+--with-compat)$'
+    explain: 'Then make modules builds objs/*.so. The source must be the same version as the nginx that loads it.'
+
+practical:
+  intro: |
+    Nothing here needs the internet or a compiler. Two tasks use the system nginx: test with `sudo nginx -t` and reload. One uses a private nginx in `~/lab/edge` on port 8095, run as the learner with `nginx -p ~/lab/edge -c nginx.conf -e logs/error.log`. The configure task is checked with a stand-in `./configure` that prints its arguments.
+  tasks:
+    - id: p-load-lines
+      title: Repair the module loading
+      goal: |
+        The setup wrote `/etc/nginx/conf.d/exam-media.conf`, a server for `shop.example.test` with an image size endpoint at `/size/` (the image filter) and an XSLT page at `/xml/` (the XSLT module), and broke the module loading twice: a `load_module` line inside `exam-media.conf`, and a `load_module` line at the top of `nginx.conf` with a file name that does not exist. Make each of the two modules load exactly once, from the top of `nginx.conf`, with nothing in `conf.d` loading a module. Keep the server block as it is. Test and reload, so that `http://shop.example.test/xml/shop.xml` answers `item lamp` and `http://shop.example.test/size/dot.gif` answers the GIF's size.
+      setup: |
+        mkdir -p /home/learner/lab/exam/img /home/learner/lab/exam/xml
+        echo 'R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==' | base64 -d > /home/learner/lab/exam/img/dot.gif
+        printf '<shop><item>lamp</item></shop>\n' > /home/learner/lab/exam/xml/shop.xml
+        cat > /home/learner/lab/exam/xml/shop.xslt <<'EOF'
+        <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+        <xsl:output method="text"/>
+        <xsl:template match="/">item <xsl:value-of select="/shop/item"/></xsl:template>
+        </xsl:stylesheet>
+        EOF
+        sudo tee /etc/nginx/conf.d/exam-media.conf > /dev/null <<'EOF'
+        load_module modules/ngx_http_image_filter_module.so;
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location /size/ {
+                alias /home/learner/lab/exam/img/;
+                image_filter size;
+            }
+
+            location /xml/ {
+                alias /home/learner/lab/exam/xml/;
+                xslt_stylesheet /home/learner/lab/exam/xml/shop.xslt;
+            }
+        }
+        EOF
+        sudo sed -i '/^load_module .*ngx_http_xslt[a-z_]*\.so;$/d; /^load_module .*ngx_http_image_filter_module\.so;$/d' /etc/nginx/nginx.conf
+        sudo sed -i '1i load_module modules/ngx_http_xslt_module.so;' /etc/nginx/nginx.conf
+      hints:
+        - "`sudo nginx -t` shows one error at a time; the first is the file nginx cannot open. `ls /usr/lib/nginx/modules` lists the real names."
+        - "conf.d is included inside `http`, where `load_module` is not allowed: delete that line with `sudo sed -i '/^load_module /d'` on the file."
+        - "Insert each correct line at line 1 of `nginx.conf` with `sudo sed -i '1i ...'`, guarded by `grep -q ... ||`."
+      checks:
+        - name: The XSLT page is transformed
+          run: curl -sS -m 10 http://shop.example.test/xml/shop.xml
+          expect: "item lamp"
+          within: 30
+        - name: The size endpoint answers
+          run: curl -sS -m 10 http://shop.example.test/size/dot.gif | jq -c .img
+          expect: '{"width":1,"height":1,"type":"gif"}'
+        - name: The configuration tests clean
+          run: sudo nginx -t 2>&1 | tail -n 1
+          expect: "nginx: configuration file /etc/nginx/nginx.conf test is successful"
+        - name: Each module is loaded once, from nginx.conf
+          run: |
+            a=$(grep -c -E '^load_module .*ngx_http_image_filter_module\.so;' /etc/nginx/nginx.conf); b=$(grep -c -E '^load_module .*ngx_http_xslt_filter_module\.so;' /etc/nginx/nginx.conf); echo "image_filter $a xslt $b"
+          expect: "image_filter 1 xslt 1"
+        - name: Nothing in conf.d loads a module
+          run: grep -l load_module /etc/nginx/conf.d/*.conf 2>/dev/null | wc -l
+          expect: "0"
+        - name: The server block is unchanged
+          run: grep -c -e 'server_name shop.example.test;' -e 'image_filter size;' -e 'xslt_stylesheet /home/learner/lab/exam/xml/shop.xslt;' /etc/nginx/conf.d/exam-media.conf
+          expect: "3"
+      solution: |
+        sudo nginx -t
+        sudo sed -i '/^load_module /d' /etc/nginx/conf.d/exam-media.conf
+        sudo sed -i '/^load_module modules\/ngx_http_xslt_module.so;$/d' /etc/nginx/nginx.conf
+        grep -q '^load_module modules/ngx_http_xslt_filter_module.so;$' /etc/nginx/nginx.conf || sudo sed -i '1i load_module modules/ngx_http_xslt_filter_module.so;' /etc/nginx/nginx.conf
+        grep -q '^load_module modules/ngx_http_image_filter_module.so;$' /etc/nginx/nginx.conf || sudo sed -i '1i load_module modules/ngx_http_image_filter_module.so;' /etc/nginx/nginx.conf
+        head -n 3 /etc/nginx/nginx.conf
+        sudo nginx -t && sudo nginx -s reload
+        i=0; until [ "$(curl -sS -m 10 http://shop.example.test/xml/shop.xml 2>/dev/null)" = "item lamp" ] || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+        curl -sS -m 10 http://shop.example.test/xml/shop.xml; echo
+
+    - id: p-private-modules
+      title: A private nginx with the wrong module files
+      goal: |
+        The setup prepared a private nginx in `/home/learner/lab/edge`: its `nginx.conf` loads the image filter and the XSLT module from its own `modules` folder and serves `http://127.0.0.1:8095/size/dot.gif` through the image filter. It does not start: the two files in `/home/learner/lab/edge/modules` came from somewhere else. Find out what is wrong with each, fix the module files (do not edit `nginx.conf`), and start the private nginx as the learner so that the size endpoint answers.
+      setup: |
+        if [ -f /home/learner/lab/edge/logs/nginx.pid ]; then kill -QUIT "$(cat /home/learner/lab/edge/logs/nginx.pid)" 2>/dev/null; rm -f /home/learner/lab/edge/logs/nginx.pid; fi
+        mkdir -p /home/learner/lab/edge/logs /home/learner/lab/edge/modules /home/learner/lab/edge/html
+        echo 'R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==' | base64 -d > /home/learner/lab/edge/html/dot.gif
+        cp /usr/lib/nginx/modules/ngx_http_image_filter_module.so /home/learner/lab/edge/modules/ngx_http_image_filter_module.so
+        cp /usr/lib/nginx/modules/ngx_http_xslt_filter_module.so /home/learner/lab/edge/modules/ngx_http_xslt_filter_module.so
+        python3 -I - /home/learner/lab/edge/modules/ngx_http_image_filter_module.so /home/learner/lab/edge/modules/ngx_http_xslt_filter_module.so > /dev/null <<'EOF'
+        import re, struct, sys
+
+        old, other = sys.argv[1], sys.argv[2]
+
+        data = bytearray(open(old, 'rb').read())
+        for m in re.finditer(rb'\xff{16}\x00{24}' + struct.pack('<Q', 1031008), data):
+            data[m.start() + 40:m.start() + 48] = struct.pack('<Q', 1030006)
+        open(old, 'wb').write(data)
+
+        data = bytearray(open(other, 'rb').read())
+        for m in re.finditer(rb'[0-9],[0-9],[0-9],[01]{30,}\x00', data):
+            digit = m.start() + 6
+            data[digit] = ord('1') if data[digit] == ord('0') else ord('0')
+        open(other, 'wb').write(data)
+        EOF
+        cat > /home/learner/lab/edge/nginx.conf <<'EOF'
+        load_module modules/ngx_http_image_filter_module.so;
+        load_module modules/ngx_http_xslt_filter_module.so;
+
+        worker_processes 1;
+        pid logs/nginx.pid;
+        error_log logs/error.log notice;
+
+        events {
+            worker_connections 64;
+        }
+
+        http {
+            access_log logs/access.log;
+            client_body_temp_path client_body_temp;
+            proxy_temp_path proxy_temp;
+            fastcgi_temp_path fastcgi_temp;
+            uwsgi_temp_path uwsgi_temp;
+            scgi_temp_path scgi_temp;
+
+            server {
+                listen 127.0.0.1:8095;
+
+                location /size/ {
+                    alias /home/learner/lab/edge/html/;
+                    image_filter size;
+                }
+            }
+        }
+        EOF
+      hints:
+        - "Test it as the learner: `nginx -p ~/lab/edge -c nginx.conf -e logs/error.log -t`. It stops at the first error."
+        - "One file says it was built for another nginx version, the other that it is not binary compatible. The packaged modules in `/usr/lib/nginx/modules` are built for this nginx."
+        - "Start it with the same command without `-t`."
+      checks:
+        - name: The size endpoint answers on 8095
+          run: curl -sS -m 10 http://127.0.0.1:8095/size/dot.gif | jq -c .img
+          expect: '{"width":1,"height":1,"type":"gif"}'
+          within: 30
+        - name: The private configuration tests clean
+          run: nginx -p /home/learner/lab/edge -c nginx.conf -e logs/error.log -t 2>&1 | tail -n 1
+          expect: "nginx: configuration file /home/learner/lab/edge/nginx.conf test is successful"
+        - name: nginx.conf still loads both modules from its own folder
+          run: grep -c -E '^load_module modules/ngx_http_(image|xslt)_filter_module\.so;$' /home/learner/lab/edge/nginx.conf
+          expect: "2"
+        - name: The private master runs as the learner
+          run: |
+            p=$(cat /home/learner/lab/edge/logs/nginx.pid 2>/dev/null); if [ -n "$p" ]; then ps -o user= -p "$p" | tr -d ' '; else echo "no pid file in ~/lab/edge/logs"; fi
+          expect: "learner"
+      solution: |
+        nginx -p ~/lab/edge -c nginx.conf -e logs/error.log -t
+        cp /usr/lib/nginx/modules/ngx_http_image_filter_module.so ~/lab/edge/modules/
+        nginx -p ~/lab/edge -c nginx.conf -e logs/error.log -t
+        cp /usr/lib/nginx/modules/ngx_http_xslt_filter_module.so ~/lab/edge/modules/
+        nginx -p ~/lab/edge -c nginx.conf -e logs/error.log -t && nginx -p ~/lab/edge -c nginx.conf -e logs/error.log
+        i=0; until curl -sS -m 10 http://127.0.0.1:8095/size/dot.gif 2>/dev/null | grep -q width || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+        curl -sS -m 10 http://127.0.0.1:8095/size/dot.gif
+
+    - id: p-configure-line
+      title: A configure line for a small proxy
+      goal: |
+        Write `/home/learner/lab/configure.sh`, a script that, run from the top of an nginx source tree, runs `./configure` (no `cd`) for this build:
+
+        - installed under `/opt/tiny`, with the binary at `/opt/tiny/bin/nginx` and the pid file at `/run/tiny.pid`
+        - the SSL and HTTP/2 modules
+        - the stream module and its SSL preread module
+        - the image filter as a dynamic module, and dynamic module compatibility
+        - the third-party module in `../headers-more-nginx-module-0.41` as a dynamic module
+        - without the autoindex, SSI and userid modules
+        - the debugging log
+        - the build name `tiny`
+
+        The checks run your script with a stand-in `./configure` that prints the arguments it gets.
+      hints:
+        - "configure.html names every option: `--prefix=`, `--sbin-path=`, `--pid-path=`, `--with-stream`, `--with-stream_ssl_preread_module`, `--with-debug`, `--build=`."
+        - "A module built by default is removed with `--without-http_..._module`: autoindex, ssi, userid."
+        - "A third-party module folder goes in `--add-dynamic-module=`."
+      checks:
+        - name: The paths
+          run: |
+            @include shared/configure-stub.sh
+            args /home/learner/lab/configure.sh | grep -x -e '--prefix=/opt/tiny' -e '--sbin-path=/opt/tiny/bin/nginx' -e '--pid-path=/run/tiny.pid' | LC_ALL=C sort
+          expect: |
+            --pid-path=/run/tiny.pid
+            --prefix=/opt/tiny
+            --sbin-path=/opt/tiny/bin/nginx
+        - name: The modules it adds
+          run: |
+            @include shared/configure-stub.sh
+            args /home/learner/lab/configure.sh | grep -x -e '--with-http_ssl_module' -e '--with-http_v2_module' -e '--with-stream' -e '--with-stream_ssl_preread_module' | LC_ALL=C sort
+          expect: |
+            --with-http_ssl_module
+            --with-http_v2_module
+            --with-stream
+            --with-stream_ssl_preread_module
+        - name: The dynamic modules and compatibility
+          run: |
+            @include shared/configure-stub.sh
+            args /home/learner/lab/configure.sh | grep -x -e '--with-http_image_filter_module=dynamic' -e '--with-compat' -e '--add-dynamic-module=\.\./headers-more-nginx-module-0\.41/\{0,1\}' | sed 's|/$||' | LC_ALL=C sort
+          expect: |
+            --add-dynamic-module=../headers-more-nginx-module-0.41
+            --with-compat
+            --with-http_image_filter_module=dynamic
+        - name: The modules it removes
+          run: |
+            @include shared/configure-stub.sh
+            args /home/learner/lab/configure.sh | grep -x -e '--without-http_autoindex_module' -e '--without-http_ssi_module' -e '--without-http_userid_module' | LC_ALL=C sort
+          expect: |
+            --without-http_autoindex_module
+            --without-http_ssi_module
+            --without-http_userid_module
+        - name: The debugging log and the build name
+          run: |
+            @include shared/configure-stub.sh
+            args /home/learner/lab/configure.sh | grep -x -e '--with-debug' -e '--build=tiny' | LC_ALL=C sort
+          expect: |
+            --build=tiny
+            --with-debug
+      solution: |
+        cat > ~/lab/configure.sh <<'EOF'
+        ./configure --prefix=/opt/tiny \
+            --sbin-path=/opt/tiny/bin/nginx \
+            --pid-path=/run/tiny.pid \
+            --with-http_ssl_module --with-http_v2_module \
+            --with-stream --with-stream_ssl_preread_module \
+            --with-http_image_filter_module=dynamic --with-compat \
+            --add-dynamic-module=../headers-more-nginx-module-0.41 \
+            --without-http_autoindex_module --without-http_ssi_module \
+            --without-http_userid_module \
+            --with-debug \
+            --build=tiny
+        EOF
+        cat ~/lab/configure.sh

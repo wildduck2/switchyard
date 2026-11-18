@@ -1,0 +1,408 @@
+id: grpc-and-http2-backends-exam
+title: "[[grpc-and-http2-backends]] exam: gRPC and HTTP/2 back ends"
+intro: |
+  The theory part asks what a gRPC call looks like in HTTP/2 and how nginx accepts, routes and balances it, what proxy_http_version 2 and grpc_pass send to a back end, :authority among it, how TLS to a gRPC back end is verified, and how gRPC errors, deadlines and health checks meet nginx's errors, timeouts and checks, and how the other proxies carry gRPC. The practical part asks you to build a TLS front door for a group of Greeters, to verify a TLS back end, and to make long calls and nginx's errors behave.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-wire
+    question: 'What is a gRPC call to the method `SayHello` of `helloworld.Greeter` in HTTP/2?'
+    options:
+      - text: 'A POST to `/helloworld.Greeter/SayHello` with `content-type: application/grpc`, a body of length-prefixed messages, and `grpc-status` in the trailers'
+        correct: true
+      - 'A GET to `/helloworld/Greeter?method=SayHello` with a JSON body'
+      - 'A WebSocket opened at `/helloworld.Greeter`'
+      - 'A CONNECT to the server, then raw protobuf'
+    explain: 'Path is "/" Service-Name "/" method name, and the status comes at the end, in the trailers.'
+
+  - id: e-http-200
+    question: 'A gRPC server fails a call with `grpc-status: 5`. What HTTP status does the call have?'
+    options:
+      - '404'
+      - '500'
+      - text: '200'
+        correct: true
+      - '5'
+    explain: 'The gRPC status travels in the trailers of an HTTP 200; log $upstream_trailer_grpc_status to see it.'
+
+  - id: e-h2c
+    question: 'gRPC clients reach nginx in cleartext on port 80. Where must `http2 on` be?'
+    options:
+      - 'In the location with grpc_pass'
+      - text: 'In the default server of port 80: before the first request nginx detects HTTP/2 with that server''s setting'
+        correct: true
+      - 'In the http block only'
+      - 'Nowhere: cleartext HTTP/2 is always on'
+    explain: 'Over TLS, http2 is chosen per server by SNI; in cleartext, the port''s default server decides.'
+
+  - id: e-alpn
+    question: 'A TLS server on 443 has no `http2 on`. A gRPC client connects. What happens?'
+    options:
+      - 'nginx answers in HTTP/1.1 and the call works'
+      - text: 'The handshake fails: the client offers only h2 in ALPN'
+        correct: true
+      - 'nginx upgrades the connection'
+      - 'The call reaches the back end in HTTP/1.1'
+    explain: 'A gRPC front door over TLS needs http2 on in its server.'
+
+  - id: e-route
+    question: 'Which location passes only the `Check` method of the gRPC health service?'
+    options:
+      - '`location /grpc.health.v1.Health/ { ... }`'
+      - text: '`location = /grpc.health.v1.Health/Check { ... }`'
+        correct: true
+      - '`location /grpc. { ... }`'
+      - '`location ~ Health { ... }`'
+    explain: 'An exact location for one method; a prefix ending in / takes every method of the service, Watch included.'
+
+  - id: e-trailer
+    question: 'Which variables does the module''s log use to record the gRPC status of every call? Choose all that apply.'
+    options:
+      - text: '`$upstream_trailer_grpc_status`, for the status a back end sent in its trailers'
+        correct: true
+      - text: '`$sent_http_grpc_status`, for a status sent as a header, by a Trailers-Only answer or by nginx itself'
+        correct: true
+      - '`$status`'
+      - '`$upstream_status`'
+    explain: '$status and $upstream_status are HTTP statuses: 200 for a failed gRPC call.'
+
+  - id: e-per-call
+    question: 'A client keeps one HTTP/2 connection to nginx and sends many calls on it. A group has three servers with a shared zone. Where do the calls go?'
+    options:
+      - 'All to the server the connection was assigned'
+      - text: 'Each call to the next server of the rotation'
+        correct: true
+      - 'To the server with the lowest port'
+      - 'Only to the first server until it fails'
+    explain: 'nginx ends the client''s connection and balances every call; a TCP balancer would pin them all to one server.'
+
+  - id: e-one-call
+    question: 'A client has 20 calls in flight through nginx to a gRPC group. About how many connections does nginx hold to the group?'
+    options:
+      - 'One, with 20 streams'
+      - 'One per server'
+      - text: 'About 20: nginx sends one call at a time on each back end connection'
+        correct: true
+      - '32'
+    explain: 'A kept connection gets the next stream identifier for the next call; nginx does not multiplex calls towards back ends.'
+
+  - id: e-bare
+    question: 'Why put even a single gRPC server in an `upstream` block?'
+    options:
+      - 'grpc_pass requires a group'
+      - text: 'A bare address gets no connection cache, so every call opens and closes a connection'
+        correct: true
+      - 'To enable TLS'
+      - 'To pass trailers'
+    explain: 'The default keepalive 32 local (1.29.7) belongs to upstream blocks; implicit upstreams are skipped.'
+
+  - id: e-proxy-v2
+    question: 'A location has `proxy_http_version 2;` and its back end speaks only HTTP/1.1. What does the client get?'
+    options:
+      - 'The answer: nginx falls back to HTTP/1.1'
+      - text: 'A 502: there is no downgrade'
+        correct: true
+      - 'A 426 Upgrade Required'
+      - 'A 505 from nginx'
+    explain: 'proxy_http_version 2 (1.29.4) starts with HTTP/2''s preface for http:// and offers only h2 for https://.'
+
+  - id: e-authority
+    question: '`grpc_pass grpc://billing;` with `upstream billing { ... }` and no grpc_set_header. What `:authority` does the back end receive?'
+    options:
+      - 'The client''s'
+      - text: '`billing`'
+        correct: true
+      - 'None'
+      - 'The address of the server chosen'
+    explain: 'The host part of the grpc_pass address; grpc_set_header Host sets another, and since 1.31.4 an empty value falls back to it.'
+
+  - id: e-hide
+    question: 'A gRPC back end sends `x-internal-host` metadata you do not want clients to see. What removes it?'
+    options:
+      - '`grpc_set_header x-internal-host "";`'
+      - text: '`grpc_hide_header x-internal-host;`'
+        correct: true
+      - '`grpc_ignore_headers x-internal-host;`'
+      - '`grpc_pass_header x-internal-host;`'
+    explain: 'grpc_set_header changes the request; grpc_ignore_headers only knows X-Accel-Redirect and X-Accel-Charset; grpc_pass_header lets hidden fields through.'
+
+  - id: e-verify
+    question: 'What does `grpc_pass grpcs://192.0.2.5:50051;` check about the back end with no other grpc_ssl_ directive?'
+    options:
+      - 'Its certificate against the system''s CAs'
+      - text: 'Nothing: grpc_ssl_verify is off by default'
+        correct: true
+      - 'Its name'
+      - 'That it offers h2'
+    explain: 'Set grpc_ssl_verify on with grpc_ssl_trusted_certificate; nginx -t refuses the first without the second.'
+
+  - id: e-ssl-name
+    question: '`grpc_pass grpcs://payments;` reaches a group with verification on and the right CA, and every call fails with "upstream SSL certificate does not match "payments"". What is the fix?'
+    options:
+      - 'grpc_ssl_verify_depth 2'
+      - text: 'grpc_ssl_name set to a name in the certificate, with grpc_ssl_server_name on to send it as SNI'
+        correct: true
+      - 'grpc_ssl_session_reuse off'
+      - 'grpc_set_header Host payments.internal'
+    explain: 'The name checked defaults to the host part of grpc_pass, here the group''s name.'
+
+  - id: e-intercept
+    question: 'What does `grpc_intercept_errors on;` hand to error_page?'
+    options:
+      - 'Every call with a non-zero grpc-status'
+      - text: 'Back end answers with an HTTP status of 300 or more'
+        correct: true
+      - 'Only nginx''s own errors'
+      - 'Calls that exceed their deadline'
+    explain: 'A gRPC error is an HTTP 200 and passes through untouched.'
+
+  - id: e-204
+    question: 'nginx''s 502 should reach gRPC clients as UNAVAILABLE with a message. Which is the usual way?'
+    options:
+      - text: '`error_page 502 = @grpc_unavailable;` and a named location that adds grpc-status 14 and grpc-message and does `return 204;`'
+        correct: true
+      - '`return 502 "grpc-status: 14";`'
+      - '`grpc_intercept_errors on;` alone'
+      - '`add_header grpc-status 14 always;` in the server'
+    explain: 'A 204 has no body, so it is a Trailers-Only answer, and add_header applies to it; a named location keeps the POST.'
+
+  - id: e-retry
+    question: 'With `grpc_next_upstream error timeout`, which call is passed to the next server?'
+    options:
+      - 'One the first server failed with grpc-status 14'
+      - text: 'One whose connection to the first server was refused'
+        correct: true
+      - 'One that timed out after it was sent'
+      - 'One whose answer had started'
+    explain: 'gRPC calls are POSTs, not retried once sent unless non_idempotent; gRPC errors are 200s; nothing is retried once part of an answer has gone out.'
+
+  - id: e-cut
+    question: 'A Greeter sends its metadata at once and its reply after 90 s; the location has the default grpc_read_timeout and the client''s deadline is 120 s. What does the client get?'
+    options:
+      - 'The reply'
+      - 'DEADLINE_EXCEEDED'
+      - text: 'INTERNAL: after 60 s of silence nginx resets the stream, since the response had begun'
+        correct: true
+      - 'UNAVAILABLE from a 504'
+    explain: 'Keep grpc_read_timeout above the clients'' deadlines and the longest gap in a stream.'
+
+  - id: e-health
+    question: 'Which are ways to stop open-source nginx sending calls to a server whose gRPC health check says NOT_SERVING? Choose all that apply.'
+    options:
+      - text: 'A script that calls each server''s Health/Check, marks the sick ones down and reloads'
+        correct: true
+      - text: 'Service discovery that leaves unhealthy servers out of DNS, with resolve on the server lines'
+        correct: true
+      - '`health_check type=grpc;` in the location'
+      - '`max_fails=1` on the server line'
+    explain: 'health_check is NGINX Plus only; passive checks never see a NOT_SERVING, which comes in a successful call.'
+
+  - id: e-others
+    question: 'Which of these retries a call on its gRPC status, as nginx cannot?'
+    options:
+      - 'HAProxy with proto h2'
+      - 'Apache httpd with mod_proxy_http2'
+      - text: 'Envoy, with x-envoy-retry-grpc-on (for statuses in response headers)'
+        correct: true
+      - 'Caddy with h2c://'
+    explain: 'Envoy retries on cancelled, deadline-exceeded, internal, resource-exhausted and unavailable in Trailers-Only answers.'
+
+  - id: e-cmd-pass
+    kind: command
+    question: 'Write the directive that passes calls to the upstream group `greeters` over TLS.'
+    accept:
+      - 'grpc_pass grpcs://greeters;'
+    pattern: '^grpc_pass grpcs://greeters;?$'
+    explain: 'grpcs:// is gRPC over TLS; add grpc_ssl_verify, grpc_ssl_trusted_certificate and grpc_ssl_name to check it.'
+
+  - id: e-cmd-health
+    kind: command
+    question: 'With the lab''s client, call the standard gRPC health check through nginx at `api.example.test`, port 80.'
+    accept:
+      - 'lab-grpc-client --health api.example.test:80'
+    pattern: '^lab-grpc-client( --timeout [0-9]+)? --health( --timeout [0-9]+)? api\.example\.test:80$'
+    explain: 'It prints SERVING or NOT_SERVING for whichever back end nginx chose.'
+
+practical:
+  intro: |
+    Each task starts from the stock configuration and starts the Greeters it needs. Write the files the task names in `/etc/nginx/conf.d/`, test with `sudo nginx -t` as often as you like, and reload. `lab-grpc-client HOST:PORT NAME` calls the Greeter (`--tls` over TLS, `--health` for the health check, `--timeout S` for the deadline), and the names `sleep:N` and `fail:CODE` make it slow or fail. Some checks stop a Greeter and start it again.
+  tasks:
+    - id: p-front
+      title: A TLS front door for two Greeters
+      goal: |
+        `grpc1` and `grpc2` run on 127.0.0.1:50051 and 50052, and `~/lab/certs/api.example.test.crt` and `.key` are a lab-CA certificate for `api.example.test`. Write `/etc/nginx/conf.d/exam-front.conf`:
+
+        - an upstream group `exam_greeters` with the two, its state shared between workers;
+        - a server for `api.example.test` on port 443 that accepts gRPC over TLS with that certificate and passes to the group, in cleartext, every method of `helloworld.Greeter` and the `Check` method of `grpc.health.v1.Health`.
+
+        Reload.
+      setup: |
+        nlab grpc 2 > /dev/null
+        nlab well grpc1 > /dev/null; nlab well grpc2 > /dev/null
+        [ -s /home/learner/lab/certs/api.example.test.crt ] || nlab cert api.example.test > /dev/null
+        sudo rm -f /etc/nginx/conf.d/exam-front.conf
+        sudo nginx -s reload
+      hints:
+        - '`listen 443 ssl;`, `http2 on;`, and the two `ssl_certificate` lines.'
+        - '`upstream exam_greeters { zone exam_greeters 64k; server 127.0.0.1:50051; server 127.0.0.1:50052; }`'
+        - '`location /helloworld.Greeter/` and `location = /grpc.health.v1.Health/Check`, both with `grpc_pass grpc://exam_greeters;`.'
+      checks:
+        - name: a call over TLS through nginx
+          run: lab-grpc-client --timeout 5 --tls api.example.test:443 Ada 2>&1 | sed 's/grpc[12]$/grpcK/'
+          expect: 'Hello, Ada, from grpcK'
+          within: 30
+        - name: four calls reach both Greeters
+          run: |
+            for i in 1 2 3 4; do lab-grpc-client --timeout 5 --tls api.example.test:443 Ada 2>&1; done | sort -u
+          expect: |
+            Hello, Ada, from grpc1
+            Hello, Ada, from grpc2
+        - name: the health check over TLS
+          run: lab-grpc-client --timeout 5 --tls --health api.example.test:443 2>&1
+          expect: SERVING
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-front.conf > /dev/null <<'EOF'
+        upstream exam_greeters {
+            zone exam_greeters 64k;
+            server 127.0.0.1:50051;
+            server 127.0.0.1:50052;
+        }
+
+        server {
+            listen 443 ssl;
+            http2 on;
+            server_name api.example.test;
+            ssl_certificate     /home/learner/lab/certs/api.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/api.example.test.key;
+
+            location /helloworld.Greeter/ {
+                grpc_pass grpc://exam_greeters;
+            }
+            location = /grpc.health.v1.Health/Check {
+                grpc_pass grpc://exam_greeters;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-tls-back
+      title: A verified TLS back end
+      goal: |
+        `grpc1` runs on TLS on 127.0.0.1:50051, with a lab-CA certificate for `localhost`, `grpc.test`, 127.0.0.1 and `::1`; the setup has removed the stock server. Write `/etc/nginx/conf.d/exam-tls.conf`:
+
+        - an upstream group `exam_tls` with grpc1;
+        - a server for `shop.example.test` on port 80 that accepts gRPC in cleartext and passes the calls of `helloworld.Greeter` to the group over TLS, the certificate verified against the lab CA `/etc/nlab/ca/ca.crt` for the name `grpc.test`, which is also sent as SNI.
+
+        Reload.
+      setup: |
+        nlab grpc --tls 1 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/default.conf /etc/nginx/conf.d/exam-tls.conf
+        sudo nginx -s reload
+      hints:
+        - '`listen 80 default_server;` and `http2 on;` for gRPC in cleartext.'
+        - '`grpc_pass grpcs://exam_tls;`, `grpc_ssl_verify on;`, `grpc_ssl_trusted_certificate /etc/nlab/ca/ca.crt;`, `grpc_ssl_name grpc.test;`, `grpc_ssl_server_name on;`'
+      checks:
+        - name: calls through nginx reach the TLS Greeter
+          run: lab-grpc-client --timeout 5 shop.example.test:80 Ada 2>&1
+          expect: 'Hello, Ada, from grpc1'
+          within: 30
+        - name: the connection goes to the group over TLS
+          run: |
+            sudo nginx -T 2>/dev/null | grep -Eo '^[[:space:]]*grpc_pass[[:space:]]+[^;]+;' | sed 's/^[[:space:]]*//; s/[[:space:]]\{1,\}/ /g' | sort -u
+          expect: 'grpc_pass grpcs://exam_tls;'
+        - name: verified against the lab CA for grpc.test, sent as SNI
+          run: |
+            sudo nginx -T 2>/dev/null | grep -E '^[[:space:]]*grpc_ssl_(verify|trusted_certificate|name|server_name)[[:space:]]' | sed 's/^[[:space:]]*//; s/[[:space:]]\{1,\}/ /g' | sort -u
+          expect: |
+            grpc_ssl_name grpc.test;
+            grpc_ssl_server_name on;
+            grpc_ssl_trusted_certificate /etc/nlab/ca/ca.crt;
+            grpc_ssl_verify on;
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-tls.conf > /dev/null <<'EOF'
+        upstream exam_tls {
+            server 127.0.0.1:50051;
+        }
+
+        server {
+            listen 80 default_server;
+            http2 on;
+            server_name shop.example.test;
+
+            location /helloworld.Greeter/ {
+                grpc_pass grpcs://exam_tls;
+                grpc_ssl_verify on;
+                grpc_ssl_trusted_certificate /etc/nlab/ca/ca.crt;
+                grpc_ssl_name grpc.test;
+                grpc_ssl_server_name on;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-errors
+      title: Long calls, and errors in gRPC
+      goal: |
+        `grpc1` runs on 127.0.0.1:50051. The setup writes `/etc/nginx/conf.d/exam-errors.conf`: `api.example.test` on port 80 passes `helloworld.Greeter` calls to the group `exam_one` of grpc1, with a read timeout of 1 second, so a call that takes 3 seconds is cut off. Change it so that calls taking up to 5 seconds succeed, and so that when no Greeter is up nginx answers in gRPC: its 502, 503 and 504 as `grpc-status` 14 with the message `unavailable`, from a named location. Reload. The second check stops grpc1 and starts it again.
+      setup: |
+        nlab grpc 1 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/default.conf
+        sudo tee /etc/nginx/conf.d/exam-errors.conf > /dev/null <<'EOF'
+        upstream exam_one {
+            server 127.0.0.1:50051;
+        }
+
+        server {
+            listen 80 default_server;
+            http2 on;
+            server_name api.example.test;
+
+            location /helloworld.Greeter/ {
+                grpc_read_timeout 1s;
+                grpc_pass grpc://exam_one;
+            }
+        }
+        EOF
+        sudo nginx -s reload
+      hints:
+        - '`grpc_read_timeout 10s;`, or remove the line for the 60 s default.'
+        - '`error_page 502 503 504 = @grpc_unavailable;` in the server, and `location @grpc_unavailable { add_header grpc-status 14; add_header grpc-message unavailable; return 204; }`.'
+      checks:
+        - name: a 3-second call succeeds
+          run: lab-grpc-client --timeout 8 api.example.test:80 sleep:3 2>&1
+          expect: 'Hello, sleep:3, from grpc1'
+          within: 60
+        - name: with grpc1 stopped, nginx answers UNAVAILABLE with its message
+          run: |
+            nlab stop grpc1 > /dev/null
+            out=$(lab-grpc-client --timeout 5 api.example.test:80 x 2>&1)
+            nlab grpc 1 > /dev/null
+            echo "$out"
+          expect: 'status UNAVAILABLE (14): unavailable'
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-errors.conf > /dev/null <<'EOF'
+        upstream exam_one {
+            server 127.0.0.1:50051;
+        }
+
+        server {
+            listen 80 default_server;
+            http2 on;
+            server_name api.example.test;
+
+            error_page 502 503 504 = @grpc_unavailable;
+
+            location /helloworld.Greeter/ {
+                grpc_read_timeout 10s;
+                grpc_pass grpc://exam_one;
+            }
+            location @grpc_unavailable {
+                add_header grpc-status 14;
+                add_header grpc-message unavailable;
+                return 204;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

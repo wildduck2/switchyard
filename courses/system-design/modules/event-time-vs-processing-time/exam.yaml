@@ -1,0 +1,503 @@
+id: event-time-vs-processing-time-exam
+title: "[[event-time-vs-processing-time]] exam: Event time vs processing time"
+intro: |
+  This module's lessons pull apart the two clocks every event carries -- when it happened and when the
+  processor saw it -- build a heuristic watermark that decides how far event time has progressed, and
+  show that late data is guaranteed rather than exceptional. The practical part rebuilds those labs on
+  the node: window one fixed dataset by both clocks, fold a bounded-out-of-orderness watermark across
+  the arriving stream, and flag the late events and correct the window they belong to.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-two-clocks
+    question: 'A user taps buy at 12:00:03 on a phone in airplane mode; the phone reconnects and the consumer processes the event at 14:30:00. What are the event time and the processing time?'
+    options:
+      - text: 'Event time is 12:00:03 and processing time is 14:30:00: the event time is fixed at the source, the processing time is whatever the wall clock said when the processor saw it'
+        correct: true
+      - 'Event time is 14:30:00 and processing time is 12:00:03, because the processor assigns the earlier time to correct for the delay'
+      - 'Both are 12:00:03, because a correct system stamps the event once and never changes it'
+      - 'Both are 14:30:00, because the event does not exist from the system''s point of view until it is received'
+    explain: 'Event time is stamped at the origin and travels with the event unchanged. Processing time is read from the processor''s own wall clock at the moment of observation. The two-and-a-half-hour gap is the skew, and it exists precisely because the source was offline.'
+
+  - id: e-which-number
+    question: 'Windowing by processing time reports two events in the first five seconds, where windowing by event time reports five. An analyst asks which is correct for "how many events happened in the first five seconds."'
+    options:
+      - text: 'Five: that question is about the world, so it is an event-time question; the two correctly answers a different question -- how many the consumer happened to receive in a five-second slice of its own clock'
+        correct: true
+      - 'Two, because you can only count events you have actually received, so it is the only honest number'
+      - 'Five, and the two is simply a bug that a faster network would fix'
+      - 'Neither, because a count on a stream is never well defined'
+    explain: 'The analyst''s question is about the world, so the honest answer is five. The processing-time count of two is not wrong in general; it answers ingestion in a processing-time slice. The trap is using one to answer the other, and a faster network would not help a device that was offline.'
+
+  - id: e-skew-unbounded
+    question: 'Why is it dangerous to design a pipeline on the assumption that the skew between event time and processing time is small, say a few seconds?'
+    options:
+      - text: 'Skew is caused by queues, retries, backfills and offline sources, none bounded by a small constant: one buffered mobile device or one replay of last month''s data produces skew of hours or days'
+        correct: true
+      - 'Because skew is always exactly zero on a correctly configured system, so any non-zero value is a bug'
+      - 'Because a small skew makes processing-time and event-time windows identical, hiding real data bugs'
+      - 'Because skew grows without limit over time on every pipeline, so seconds today become hours tomorrow'
+    explain: 'The forces that create skew are not small-constant phenomena. A client in a tunnel buffers for the length of the tunnel; a backfill sets event time a month behind on purpose. A pipeline that assumes a few seconds silently misbuckets every event that exceeds the assumption.'
+
+  - id: e-proc-window-pipeline
+    question: 'You bucket events by the clock on the processor''s own wall. What question are you really answering?'
+    options:
+      - text: 'A question about your infrastructure -- how many events the consumer received in a slice of its own time -- not a question about when things happened in the world'
+        correct: true
+      - 'The same question as event-time windowing, only computed faster'
+      - 'A question about the world, because the wall clock is the most accurate clock available'
+      - 'Nothing meaningful, because processing-time windows are never correct'
+    explain: 'Processing-time windowing answers a question about your pipeline: the offline batch shows up as a spike at processing time 20 because that is when the system received it. That is a real fact about the system''s life, but it is not when the events happened.'
+
+  - id: e-when-proc-right
+    question: 'For which kind of question is processing time the correct clock to window by?'
+    options:
+      - text: 'Questions about the pipeline itself, such as how many events we ingested per second last hour, where seeing the offline batch as a spike at ingestion is the point'
+        correct: true
+      - 'Questions about the world, because processing time is more precise than event time'
+      - 'All questions, because event time cannot be trusted once the network reorders events'
+      - 'No questions; processing time is always the wrong clock to use'
+    explain: 'Processing time is the correct clock for questions that really are about your infrastructure -- ingestion rate, load, lag. The rule is not always-event-time; it is know which clock your question is about and window by that one.'
+
+  - id: e-proc-complete
+    question: 'Processing time has one genuine advantage that naive pipelines reach for. What is it?'
+    options:
+      - text: 'A processing-time window is complete the instant it passes, because no event can arrive with a processing time in the past'
+        correct: true
+      - 'A processing-time window never contains late data, because the skew is always zero'
+      - 'A processing-time window answers questions about the world without any correction'
+      - 'A processing-time window uses less memory, because it holds fewer events'
+    explain: 'When the wall clock reads 12:00:05, the processing-time window ending there is finished by definition. Event-time windows have no such luxury, because events belonging to a past span of event time can still arrive, which is exactly what the watermark exists to handle.'
+
+  - id: e-event-time-stable
+    question: 'What is true of the event-time windowing result that is not true of the processing-time result?'
+    options:
+      - text: 'The event-time result is a property of the data: it would be the same no matter when you ran the job, how fast the network was, or whether a device was offline'
+        correct: true
+      - 'The event-time result changes every run, while the processing-time result is fixed'
+      - 'The event-time result needs no clock, while the processing-time result needs two'
+      - 'The event-time result is always larger, because it counts late events twice'
+    explain: 'The event-time result is a property of the data and is stable across runs. The processing-time result is a property of this run on this infrastructure; run it again with the device online and you get a different shape.'
+
+  - id: e-offline-bucket
+    question: 'Windowing by processing time, the three offline-batch events (seen at processing time 20) land in a window starting at 20 that holds a count of three. What is odd about that window?'
+    options:
+      - text: 'It corresponds to nothing that happened in the world: the events actually occurred fifteen or more seconds earlier, and only the pipeline''s delay put them in a 20-to-25 bucket'
+        correct: true
+      - 'It is empty in reality, because three events cannot share one processing time'
+      - 'It is the only correct window, because it reflects the true event times'
+      - 'It double-counts, because each event also appears in its event-time window'
+    explain: 'The window starting at processing time 20 holds the offline batch, all dumped into a bucket more than fifteen seconds after they actually occurred. It is a window about the pipeline''s afternoon, not about the world.'
+
+  - id: e-wm-assert
+    question: 'What exactly does a watermark of value 5 assert?'
+    options:
+      - text: 'The processor believes it has now seen every event whose event time is at or below 5, so any window ending at or before 5 can be closed'
+        correct: true
+      - 'The processing-time clock has reached 5, so five seconds have elapsed since the job started'
+      - 'Exactly five events have been received so far and are ready to be windowed'
+      - 'No event with an event time above 5 will ever arrive, which the processor has verified'
+    explain: 'A watermark is a position in event time carrying a belief: everything up to that event time is assumed to have arrived. It says nothing about processing time or event count, and it is a belief, not a verified fact, because verifying it would require knowing no straggler is in flight.'
+
+  - id: e-wm-rule
+    question: 'The bounded-out-of-orderness rule computes the watermark how, and what is the single knob?'
+    options:
+      - text: 'W = (maximum event time seen so far) - B, where the bound B is the bet about how far out of order events can run, and the whole trade-off lives in B'
+        correct: true
+      - 'W = (current processing time) - B, so the mark tracks the wall clock minus a delay'
+      - 'W = (minimum event time not yet seen), so the mark sits at the earliest missing event'
+      - 'W = (number of events seen) / B, so the mark grows with throughput'
+    explain: 'The heuristic subtracts a bound from the maximum event time observed: once you have seen event time 7 with a bound of 2, you are willing to believe nothing below 5 is still coming. B is the only knob, and it trades completeness against latency.'
+
+  - id: e-wm-monotonic
+    question: 'Why is a heuristic watermark monotonic -- it only ever goes up?'
+    options:
+      - text: 'It is max-event-time-seen minus a fixed bound, and the running maximum never decreases, so the mark cannot go backward; un-believing that you passed a point in event time would be meaningless'
+        correct: true
+      - 'Because processing time only ever increases, and the watermark tracks processing time'
+      - 'Because the bound shrinks over time, pulling the mark steadily upward'
+      - 'It is not monotonic; a late event with a low event time pulls the mark back down'
+    explain: 'The watermark is the running maximum event time minus a fixed bound, and the running maximum never decreases, so the mark is monotonic by construction. A watermark that went backward would be meaningless: you cannot un-pass a point in event time.'
+
+  - id: e-wm-offline-noraise
+    question: 'The offline batch (event times 2, 3, 4) arrives last, at processing time 20. What does it do to the watermark, which by then sits at 7?'
+    options:
+      - text: 'Nothing: those event times are all below the running maximum of 9, so they do not raise the mark; they arrive on the wrong side of a watermark that already moved past them'
+        correct: true
+      - 'It pulls the watermark back down to 2, the lowest event time in the batch'
+      - 'It pushes the watermark up to 20, matching their processing time'
+      - 'It resets the watermark to its starting value so the window can be recomputed'
+    explain: 'The batch carries low event times, all below the running maximum, so it does not raise the mark. Arriving on the wrong side of a watermark that has already passed them is exactly the definition of late data.'
+
+  - id: e-wm-fires-wrong
+    question: 'Event-time window 0 covers event times 0 to 4 and closes when the watermark reaches 5. With bound 2, the watermark hits 5 when event time 7 is processed. What count does the window emit?'
+    options:
+      - text: 'Two -- only the events at event times 0 and 1, because 2, 3 and 4 are still on the offline device -- when the true count for that span is five'
+        correct: true
+      - 'Five, because the watermark waited for every event in the window before firing'
+      - 'Seven, the maximum event time seen when the window fired'
+      - 'Zero, because the window cannot fire while any of its events are missing'
+    explain: 'The watermark advanced past 5 on the strength of seeing event time 7, and the bound of 2 was too small a bet for a device offline for eighteen seconds. The window fires with two of its five events. That is the watermark doing its job, not a bug.'
+
+  - id: e-wm-tradeoff
+    question: 'Why can you not choose a watermark bound that gives both low latency and complete results?'
+    options:
+      - text: 'Completeness and latency are in direct tension: waiting longer before closing a window catches more late events but delays every result, including those with nothing late in them'
+        correct: true
+      - 'Because the bound must always equal the network round-trip time, fixed by the hardware'
+      - 'Because a watermark can only move in whole-second steps, so fine tuning is impossible'
+      - 'Because low latency needs processing time and completeness needs event time, and only one clock can be used'
+    explain: 'A small bound closes windows fast but misses stragglers; a large bound waits for stragglers but delays every result by the full bound. The two pull in opposite directions, so real systems pick a bound for the common case and add allowed lateness or side outputs for the rest.'
+
+  - id: e-wm-like-timeout
+    question: 'The lesson compares a watermark to a timeout. What is the shared reason both are guesses rather than measurements?'
+    options:
+      - text: 'You cannot distinguish a message that is merely slow from one that will never arrive, so any rule for declaring "we are done waiting" -- for a reply or for a span of event time -- is a heuristic'
+        correct: true
+      - 'Both are configured in milliseconds, and millisecond precision is never exact on real hardware'
+      - 'Both are set by a human, and anything a human sets is a guess'
+      - 'Both can be eliminated entirely by a faster network, which removes the need to guess'
+    explain: 'A timeout declares a node dead because silence could mean dead or merely slow. A watermark declares a span complete because a missing event could be gone or still in flight. The same impossibility -- telling slow from never -- forces both into tunable guesses.'
+
+  - id: e-wm-absent-source
+    question: 'Why does no finite bound built from observed event times catch a device that was simply offline?'
+    options:
+      - text: 'The offline device produced no events to raise the maximum while it was gone, so the mark climbed on other events; a larger bound buys ordinary jitter but cannot wait on a source that emitted nothing'
+        correct: true
+      - 'Because a larger bound would catch it, so the lesson simply used too small a value'
+      - 'Because the bound is measured in processing time, which the device cannot affect'
+      - 'Because the watermark ignores any event whose event time is below the current mark'
+    explain: 'The watermark is driven by the maximum event time seen. An absent source raises nothing, so no finite bound built from observed event times holds the window open for it. That is the honest limit of a heuristic watermark, and why late-data handling exists.'
+
+  - id: e-late-def
+    question: 'Which event is late?'
+    options:
+      - text: 'One that arrives with an event time at or below the current watermark: the mark already claimed everything up to there was complete, and here is a contradiction arriving after the fact'
+        correct: true
+      - 'Any event whose processing time is more than a few seconds after its event time'
+      - 'An event that arrives after the job''s wall-clock deadline for the day'
+      - 'The last event in each window, which by definition arrives latest'
+    explain: 'Lateness is defined against the watermark, not against raw skew. An event with a large skew can still be on time if it arrives before the watermark passes its event time. It is late precisely when the watermark has already moved past it.'
+
+  - id: e-late-certain
+    question: 'Why is late data a certainty rather than an edge case you might avoid with careful engineering?'
+    options:
+      - text: 'The watermark must be finite (you cannot wait forever) while real sources can be slower than any finite bound (a device offline longer than any B), so some events are guaranteed to land behind the mark'
+        correct: true
+      - 'Because clocks on different machines drift, and drift always produces late events'
+      - 'Because TCP reorders packets, so events always arrive out of order by at least one position'
+      - 'It is not a certainty; a correctly tuned bound eliminates late data entirely'
+    explain: 'The two commitments that make late data unavoidable are ones you already accepted: the watermark is finite, and a source can be delayed longer than any finite bound. A finite bound meeting an unbounded possible delay guarantees some events arrive behind the mark.'
+
+  - id: e-late-choices
+    question: 'Once an event is flagged late, what are the three honest options for handling it?'
+    options:
+      - text: 'Drop it; keep the window open for a bounded grace period and re-emit a corrected result (allowed lateness); or divert it to a side output for out-of-band handling'
+        correct: true
+      - 'Retry it, discard it, or crash the job to force a replay from the source'
+      - 'Always fold it in, always drop it, or always restart the window'
+      - 'Move it to the next window, average it away, or ignore it silently'
+    explain: 'The three choices are drop, allowed lateness with re-emission, and a side output. They are not ranked; each is correct for some workloads and wrong for others, and they are the same completeness-versus-cost trade the watermark bound was, pushed one level out.'
+
+  - id: e-late-drop-count
+    question: 'Your pipeline drops late events after the window fires. What discipline does the lesson insist on, and why?'
+    options:
+      - text: 'Count the drops, because dropping is silent: without a count you cannot tell a 0.1% late rate from a 40% one, and a bulk-offline source can make the dropped fraction enormous with no error raised'
+        correct: true
+      - 'Alert on every drop, because any late event means the watermark bound is misconfigured'
+      - 'Re-run the whole job nightly, because dropped events corrupt the state'
+      - 'Nothing special, because a dropped event is gone and cannot be accounted for'
+    explain: 'Dropping is often the right choice when a small, bounded fraction does not matter, but it is silent. If you do not count what you dropped, a source going offline in bulk makes the dropped fraction enormous without any error ever being raised. If you drop, count the drops.'
+
+  - id: e-late-revisable
+    question: 'You choose allowed lateness for a window. It emits a count of two on time, then re-emits five when the stragglers arrive. What must be true downstream for this to be correct?'
+    options:
+      - text: 'Every consumer and sink must treat the result as revisable -- the five supersedes the two -- rather than treating the first emission as final or summing the panes into seven'
+        correct: true
+      - 'Downstream must ignore all but the first emission, since the on-time pane is authoritative'
+      - 'Downstream must sum the panes, so the window''s total becomes seven'
+      - 'Nothing special is required; allowed lateness is transparent to consumers'
+    explain: 'The late pane replaces the earlier answer, it does not add to it, so the correct total is five, not seven. A sink that wrote two as final and cannot update it is permanently wrong, and one that sums the panes is wrong the other way.'
+
+  - id: e-late-match-strategy
+    question: 'A live dashboard of approximate traffic must stay low-latency, while monthly billing must not lose a single event. Which strategy fits each?'
+    options:
+      - text: 'The dashboard can drop late events (counting the drops); billing needs allowed lateness or a side output so late events are folded in or reconciled rather than lost'
+        correct: true
+      - 'Both should drop, because one consistent policy is simpler to reason about'
+      - 'Both should use allowed lateness, because re-emitting corrected results is the safest default'
+      - 'The dashboard should use a side output and billing should drop, since billing tolerates small errors'
+    explain: 'The choice follows the cost of being wrong. A dashboard that is a few percent low for a moment is fine, so dropping is acceptable. Billing cannot lose events, so it needs allowed lateness or a side output. Matching the strategy to the tolerance is the whole skill.'
+
+  - id: e-late-which-three
+    question: 'Reproducing the ten-event dataset with a bound of 2, which events are flagged late, and why those?'
+    options:
+      - text: 'The three from the offline device (event times 2, 3, 4, arriving at processing time 20), because by then the watermark had climbed to 7 and all three are at or below it'
+        correct: true
+      - 'The first two events, because they arrived before the watermark had warmed up'
+      - 'All ten, because the bound of 2 is too small for any of them'
+      - 'None, because the dataset arrives in roughly increasing event-time order'
+    explain: 'Every normal event is on time, because as each arrives the watermark is still below its event time. The offline batch arrives at processing time 20 with the watermark at 7, and its event times 2, 3 and 4 are all at or below 7, so all three are late.'
+
+  - id: e-late-correct
+    question: 'Allowed lateness folds the three stragglers into window 0, which had fired an on-time pane of two. What is the corrected count, and what does it mean?'
+    options:
+      - text: 'Five -- every event with event time in 0 to 4 -- which is the complete count; a consumer that understands refinement now has the right number, while one that kept only the first pane is permanently short by three'
+        correct: true
+      - 'Seven, the on-time two plus the five complete events summed together'
+      - 'Three, just the stragglers, replacing the on-time pane entirely'
+      - 'Two, because once a window fires its count cannot change'
+    explain: 'The complete count for window 0 is five. The on-time pane reported two; after allowed lateness folds in the three stragglers the late pane reports five. The window''s answer moved from two to five, which only helps a consumer that treats emissions as revisable.'
+
+  - id: e-cmd-mkdir-late
+    kind: command
+    question: 'Make the lab directory the late-data lesson works in, creating any missing parents.'
+    accept:
+      - mkdir -p ~/lab/event-time/late
+    pattern: '^mkdir -p ~/lab/event-time/late$'
+    explain: 'mkdir -p creates the whole path and is a no-op if it already exists, which is why the lessons use it to set up a working directory idempotently.'
+
+  - id: e-cmd-cat-events
+    kind: command
+    question: 'Print the tab-separated event dataset events.tsv, event time in the first column and processing time in the second.'
+    accept:
+      - cat events.tsv
+    pattern: '^cat events\.tsv$'
+    explain: 'Reading events.tsv shows the two clocks side by side: the event at event time 2 was not seen until processing time 20, and so on.'
+
+  - id: e-cmd-window-event
+    kind: command
+    question: 'Window the stream by event time (the first column) into five-second tumbling windows and print each window as window_start|count, sorted by window start.'
+    accept:
+      - |-
+        awk -F'\t' '{w=int($1/5)*5; c[w]++} END{for(w in c) print w"|"c[w]}' events.tsv | sort -n
+    pattern: |-
+      ^awk -F'\\t' '\{w=int\(\$1/5\)\*5; c\[w\]\+\+\} END\{for\(w in c\) print w"\|"c\[w\]\}' events\.tsv \| sort -n$
+    explain: 'int($1/5)*5 buckets each event time into its five-second window start, and the array counts per window. Grouping on the first column gives the world''s answer: five events in each of two windows.'
+
+  - id: e-cmd-complete-win0
+    kind: command
+    question: 'Count the complete set of events belonging to event-time window 0, those with an event time from 0 up to but not including 5.'
+    accept:
+      - |-
+        awk -F'\t' '$1>=0 && $1<5' events.tsv | wc -l
+    pattern: |-
+      ^awk -F'\\t' '\$1>=0 && \$1<5' events\.tsv \| wc -l$
+    explain: 'This is the true count for window 0 regardless of arrival: five events whose event time falls in the span 0 to 4, which is what allowed lateness corrects the on-time pane up to.'
+
+  - id: e-cmd-count-late
+    kind: command
+    question: 'Count how many events were flagged late, one per line in late.txt.'
+    accept:
+      - wc -l < late.txt
+      - wc -l late.txt
+    pattern: '^wc -l (< )?late\.txt$'
+    explain: 'late.txt holds one line per event that arrived behind the watermark, so its line count is the number of late events: three, the offline batch.'
+
+  - id: e-cmd-cat-wm
+    kind: command
+    question: 'Print the watermark trajectory, one processing_time|watermark line per arrival, from wm.txt.'
+    accept:
+      - cat wm.txt
+    pattern: '^cat wm\.txt$'
+    explain: 'wm.txt records the mark after each arriving event, climbing monotonically and plateauing at 7 once the offline batch, which carries low event times, fails to raise it.'
+
+  - id: e-cmd-cat-fire
+    kind: command
+    question: 'Print fire.txt, the one line describing when event-time window 0 fires and the count it saw.'
+    accept:
+      - cat fire.txt
+    pattern: '^cat fire\.txt$'
+    explain: 'fire.txt is window|watermark|count for window 0: it fires at watermark 5 having seen only two of its five events, which is the whole point of the watermark lab.'
+
+  - id: e-cmd-cat-byevent
+    kind: command
+    question: 'Print by_event.txt, the dataset windowed by event time.'
+    accept:
+      - cat by_event.txt
+    pattern: '^cat by_event\.txt$'
+    explain: 'by_event.txt holds the world''s answer, five events in each of two windows, which is stable no matter when the job runs.'
+
+  - id: e-cmd-cat-byproc
+    kind: command
+    question: 'Print by_proc.txt, the same dataset windowed by processing time.'
+    accept:
+      - cat by_proc.txt
+    pattern: '^cat by_proc\.txt$'
+    explain: 'by_proc.txt holds the pipeline''s answer, the same ten events scattered across four buckets because the skew shoved the offline batch into a window that matches nothing in the world.'
+
+  - id: e-cmd-cat-correct
+    kind: command
+    question: 'Print correct.txt, the two-line record of the window-0 correction under allowed lateness.'
+    accept:
+      - cat correct.txt
+    pattern: '^cat correct\.txt$'
+    explain: 'correct.txt holds ontime|2 and final|5: the on-time pane saw two events, and folding the three stragglers back in brings the window to its complete count of five.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's own labs on the node with the same awk and shell the lessons
+    use. The dataset is fixed, so the checks assert the exact invariant the lab shows rather than a value
+    that drifts with the machine.
+  tasks:
+    - id: p-two-clocks
+      title: "Window one dataset by both clocks"
+      goal: |
+        Work in `/home/learner/lab/exam-et-diverge`. The setup has written `events.tsv`: ten events, one
+        tab-separated line each, event time in the first column and the time the processor saw it in the
+        second. Three events -- the ones at event times 2, 3 and 4 -- came from an offline device and were
+        not seen until processing time 20.
+
+        Window the data two ways with five-second tumbling windows and write two files:
+
+        1. `by_event.txt`: one line per non-empty window as `window_start|count`, bucketed by the
+           event-time column, sorted by window start ascending.
+        2. `by_proc.txt`: the same, bucketed by the processing-time column.
+
+        A five-second tumbling window puts a time `t` in the window whose start is `int(t/5)*5`, so event
+        times 0 through 4 share window 0 and 5 through 9 share window 5. The two files must disagree,
+        because the skew moves the offline batch into a different bucket.
+      folder: /home/learner/lab/exam-et-diverge
+      hints:
+        - "Bucket a time into its window start with int(t/5)*5 in awk; accumulate counts in an array keyed by the window start."
+        - "Use the first column for by_event.txt and the second column for by_proc.txt; everything else about the two commands is identical."
+        - "Pipe the awk output through sort -n so the window starts come out in order, then redirect to the file."
+      setup: |
+        mkdir -p /home/learner/lab/exam-et-diverge
+        cd /home/learner/lab/exam-et-diverge
+        rm -f by_event.txt by_proc.txt
+        printf '0\t1\n1\t2\n2\t20\n3\t20\n4\t20\n5\t6\n6\t7\n7\t8\n8\t9\n9\t10\n' > events.tsv
+      checks:
+        - name: "by event time, the world splits evenly into two windows"
+          run: cd /home/learner/lab/exam-et-diverge && [ -s by_event.txt ] && cat by_event.txt
+          expect: |
+            0|5
+            5|5
+        - name: "by processing time, the same events land in four different buckets"
+          run: cd /home/learner/lab/exam-et-diverge && [ -s by_proc.txt ] && cat by_proc.txt
+          expect: |
+            0|2
+            5|4
+            10|1
+            20|3
+        - name: "the two clocks disagree about window 0"
+          run: cd /home/learner/lab/exam-et-diverge && e=$(awk -F'|' '$1==0{print $2}' by_event.txt) && p=$(awk -F'|' '$1==0{print $2}' by_proc.txt) && test "$e" != "$p" && echo "DIVERGE $e vs $p"
+          expect: "DIVERGE 5 vs 2"
+      solution: |
+        cd /home/learner/lab/exam-et-diverge
+        awk -F'\t' '{w=int($1/5)*5; c[w]++} END{for(w in c) print w"|"c[w]}' events.tsv | sort -n > by_event.txt
+        awk -F'\t' '{w=int($2/5)*5; c[w]++} END{for(w in c) print w"|"c[w]}' events.tsv | sort -n > by_proc.txt
+
+    - id: p-watermark
+      title: "Fold a heuristic watermark across a stream"
+      goal: |
+        Work in `/home/learner/lab/exam-et-watermark`. The setup has written `events.tsv`: ten events,
+        tab-separated, event time first and processing time second. The events at event times 2, 3 and 4
+        arrive late, at processing time 20.
+
+        Build the bounded-out-of-orderness watermark with a bound of 2 and prove when window 0 closes.
+        Write two files:
+
+        1. `wm.txt`: process the events in processing-time order and emit one line per event as
+           `processing_time|watermark`, where the watermark after each event is `(max event time seen so
+           far) - 2`.
+        2. `fire.txt`: one line, `window|watermark|count`, for event-time window 0 (event times 0 to 4):
+           the window start `0`, the watermark value the instant it first reaches 5, and how many of that
+           window's events the processor has actually seen at that instant (event time below 5 and
+           processing time at or before the one when the watermark hit 5).
+
+        The watermark is monotonic because the running maximum never decreases; the late batch carries
+        low event times, so it does not raise the mark.
+      folder: /home/learner/lab/exam-et-watermark
+      hints:
+        - "Sort into arrival order with sort -t<tab> -k2,2n -k1,1n; the tab for -t comes from printf '\\t'."
+        - "Fold with awk: keep a running max m, and after each line print the processing time, a pipe, and m minus the bound."
+        - "Window 0 fires when the watermark first reaches 5, which happens at processing time 8; count the window-0 events (event time below 5) whose processing time is 8 or less."
+      setup: |
+        mkdir -p /home/learner/lab/exam-et-watermark
+        cd /home/learner/lab/exam-et-watermark
+        rm -f wm.txt fire.txt
+        printf '0\t1\n1\t2\n2\t20\n3\t20\n4\t20\n5\t6\n6\t7\n7\t8\n8\t9\n9\t10\n' > events.tsv
+      checks:
+        - name: "the watermark trajectory climbs monotonically and plateaus at 7"
+          run: cd /home/learner/lab/exam-et-watermark && [ -s wm.txt ] && cat wm.txt
+          expect: |
+            1|-2
+            2|-1
+            6|3
+            7|4
+            8|5
+            9|6
+            10|7
+            20|7
+            20|7
+            20|7
+        - name: "window 0 fires at watermark 5 having seen only two of its five events"
+          run: cd /home/learner/lab/exam-et-watermark && [ -s fire.txt ] && cat fire.txt
+          expect: "0|5|2"
+      solution: |
+        cd /home/learner/lab/exam-et-watermark
+        TAB=$(printf '\t')
+        sort -t"$TAB" -k2,2n -k1,1n events.tsv | awk -F'\t' -v B=2 '{ if($1>m) m=$1; print $2"|"(m-B) }' > wm.txt
+        sort -t"$TAB" -k2,2n -k1,1n events.tsv | awk -F'\t' -v B=2 '
+              { if($1>m) m=$1; wm=m-B;
+                if($1<5 && $2<=8) seen++;
+                if(wm>=5 && !done){ print "0|"wm"|"seen; done=1 } }' > fire.txt
+
+    - id: p-late-data
+      title: "Flag the late events and correct the window"
+      goal: |
+        Work in `/home/learner/lab/exam-et-late`. The setup has written `events.tsv`: ten events,
+        tab-separated, event time first and processing time second, with the events at event times 2, 3
+        and 4 arriving late at processing time 20.
+
+        Carry the bounded-out-of-orderness watermark with a bound of 2 and handle the late data. Write
+        three files:
+
+        1. `late.txt`: one line per late event as `event_time|processing_time`, sorted by event time. An
+           event is late if its event time is at or below the watermark computed from the events that
+           arrived before it, where the watermark is `(max event time seen so far) - 2`.
+        2. `count_late.txt`: one line, the number of late events.
+        3. `correct.txt`: two lines showing the correction for event-time window 0 (event times 0 to 4):
+           `ontime|<count>` where the count is the window's events that were not late, and
+           `final|<count>` where the count is all of the window's events after allowed lateness folds the
+           stragglers back in.
+
+        Process the events in processing-time order, and compare each event's event time against the
+        watermark built from the events before it, not including itself.
+      folder: /home/learner/lab/exam-et-late
+      hints:
+        - "Sort into arrival order with sort -t<tab> -k2,2n -k1,1n, then fold in awk with a running max m initialised below any event time."
+        - "For each line compute the watermark as m minus the bound using the previous m, test whether the event time is at or below it, and only then update m."
+        - "The complete count for window 0 is the events with event time in 0..4; the on-time count is that total minus the late events that fall in the window."
+      setup: |
+        mkdir -p /home/learner/lab/exam-et-late
+        cd /home/learner/lab/exam-et-late
+        rm -f late.txt count_late.txt correct.txt
+        printf '0\t1\n1\t2\n2\t20\n3\t20\n4\t20\n5\t6\n6\t7\n7\t8\n8\t9\n9\t10\n' > events.tsv
+      checks:
+        - name: "the three offline-batch events are flagged late, in event-time order"
+          run: cd /home/learner/lab/exam-et-late && [ -s late.txt ] && cat late.txt
+          expect: |
+            2|20
+            3|20
+            4|20
+        - name: "exactly three events arrived behind the watermark"
+          run: cd /home/learner/lab/exam-et-late && [ -s count_late.txt ] && cat count_late.txt
+          expect: "3"
+        - name: "allowed lateness corrects window 0 from its on-time pane of two to the complete five"
+          run: cd /home/learner/lab/exam-et-late && [ -s correct.txt ] && cat correct.txt
+          expect: |
+            ontime|2
+            final|5
+      solution: |
+        cd /home/learner/lab/exam-et-late
+        TAB=$(printf '\t')
+        sort -t"$TAB" -k2,2n -k1,1n events.tsv \
+          | awk -F'\t' -v B=2 'BEGIN{m=-1000000} { wm=m-B; if($1<=wm) print $1"|"$2; if($1>m) m=$1 }' > late.txt
+        wc -l < late.txt | tr -d ' ' > count_late.txt
+        FINAL=$(awk -F'\t' '$1>=0 && $1<5' events.tsv | wc -l | tr -d ' ')
+        LATEWIN=$(awk -F'|' '$1>=0 && $1<5' late.txt | wc -l | tr -d ' ')
+        printf 'ontime|%s\nfinal|%s\n' "$((FINAL-LATEWIN))" "$FINAL" > correct.txt

@@ -1,0 +1,1128 @@
+id: build-a-tiny-lsm-exam
+title: "[[build-a-tiny-lsm]] exam: Build a tiny LSM store"
+intro: |
+  This module's lessons build a log-structured key-value store in Rust, piece by piece: a memtable
+  fronted by a write-ahead log that is fsynced before a write is acknowledged, immutable sorted
+  SSTables flushed to disk, a compaction that merges tables and drops tombstones, and a newest-first
+  read across every level. The practical part rebuilds three of those pieces -- make a write survive a
+  restart, read a key back from a flushed table in its three states, and return the latest value across
+  levels so a newer tombstone shadows an older value.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-log-first
+    question: 'Why does the engine append to the WAL and fsync it before inserting into the memtable, rather than after?'
+    options:
+      - text: 'A crash after the memtable insert but before a later log append would lose a write, and if that write was already acknowledged, that is data loss the engine promised would never happen'
+        correct: true
+      - 'The memtable insert is slower than the log append, so doing the log first hides the latency'
+      - 'The BTreeMap cannot be written to until the log file handle is open and synced'
+      - 'fsync clears the memtable, so it has to run before the insert or the write would be erased'
+    explain: 'Durability is defined relative to the acknowledgement: once the caller is told a write succeeded, a crash must not lose it. Logging first and fsyncing makes "it is on disk" true before the write is visible or acknowledged, so the worst a crash can do is leave an unacknowledged write the caller will retry.'
+
+  - id: e-memtable-sorted
+    question: 'What are the two components of the LSM write path, and why is the in-memory one a sorted map?'
+    options:
+      - text: 'A memtable, a sorted in-memory table of recent writes, and a write-ahead log, an append-only file written before each write reaches memory; the memtable is sorted because the flush and the merges later hand out keys in order'
+        correct: true
+      - 'A hash index and a B-tree, kept in sync on every write'
+      - 'A read cache and a write buffer, both unsorted, flushed on a timer'
+      - 'A Bloom filter and a sparse index, which together replace the need for a log'
+    explain: 'The memtable is a BTreeMap so the flush is just an in-order walk with no sort at flush time, and so the whole design can hand out keys in order for merges. The WAL is the memtable''s insurance policy: memory does not survive a crash, the append-only log does.'
+
+  - id: e-tombstone
+    question: 'Why is a delete recorded as a tombstone (value None) in the memtable rather than by removing the key from the map?'
+    options:
+      - text: 'An older value for the key may live in a table on disk; the tombstone is the newer record that the key is gone, and it has to outrank that older value on a read'
+        correct: true
+      - 'Removing a key from a BTreeMap is an O(n) operation, so a tombstone is faster'
+      - 'The WAL cannot represent a removal, only an insertion, so a tombstone is a workaround'
+      - 'A tombstone lets the memtable skip the fsync, because a delete is not durable anyway'
+    explain: 'An LSM store keeps old data in immutable tables and layers newer data on top. If a delete just dropped the key from the memtable, a read that missed the memtable would find the stale value still in a table below. The tombstone is a positive "deleted" record a newest-first read meets before the old value.'
+
+  - id: e-fsync-cost
+    question: 'Calling sync_all() after every single write is correct but caps throughput at the disk''s fsync rate. What is the standard way to keep the durability and raise the throughput?'
+    options:
+      - text: 'Group commit: batch many pending writes and fsync them together, so concurrent writers share one disk flush'
+        correct: true
+      - 'Drop the fsync and rely on the OS page cache to flush eventually'
+      - 'Write to the memtable first and skip the log for small values'
+      - 'Use a larger BTreeMap so fewer writes reach the disk'
+    explain: 'One fsync per write makes the disk''s flush latency the ceiling on throughput. Group commit amortises it: writers that arrive close together are appended and flushed in a single fsync. Dropping the fsync raises throughput by giving up the durability promise -- a different system, not a faster one.'
+
+  - id: e-wal-promise
+    question: 'What does the WAL promise, and what does it not?'
+    options:
+      - text: 'It promises an acknowledged write is recoverable after a crash, because it was on disk first; it does not cover an unacknowledged write, a disk that lies about fsync, or the unbounded growth of the log itself'
+        correct: true
+      - 'It promises every write ever attempted survives, acknowledged or not'
+      - 'It promises the memtable never has to be flushed, since the log is enough'
+      - 'It promises a lying disk is detected and corrected in software'
+    explain: 'The promise is specific: logged-and-fsynced-before-acknowledged means an acknowledged write survives. An unacknowledged write may or may not be in the log and the caller must retry. A drive that fakes fsync is a hardware problem, and a log that only grows needs the flush-and-free the next lesson adds.'
+
+  - id: e-append-not-random
+    question: 'How does an LSM store''s write path differ from a B-tree''s, and why is that the point?'
+    options:
+      - text: 'A B-tree updates in place -- a random write to the page a key lives on; an LSM store turns every write into an append to the end of a file, which disks do far faster, and defers the sorting and merging off the write path'
+        correct: true
+      - 'An LSM store writes to many random pages at once, so it parallelises the random writes'
+      - 'A B-tree appends and an LSM store overwrites; they simply swapped names'
+      - 'Both do random writes; the only difference is that the LSM store compresses them'
+    explain: 'The B-tree''s in-place update is a scattered overwrite, which is why it is read-optimised and pays on writes. The LSM store refuses random writes on the hot path: a write is an append plus an in-memory insert, and the sorting that makes reads possible is pushed off to flush and compaction later.'
+
+  - id: e-sstable-props
+    question: 'An SSTable has three defining properties. Which set is it?'
+    options:
+      - text: 'Sorted by key, immutable once written, and self-contained -- a read needs only the file, not the log or the memtable that produced it'
+        correct: true
+      - 'Hashed by key, mutable in place, and dependent on the live memtable'
+      - 'Sorted by insertion time, append-only, and shared between tables'
+      - 'Compressed, encrypted, and indexed by a mandatory Bloom filter'
+    explain: 'Sorted, because the memtable was already a sorted map, so the flush is an in-order walk. Immutable, so it is safe to read lock-free, cache, and copy for a backup. Self-contained, so the file holds its keys and values in full. Everything later -- reads, compaction -- depends on these three.'
+
+  - id: e-immutable-write
+    question: 'An SSTable is immutable. What does a write to a key that already has a value in an existing SSTable do?'
+    options:
+      - text: 'Nothing to that file -- the write lands in the memtable and later in a newer SSTable on top, so the old value is shadowed, not edited'
+        correct: true
+      - 'It opens the existing SSTable and overwrites the value in place'
+      - 'It is rejected, because an SSTable cannot hold two values for a key'
+      - 'It rewrites the whole SSTable with the new value substituted in'
+    explain: 'Immutability is the point: a newer write never edits an old file, it goes to the memtable and eventually a newer SSTable. A read takes the newest table''s answer, so the old value is shadowed. This is what makes a table safe to read lock-free and copy for a backup, and why only compaction ever reclaims the shadowed value''s space.'
+
+  - id: e-early-stop
+    question: 'Why can a read of a single SSTable stop scanning the moment it sees a key greater than the one it wants?'
+    options:
+      - text: 'The file is written in ascending key order, so once the scan passes where the key would be, every remaining line is larger and the key cannot appear later'
+        correct: true
+      - 'The Bloom filter guarantees the key is absent after that point'
+      - 'SSTables are deduplicated, so a larger key means the value was already seen'
+      - 'The scan stops to avoid reading a tombstone that would shadow the value'
+    explain: 'Sortedness is what the early stop rests on. In an ascending file, a key larger than the target means the target was absent up to that point and cannot be present after it, so the read returns absent immediately. A production table binary-searches a sparse index instead of scanning, but the early stop is the same idea on a linear scan.'
+
+  - id: e-three-state
+    question: 'SSTable::get returns Option<Option<String>>. Why not a plain Option<String>?'
+    options:
+      - text: 'A table has three answers: the key is absent from this table (None), the table says the key was deleted (Some(None), a tombstone), or the table holds a value (Some(Some(v))) -- and a read across levels needs to tell absent from deleted'
+        correct: true
+      - 'The outer Option is for I/O errors and the inner for the value'
+      - 'Rust requires nested Options for any value read from disk'
+      - 'The inner Option is always Some; the outer is a historical artifact'
+    explain: 'If get collapsed absent and deleted into one None, a read that missed the memtable and found a tombstone in a newer table would not know to stop -- it would fall through to an older table and return the stale value the delete was meant to hide. Keeping absent apart from tombstone is what lets a newer delete win.'
+
+  - id: e-sparse-bloom
+    question: 'A real SSTable adds a sparse index and a Bloom filter on top of the honest scan. What does each one save?'
+    options:
+      - text: 'The sparse index stores every Nth key and its offset so a read binary-searches and scans one block instead of the whole file; the Bloom filter answers "definitely not here" so a read can skip a file entirely on a negative lookup'
+        correct: true
+      - 'The sparse index compresses the file; the Bloom filter encrypts the keys'
+      - 'Both store the full key set in memory so no disk read is ever needed'
+      - 'The sparse index caches values; the Bloom filter caches tombstones'
+    explain: 'The sparse index turns a read from scanning the file into a binary search plus a one-block scan. The Bloom filter never says "no" wrongly, so a read skips a file on a "no" without opening it, which on a store of many tables is the difference between touching every file and touching one or two.'
+
+  - id: e-flush-buys
+    question: 'What does flushing the memtable to an SSTable buy, and what does it let the engine free?'
+    options:
+      - text: 'It lets the store hold more than fits in memory -- after a flush the memtable is empty, the old log is gone, and the data lives in an immutable file the OS pages in and out as reads need it'
+        correct: true
+      - 'It makes every read faster by keeping the whole dataset resident in RAM'
+      - 'It removes the need for a Bloom filter, since one file holds everything'
+      - 'It compresses the WAL so the log can grow without bound'
+    explain: 'The memtable and log only grow, and memory is finite. Flushing writes the memtable out to a sorted file and frees the log it covered, so only the memtable and the hot pages of the SSTables need be resident. That is the move that turns the write path into a storage engine that outgrows memory.'
+
+  - id: e-compaction-why
+    question: 'If an LSM store never compacted, which two quantities would grow without bound?'
+    options:
+      - text: 'The bytes on disk holding shadowed and deleted values, and the number of SSTables a read must consult'
+        correct: true
+      - 'The size of the memtable and the length of the write-ahead log'
+      - 'The depth of the B-tree and the height of its index'
+      - 'The number of bits in the Bloom filter and the width of the sparse index'
+    explain: 'Every flush adds a table and nothing removes the old values and tombstones that newer tables shadow, so disk space holding dead records grows (space amplification) and the number of tables a read may check grows (read amplification). The memtable and log are bounded precisely because flushing resets them.'
+
+  - id: e-merge-newest
+    question: 'In a compaction, how does the merge decide which value for a key survives?'
+    options:
+      - text: 'The value from the newest input table wins; feeding the tables oldest-first and letting each later table overwrite the earlier one in a map leaves the newest, including when the newest record is a tombstone'
+        correct: true
+      - 'The value with the longest byte length wins, as a tie-breaker'
+      - 'The value from the oldest table wins, to preserve history'
+      - 'The merge keeps every value for the key and lets the reader choose'
+    explain: 'The merge is a k-way merge of sorted inputs, and the rule is newest-wins per key. Oldest-first insertion into a BTreeMap makes a later table''s record overwrite an earlier one, so the surviving value is the newest -- which is also how a key whose newest record is a tombstone ends up deleted.'
+
+  - id: e-tombstone-drop
+    question: 'Our compact drops tombstones. When is dropping a tombstone during a merge actually safe?'
+    options:
+      - text: 'Only in a full compaction that merges every table which could hold the key, so there is no older value left below for the deleted key to shadow'
+        correct: true
+      - 'Always -- a tombstone has served its purpose once the delete is in the log'
+      - 'Only when the key being deleted has never been read'
+      - 'Never -- tombstones must be kept forever to stay correct'
+    explain: 'A tombstone stops a read from falling through to an older value. If a partial compaction drops the tombstone but leaves an older table underneath holding the key''s old value, a later read finds that value and the delete is undone. Dropping is safe only when the merge includes everything below, which is why real engines purge tombstones only at the bottom level.'
+
+  - id: e-amplification
+    question: 'Compaction changes all three amplifications. Which way does each move as you compact more aggressively?'
+    options:
+      - text: 'Write amplification rises; read and space amplification fall'
+        correct: true
+      - 'All three fall, which is why compaction is free'
+      - 'Write amplification falls; read and space amplification rise'
+      - 'Only space amplification changes; the other two are fixed by the schema'
+    explain: 'Compaction rewrites data already on disk, so each round adds to how many times a byte has been written -- write amplification goes up. In return it reduces the tables a read consults (read down) and reclaims space held by shadowed values and tombstones (space down). Spending the one pure-overhead cost to buy down the other two is the LSM bargain.'
+
+  - id: e-strategies
+    question: 'How do size-tiered and levelled compaction differ in where they set the amplification dial?'
+    options:
+      - text: 'Size-tiered merges tables of similar size and keeps write amplification low while tolerating higher read and space amplification; levelled keeps each level non-overlapping and sorted, driving read and space amplification down at the cost of more rewriting'
+        correct: true
+      - 'Size-tiered compacts on a timer; levelled compacts only on shutdown'
+      - 'Levelled never rewrites data; size-tiered rewrites everything on every flush'
+      - 'They are two names for the same strategy at different scales'
+    explain: 'Where you set the dial is what distinguishes the strategies. Size-tiered spends less write amplification and accepts more tables and dead bytes; levelled (the RocksDB and LevelDB default) spends more rewriting to keep each level non-overlapping, so a read touches at most one table per level.'
+
+  - id: e-read-order
+    question: 'In what order does Db::get consult the levels, and why?'
+    options:
+      - text: 'Memtable first, then SSTables newest to oldest, because newer writes sit on top of older ones and the first level that mentions the key holds the current value'
+        correct: true
+      - 'SSTables oldest to newest, then the memtable, so the newest write overrides last'
+      - 'All levels in parallel, returning whichever answers first'
+      - 'Only the memtable; the SSTables are consulted by compaction, not by reads'
+    explain: 'An LSM store never overwrites in place: a newer value is written to a newer level on top of the old one. So the current value is whatever the newest level that mentions the key holds, and the read goes newest-first and returns the first answer. Checking oldest-first would require reading every level to be sure nothing newer overrode it.'
+
+  - id: e-mention
+    question: 'A key has an old value in the oldest SSTable and a tombstone in the memtable. What does get return, and why?'
+    options:
+      - text: 'Absent -- the memtable is the newest level and it mentions the key with a tombstone, so the read stops there and never reaches the old value'
+        correct: true
+      - 'The old value from the oldest SSTable, because a tombstone is not a real value'
+      - 'An error, because the key is in two levels with conflicting records'
+      - 'Absent, but only after reading every table to confirm the delete'
+    explain: 'A tombstone counts as the level mentioning the key. Because the memtable is newest and holds the tombstone, the newest-first read meets the delete before the old value and returns absent immediately. That is the whole job of a tombstone: a delete is a newer record than the value it hides.'
+
+  - id: e-read-cost
+    question: 'A point read may have to check the memtable and then several SSTables. What bounds how expensive that walk gets?'
+    options:
+      - text: 'Compaction, which reduces how many tables a read crosses (levelled compaction bounds it to one table per level), and a Bloom filter, which lets a read skip tables that definitely lack the key'
+        correct: true
+      - 'The write-ahead log, which caches recent reads'
+      - 'Nothing -- read cost is fixed regardless of how many tables exist'
+      - 'The memtable size, which is the only thing a read ever touches'
+    explain: 'Read amplification grows with the number of levels a read may cross. Compaction keeps that number down by merging tables, levelled compaction keeps each level non-overlapping so a read checks at most one table per level, and a Bloom filter answers "definitely not here" without a disk read. The newest-first walk is correct on its own; these keep it cheap.'
+
+  - id: e-wal-format
+    question: 'The lesson''s WAL is one line per write, `PUT<TAB>key<TAB>value` or `DEL<TAB>key`. What does a production WAL do differently, and why?'
+    options:
+      - text: 'It writes a length-prefixed binary record with a checksum, so a half-written tail from a crash can be detected and discarded, and a key or value containing a tab or newline is handled'
+        correct: true
+      - 'It stores the whole memtable on every line, so any line can rebuild the state'
+      - 'It drops the fsync, since a binary format is durable on its own'
+      - 'It writes the records sorted by key, like an SSTable'
+    explain: 'The tab-separated text log is readable, which is a gift while learning and a liability in production: it cannot hold a key with a tab or newline and cannot tell a torn tail from a real record. A real engine length-prefixes each record and checksums it so a partial write at the end is caught and discarded on replay.'
+
+  - id: e-sstable-format
+    question: 'An SSTable line is `key<TAB>TAG<TAB>value`. What does the TAG encode?'
+    options:
+      - text: 'TAG 1 means a live value follows; TAG 0 means a tombstone, the table''s record that the key was deleted'
+        correct: true
+      - 'TAG is the length of the value in bytes, used to seek past it'
+      - 'TAG is the sequence number of the SSTable the line came from'
+      - 'TAG is a checksum of the key, verified on every read'
+    explain: 'The tag is what lets a single line carry the three-state answer: 1 for a value, 0 for a tombstone. A read returns Some(Some(v)) on tag 1 and Some(None) on tag 0, and the outer None only when no line matched -- which is how absent, deleted and present stay distinct across levels.'
+
+  - id: e-db-open-seq
+    question: 'How does Db::open find and order the SSTables, and what does flush do to the log?'
+    options:
+      - text: 'It scans the directory for NNNNNN.sst files, parses the number, and loads them in ascending order so the newest is last; flush writes the memtable to the next-numbered table, appends it, and removes the old wal.log to start a fresh memtable'
+        correct: true
+      - 'It loads the tables in random order and sorts reads by key at query time'
+      - 'It keeps only the newest .sst file and deletes the rest on open'
+      - 'It replays the SSTables through the WAL to rebuild the memtable'
+    explain: 'The zero-padded sequence number is the table''s age, so sorting by it puts the newest last, which is the order a newest-first read walks with .rev(). Flushing writes the next-numbered file, pushes it onto the list, and frees the log it covered, bounding the log''s growth.'
+
+  - id: e-rev-walk
+    question: 'In Db::get the SSTables are walked with `self.sstables.iter().rev()`. Why `.rev()`?'
+    options:
+      - text: 'The vector is kept oldest-first, so the newest table is last; reversing walks newest to oldest, and the first table that mentions the key holds the current value'
+        correct: true
+      - 'rev() sorts the tables by key so the scan can stop early'
+      - 'rev() is needed so the borrow checker allows reading the tables'
+      - 'rev() skips the tombstones so only live values are returned'
+    explain: 'The list is oldest-first because flush pushes each new table onto the end. The current value is whatever the newest table that mentions the key holds, so the read reverses to go newest-first and returns the moment a level answers -- the older levels, whose data is stale, are never consulted.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the crate''s tests quietly, the way the lessons build and check each crate.'
+    accept:
+      - cargo test -q
+    pattern: '^cargo test -q$'
+    explain: 'cargo test compiles the crate and runs its tests; -q keeps the output to the pass/fail summary, which is how the lessons confirm each piece works.'
+
+  - id: e-cmd-sync-all
+    kind: command
+    question: 'Write the Rust expression that fsyncs the write-ahead log file `self.wal`, propagating any error, so the append is durable before the memtable insert.'
+    accept:
+      - self.wal.sync_all()?
+    pattern: '^self\.wal\.sync_all\(\)\?$'
+    explain: 'A plain write only hands the bytes to the OS page cache; sync_all is the fsync that blocks until the disk confirms. The trailing ? propagates an io::Error. It runs after the log append and before the in-memory insert, which is what makes an acknowledged write recoverable.'
+
+  - id: e-cmd-open-wal
+    kind: command
+    question: 'Write the Rust expression that opens the log at `path` for appending, creating it if absent, propagating any error.'
+    accept:
+      - OpenOptions::new().create(true).append(true).open(path)?
+    pattern: '^OpenOptions::new\(\)\.create\(true\)\.append\(true\)\.open\(path\)\?$'
+    explain: 'create(true) makes the file if it does not exist and append(true) opens it so every write goes to the end -- the sequential append the LSM write path relies on. The ? turns an io::Error into an early return.'
+
+  - id: e-cmd-tombstone-insert
+    kind: command
+    question: 'Write the Rust statement that records a tombstone for `key` in the memtable map (owning the key, value None).'
+    accept:
+      - self.map.insert(key.to_string(), None)
+    pattern: '^self\.map\.insert\(key\.to_string\(\), None\)$'
+    explain: 'A delete inserts None, not a removal: the tombstone is a record the key is gone, which outranks an older value in a table below. key.to_string() gives the map an owned String key.'
+
+  - id: e-cmd-splitn
+    kind: command
+    question: 'Write the Rust call that splits a log or table `line` into at most three tab-separated parts.'
+    accept:
+      - 'line.splitn(3, ''\t'')'
+    pattern: '^line\.splitn\(3, ''\\t''\)$'
+    explain: 'splitn(3, ...) stops after three fields so a value that itself contains a tab is not torn apart; the delimiter is the tab char literal. The WAL line is op, key, value and the SSTable line is key, tag, value -- both three fields.'
+
+  - id: e-cmd-early-stop
+    kind: command
+    question: 'Write the Rust that stops an SSTable scan once the current line''s key `k` has passed the key being sought, given the file is sorted ascending.'
+    accept:
+      - 'if k > key { break; }'
+    pattern: '^if k > key \{ break; \}$'
+    explain: 'Because the file is ascending, a key larger than the target means the target cannot appear later, so the scan breaks and the read returns absent. That early stop is the value of keeping the file sorted.'
+
+  - id: e-cmd-memtable-entry
+    kind: command
+    question: 'In Db::get, write the Rust expression that checks the memtable for `key` first, returning its three-state entry.'
+    accept:
+      - self.memtable.entry(key)
+    pattern: '^self\.memtable\.entry\(key\)$'
+    explain: 'entry returns Option<Option<&str>>: None if the memtable does not mention the key, Some(None) for a tombstone, Some(Some(v)) for a value. The memtable is checked first because it is always the newest level.'
+
+  - id: e-cmd-rev
+    kind: command
+    question: 'Write the Rust expression that iterates the SSTables newest to oldest, given the vector `self.sstables` is kept oldest-first.'
+    accept:
+      - self.sstables.iter().rev()
+    pattern: '^self\.sstables\.iter\(\)\.rev\(\)$'
+    explain: 'The vector is oldest-first because flush pushes each new table onto the end, so .rev() walks newest to oldest -- the order a newest-first read needs so the first table that mentions the key wins.'
+
+  - id: e-cmd-drop-tombstones
+    kind: command
+    question: 'In a full compaction, write the iterator expression that yields only the live entries of the merged map `merged` (dropping the tombstones) to hand to SSTable::create.'
+    accept:
+      - 'merged.iter().filter(|(_, v)| v.is_some())'
+    pattern: '^merged\.iter\(\)\.filter\(\|\(_, v\)\| v\.is_some\(\)\)$'
+    explain: 'Each merged entry is (key, Option<value>); is_some() keeps the live values and drops the None tombstones. This is safe only because a full compaction merges everything below, so a dropped tombstone has nothing left to shadow.'
+
+  - id: e-cmd-grep-stub
+    kind: command
+    question: 'Quietly check whether `src/lib.rs` still contains a `todo!`, the way the task''s check confirms the stub was replaced.'
+    accept:
+      - 'grep -q ''todo!'' src/lib.rs'
+    pattern: '^grep -q ''todo!'' src/lib\.rs$'
+    explain: 'grep -q is silent and sets its exit status, so the check can branch on whether the stub is still there. A crate that still has a todo! has not been implemented, so the check reports it unfinished.'
+
+practical:
+  intro: |
+    Each task rebuilds one piece of the LSM store the lessons built, as a Rust crate named `tinylsm`.
+    The checks compile a test against your crate with `sy-test`, so they assert the store's behaviour --
+    a write survives a restart, a flushed table reads back in its three states, a read returns the
+    latest value across levels -- rather than inspecting the bytes.
+  tasks:
+    - id: p-memtable-wal
+      title: "Make the write survive a restart"
+      goal: |
+        The crate at `/home/learner/lab/exam-lsm/memtable` is a tiny LSM store. Its `Memtable` already
+        replays the write-ahead log on `open`, and `get`, `entry`, `iter`, `len`, `is_empty` and `path`
+        are written. Two methods are stubbed with `todo!()`: `put` and `delete`.
+
+        Implement both so that every write is durable before it is visible:
+
+        - `put(key, value)` appends a line `PUT<TAB>key<TAB>value` to the log, fsyncs the log with
+          `sync_all`, and only then inserts `Some(value)` into the map.
+        - `delete(key)` appends `DEL<TAB>key`, fsyncs, and then inserts `None` (a tombstone).
+
+        The log append and its fsync must happen before the in-memory insert, so a crash can never lose
+        an applied write. When you are done, the crate's tests must pass, including one that drops the
+        memtable and reopens it from the log.
+      folder: /home/learner/lab/exam-lsm/memtable
+      hints:
+        - "writeln!(self.wal, \"PUT\\t{key}\\t{value}\")? appends the line; \\t is a tab and writeln! adds the newline."
+        - "self.wal.sync_all()? is the fsync; it returns io::Result<()>, so ? propagates an error."
+        - "Do the two disk steps first, then self.map.insert(key.to_string(), Some(value.to_string())) for put and ... None for delete."
+      setup: |
+        mkdir -p /home/learner/lab/exam-lsm/memtable/src
+        cd /home/learner/lab/exam-lsm/memtable
+        printf '[package]\nname = "tinylsm"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        //! A tiny LSM store: the memtable and its write-ahead log.
+
+        use std::collections::BTreeMap;
+        use std::fs::{File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+
+        pub struct Memtable {
+            map: BTreeMap<String, Option<String>>,
+            wal: File,
+            path: PathBuf,
+        }
+
+        impl Memtable {
+            pub fn open(path: &Path) -> io::Result<Memtable> {
+                let mut map = BTreeMap::new();
+                if path.exists() {
+                    let f = File::open(path)?;
+                    for line in BufReader::new(f).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        let mut parts = line.splitn(3, '\t');
+                        let op = parts.next().unwrap_or("");
+                        let key = parts.next().unwrap_or("").to_string();
+                        match op {
+                            "PUT" => { map.insert(key, Some(parts.next().unwrap_or("").to_string())); }
+                            "DEL" => { map.insert(key, None); }
+                            _ => {}
+                        }
+                    }
+                }
+                let wal = OpenOptions::new().create(true).append(true).open(path)?;
+                Ok(Memtable { map, wal, path: path.to_path_buf() })
+            }
+
+            pub fn put(&mut self, key: &str, value: &str) -> io::Result<()> {
+                todo!("append PUT to the log, fsync, then insert Some(value)")
+            }
+
+            pub fn delete(&mut self, key: &str) -> io::Result<()> {
+                todo!("append DEL to the log, fsync, then insert None")
+            }
+
+            pub fn get(&self, key: &str) -> Option<&str> {
+                match self.map.get(key) { Some(Some(v)) => Some(v.as_str()), _ => None }
+            }
+
+            pub fn entry(&self, key: &str) -> Option<Option<&str>> {
+                self.map.get(key).map(|v| v.as_deref())
+            }
+
+            pub fn iter(&self) -> impl Iterator<Item = (&String, &Option<String>)> {
+                self.map.iter()
+            }
+
+            pub fn len(&self) -> usize { self.map.len() }
+            pub fn is_empty(&self) -> bool { self.map.is_empty() }
+            pub fn path(&self) -> &Path { &self.path }
+        }
+        RS
+      checks:
+        - name: "put and delete are durable across a reopen"
+          run: |
+            sy-test /home/learner/lab/exam-lsm/memtable <<'RS'
+            use tinylsm::Memtable;
+            use std::path::PathBuf;
+
+            fn tmp(tag: &str) -> PathBuf {
+                let t = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+                let p = std::env::temp_dir().join(format!("examlsm_mem_{tag}_{t}"));
+                std::fs::create_dir_all(&p).unwrap();
+                p
+            }
+
+            #[test]
+            fn writes_then_reads() {
+                let wal = tmp("rw").join("wal.log");
+                let mut mt = Memtable::open(&wal).unwrap();
+                mt.put("a", "1").unwrap();
+                mt.put("b", "2").unwrap();
+                assert_eq!(mt.get("a"), Some("1"));
+                assert_eq!(mt.get("b"), Some("2"));
+                mt.delete("a").unwrap();
+                assert_eq!(mt.get("a"), None);
+                assert_eq!(mt.entry("a"), Some(None));
+                assert_eq!(mt.entry("missing"), None);
+            }
+
+            #[test]
+            fn survives_a_restart() {
+                let wal = tmp("restart").join("wal.log");
+                {
+                    let mut mt = Memtable::open(&wal).unwrap();
+                    mt.put("alice", "x").unwrap();
+                    mt.put("bob", "y").unwrap();
+                    mt.put("alice", "z").unwrap();
+                    mt.delete("bob").unwrap();
+                }
+                let mt = Memtable::open(&wal).unwrap();
+                assert_eq!(mt.get("alice"), Some("z"));
+                assert_eq!(mt.get("bob"), None);
+                assert_eq!(mt.entry("bob"), Some(None));
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the stubs are implemented and the log is fsynced"
+          run: |
+            cd /home/learner/lab/exam-lsm/memtable
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED
+            elif grep -q 'sync_all' src/lib.rs; then echo WIRED
+            else echo NO_FSYNC; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-lsm/memtable
+        cat > src/lib.rs <<'RS'
+        //! A tiny LSM store: the memtable and its write-ahead log.
+
+        use std::collections::BTreeMap;
+        use std::fs::{File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+
+        pub struct Memtable {
+            map: BTreeMap<String, Option<String>>,
+            wal: File,
+            path: PathBuf,
+        }
+
+        impl Memtable {
+            pub fn open(path: &Path) -> io::Result<Memtable> {
+                let mut map = BTreeMap::new();
+                if path.exists() {
+                    let f = File::open(path)?;
+                    for line in BufReader::new(f).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        let mut parts = line.splitn(3, '\t');
+                        let op = parts.next().unwrap_or("");
+                        let key = parts.next().unwrap_or("").to_string();
+                        match op {
+                            "PUT" => { map.insert(key, Some(parts.next().unwrap_or("").to_string())); }
+                            "DEL" => { map.insert(key, None); }
+                            _ => {}
+                        }
+                    }
+                }
+                let wal = OpenOptions::new().create(true).append(true).open(path)?;
+                Ok(Memtable { map, wal, path: path.to_path_buf() })
+            }
+
+            pub fn put(&mut self, key: &str, value: &str) -> io::Result<()> {
+                writeln!(self.wal, "PUT\t{key}\t{value}")?;
+                self.wal.sync_all()?;
+                self.map.insert(key.to_string(), Some(value.to_string()));
+                Ok(())
+            }
+
+            pub fn delete(&mut self, key: &str) -> io::Result<()> {
+                writeln!(self.wal, "DEL\t{key}")?;
+                self.wal.sync_all()?;
+                self.map.insert(key.to_string(), None);
+                Ok(())
+            }
+
+            pub fn get(&self, key: &str) -> Option<&str> {
+                match self.map.get(key) { Some(Some(v)) => Some(v.as_str()), _ => None }
+            }
+
+            pub fn entry(&self, key: &str) -> Option<Option<&str>> {
+                self.map.get(key).map(|v| v.as_deref())
+            }
+
+            pub fn iter(&self) -> impl Iterator<Item = (&String, &Option<String>)> {
+                self.map.iter()
+            }
+
+            pub fn len(&self) -> usize { self.map.len() }
+            pub fn is_empty(&self) -> bool { self.map.is_empty() }
+            pub fn path(&self) -> &Path { &self.path }
+        }
+        RS
+        cargo test -q
+
+    - id: p-sstable-read
+      title: "Read a key back from a flushed table"
+      goal: |
+        The crate at `/home/learner/lab/exam-lsm/sstable` has a complete `Memtable` and an `SSTable`
+        whose `create` (the flush) is written. The read method `SSTable::get` is stubbed with `todo!()`.
+
+        Implement `get` so it scans the sorted file and returns the three states correctly:
+
+        - Open the file and read it line by line. Each line is `key<TAB>tag<TAB>value`.
+        - If the line's key equals the one you want, return `Ok(Some(Some(value)))` when the tag is `1`,
+          and `Ok(Some(None))` -- a tombstone -- when the tag is `0`.
+        - Because the file is sorted ascending, as soon as a line's key is greater than the one you want,
+          stop and return `Ok(None)`.
+        - If you reach the end of the file without a match, also return `Ok(None)`.
+
+        Split each line with `line.splitn(3, '\t')`. When you are done, the crate's tests must pass.
+      folder: /home/learner/lab/exam-lsm/sstable
+      hints:
+        - "let f = File::open(&self.path)?; then for line in BufReader::new(f).lines() { let line = line?; ... }."
+        - "let mut parts = line.splitn(3, '\\t'); let k = parts.next().unwrap_or(\"\"); compare k with key."
+        - "On a match read the tag then the value; tag \"1\" is Some(value.to_string()), anything else is a tombstone None; after the loop and on k > key return Ok(None)."
+      setup: |
+        mkdir -p /home/learner/lab/exam-lsm/sstable/src /home/learner/lab/exam-lsm/sstable/tests
+        cd /home/learner/lab/exam-lsm/sstable
+        printf '[package]\nname = "tinylsm"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        //! A tiny LSM store: memtable, WAL, and an on-disk SSTable.
+
+        use std::collections::BTreeMap;
+        use std::fs::{File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+
+        mod sstable;
+        pub use sstable::SSTable;
+
+        pub struct Memtable {
+            map: BTreeMap<String, Option<String>>,
+            wal: File,
+            path: PathBuf,
+        }
+
+        impl Memtable {
+            pub fn open(path: &Path) -> io::Result<Memtable> {
+                let mut map = BTreeMap::new();
+                if path.exists() {
+                    let f = File::open(path)?;
+                    for line in BufReader::new(f).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        let mut parts = line.splitn(3, '\t');
+                        let op = parts.next().unwrap_or("");
+                        let key = parts.next().unwrap_or("").to_string();
+                        match op {
+                            "PUT" => { map.insert(key, Some(parts.next().unwrap_or("").to_string())); }
+                            "DEL" => { map.insert(key, None); }
+                            _ => {}
+                        }
+                    }
+                }
+                let wal = OpenOptions::new().create(true).append(true).open(path)?;
+                Ok(Memtable { map, wal, path: path.to_path_buf() })
+            }
+
+            pub fn put(&mut self, key: &str, value: &str) -> io::Result<()> {
+                writeln!(self.wal, "PUT\t{key}\t{value}")?;
+                self.wal.sync_all()?;
+                self.map.insert(key.to_string(), Some(value.to_string()));
+                Ok(())
+            }
+
+            pub fn delete(&mut self, key: &str) -> io::Result<()> {
+                writeln!(self.wal, "DEL\t{key}")?;
+                self.wal.sync_all()?;
+                self.map.insert(key.to_string(), None);
+                Ok(())
+            }
+
+            pub fn get(&self, key: &str) -> Option<&str> {
+                match self.map.get(key) { Some(Some(v)) => Some(v.as_str()), _ => None }
+            }
+
+            pub fn entry(&self, key: &str) -> Option<Option<&str>> {
+                self.map.get(key).map(|v| v.as_deref())
+            }
+
+            pub fn iter(&self) -> impl Iterator<Item = (&String, &Option<String>)> {
+                self.map.iter()
+            }
+
+            pub fn len(&self) -> usize { self.map.len() }
+            pub fn is_empty(&self) -> bool { self.map.is_empty() }
+            pub fn path(&self) -> &Path { &self.path }
+        }
+        RS
+        cat > src/sstable.rs <<'RS'
+        use std::fs::File;
+        use std::io::{self, BufRead, BufReader, BufWriter, Write};
+        use std::path::{Path, PathBuf};
+
+        pub struct SSTable {
+            path: PathBuf,
+        }
+
+        impl SSTable {
+            pub fn create<'a, I>(path: &Path, entries: I) -> io::Result<SSTable>
+            where
+                I: IntoIterator<Item = (&'a String, &'a Option<String>)>,
+            {
+                let file = File::create(path)?;
+                let mut w = BufWriter::new(file);
+                for (key, value) in entries {
+                    match value {
+                        Some(v) => writeln!(w, "{key}\t1\t{v}")?,
+                        None => writeln!(w, "{key}\t0\t")?,
+                    }
+                }
+                w.flush()?;
+                w.into_inner()?.sync_all()?;
+                Ok(SSTable { path: path.to_path_buf() })
+            }
+
+            pub fn open(path: &Path) -> SSTable {
+                SSTable { path: path.to_path_buf() }
+            }
+
+            pub fn get(&self, key: &str) -> io::Result<Option<Option<String>>> {
+                todo!("scan the sorted file; return None past the key, Some(None) for a tombstone, Some(Some(v)) for a value")
+            }
+
+            pub fn path(&self) -> &Path { &self.path }
+        }
+        RS
+      checks:
+        - name: "get returns absent, tombstone and value correctly"
+          run: |
+            sy-test /home/learner/lab/exam-lsm/sstable <<'RS'
+            use tinylsm::{Memtable, SSTable};
+
+            fn tmp(tag: &str) -> std::path::PathBuf {
+                let t = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+                let p = std::env::temp_dir().join(format!("examlsm_sst_{tag}_{t}"));
+                std::fs::create_dir_all(&p).unwrap();
+                p
+            }
+
+            #[test]
+            fn three_states() {
+                let dir = tmp("three");
+                let mut mt = Memtable::open(&dir.join("wal.log")).unwrap();
+                mt.put("apple", "red").unwrap();
+                mt.put("cherry", "dark").unwrap();
+                mt.put("pear", "green").unwrap();
+                mt.delete("quince").unwrap();
+                let sst = SSTable::create(&dir.join("000.sst"), mt.iter()).unwrap();
+
+                assert_eq!(sst.get("apple").unwrap(), Some(Some("red".to_string())));
+                assert_eq!(sst.get("pear").unwrap(), Some(Some("green".to_string())));
+                assert_eq!(sst.get("quince").unwrap(), Some(None));
+                assert_eq!(sst.get("banana").unwrap(), None);
+                assert_eq!(sst.get("zebra").unwrap(), None);
+                assert_eq!(sst.get("aardvark").unwrap(), None);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the read is implemented"
+          run: |
+            cd /home/learner/lab/exam-lsm/sstable
+            grep -q 'todo!' src/sstable.rs && echo STILL_STUBBED || echo DONE
+          expect: DONE
+      solution: |
+        cd /home/learner/lab/exam-lsm/sstable
+        cat > src/sstable.rs <<'RS'
+        use std::fs::File;
+        use std::io::{self, BufRead, BufReader, BufWriter, Write};
+        use std::path::{Path, PathBuf};
+
+        pub struct SSTable {
+            path: PathBuf,
+        }
+
+        impl SSTable {
+            pub fn create<'a, I>(path: &Path, entries: I) -> io::Result<SSTable>
+            where
+                I: IntoIterator<Item = (&'a String, &'a Option<String>)>,
+            {
+                let file = File::create(path)?;
+                let mut w = BufWriter::new(file);
+                for (key, value) in entries {
+                    match value {
+                        Some(v) => writeln!(w, "{key}\t1\t{v}")?,
+                        None => writeln!(w, "{key}\t0\t")?,
+                    }
+                }
+                w.flush()?;
+                w.into_inner()?.sync_all()?;
+                Ok(SSTable { path: path.to_path_buf() })
+            }
+
+            pub fn open(path: &Path) -> SSTable {
+                SSTable { path: path.to_path_buf() }
+            }
+
+            pub fn get(&self, key: &str) -> io::Result<Option<Option<String>>> {
+                let f = File::open(&self.path)?;
+                for line in BufReader::new(f).lines() {
+                    let line = line?;
+                    let mut parts = line.splitn(3, '\t');
+                    let k = parts.next().unwrap_or("");
+                    if k == key {
+                        let tag = parts.next().unwrap_or("0");
+                        let val = parts.next().unwrap_or("");
+                        return Ok(Some(if tag == "1" { Some(val.to_string()) } else { None }));
+                    }
+                    if k > key { break; }
+                }
+                Ok(None)
+            }
+
+            pub fn path(&self) -> &Path { &self.path }
+        }
+        RS
+        cargo test -q
+
+    - id: p-reads-across-levels
+      title: "Return the latest value across levels"
+      goal: |
+        The crate at `/home/learner/lab/exam-lsm/levels` is the whole store assembled: `Memtable`,
+        `SSTable`, `compact`, and a `Db` whose `open`, `put`, `delete` and `flush` are written.
+        `Db::get` is stubbed with `todo!()`.
+
+        Implement `get` as a newest-first search that returns the current value for a key:
+
+        - Check the memtable first with `self.memtable.entry(key)`. If it is `Some(inner)`, the memtable
+          mentions the key, so return `Ok(inner.map(|s| s.to_string()))` -- a value becomes `Some(value)`
+          and a tombstone becomes `None`, and either way the search is over.
+        - Otherwise walk the SSTables newest to oldest with `self.sstables.iter().rev()`. For each,
+          `table.get(key)?` returns `Option<Option<String>>`; the first that returns `Some(found)`
+          mentions the key, so return `Ok(found)`.
+        - If no level mentions the key, return `Ok(None)`.
+
+        Stop at the first level that mentions the key, even if what it holds is a tombstone. When you are
+        done, the crate's tests must pass.
+      folder: /home/learner/lab/exam-lsm/levels
+      hints:
+        - "if let Some(entry) = self.memtable.entry(key) { return Ok(entry.map(|s| s.to_string())); } handles the memtable, tombstone included."
+        - "for table in self.sstables.iter().rev() walks newest to oldest; the vector is oldest-first."
+        - "if let Some(found) = table.get(key)? { return Ok(found); } stops at the first table that mentions the key; after the loop return Ok(None)."
+      setup: |
+        mkdir -p /home/learner/lab/exam-lsm/levels/src /home/learner/lab/exam-lsm/levels/tests
+        cd /home/learner/lab/exam-lsm/levels
+        printf '[package]\nname = "tinylsm"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        //! A tiny LSM store, assembled: memtable, WAL, SSTables, compaction, and Db.
+
+        use std::collections::BTreeMap;
+        use std::fs::{File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+
+        mod sstable;
+        pub use sstable::SSTable;
+        mod compaction;
+        pub use compaction::compact;
+        mod db;
+        pub use db::Db;
+
+        pub struct Memtable {
+            map: BTreeMap<String, Option<String>>,
+            wal: File,
+            path: PathBuf,
+        }
+
+        impl Memtable {
+            pub fn open(path: &Path) -> io::Result<Memtable> {
+                let mut map = BTreeMap::new();
+                if path.exists() {
+                    let f = File::open(path)?;
+                    for line in BufReader::new(f).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        let mut parts = line.splitn(3, '\t');
+                        let op = parts.next().unwrap_or("");
+                        let key = parts.next().unwrap_or("").to_string();
+                        match op {
+                            "PUT" => { map.insert(key, Some(parts.next().unwrap_or("").to_string())); }
+                            "DEL" => { map.insert(key, None); }
+                            _ => {}
+                        }
+                    }
+                }
+                let wal = OpenOptions::new().create(true).append(true).open(path)?;
+                Ok(Memtable { map, wal, path: path.to_path_buf() })
+            }
+
+            pub fn put(&mut self, key: &str, value: &str) -> io::Result<()> {
+                writeln!(self.wal, "PUT\t{key}\t{value}")?;
+                self.wal.sync_all()?;
+                self.map.insert(key.to_string(), Some(value.to_string()));
+                Ok(())
+            }
+
+            pub fn delete(&mut self, key: &str) -> io::Result<()> {
+                writeln!(self.wal, "DEL\t{key}")?;
+                self.wal.sync_all()?;
+                self.map.insert(key.to_string(), None);
+                Ok(())
+            }
+
+            pub fn get(&self, key: &str) -> Option<&str> {
+                match self.map.get(key) { Some(Some(v)) => Some(v.as_str()), _ => None }
+            }
+
+            pub fn entry(&self, key: &str) -> Option<Option<&str>> {
+                self.map.get(key).map(|v| v.as_deref())
+            }
+
+            pub fn iter(&self) -> impl Iterator<Item = (&String, &Option<String>)> {
+                self.map.iter()
+            }
+
+            pub fn len(&self) -> usize { self.map.len() }
+            pub fn is_empty(&self) -> bool { self.map.is_empty() }
+            pub fn path(&self) -> &Path { &self.path }
+        }
+        RS
+        cat > src/sstable.rs <<'RS'
+        use std::fs::File;
+        use std::io::{self, BufRead, BufReader, BufWriter, Write};
+        use std::path::{Path, PathBuf};
+
+        pub struct SSTable {
+            path: PathBuf,
+        }
+
+        impl SSTable {
+            pub fn create<'a, I>(path: &Path, entries: I) -> io::Result<SSTable>
+            where
+                I: IntoIterator<Item = (&'a String, &'a Option<String>)>,
+            {
+                let file = File::create(path)?;
+                let mut w = BufWriter::new(file);
+                for (key, value) in entries {
+                    match value {
+                        Some(v) => writeln!(w, "{key}\t1\t{v}")?,
+                        None => writeln!(w, "{key}\t0\t")?,
+                    }
+                }
+                w.flush()?;
+                w.into_inner()?.sync_all()?;
+                Ok(SSTable { path: path.to_path_buf() })
+            }
+
+            pub fn open(path: &Path) -> SSTable {
+                SSTable { path: path.to_path_buf() }
+            }
+
+            pub fn get(&self, key: &str) -> io::Result<Option<Option<String>>> {
+                let f = File::open(&self.path)?;
+                for line in BufReader::new(f).lines() {
+                    let line = line?;
+                    let mut parts = line.splitn(3, '\t');
+                    let k = parts.next().unwrap_or("");
+                    if k == key {
+                        let tag = parts.next().unwrap_or("0");
+                        let val = parts.next().unwrap_or("");
+                        return Ok(Some(if tag == "1" { Some(val.to_string()) } else { None }));
+                    }
+                    if k > key { break; }
+                }
+                Ok(None)
+            }
+
+            pub fn path(&self) -> &Path { &self.path }
+        }
+        RS
+        cat > src/compaction.rs <<'RS'
+        use crate::SSTable;
+        use std::collections::BTreeMap;
+        use std::fs::File;
+        use std::io::{self, BufRead, BufReader};
+        use std::path::Path;
+
+        pub fn compact(tables: &[SSTable], out: &Path) -> io::Result<SSTable> {
+            let mut merged: BTreeMap<String, Option<String>> = BTreeMap::new();
+            for table in tables {
+                let f = File::open(table.path())?;
+                for line in BufReader::new(f).lines() {
+                    let line = line?;
+                    let mut parts = line.splitn(3, '\t');
+                    let k = parts.next().unwrap_or("").to_string();
+                    let tag = parts.next().unwrap_or("0");
+                    let v = parts.next().unwrap_or("");
+                    merged.insert(k, if tag == "1" { Some(v.to_string()) } else { None });
+                }
+            }
+            SSTable::create(out, merged.iter().filter(|(_, v)| v.is_some()))
+        }
+        RS
+        cat > src/db.rs <<'RS'
+        use crate::{Memtable, SSTable};
+        use std::io;
+        use std::path::{Path, PathBuf};
+
+        pub struct Db {
+            dir: PathBuf,
+            memtable: Memtable,
+            sstables: Vec<SSTable>,
+            next_seq: u64,
+        }
+
+        impl Db {
+            pub fn open(dir: &Path) -> io::Result<Db> {
+                std::fs::create_dir_all(dir)?;
+                let mut found: Vec<(u64, PathBuf)> = Vec::new();
+                for entry in std::fs::read_dir(dir)? {
+                    let path = entry?.path();
+                    if path.extension().and_then(|s| s.to_str()) == Some("sst") {
+                        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                            if let Ok(seq) = stem.parse::<u64>() {
+                                found.push((seq, path));
+                            }
+                        }
+                    }
+                }
+                found.sort_by_key(|(seq, _)| *seq);
+                let next_seq = found.last().map(|(s, _)| s + 1).unwrap_or(0);
+                let sstables = found.iter().map(|(_, p)| SSTable::open(p)).collect();
+                let memtable = Memtable::open(&dir.join("wal.log"))?;
+                Ok(Db { dir: dir.to_path_buf(), memtable, sstables, next_seq })
+            }
+
+            pub fn put(&mut self, key: &str, value: &str) -> io::Result<()> {
+                self.memtable.put(key, value)
+            }
+
+            pub fn delete(&mut self, key: &str) -> io::Result<()> {
+                self.memtable.delete(key)
+            }
+
+            pub fn get(&self, key: &str) -> io::Result<Option<String>> {
+                todo!("newest-first: memtable.entry, then sstables.iter().rev(); first level that mentions the key wins")
+            }
+
+            pub fn flush(&mut self) -> io::Result<()> {
+                if self.memtable.is_empty() { return Ok(()); }
+                let path = self.dir.join(format!("{:06}.sst", self.next_seq));
+                let table = SSTable::create(&path, self.memtable.iter())?;
+                self.sstables.push(table);
+                self.next_seq += 1;
+                let wal = self.dir.join("wal.log");
+                std::fs::remove_file(&wal)?;
+                self.memtable = Memtable::open(&wal)?;
+                Ok(())
+            }
+        }
+        RS
+      checks:
+        - name: "get returns the newest value and honours deletes across levels"
+          run: |
+            sy-test /home/learner/lab/exam-lsm/levels <<'RS'
+            use tinylsm::Db;
+
+            fn tmp(tag: &str) -> std::path::PathBuf {
+                let t = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+                let p = std::env::temp_dir().join(format!("examlsm_lvl_{tag}_{t}"));
+                std::fs::create_dir_all(&p).unwrap();
+                p
+            }
+
+            #[test]
+            fn newest_across_levels() {
+                let dir = tmp("levels");
+                let mut db = Db::open(&dir).unwrap();
+                db.put("k", "v1").unwrap(); db.flush().unwrap();
+                db.put("k", "v2").unwrap(); db.put("other", "o").unwrap(); db.flush().unwrap();
+                assert_eq!(db.get("k").unwrap(), Some("v2".to_string()));
+                assert_eq!(db.get("other").unwrap(), Some("o".to_string()));
+                assert_eq!(db.get("missing").unwrap(), None);
+                db.put("fresh", "mem").unwrap();
+                assert_eq!(db.get("fresh").unwrap(), Some("mem".to_string()));
+                db.delete("k").unwrap();
+                assert_eq!(db.get("k").unwrap(), None);
+            }
+
+            #[test]
+            fn survives_reopen() {
+                let dir = tmp("reopen");
+                {
+                    let mut db = Db::open(&dir).unwrap();
+                    db.put("k", "a").unwrap(); db.flush().unwrap();
+                    db.put("k", "b").unwrap(); db.flush().unwrap();
+                }
+                let db = Db::open(&dir).unwrap();
+                assert_eq!(db.get("k").unwrap(), Some("b".to_string()));
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the read is implemented"
+          run: |
+            cd /home/learner/lab/exam-lsm/levels
+            grep -q 'todo!' src/db.rs && echo STILL_STUBBED || echo DONE
+          expect: DONE
+      solution: |
+        cd /home/learner/lab/exam-lsm/levels
+        cat > src/db.rs <<'RS'
+        use crate::{Memtable, SSTable};
+        use std::io;
+        use std::path::{Path, PathBuf};
+
+        pub struct Db {
+            dir: PathBuf,
+            memtable: Memtable,
+            sstables: Vec<SSTable>,
+            next_seq: u64,
+        }
+
+        impl Db {
+            pub fn open(dir: &Path) -> io::Result<Db> {
+                std::fs::create_dir_all(dir)?;
+                let mut found: Vec<(u64, PathBuf)> = Vec::new();
+                for entry in std::fs::read_dir(dir)? {
+                    let path = entry?.path();
+                    if path.extension().and_then(|s| s.to_str()) == Some("sst") {
+                        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                            if let Ok(seq) = stem.parse::<u64>() {
+                                found.push((seq, path));
+                            }
+                        }
+                    }
+                }
+                found.sort_by_key(|(seq, _)| *seq);
+                let next_seq = found.last().map(|(s, _)| s + 1).unwrap_or(0);
+                let sstables = found.iter().map(|(_, p)| SSTable::open(p)).collect();
+                let memtable = Memtable::open(&dir.join("wal.log"))?;
+                Ok(Db { dir: dir.to_path_buf(), memtable, sstables, next_seq })
+            }
+
+            pub fn put(&mut self, key: &str, value: &str) -> io::Result<()> {
+                self.memtable.put(key, value)
+            }
+
+            pub fn delete(&mut self, key: &str) -> io::Result<()> {
+                self.memtable.delete(key)
+            }
+
+            pub fn get(&self, key: &str) -> io::Result<Option<String>> {
+                if let Some(entry) = self.memtable.entry(key) {
+                    return Ok(entry.map(|s| s.to_string()));
+                }
+                for table in self.sstables.iter().rev() {
+                    if let Some(found) = table.get(key)? {
+                        return Ok(found);
+                    }
+                }
+                Ok(None)
+            }
+
+            pub fn flush(&mut self) -> io::Result<()> {
+                if self.memtable.is_empty() { return Ok(()); }
+                let path = self.dir.join(format!("{:06}.sst", self.next_seq));
+                let table = SSTable::create(&path, self.memtable.iter())?;
+                self.sstables.push(table);
+                self.next_seq += 1;
+                let wal = self.dir.join("wal.log");
+                std::fs::remove_file(&wal)?;
+                self.memtable = Memtable::open(&wal)?;
+                Ok(())
+            }
+        }
+        RS
+        cargo test -q

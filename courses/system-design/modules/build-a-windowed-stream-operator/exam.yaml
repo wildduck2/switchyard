@@ -1,0 +1,826 @@
+id: build-a-windowed-stream-operator-exam
+title: "[[build-a-windowed-stream-operator]] exam: Build a windowed stream operator"
+intro: |
+  This module's lessons build a tumbling-window aggregation operator in Rust in three steps: per-key,
+  per-window state in a sorted map; a watermark that closes windows in time order and frees their state;
+  and allowed lateness that updates a just-closed window within a grace and drops a record past it. The
+  practical part rebuilds those three crates -- fold records into their windows, fire windows on the
+  watermark, and route late data -- and asserts the finished operator's decisions as captured evidence.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-state
+    question: 'Why must a streaming aggregation operator keep state between records, when a batch job computing the same aggregation does not?'
+    options:
+      - text: 'The stream is unbounded, so the operator never sees a last record and cannot recompute from the whole input; it must carry a running answer and update it per record, because the records that built the answer have already flowed past'
+        correct: true
+      - 'Streaming hardware has less memory than batch hardware, so the operator compresses the input'
+      - 'Batch jobs are stateless by definition, so any stateful computation is by definition streaming'
+      - 'The operator keeps state only to make reads faster; it could recompute from the input at any time'
+    explain: 'A batch job reads a finite input and computes once it has seen all of it. A stream never finishes arriving, so there is no moment the whole input is available. The operator maintains the answer incrementally as state, and since the records that built it are gone, losing the state loses the answer.'
+
+  - id: e-window-key
+    question: 'The operator keys its state on the pair (key, window_start) rather than on the key alone. What does that buy?'
+    options:
+      - text: 'The same key in different windows gets independent accumulators, so a per-window aggregation keeps one running result per window instead of mixing all of a key''s events together'
+        correct: true
+      - 'It halves memory use, because two keys can share one accumulator'
+      - 'It lets the operator skip the window_start arithmetic, since the key already encodes the window'
+      - 'It makes the BTreeMap behave like a HashMap, which is faster for lookups'
+    explain: 'A windowed aggregation is per key and per window: the count for key a in [0,1000) is a different number from a in [1000,2000). Keying on the pair gives each its own accumulator while keeping different keys apart; keying on the key alone would collapse all of a key''s windows into one total.'
+
+  - id: e-btreemap
+    question: 'Why hold the per-window state in a BTreeMap keyed on (key, window_start) rather than a HashMap?'
+    options:
+      - text: 'A BTreeMap keeps entries in key-then-window-start order, so a later lesson can walk windows in time order and close the oldest first without re-sorting'
+        correct: true
+      - 'A HashMap cannot use a tuple as a key, so a BTreeMap is required'
+      - 'A BTreeMap uses less memory per entry than a HashMap in all cases'
+      - 'A HashMap would lose entries when it rehashes, corrupting the state'
+    explain: 'Both maps can key on a tuple and both fold records correctly. The reason to pay for the ordered map is that closing windows is time-ordered: when the watermark advances, the windows to fire are a contiguous low slice of the ordered keys, already sorted, so no re-sort is needed.'
+
+  - id: e-rem-euclid
+    question: 'window_start uses `t - t.rem_euclid(self.size)` rather than `t - t % self.size`. Why rem_euclid?'
+    options:
+      - text: 'In Rust `%` can return a negative remainder, which would place a record with a negative event time in the wrong window; rem_euclid always returns a non-negative remainder, so the window assignment stays correct'
+        correct: true
+      - 'rem_euclid is faster than `%` on all CPUs'
+      - '`%` is not defined for i64 in Rust, so rem_euclid is required to compile'
+      - 'rem_euclid rounds up to the next window instead of down, which is what tumbling windows need'
+    explain: 'Tumbling-window assignment rounds the event time down to a window boundary. With Rust''s `%` a negative time yields a negative remainder and lands in the wrong window; rem_euclid guarantees a non-negative remainder, so even a negative event time rounds down correctly.'
+
+  - id: e-acc-shape
+    question: 'The accumulator holds a count and a sum. Why those two fields in particular?'
+    options:
+      - text: 'Count and sum together give a count, a total and a mean, which covers most window aggregations, and they are trivially mergeable, which matters the moment you parallelise'
+        correct: true
+      - 'Count and sum are the only fields a BTreeMap value can hold'
+      - 'A sum alone would overflow, so the count is kept to detect it'
+      - 'They are placeholders; a real operator stores the raw records instead'
+    explain: 'A count and a sum are enough to answer count, total and average, which is most of what a window aggregation is asked for. They are also trivially mergeable -- add the counts and the sums -- which is what lets the operator be parallelised across partitions.'
+
+  - id: e-step1-problem
+    question: 'The step-1 operator is correct but has a problem the rest of the module exists to fix. What is it?'
+    options:
+      - text: 'open_windows grows without bound: every window ever touched keeps an accumulator and nothing retires one, so the state fills memory; the fix needs to know when a window is finished, which is a statement about the future the watermark provides'
+        correct: true
+      - 'It double-counts records, so the accumulators are wrong'
+      - 'It loses records when two keys hash to the same window'
+      - 'It is too slow because the BTreeMap re-sorts on every insert'
+    explain: 'The step-1 operator never forgets, so its state only grows. Dropping accumulators at random would corrupt the answer; the correct fix is to know when no more records can arrive for a window so it can be emitted and dropped -- a statement about the future of an unbounded stream, which is exactly what a watermark makes.'
+
+  - id: e-watermark-def
+    question: 'A watermark has value W. What does the stream processor take that to mean?'
+    options:
+      - text: 'Every record with an event time below W has already arrived; no record seen from now on will have an event time less than W'
+        correct: true
+      - 'Exactly W records have been processed so far'
+      - 'The processor''s wall clock has reached time W'
+      - 'The next record to arrive will have event time W'
+    explain: 'The watermark is a claim about event-time completeness, not count or wall-clock time: the stream has progressed past W, so anything earlier is in. It is a statement about what will not arrive, made on an unbounded stream, so the processor can only compute it heuristically.'
+
+  - id: e-watermark-heuristic
+    question: 'The watermark is computed as a heuristic -- usually the maximum event time seen minus a slack. Why is the slack a bet with no perfect value?'
+    options:
+      - text: 'Too small a slack and records routinely arrive below the watermark (late data); too large and every window closes later than it had to (added latency) -- there is no setting that is both tight and safe, which is why late data is a permanent feature of the model'
+        correct: true
+      - 'The slack must equal the window size, so there is exactly one correct value'
+      - 'The slack only affects performance, never correctness, so any value works'
+      - 'A large slack is always correct; the only cost is memory'
+    explain: 'The slack trades latency against lateness. A tight slack fires windows promptly but lets real records fall below the watermark, which are then late; a loose slack avoids lateness but delays every result. Because no value is both tight and safe, late data is not an edge case but a built-in part of streaming.'
+
+  - id: e-watermark-monotonic
+    question: 'Why does advance_watermark ignore any value that is not greater than the current watermark?'
+    options:
+      - text: 'A watermark must be monotonic; letting it move backward would re-open windows already declared complete and fired, which is incoherent -- their state has already been emitted and dropped'
+        correct: true
+      - 'Moving the watermark backward is slow, so it is skipped as an optimization'
+      - 'A smaller watermark would fire too many windows at once and exhaust memory'
+      - 'The watermark can only change by exactly the window size each step'
+    explain: 'Firing a window on watermark >= window_end is a promise the window is final. If the watermark could move back below that end, the promise would be revoked for a window whose state is already gone. Monotonicity is what makes "fired" mean "done".'
+
+  - id: e-window-complete
+    question: 'With tumbling windows of width 10, when does the operator treat the window [0, 10) as complete and fire it?'
+    options:
+      - text: 'When the watermark reaches or passes 10 (window_start + size), because then no record below 10 can still arrive'
+        correct: true
+      - 'When it has accumulated 10 records into the window'
+      - 'As soon as a record with event time 10 or more arrives'
+      - 'When the watermark reaches 9, the last event time the window accepts'
+    explain: 'The window covers [0, 10), event times 0 through 9, and is complete exactly when the watermark promises nothing below 10 is still coming -- watermark >= 10. Firing on a single record with time >= 10 would be wrong, because the stream can be out of order and an earlier record might still be behind it.'
+
+  - id: e-batch-fire
+    question: 'Advancing the watermark is a batch operation, not a per-record one. What does advance_watermark do when one step jumps far forward?'
+    options:
+      - text: 'It fires every window whose end the new watermark has passed, not just one, and emits them in time order (oldest first) because downstream consumers expect window results roughly in window order'
+        correct: true
+      - 'It fires only the single oldest completed window and waits for the next step for the rest'
+      - 'It fires the windows in arbitrary order, since order does not matter downstream'
+      - 'It refuses a large jump and advances by one window at a time'
+    explain: 'If the stream was quiet and the watermark jumps, several windows can complete at once. The operator fires all of them, and in time order because downstream expects results in roughly the order the windows occurred -- which the BTreeMap ordering provides for free.'
+
+  - id: e-same-predicate
+    question: 'The comparison `window_start + size <= watermark` appears in both process and advance_watermark. What is it doing in each?'
+    options:
+      - text: 'It is one predicate asked from two directions: in process it refuses a record whose window has already closed, and in advance_watermark it picks out the windows to fire and retire'
+        correct: true
+      - 'In process it admits the record; in advance_watermark it keeps the window open'
+      - 'They are unrelated comparisons that happen to look alike'
+      - 'It compares the record''s value to the watermark, not the window'
+    explain: 'The same question -- has this window''s end been passed by the watermark? -- admits records on one side and retires windows on the other. In process, a window already past the watermark has no open accumulator to fold into; in advance_watermark, those same windows are the ones to fire.'
+
+  - id: e-ordering-refund
+    question: 'When advance_watermark collects the completed windows by iterating the BTreeMap, the resulting `fired` list needs no sort. Why?'
+    options:
+      - text: 'The BTreeMap is ordered on (key, window_start), so iterating it yields the completed windows already in key-then-time order -- the ordering paid for in step 1 being refunded here'
+        correct: true
+      - 'advance_watermark sorts the list internally before returning it'
+      - 'The windows happen to fire in input order, which is already sorted'
+      - 'A Vec is always sorted in Rust, so no sort is needed'
+    explain: 'Choosing a BTreeMap in step 1 kept the state ordered as it was built. Iterating it to find completed windows therefore yields them sorted by key then window_start, so `fired` comes out in time order with no extra sort -- exactly the payoff the ordered map was chosen for.'
+
+  - id: e-crude-drop
+    question: 'In step 2, process returns false for a record whose window has already fired. Why is that the crude version, and what refines it?'
+    options:
+      - text: 'It drops a legitimately late record silently, making counts quietly wrong; allowed lateness keeps a just-closed window''s state for a grace period so a slightly-late record can still update and re-emit it'
+        correct: true
+      - 'It is crude because it is slow; a HashMap lookup would refine it'
+      - 'It is crude because it should fire the window again; re-firing on every late record refines it'
+      - 'Nothing refines it: once the watermark passes, dropping is always correct'
+    explain: 'Event time and processing time diverge -- a delayed upload, a retried batch -- so records arrive below the watermark through no fault of their own. Dropping them silently corrupts the result with no signal. Allowed lateness gives a window a grace: a within-grace record updates it and it re-emits, and only a record past the grace is dropped, and that drop is recorded.'
+
+  - id: e-lateness-life
+    question: 'What does allowed_lateness change about a window''s life after it fires?'
+    options:
+      - text: 'The window''s state is kept for a further grace after it fires, so a record arriving within the grace is folded in and the window re-emits an updated result; only after the grace (watermark past window_end + allowed_lateness) is the state collected'
+        correct: true
+      - 'It delays the window''s first firing until the grace has elapsed, so results come out later'
+      - 'It widens the window so it covers more event time'
+      - 'It makes the watermark advance more slowly to avoid late data entirely'
+    explain: 'Allowed lateness does not move the window boundaries or the watermark; it extends how long a fired window''s state lives. The window still fires on time, but its accumulator is retained until the watermark passes window_end + allowed_lateness, so a record in that grace revises the result.'
+
+  - id: e-three-way
+    question: 'With a grace period, a record meets one of three fates. Which comparison decides it is dropped as too late, rather than folded in?'
+    options:
+      - text: '`window_end + allowed_lateness <= watermark`: the grace has expired and the window''s state has been collected, so there is nowhere to fold the record'
+        correct: true
+      - '`window_end <= watermark`: the window has fired, so any record for it is too late'
+      - '`window_start <= watermark`: the window started before the watermark, so it is late'
+      - '`event_time < watermark`: the record is behind the watermark, so it is dropped'
+    explain: 'window_end <= watermark means the window fired, but within the grace its state still exists, so the record is a late update, not a drop. The record is dropped only once the watermark has passed window_end + allowed_lateness, the point at which the state was garbage-collected.'
+
+  - id: e-refinement
+    question: 'The lesson says a streaming result is not always a single final number. What follows for the downstream sink?'
+    options:
+      - text: 'A window can emit an on-time result and then refined results as stragglers land within the grace, so downstream must accept an update to a window it was already told about -- which is why idempotent, keyed sinks matter: a re-emit must overwrite, not double-count'
+        correct: true
+      - 'The sink must reject any second emission for a window, keeping only the first'
+      - 'The sink must sum every emission for a window to get the true total'
+      - 'There is no consequence; a window only ever emits once'
+    explain: 'With allowed lateness a window''s output is a first value plus refinements, each superseding the last. Downstream has to accept a revised result for a window it already saw, so the sink must be an idempotent overwrite keyed by the window -- the same reason keyed sinks matter in the exactly-once module.'
+
+  - id: e-side-output
+    question: 'Why should a dropped late record go to a side output or dead-letter queue rather than simply being discarded?'
+    options:
+      - text: 'A silent drop is an untracked gap in the result; routing drops to a side output makes the count of dropped records a monitored metric that signals a too-tight watermark or a lagging source'
+        correct: true
+      - 'The side output lets the record be folded back into its window later, correcting the result'
+      - 'Dead-letter queues are faster to write to than discarding, so throughput improves'
+      - 'The operator is required to retain every record it has ever seen for replay'
+    explain: 'Past the grace a record genuinely cannot update its window -- the state is gone. But discarding it silently makes the result under-count with no way to tell by how much. A side output turns the loss into a number you can alarm on: a rising drop count means the watermark slack is too tight or a source is lagging.'
+
+  - id: e-capture-discipline
+    question: 'The final lesson runs the driver, caps each routing decision, then asserts with assert-evidence, instead of checking the operator''s live output. Why keep that discipline even though the scenario is deterministic?'
+    options:
+      - text: 'It is the course''s uniform capture-then-assert contract: a transient, timing-ordered sequence of decisions becomes a stable record you assert invariants over, so the same check works when the scenario is not deterministic'
+        correct: true
+      - 'assert-evidence can read Rust structs directly, so it is the only way to inspect the output'
+      - 'cap re-runs the driver to average out nondeterminism in the result'
+      - 'The live output cannot be compared without a running broker, which cap provides'
+    explain: 'Routing in general depends on the interleaving of records and watermark steps, which races a live assertion. Capturing each decision to evidence and asserting an invariant -- one on-time firing, one revision to sum 15, one drop -- gives a check that reads the same whether or not the ordering is fixed, so timing-dependent and deterministic labs are graded the same way.'
+
+  - id: e-driver-trace
+    question: 'The driver (window size 10, allowed lateness 5) feeds records at event times 2 and 4, advances the watermark to 10, processes a record at time 6, advances to 16, then processes a record at time 8. Why does the time-6 record update the window but the time-8 record is dropped?'
+    options:
+      - text: 'At watermark 10 the window [0,10) fired but its grace runs to window_end + lateness = 15, so the time-6 record (window_end 10 <= 10) is folded in as a late update; after the watermark reaches 16 the window is collected (15 <= 16), so the time-8 record has nowhere to go and is dropped'
+        correct: true
+      - 'The time-6 record is in range and the time-8 record is not, because 8 is larger than the window size'
+      - 'The time-8 record belongs to a different window that was never opened'
+      - 'Both should be dropped; the time-6 update is a bug in the driver'
+    explain: 'Both records fall in window [0,10). The time-6 record arrives while the watermark is 10, within the grace to 15, so it revises the fired window to count 3, sum 15. The watermark then moves to 16, past 15, so the window is collected; the time-8 record arrives with its state gone and is dropped.'
+
+  - id: e-widen-lateness
+    question: 'If allowed_lateness in the driver were widened from 5 to 10, what would happen to the record at event time 8, and to the assertion `kind=dropped --count 1`?'
+    options:
+      - text: 'The grace would run to window_end + 10 = 20, past the watermark of 16, so the time-8 record would become a second late update instead of a drop, and the assertion `kind=dropped --count 1` would fail'
+        correct: true
+      - 'Nothing would change; the record at time 8 is dropped regardless of the lateness'
+      - 'The window would fire a second time on time, doubling the on-time result'
+      - 'The watermark would stop advancing, so no windows would fire at all'
+    explain: 'Widening the grace to 10 moves the collection point to window_end + 10 = 20. At watermark 16 the window is still within its grace, so the time-8 record is folded in as a late update rather than dropped -- and the drop-count assertion fails, which is the policy change showing up as a change in the evidence.'
+
+  - id: e-two-phase-advance
+    question: 'In step 3, advance_watermark is two-phase. What are the two phases, and why in that order?'
+    options:
+      - text: 'First fire: emit every complete, not-yet-fired window (window_start + size <= wm) while keeping its state; then collect: remove every window whose grace has expired (window_start + size + allowed_lateness <= wm) -- fire keeps the state alive so the grace can still accept updates'
+        correct: true
+      - 'First collect every window, then fire whatever is left, to free memory sooner'
+      - 'Both phases remove state; the order does not matter'
+      - 'First fire and immediately collect each window, so no state is ever kept past firing'
+    explain: 'Firing emits a completed window''s result but keeps its state so a within-grace record can still revise it; collection only removes state once the watermark has passed window_end + allowed_lateness. Doing fire before collect is what distinguishes a just-fired window (still updatable) from one whose grace is truly over.'
+
+  - id: e-process-side-effect
+    question: 'In step 1, process takes &mut self and returns nothing. What does that signature reflect about a real operator?'
+    options:
+      - text: 'Folding a record is a side effect on the operator''s state, which is the shape of a real operator''s hot path -- one record in, the held state updated, nothing or a result out'
+        correct: true
+      - 'It means process is pure and can be called with the operator borrowed immutably'
+      - 'It means the operator recomputes the answer from scratch on every record'
+      - 'It is an arbitrary choice with no bearing on how operators work'
+    explain: 'A real operator sees one record at a time and mutates the state it carries, which is exactly &mut self with no return in step 1. Later steps add a return (a bool, then a Route) as the operator starts making decisions about the record, but the hot path is still a mutation of held state.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the crate''s tests quietly to check your implementation.'
+    accept:
+      - cargo test -q
+    pattern: '^cargo test -q$'
+    explain: 'The lessons scaffold each step as a crate with a unit test and run cargo test -q to confirm the operator folds, fires or routes correctly.'
+
+  - id: e-cmd-cargo-run
+    kind: command
+    question: 'Build and run the step-3 driver binary quietly, which prints one key=value line per routing decision.'
+    accept:
+      - cargo run -q --bin driver
+    pattern: '^cargo run -q --bin driver$'
+    explain: 'The driver runs the fixed late-data scenario and prints an on-time firing, a late update and a drop, in exactly the shape cap wants.'
+
+  - id: e-cmd-truncate-evidence
+    kind: command
+    question: 'Truncate the evidence file to empty before capturing a fresh run.'
+    accept:
+      - ': > /tmp/evidence.jsonl'
+    pattern: '^: > /tmp/evidence\.jsonl$'
+    explain: 'Clearing /tmp/evidence.jsonl first means the assertions see only this run''s captured decisions, not leftovers from an earlier one.'
+
+  - id: e-cmd-capture-pipeline
+    kind: command
+    question: 'Run the driver and capture each printed routing line as the event `route`, one captured line per decision.'
+    accept:
+      - 'cargo run -q --bin driver | while read tail; do cap route $tail; done'
+    pattern: '^cargo run -q --bin driver \| while read tail; do cap route \$tail; done$'
+    explain: 'The driver prints `kind=... win=... count=... sum=...` lines; piping them to `cap route` writes one JSON record per decision to the evidence file.'
+
+  - id: e-cmd-assert-ontime
+    kind: command
+    question: 'Assert that the window fired exactly once on time in the captured evidence.'
+    accept:
+      - assert-evidence route --where kind=ontime --count 1
+    pattern: '^assert-evidence route --where kind=ontime --count 1$'
+    explain: 'The invariant is one on-time firing, which is stable even though the run that produced it was timing-ordered.'
+
+  - id: e-cmd-assert-late
+    kind: command
+    question: 'Assert that exactly one late record within the grace revised the result to sum 15.'
+    accept:
+      - assert-evidence route --where kind=late --where sum=15 --count 1
+    pattern: '^assert-evidence route --where kind=late --where sum=15 --count 1$'
+    explain: 'The straggler at event time 6 landed inside the grace and raised the window''s sum to 15, a single late update the evidence records.'
+
+  - id: e-cmd-assert-dropped
+    kind: command
+    question: 'Assert that exactly one record was dropped past the grace.'
+    accept:
+      - assert-evidence route --where kind=dropped --count 1
+    pattern: '^assert-evidence route --where kind=dropped --count 1$'
+    explain: 'The record at event time 8 arrived after the watermark cleared window_end + lateness, so it is dropped -- and the drop is an event in the evidence, not a silent gap.'
+
+  - id: e-cmd-cap-ontime
+    kind: command
+    question: 'Capture a single on-time firing decision directly as the event `route`: window 0, count 2, sum 10.'
+    accept:
+      - cap route kind=ontime win=0 count=2 sum=10
+    pattern: '^cap route kind=ontime win=0 count=2 sum=10$'
+    explain: 'cap writes one JSON line per event; this is the on-time line the driver prints for window [0,10) when it fires.'
+
+  - id: e-cmd-cap-late
+    kind: command
+    question: 'Capture the late-update decision directly as the event `route`: window 0, count 3, sum 15.'
+    accept:
+      - cap route kind=late win=0 count=3 sum=15
+    pattern: '^cap route kind=late win=0 count=3 sum=15$'
+    explain: 'This is the revised result the driver emits when the straggler at event time 6 updates the already-fired window within the grace.'
+
+  - id: e-cmd-cap-dropped
+    kind: command
+    question: 'Capture the drop decision directly as the event `route`: window 0, the record at event time 8.'
+    accept:
+      - cap route kind=dropped win=0 time=8
+    pattern: '^cap route kind=dropped win=0 time=8$'
+    explain: 'The drop is recorded as an event so the count of drops is a metric you can assert on and alarm on, not an untracked absence.'
+
+practical:
+  intro: |
+    Each task rebuilds one step of the operator as its own Rust crate -- fold records into their windows,
+    fire windows on the watermark, and route late data -- with one or two methods stubbed `todo!()`. A
+    Rust test (or the captured driver evidence) grades each, and the stubbed start fails before your fix.
+  tasks:
+    - id: p-fold-per-window
+      title: "Fold each record into its window"
+      goal: |
+        The crate at `/home/learner/lab/exam-winop-operator` is step 1 of the operator. Its `WindowOperator`
+        holds per-window state in a `BTreeMap` keyed on `(key, window_start)`, and `new`, `get`,
+        `open_windows` and `window_size` are written. Two methods are stubbed with `todo!()`: `window_start`
+        and `process`.
+
+        Implement both:
+
+        - `window_start(t)` returns the start of the tumbling window `t` falls in: `t` rounded down to the
+          nearest multiple of `self.size`. Use `rem_euclid` so a negative `t` still lands in the right window.
+        - `process(rec)` computes the record's window start, finds (or creates) the accumulator for
+          `(rec.key, window_start)`, and adds 1 to its `count` and `rec.value` to its `sum`.
+
+        When you are done, `cargo test` must pass, including the test that folds two keys across three
+        windows and reads the accumulators back.
+      folder: /home/learner/lab/exam-winop-operator
+      hints:
+        - "window_start: `t - t.rem_euclid(self.size)` rounds down to a window boundary and is correct for negative t."
+        - "process: `let ws = self.window_start(rec.event_time);` then `let acc = self.state.entry((rec.key.clone(), ws)).or_default();`."
+        - "or_default() gives an `&mut Acc` you can mutate: `acc.count += 1; acc.sum += rec.value;`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-winop-operator/src
+        cd /home/learner/lab/exam-winop-operator
+        printf '[package]\nname = "winop"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        use std::collections::BTreeMap;
+
+        #[derive(Clone, Debug)]
+        pub struct Record { pub key: String, pub event_time: i64, pub value: i64 }
+
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct Acc { pub count: i64, pub sum: i64 }
+
+        pub struct WindowOperator {
+            size: i64,
+            state: BTreeMap<(String, i64), Acc>,
+        }
+
+        impl WindowOperator {
+            pub fn new(size: i64) -> WindowOperator {
+                assert!(size > 0, "window size must be positive");
+                WindowOperator { size, state: BTreeMap::new() }
+            }
+
+            pub fn window_start(&self, _t: i64) -> i64 {
+                todo!("round t down to the nearest multiple of self.size using rem_euclid")
+            }
+
+            pub fn process(&mut self, _rec: &Record) {
+                todo!("find or create the accumulator for (key, window_start) and fold the record in")
+            }
+
+            pub fn get(&self, key: &str, window_start: i64) -> Option<Acc> {
+                self.state.get(&(key.to_string(), window_start)).copied()
+            }
+            pub fn open_windows(&self) -> usize { self.state.len() }
+            pub fn window_size(&self) -> i64 { self.size }
+        }
+        RS
+      checks:
+        - name: "window_start and process fold records into the right per-window accumulators"
+          run: |
+            sy-test /home/learner/lab/exam-winop-operator <<'RS'
+            use winop::{WindowOperator, Record, Acc};
+
+            #[test]
+            fn window_start_rounds_down() {
+                let op = WindowOperator::new(1000);
+                assert_eq!(op.window_start(0), 0);
+                assert_eq!(op.window_start(999), 0);
+                assert_eq!(op.window_start(1000), 1000);
+                assert_eq!(op.window_start(2471), 2000);
+            }
+
+            #[test]
+            fn folds_per_key_per_window() {
+                let mut op = WindowOperator::new(1000);
+                op.process(&Record { key: "a".into(), event_time: 100,  value: 5 });
+                op.process(&Record { key: "a".into(), event_time: 900,  value: 5 });
+                op.process(&Record { key: "a".into(), event_time: 1200, value: 7 });
+                op.process(&Record { key: "b".into(), event_time: 100,  value: 1 });
+                assert_eq!(op.get("a", 0),    Some(Acc { count: 2, sum: 10 }));
+                assert_eq!(op.get("a", 1000), Some(Acc { count: 1, sum: 7 }));
+                assert_eq!(op.get("b", 0),    Some(Acc { count: 1, sum: 1 }));
+                assert_eq!(op.get("a", 2000), None);
+                assert_eq!(op.open_windows(), 3);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the stubs are gone"
+          run: |
+            cd /home/learner/lab/exam-winop-operator
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED; else echo DONE; fi
+          expect: DONE
+      solution: |
+        cd /home/learner/lab/exam-winop-operator
+        cat > src/lib.rs <<'RS'
+        use std::collections::BTreeMap;
+
+        #[derive(Clone, Debug)]
+        pub struct Record { pub key: String, pub event_time: i64, pub value: i64 }
+
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct Acc { pub count: i64, pub sum: i64 }
+
+        pub struct WindowOperator {
+            size: i64,
+            state: BTreeMap<(String, i64), Acc>,
+        }
+
+        impl WindowOperator {
+            pub fn new(size: i64) -> WindowOperator {
+                assert!(size > 0, "window size must be positive");
+                WindowOperator { size, state: BTreeMap::new() }
+            }
+
+            pub fn window_start(&self, t: i64) -> i64 {
+                t - t.rem_euclid(self.size)
+            }
+
+            pub fn process(&mut self, rec: &Record) {
+                let ws = self.window_start(rec.event_time);
+                let acc = self.state.entry((rec.key.clone(), ws)).or_default();
+                acc.count += 1;
+                acc.sum += rec.value;
+            }
+
+            pub fn get(&self, key: &str, window_start: i64) -> Option<Acc> {
+                self.state.get(&(key.to_string(), window_start)).copied()
+            }
+            pub fn open_windows(&self) -> usize { self.state.len() }
+            pub fn window_size(&self) -> i64 { self.size }
+        }
+        RS
+        cargo test -q
+
+    - id: p-watermark-fires
+      title: "Close a window on the watermark"
+      goal: |
+        The crate at `/home/learner/lab/exam-winop-watermark` carries step 2. It has the `watermark` field,
+        the `window_start`, `watermark` and `open_windows` methods, and the `Fired` type. Two methods are
+        stubbed with `todo!()`: `process` and `advance_watermark`.
+
+        Implement both so the operator closes windows on the watermark:
+
+        - `process(rec)` returns `false` and changes nothing if the record's window has already closed, that
+          is if `window_start + size <= watermark`. Otherwise it folds the record into the
+          `(key, window_start)` accumulator (count += 1, sum += value) and returns `true`.
+        - `advance_watermark(wm)` returns an empty `Vec` and changes nothing if `wm <= self.watermark`.
+          Otherwise it sets the watermark to `wm`, removes every `(key, window_start)` whose
+          `window_start + size <= wm`, and returns those as `Fired { key, window_start, window_end, acc }`.
+          Iterating the `BTreeMap` yields them in key-then-time order, so do not sort.
+
+        When you are done, `cargo test` must pass: one window fires with its final accumulator, its state is
+        freed, a later window stays open, and a record for the closed window is dropped.
+      folder: /home/learner/lab/exam-winop-watermark
+      hints:
+        - "process: `let ws = self.window_start(rec.event_time); if ws + self.size <= self.watermark { return false; }` then fold and return true."
+        - "advance_watermark: `if wm <= self.watermark { return Vec::new(); }` then `self.watermark = wm;`."
+        - "Collect the done keys first (filter on `ws + self.size <= wm`), then remove each and push a Fired; iterating the BTreeMap keeps them ordered."
+      setup: |
+        mkdir -p /home/learner/lab/exam-winop-watermark/src
+        cd /home/learner/lab/exam-winop-watermark
+        printf '[package]\nname = "winop"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        use std::collections::BTreeMap;
+
+        #[derive(Clone, Debug)]
+        pub struct Record { pub key: String, pub event_time: i64, pub value: i64 }
+
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct Acc { pub count: i64, pub sum: i64 }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Fired { pub key: String, pub window_start: i64, pub window_end: i64, pub acc: Acc }
+
+        pub struct WindowOperator { size: i64, watermark: i64, state: BTreeMap<(String, i64), Acc> }
+
+        impl WindowOperator {
+            pub fn new(size: i64) -> WindowOperator {
+                assert!(size > 0, "window size must be positive");
+                WindowOperator { size, watermark: i64::MIN, state: BTreeMap::new() }
+            }
+            pub fn window_start(&self, t: i64) -> i64 { t - t.rem_euclid(self.size) }
+            pub fn watermark(&self) -> i64 { self.watermark }
+
+            pub fn process(&mut self, _rec: &Record) -> bool {
+                todo!("drop if the window has closed, else fold the record in and return true")
+            }
+
+            pub fn advance_watermark(&mut self, _wm: i64) -> Vec<Fired> {
+                todo!("ignore a non-advance, else fire and retire every window the watermark has passed")
+            }
+
+            pub fn open_windows(&self) -> usize { self.state.len() }
+        }
+        RS
+      checks:
+        - name: "the watermark fires windows in order, frees state, and drops closed-window records"
+          run: |
+            sy-test /home/learner/lab/exam-winop-watermark <<'RS'
+            use winop::{WindowOperator, Record, Acc, Fired};
+
+            #[test]
+            fn fires_and_frees() {
+                let mut op = WindowOperator::new(10);
+                op.process(&Record { key: "a".into(), event_time: 2, value: 5 });
+                op.process(&Record { key: "a".into(), event_time: 4, value: 5 });
+                op.process(&Record { key: "a".into(), event_time: 12, value: 9 });
+                assert_eq!(op.open_windows(), 2);
+                let fired = op.advance_watermark(10);
+                assert_eq!(fired, vec![Fired {
+                    key: "a".into(), window_start: 0, window_end: 10, acc: Acc { count: 2, sum: 10 },
+                }]);
+                assert_eq!(op.open_windows(), 1);
+                assert_eq!(op.process(&Record { key: "a".into(), event_time: 3, value: 1 }), false);
+                assert_eq!(op.watermark(), 10);
+            }
+
+            #[test]
+            fn non_advance_fires_nothing() {
+                let mut op = WindowOperator::new(10);
+                op.process(&Record { key: "a".into(), event_time: 2, value: 5 });
+                assert_eq!(op.advance_watermark(10).len(), 1);
+                assert!(op.advance_watermark(5).is_empty());
+                assert!(op.advance_watermark(10).is_empty());
+            }
+
+            #[test]
+            fn fires_many_in_time_order() {
+                let mut op = WindowOperator::new(10);
+                op.process(&Record { key: "b".into(), event_time: 25, value: 1 });
+                op.process(&Record { key: "a".into(), event_time: 5,  value: 1 });
+                op.process(&Record { key: "a".into(), event_time: 15, value: 1 });
+                let fired = op.advance_watermark(100);
+                let got: Vec<(String, i64)> = fired.iter()
+                    .map(|f| (f.key.clone(), f.window_start)).collect();
+                assert_eq!(got, vec![
+                    ("a".into(), 0), ("a".into(), 10), ("b".into(), 20),
+                ]);
+                assert_eq!(op.open_windows(), 0);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "the stubs are gone"
+          run: |
+            cd /home/learner/lab/exam-winop-watermark
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED; else echo DONE; fi
+          expect: DONE
+      solution: |
+        cd /home/learner/lab/exam-winop-watermark
+        cat > src/lib.rs <<'RS'
+        use std::collections::BTreeMap;
+
+        #[derive(Clone, Debug)]
+        pub struct Record { pub key: String, pub event_time: i64, pub value: i64 }
+
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct Acc { pub count: i64, pub sum: i64 }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Fired { pub key: String, pub window_start: i64, pub window_end: i64, pub acc: Acc }
+
+        pub struct WindowOperator { size: i64, watermark: i64, state: BTreeMap<(String, i64), Acc> }
+
+        impl WindowOperator {
+            pub fn new(size: i64) -> WindowOperator {
+                assert!(size > 0, "window size must be positive");
+                WindowOperator { size, watermark: i64::MIN, state: BTreeMap::new() }
+            }
+            pub fn window_start(&self, t: i64) -> i64 { t - t.rem_euclid(self.size) }
+            pub fn watermark(&self) -> i64 { self.watermark }
+
+            pub fn process(&mut self, rec: &Record) -> bool {
+                let ws = self.window_start(rec.event_time);
+                if ws + self.size <= self.watermark { return false; }
+                let acc = self.state.entry((rec.key.clone(), ws)).or_default();
+                acc.count += 1;
+                acc.sum += rec.value;
+                true
+            }
+
+            pub fn advance_watermark(&mut self, wm: i64) -> Vec<Fired> {
+                if wm <= self.watermark { return Vec::new(); }
+                self.watermark = wm;
+                let done: Vec<(String, i64)> = self.state.iter()
+                    .filter(|((_, ws), _)| ws + self.size <= wm)
+                    .map(|((k, ws), _)| (k.clone(), *ws)).collect();
+                let mut fired = Vec::new();
+                for (k, ws) in done {
+                    let acc = self.state.remove(&(k.clone(), ws)).unwrap();
+                    fired.push(Fired { key: k, window_start: ws, window_end: ws + self.size, acc });
+                }
+                fired
+            }
+
+            pub fn open_windows(&self) -> usize { self.state.len() }
+        }
+        RS
+        cargo test -q
+
+    - id: p-route-late-data
+      title: "Route late data and capture the decisions"
+      goal: |
+        The crate at `/home/learner/lab/exam-winop-late` is the finished operator with allowed lateness. Its
+        `advance_watermark` (fire-then-collect), `new`, `window_start` and `watermark` methods are written,
+        and `src/main.rs` drives a fixed scenario and prints one `key=value` line per routing decision. One
+        method is stubbed with `todo!()`: `process`.
+
+        Implement `process(rec) -> Route` with the three-way rule:
+
+        1. Compute `ws = window_start(event_time)` and `we = ws + size`.
+        2. If `we + allowed_lateness <= watermark`, the window's grace has expired: return `Route::Dropped`
+           and change nothing.
+        3. Otherwise fold the record into the `(key, ws)` accumulator (count += 1, sum += value).
+        4. If `we <= watermark` the window had already fired, so this is a late update: return
+           `Route::LateUpdate(Fired { key, window_start: ws, window_end: we, acc })` with the updated acc.
+           Otherwise return `Route::Buffered`.
+
+        Then run the driver, capture each printed line as the event `route` with `cap`, and the checks assert
+        the invariants: exactly one on-time firing, one late revision to sum 15, and one drop.
+      folder: /home/learner/lab/exam-winop-late
+      hints:
+        - "The drop test comes first and must change nothing: `if we + self.allowed_lateness <= self.watermark { return Route::Dropped; }`."
+        - "Fold with `let acc = self.state.entry((rec.key.clone(), ws)).or_default(); acc.count += 1; acc.sum += rec.value; let acc = *acc;` to end the mutable borrow before you read the watermark."
+        - "After folding, `if we <= self.watermark` means the window already fired, so return LateUpdate with the updated acc; otherwise Buffered. Capture with `cargo run -q --bin driver | while read tail; do cap route $tail; done`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-winop-late/src
+        cd /home/learner/lab/exam-winop-late
+        : > /tmp/evidence.jsonl
+        printf '[package]\nname = "winop"\nversion = "0.1.0"\nedition = "2021"\n\n[[bin]]\nname = "driver"\npath = "src/main.rs"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        use std::collections::{BTreeMap, BTreeSet};
+
+        #[derive(Clone, Debug)]
+        pub struct Record { pub key: String, pub event_time: i64, pub value: i64 }
+
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct Acc { pub count: i64, pub sum: i64 }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Fired { pub key: String, pub window_start: i64, pub window_end: i64, pub acc: Acc }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Route { Buffered, LateUpdate(Fired), Dropped }
+
+        pub struct WindowOperator {
+            size: i64,
+            allowed_lateness: i64,
+            watermark: i64,
+            state: BTreeMap<(String, i64), Acc>,
+            fired: BTreeSet<(String, i64)>,
+        }
+
+        impl WindowOperator {
+            pub fn new(size: i64, allowed_lateness: i64) -> WindowOperator {
+                assert!(size > 0 && allowed_lateness >= 0);
+                WindowOperator { size, allowed_lateness, watermark: i64::MIN,
+                    state: BTreeMap::new(), fired: BTreeSet::new() }
+            }
+            pub fn window_start(&self, t: i64) -> i64 { t - t.rem_euclid(self.size) }
+            pub fn watermark(&self) -> i64 { self.watermark }
+
+            pub fn process(&mut self, _rec: &Record) -> Route {
+                todo!("three-way route: Dropped past grace, LateUpdate if already fired, else Buffered")
+            }
+
+            pub fn advance_watermark(&mut self, wm: i64) -> Vec<Fired> {
+                if wm <= self.watermark { return Vec::new(); }
+                self.watermark = wm;
+                let to_fire: Vec<(String, i64)> = self.state.keys()
+                    .filter(|(k, ws)| ws + self.size <= wm && !self.fired.contains(&(k.clone(), *ws)))
+                    .cloned().collect();
+                let mut fired = Vec::new();
+                for (k, ws) in to_fire {
+                    let acc = *self.state.get(&(k.clone(), ws)).unwrap();
+                    self.fired.insert((k.clone(), ws));
+                    fired.push(Fired { key: k, window_start: ws, window_end: ws + self.size, acc });
+                }
+                let to_gc: Vec<(String, i64)> = self.state.keys()
+                    .filter(|(_, ws)| ws + self.size + self.allowed_lateness <= wm)
+                    .cloned().collect();
+                for key in to_gc { self.state.remove(&key); self.fired.remove(&key); }
+                fired
+            }
+            pub fn open_windows(&self) -> usize { self.state.len() }
+        }
+        RS
+        cat > src/main.rs <<'RS'
+        use winop::{WindowOperator, Record, Route, Fired};
+
+        fn tail(kind: &str, f: &Fired) {
+            println!("kind={} win={} count={} sum={}", kind, f.window_start, f.acc.count, f.acc.sum);
+        }
+
+        fn main() {
+            let mut op = WindowOperator::new(10, 5);
+            op.process(&Record { key: "a".into(), event_time: 2, value: 5 });
+            op.process(&Record { key: "a".into(), event_time: 4, value: 5 });
+            for f in op.advance_watermark(10) { tail("ontime", &f); }
+            if let Route::LateUpdate(f) = op.process(&Record { key: "a".into(), event_time: 6, value: 5 }) {
+                tail("late", &f);
+            }
+            op.advance_watermark(16);
+            if let Route::Dropped = op.process(&Record { key: "a".into(), event_time: 8, value: 5 }) {
+                println!("kind=dropped win=0 time=8");
+            }
+        }
+        RS
+      checks:
+        - name: "the window fired exactly once on time"
+          run: assert-evidence route --where kind=ontime --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a late record within the grace revised the result to sum 15"
+          run: assert-evidence route --where kind=late --where sum=15 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "exactly one record was dropped past the grace"
+          run: assert-evidence route --where kind=dropped --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the stub is gone"
+          run: |
+            cd /home/learner/lab/exam-winop-late
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED; else echo DONE; fi
+          expect: DONE
+      solution: |
+        cd /home/learner/lab/exam-winop-late
+        cat > src/lib.rs <<'RS'
+        use std::collections::{BTreeMap, BTreeSet};
+
+        #[derive(Clone, Debug)]
+        pub struct Record { pub key: String, pub event_time: i64, pub value: i64 }
+
+        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        pub struct Acc { pub count: i64, pub sum: i64 }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct Fired { pub key: String, pub window_start: i64, pub window_end: i64, pub acc: Acc }
+
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum Route { Buffered, LateUpdate(Fired), Dropped }
+
+        pub struct WindowOperator {
+            size: i64,
+            allowed_lateness: i64,
+            watermark: i64,
+            state: BTreeMap<(String, i64), Acc>,
+            fired: BTreeSet<(String, i64)>,
+        }
+
+        impl WindowOperator {
+            pub fn new(size: i64, allowed_lateness: i64) -> WindowOperator {
+                assert!(size > 0 && allowed_lateness >= 0);
+                WindowOperator { size, allowed_lateness, watermark: i64::MIN,
+                    state: BTreeMap::new(), fired: BTreeSet::new() }
+            }
+            pub fn window_start(&self, t: i64) -> i64 { t - t.rem_euclid(self.size) }
+            pub fn watermark(&self) -> i64 { self.watermark }
+
+            pub fn process(&mut self, rec: &Record) -> Route {
+                let ws = self.window_start(rec.event_time);
+                let we = ws + self.size;
+                if we + self.allowed_lateness <= self.watermark { return Route::Dropped; }
+                let acc = self.state.entry((rec.key.clone(), ws)).or_default();
+                acc.count += 1; acc.sum += rec.value;
+                let acc = *acc;
+                if we <= self.watermark {
+                    Route::LateUpdate(Fired { key: rec.key.clone(), window_start: ws, window_end: we, acc })
+                } else { Route::Buffered }
+            }
+
+            pub fn advance_watermark(&mut self, wm: i64) -> Vec<Fired> {
+                if wm <= self.watermark { return Vec::new(); }
+                self.watermark = wm;
+                let to_fire: Vec<(String, i64)> = self.state.keys()
+                    .filter(|(k, ws)| ws + self.size <= wm && !self.fired.contains(&(k.clone(), *ws)))
+                    .cloned().collect();
+                let mut fired = Vec::new();
+                for (k, ws) in to_fire {
+                    let acc = *self.state.get(&(k.clone(), ws)).unwrap();
+                    self.fired.insert((k.clone(), ws));
+                    fired.push(Fired { key: k, window_start: ws, window_end: ws + self.size, acc });
+                }
+                let to_gc: Vec<(String, i64)> = self.state.keys()
+                    .filter(|(_, ws)| ws + self.size + self.allowed_lateness <= wm)
+                    .cloned().collect();
+                for key in to_gc { self.state.remove(&key); self.fired.remove(&key); }
+                fired
+            }
+            pub fn open_windows(&self) -> usize { self.state.len() }
+        }
+        RS
+        : > /tmp/evidence.jsonl
+        cargo run -q --bin driver | while read tail; do cap route $tail; done

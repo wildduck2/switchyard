@@ -1,0 +1,514 @@
+id: reverse-proxies-exam
+title: "[[reverse-proxies]] exam: Reverse proxies"
+intro: |
+  This module's lessons put nginx in front of a backend and show the three things a reverse proxy
+  does -- terminate the connection, rewrite the request, forward it on a connection of its own -- then
+  terminate TLS and carry the client's identity forward in headers, and finally pool upstream
+  connections so the backend's load is set by the proxy, not the client count. The practical part
+  rebuilds those labs: front a backend and read what it received, terminate TLS and resist a spoofed
+  forwarded header, and prove a connection pool cuts the backend's churn.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-forward-vs-reverse
+    question: 'What distinguishes a reverse proxy from a forward proxy?'
+    options:
+      - text: 'A reverse proxy fronts for servers -- one address many backends hide behind -- while a forward proxy fronts for clients, making many clients reach out through one egress'
+        correct: true
+      - 'A reverse proxy encrypts traffic and a forward proxy does not'
+      - 'A reverse proxy works at layer 4 and a forward proxy at layer 7'
+      - 'A reverse proxy caches responses and a forward proxy never does'
+    explain: 'They are the same machinery pointed at opposite sides. A forward proxy represents clients to the wider network; a reverse proxy represents servers to clients -- one public front door for many backends. Either can do TLS, caching, or layer-4 or layer-7 work.'
+
+  - id: e-two-connections
+    question: 'A client requests a page through a reverse proxy. How many TCP connections are involved, and what source address does the backend see?'
+    options:
+      - text: 'Two connections joined at the proxy -- client-to-proxy and proxy-to-backend -- and the backend sees the proxy''s address, because its connection came from the proxy'
+        correct: true
+      - 'One connection passed straight through, so the backend sees the client''s real address'
+      - 'Two connections, but the backend still sees the client''s address because the proxy copies the TCP source'
+      - 'One connection, and the backend sees the proxy''s address'
+    explain: 'The proxy terminates the client''s connection and opens its own to the backend -- two independent connections. The backend''s view of its peer is the proxy, for every client alike; the client''s real address survives only if the proxy copies it into a header.'
+
+  - id: e-three-verbs
+    question: 'The lesson fixes three verbs for what a reverse proxy does to a request. What are they, and which one makes the rest possible?'
+    options:
+      - text: 'Terminate, rewrite, forward -- and terminating the connection is what makes the rest possible, because the proxy holds the whole request and can read and change it before forwarding'
+        correct: true
+      - 'Encrypt, compress, cache -- and encrypting is the one that enables the rest'
+      - 'Accept, authenticate, authorize -- and authentication is the enabling step'
+      - 'Route, retry, rate-limit -- and routing is the enabling step'
+    explain: 'The client''s connection ends at the proxy, which makes the proxy a full peer that can read, hold and change the request. Only because the connection terminates there can the proxy rewrite the request and forward it on a connection of its own.'
+
+  - id: e-trailing-slash
+    question: '`location /app/ { proxy_pass http://backend/; }` is hit by a request for `/app/orders/42`. What path does the backend receive, and why?'
+    options:
+      - text: '/orders/42, because a proxy_pass with a URI part (the trailing slash) replaces the matched location prefix /app/ with that URI'
+        correct: true
+      - '/app/orders/42, because proxy_pass always forwards the full original path'
+      - '/42, because nginx strips every path segment that matches a location'
+      - '/orders/42 only if you also add a rewrite directive; proxy_pass alone never changes the path'
+    explain: 'When proxy_pass carries a URI part -- even a bare slash -- nginx replaces the matched location prefix with that URI, so /app/orders/42 becomes /orders/42. That one character decides whether the backend is mounted at the site root or sees your public URL layout.'
+
+  - id: e-no-trailing-slash
+    question: 'The plain `location / { proxy_pass http://backend; }` has no trailing slash. A request for `/health` reaches the backend as what?'
+    options:
+      - text: '/health, forwarded verbatim, because a proxy_pass with no URI part passes the request path through untouched'
+        correct: true
+      - '/, because the location prefix / is stripped'
+      - 'An empty path, because nginx cannot forward a path without a URI part'
+      - '/health only if proxy_set_header is also present'
+    explain: 'With no URI part on proxy_pass (no trailing slash), nginx forwards the path unchanged. The trailing slash is the whole difference between stripping the matched prefix and forwarding verbatim; rewriting is a per-location choice, not something a proxy always does.'
+
+  - id: e-remote-is-proxy
+    question: 'The backend reports `remote=172.18.0.3`, which is the proxy''s address, not the client''s. Why does this matter beyond logging?'
+    options:
+      - text: 'Every backend log, every rate limiter keyed on client IP and every "who is calling me" check now sees one address -- the proxy''s -- for every client in the world, so the client identity has to be carried forward deliberately'
+        correct: true
+      - 'It matters only for logs; rate limiting and auth are unaffected because they use headers'
+      - 'It means the backend can no longer reply, since the real client address is lost'
+      - 'It matters only when TLS is involved; over plain HTTP the real address survives'
+    explain: 'Because the backend''s connection originates at the proxy, it sees the proxy''s address for everyone. Anything that keys on client IP -- rate limits, geo, audit -- now sees one value for the whole internet unless the proxy copies the real address into a header.'
+
+  - id: e-xff-carries-client
+    question: 'If the backend''s TCP peer is always the proxy, how does the client''s real address reach the backend at all?'
+    options:
+      - text: 'Only if the proxy chooses to copy it into a header such as X-Forwarded-For; the terminated TCP connection cannot carry it across'
+        correct: true
+      - 'The proxy rewrites the TCP source address so the backend sees the client directly'
+      - 'The client''s address is embedded in the URL path automatically'
+      - 'nginx forwards the original connection''s source in a hidden TCP option'
+    explain: 'A terminated connection cannot carry the original source across the gap. The client''s real address reaches the backend only because the proxy puts it in a header on purpose; that is the whole subject of carrying identity forward.'
+
+  - id: e-why-terminate-tls
+    question: 'Why is terminating TLS at the proxy, rather than passing encrypted traffic through to each backend, the common design?'
+    options:
+      - text: 'Certificates and crypto live in one tier, and because the proxy decrypts the request it can route, rewrite, cache and rate-limit on its contents -- which it cannot do with an opaque encrypted stream'
+        correct: true
+      - 'Backends are not capable of speaking TLS, so the proxy must do it for them'
+      - 'TLS termination makes the connection faster by removing encryption end to end'
+      - 'It is required by HTTP; a backend may not receive a request over plain HTTP'
+    explain: 'Termination concentrates certificate management and the handshake cost on one scalable tier and hands the proxy the decrypted request -- the precondition for every layer-7 feature. Backends can speak TLS; they simply do not need to behind a trusted private network.'
+
+  - id: e-xfp
+    question: 'A backend behind a TLS-terminating proxy needs to know whether the client used HTTPS -- say to set a Secure cookie. What should it read, and why not its own connection?'
+    options:
+      - text: 'X-Forwarded-Proto, because the proxy speaks plain HTTP to the backend, so the backend''s own connection is always http and tells it nothing about the client''s scheme'
+        correct: true
+      - 'Its own connection''s scheme, which the proxy preserves end to end'
+      - 'The X-Real-IP header, which encodes the scheme in its format'
+      - 'Nothing is needed; a backend behind a proxy never sets Secure cookies'
+    explain: 'After termination the proxy-to-backend connection is plain HTTP, so the backend inspecting its own scheme always sees http. The proxy carries the client''s real scheme in X-Forwarded-Proto; a backend that trusts its own connection refuses Secure cookies for HTTPS clients.'
+
+  - id: e-xreal-observed
+    question: 'nginx sets `X-Real-IP` from `$remote_addr`. What is `$remote_addr`, and why does that make X-Real-IP trustworthy?'
+    options:
+      - text: 'It is the peer address of the TCP connection the proxy is actually handling -- what the proxy observed first-hand -- which no request header can change'
+        correct: true
+      - 'It is the first entry of the incoming X-Forwarded-For header, which the client controls'
+      - 'It is a random token the proxy mints per request'
+      - 'It is the backend''s address, copied back for symmetry'
+    explain: '$remote_addr is the address of the connection the proxy is talking to -- observed, not claimed. Because it comes from the TCP peer and not from a header, a lying client cannot alter it, which is why X-Real-IP set from it stays correct.'
+
+  - id: e-xff-spoof
+    question: 'A client sends `X-Forwarded-For: 203.0.113.9` to an edge proxy using `$proxy_add_x_forwarded_for`. What does the backend see in X-Forwarded-For, and is it trustworthy?'
+    options:
+      - text: 'The forged 203.0.113.9 sits first, because $proxy_add_x_forwarded_for appends the observed address to whatever the client sent -- exactly where naive "first entry is the client" code looks'
+        correct: true
+      - 'Only the client''s real address, because nginx strips forged forwarded headers automatically'
+      - 'An empty header, because the forged value is rejected'
+      - 'The proxy''s address only, because the client header is ignored'
+    explain: '$proxy_add_x_forwarded_for appends what the proxy observed to whatever arrived, so a client-supplied address lands at the front of the list. Code that trusts the first X-Forwarded-For entry can be fed any address a client likes.'
+
+  - id: e-observed-vs-claimed
+    question: 'What is the one security rule this module says to carry forward about forwarded addresses?'
+    options:
+      - text: 'An address the proxy observed first-hand cannot be forged; an address a client put in a header can -- so at an untrusted edge you reset X-Forwarded-For or trust only the observed address'
+        correct: true
+      - 'Always trust X-Forwarded-For, since proxies validate it before forwarding'
+      - 'Never log client addresses, because all of them can be forged'
+      - 'Trust X-Forwarded-For only when it contains a single entry'
+    explain: 'The observed peer address is beyond a client''s reach; a header value is not. At the edge, where the client is untrusted, you reset the forwarded header or trust only $remote_addr, and append only behind a proxy you trust -- what set_real_ip_from encodes.'
+
+  - id: e-three-headers
+    question: 'The proxy forwards three identity headers. What does each of X-Forwarded-Proto, X-Real-IP and X-Forwarded-For carry?'
+    options:
+      - text: 'X-Forwarded-Proto carries the client''s scheme (https); X-Real-IP carries a single client address from the observed connection; X-Forwarded-For carries the ordered list of proxies a request passed through, client first'
+        correct: true
+      - 'All three carry the same client address in different formats for compatibility'
+      - 'X-Forwarded-Proto carries the backend''s port, X-Real-IP the proxy''s address, X-Forwarded-For the Host'
+      - 'They carry the TLS cipher, the certificate fingerprint and the session id'
+    explain: 'Proto is the client''s scheme, which the backend cannot learn from its own plain connection. X-Real-IP is one observed client address. X-Forwarded-For is the chain, client first -- through one proxy just the client, through three all three in order.'
+
+  - id: e-backend-plain
+    question: 'Reaching the backend directly over plain HTTP returns `proto= xreal= xff= remote=172.18.0.4`. What does the empty proto/xreal/xff show?'
+    options:
+      - text: 'The backend has no certificate and wants none -- TLS stops at the proxy, and the identity headers are empty because nothing in front added them on a direct request'
+        correct: true
+      - 'The backend is misconfigured and failed to parse the headers'
+      - 'The direct request was rejected, which is why the fields are blank'
+      - 'The backend strips the headers when TLS is absent'
+    explain: 'A direct request skips the proxy, so no one set the forwarded headers and they arrive empty; the backend answers fine over plain HTTP with no certificate. TLS terminating at the proxy is the design, not a backend failure.'
+
+  - id: e-keepalive
+    question: 'With client-side keep-alive, two requests on one connection report `connects=1`. What does keep-alive save, and from which request on?'
+    options:
+      - text: 'It saves the TCP (and over TLS the handshake) round trips on every request after the first, by leaving the connection open and reusing it'
+        correct: true
+      - 'It saves the backend from computing the response twice'
+      - 'It saves memory on the proxy by closing idle connections immediately'
+      - 'It saves nothing measurable; connects=1 is a display artifact'
+    explain: 'Keep-alive reuses one connection for many requests, so only the first pays for the handshake. A page with sixty assets opens one connection, not sixty, which is why connects reports 1 for a reused pair.'
+
+  - id: e-upstream-default
+    question: 'By default, how does nginx connect to an upstream backend for proxied requests, and why does it matter at scale?'
+    options:
+      - text: 'It opens a fresh TCP connection per request (HTTP/1.0 with Connection: close), so a proxy serving N requests hits the backend with N new connections unless you enable upstream keepalive'
+        correct: true
+      - 'It reuses a single long-lived connection automatically, so the backend only ever sees one'
+      - 'It multiplexes all requests over one HTTP/2 connection to the backend by default'
+      - 'It mirrors the client''s connection one-to-one, so backend connections equal client connections'
+    explain: 'nginx defaults to HTTP/1.0 with Connection: close to the upstream, so without pooling the backend accepts one new connection per proxied request -- every one a handshake and a socket left in TIME_WAIT.'
+
+  - id: e-pooling-fix
+    question: 'What three nginx settings turn per-request upstream connections into a reused pool?'
+    options:
+      - text: 'An upstream block with a keepalive count, plus proxy_http_version 1.1 and clearing the Connection header so the backend is not told to close'
+        correct: true
+      - 'proxy_buffering on, proxy_cache and a larger worker_connections'
+      - 'proxy_set_header Host, X-Real-IP and X-Forwarded-For'
+      - 'listen 443 ssl, ssl_certificate and ssl_certificate_key'
+    explain: 'The keepalive count sizes the pool, proxy_http_version 1.1 lets nginx keep the upstream connection open, and clearing Connection stops it from telling the backend to close. Together the backend''s connection load is set by the pool, not the request rate.'
+
+  - id: e-buffering-on
+    question: 'With `proxy_buffering on`, a slow client downloads a large response. What is the backend doing while the client slowly receives bytes?'
+    options:
+      - text: 'Nothing for that request -- the proxy read the whole response quickly and freed the backend; the proxy holds the bytes and trickles them to the slow client on its own'
+        correct: true
+      - 'Holding its worker allocated to the request until the slow client receives the last byte'
+      - 'Re-sending the response repeatedly until the client acknowledges it'
+      - 'Buffering the response itself, since the proxy only forwards headers'
+    explain: 'Buffering decouples the two connections in time: nginx drains the response as fast as the backend can push, lets the backend move on, then feeds the slow client at its pace. The proxy absorbs slow clients cheaply; the backend should not have to.'
+
+  - id: e-buffering-off
+    question: 'Turn `proxy_buffering off` and point a few thousand slow clients at it. What happens to the backend?'
+    options:
+      - text: 'Each backend worker stays pinned to its request until the last byte reaches the slow client, so the backend sits at capacity doing no real work -- the slow-client exhaustion behind attacks like Slowloris'
+        correct: true
+      - 'The backend speeds up, because it no longer waits for the proxy''s buffer to fill'
+      - 'Nothing changes; buffering only affects the proxy''s memory use'
+      - 'The backend drops the slow connections immediately, so capacity is unaffected'
+    explain: 'Without buffering the backend is coupled to the client''s download speed, so a worker is held for the whole slow transfer. A few thousand such clients park every worker on a network it cannot hurry -- the exact exhaustion buffering at the proxy defends against.'
+
+  - id: e-who-sets-load
+    question: 'The same 20 requests cause ~20 backend connections through a plain proxy and a handful through a pooling proxy. What is the general lesson?'
+    options:
+      - text: 'The proxy''s connection handling, not the number of clients, decides how many connections the backend must accept -- the tier exists to decouple the two populations'
+        correct: true
+      - 'Pooling makes the requests faster, which is why fewer connections are needed'
+      - 'The backend refuses connections once the pool is full, so the count drops'
+      - 'The pooling proxy drops some of the 20 requests, so the backend sees fewer'
+    explain: 'All 20 were served both ways; the only variable was whether the proxy reused its backend connections. A proxy sits between a churny client population and a small backend pool, and its connection handling keeps the backend''s count tied to the pool size, not the client count.'
+
+  - id: e-stub-status
+    question: 'The lesson reads the backend''s accepted-connection count from nginx''s `stub_status`. Which line and field carry it?'
+    options:
+      - text: 'The third line, `accepts handled requests`, whose first number is every connection the backend has ever accepted'
+        correct: true
+      - 'The first line, whose only number is the current request rate'
+      - 'The last line, whose first number is the number of idle workers'
+      - 'There is no such count; stub_status reports only active connections'
+    explain: 'stub_status exposes a running accepted-connection total on its third line (accepts handled requests); the first field is the lifetime accept count. Reading it before and after a batch gives the delta that measures churn.'
+
+  - id: e-buffering-trade
+    question: 'Buffering is on by default. When do you deliberately turn it off, and what does leaving it on cost?'
+    options:
+      - text: 'Turn it off for genuinely streamed responses -- Server-Sent Events, long-poll, a streaming API -- because buffering adds first-byte latency and costs memory (and past a threshold, disk) on the proxy'
+        correct: true
+      - 'Turn it off for every response, since buffering only ever slows things down'
+      - 'Turn it off for TLS traffic, which cannot be buffered'
+      - 'Never turn it off; buffering is free and always correct'
+    explain: 'Buffering protects the backend from slow clients, which is the common case, so it is the default. It costs memory and delays the first byte of a streamed response, so you turn it off per location for SSE, long-poll or streaming APIs and leave it on elsewhere.'
+
+  - id: e-impedance
+    question: 'The lesson calls the proxy a "connection impedance-matcher." What two populations is it matching, and why keep them from being the same number?'
+    options:
+      - text: 'Many churny client connections on one side and a small pool of expensive backend connections on the other; keeping them separate stops the open-internet client count from driving the backend''s connection load'
+        correct: true
+      - 'Fast reads and slow writes, kept separate so writes do not block reads'
+      - 'IPv4 and IPv6 clients, matched so both reach the backend'
+      - 'HTTP and HTTPS clients, matched so the backend sees one protocol'
+    explain: 'The client side faces thousands of slow, idle, churning connections; the backend side faces a few servers with a hard connection limit. The tier''s job beneath routing and TLS is to keep those two numbers apart, so the backend''s load is the proxy''s pool, not the internet.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `rp` that the backend, proxy and client share.'
+    accept:
+      - docker network create rp
+    pattern: '^docker network create rp$'
+    explain: 'The lab puts the backend, proxy and client on one user-defined network so the proxy can reach the backend by the name `backend`.'
+
+  - id: e-cmd-run-backend
+    kind: command
+    question: 'Start the backend in the background, named `backend`, attached to `rp`, from the `nginx:1.27-alpine` image.'
+    accept:
+      - docker run -d --name backend --network rp nginx:1.27-alpine
+    pattern: '^docker run -d --name backend --network rp nginx:1\.27-alpine$'
+    explain: 'The backend is a plain nginx that mirrors back the request fields it received; -d detaches it so the command returns.'
+
+  - id: e-cmd-run-proxy
+    kind: command
+    question: 'Start the proxy named `proxy` on network `rp`, publishing container port 80 as host port 8080, from `nginx:1.27-alpine`.'
+    accept:
+      - docker run -d --name proxy --network rp -p 8080:80 nginx:1.27-alpine
+    pattern: '^docker run -d --name proxy --network rp -p 8080:80 nginx:1\.27-alpine$'
+    explain: 'The proxy is the single front door; publishing 8080:80 exposes it to the host while the backend stays reachable only inside the network.'
+
+  - id: e-cmd-reload
+    kind: command
+    question: 'After writing a new config into the backend container, make nginx re-read it without restarting.'
+    accept:
+      - docker exec backend nginx -s reload
+    pattern: '^docker exec backend nginx -s reload$'
+    explain: 'nginx -s reload has the running master re-read its config and start fresh workers gracefully, so no in-flight request is dropped.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for the proxy to actually serve `http://localhost/` from inside the proxy container, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec proxy wget -q -T 2 -O- http://localhost/" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec proxy wget -q -T 2 -O- http://localhost/"'
+    pattern: '^wait-for ("docker exec proxy wget -q -T 2 -O- http://localhost/" --timeout 30|--timeout 30 "docker exec proxy wget -q -T 2 -O- http://localhost/")$'
+    explain: 'A fixed sleep is a bet on startup time; wait-for polls the condition and fails loudly if it never comes true instead of hanging.'
+
+  - id: e-cmd-drive-plain
+    kind: command
+    question: 'From the `client` container, request `http://proxy/health` and print the body.'
+    accept:
+      - docker exec client wget -qO- http://proxy/health
+      - docker exec client wget -q -O- http://proxy/health
+    pattern: '^docker exec client wget (-qO-|-q -O-) http://proxy/health$'
+    explain: 'The /health path hits the plain location, which has no trailing slash, so the backend reports path=/health -- forwarded verbatim.'
+
+  - id: e-cmd-drive-rewritten
+    kind: command
+    question: 'From the `client` container, request `http://proxy/app/orders/42` and print the body.'
+    accept:
+      - docker exec client wget -qO- http://proxy/app/orders/42
+      - docker exec client wget -q -O- http://proxy/app/orders/42
+    pattern: '^docker exec client wget (-qO-|-q -O-) http://proxy/app/orders/42$'
+    explain: 'The /app/ location''s proxy_pass has a trailing slash, so nginx strips the prefix and the backend reports path=/orders/42.'
+
+  - id: e-cmd-curl-https
+    kind: command
+    question: 'From the `client` container, make an HTTPS request through the proxy, accepting its self-signed certificate.'
+    accept:
+      - docker exec client curl -sk https://proxy/
+    pattern: '^docker exec client curl -sk https://proxy/$'
+    explain: '-s is quiet and -k accepts the self-signed cert; the proxy terminates TLS and forwards plain HTTP to the backend, which reports proto=https from the forwarded header.'
+
+  - id: e-cmd-curl-spoof
+    kind: command
+    question: 'From the `client` container, make the same HTTPS request but send a forged header `X-Forwarded-For: 203.0.113.9`.'
+    accept:
+      - "docker exec client curl -sk https://proxy/ -H 'X-Forwarded-For: 203.0.113.9'"
+    pattern: '^docker exec client curl -sk https://proxy/ -H .X-Forwarded-For: 203\.0\.113\.9.$'
+    explain: 'The forged address lands first in X-Forwarded-For because the proxy appends its observed address, but X-Real-IP stays the real client because the proxy set it from $remote_addr.'
+
+  - id: e-cmd-curl-status
+    kind: command
+    question: 'From the `client` container, fetch the backend''s `stub_status` page, which lives at `/status`.'
+    accept:
+      - docker exec client curl -s http://backend/status
+    pattern: '^docker exec client curl -s http://backend/status$'
+    explain: 'stub_status reports the backend''s accepted-connection count on its third line; reading it before and after a batch measures how many connections the proxy caused.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from the module -- a backend behind an nginx proxy, a TLS-terminating
+    proxy with a curl client, or a plain proxy and a pooling proxy over one backend -- and captures
+    what the backend received with `cap` so the checks assert an invariant instead of racing a live
+    request.
+  setup: |
+    docker pull -q nginx:1.27-alpine
+    docker pull -q alpine:3.21
+  tasks:
+    - id: p-front-a-backend
+      title: "Front a backend and read what it got"
+      goal: |
+        The setup has built a network `rp`, a `backend` nginx that answers every request with a line
+        reporting `path=`, `host=`, `xff=` and `remote=` as it saw them, a `proxy` nginx that forwards
+        `/` verbatim and rewrites `/app/` by stripping the prefix, and a `client` container.
+
+        Drive the proxy from the client and capture what the backend reported:
+
+        1. Request `http://proxy/health` and capture event `plain` with field `path=<the path= value
+           the backend returned>`.
+        2. Request `http://proxy/app/orders/42` and capture event `rewritten` with field `path=<the
+           path= value the backend returned>`.
+        3. From the `/health` response, capture event `seenby` with `isproxy=yes` if the backend's
+           `remote=` field is NOT the client's own address on `rp` (`isproxy=no` otherwise).
+
+        The backend's reply is one line of `k=v` fields separated by spaces; pull one value out with
+        `sed`.
+      hints:
+        - "Grab a field with `sed`: `echo \"$line\" | sed -n 's/.*path=\\([^ ]*\\).*/\\1/p'` gives the path= value."
+        - "The client's own address is `docker exec client hostname -i | awk '{print $1}'`; compare the backend's remote= against it to decide isproxy."
+        - "`cap <event> k=v` appends one JSON line to /tmp/evidence.jsonl; `assert-evidence <event> --where k=v` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f backend proxy client >/dev/null 2>&1 || true
+        docker network rm rp >/dev/null 2>&1 || true
+        docker network create rp >/dev/null
+        docker run -d --name backend --network rp nginx:1.27-alpine >/dev/null
+        docker run -d --name proxy   --network rp nginx:1.27-alpine >/dev/null
+        docker run -d --name client  --network rp alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec backend sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgc2VydmVyX25hbWUgXzsKICBsb2NhdGlvbiAvIHsKICAgIGRlZmF1bHRfdHlwZSB0ZXh0L3BsYWluOwogICAgcmV0dXJuIDIwMCAicGF0aD0kcmVxdWVzdF91cmkgaG9zdD0kaHR0cF9ob3N0IHhmZj0kaHR0cF94X2ZvcndhcmRlZF9mb3IgcmVtb3RlPSRyZW1vdGVfYWRkciI7CiAgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec backend nginx -s reload
+        docker exec proxy sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgc2VydmVyX25hbWUgXzsKCiAgbG9jYXRpb24gLyB7CiAgICBwcm94eV9wYXNzIGh0dHA6Ly9iYWNrZW5kOwogICAgcHJveHlfc2V0X2hlYWRlciBIb3N0ICRob3N0OwogICAgcHJveHlfc2V0X2hlYWRlciBYLUZvcndhcmRlZC1Gb3IgJHJlbW90ZV9hZGRyOwogIH0KCiAgbG9jYXRpb24gL2FwcC8gewogICAgcHJveHlfcGFzcyBodHRwOi8vYmFja2VuZC87CiAgICBwcm94eV9zZXRfaGVhZGVyIEhvc3QgJGhvc3Q7CiAgICBwcm94eV9zZXRfaGVhZGVyIFgtRm9yd2FyZGVkLUZvciAkcmVtb3RlX2FkZHI7CiAgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec proxy nginx -s reload
+        wait-for "docker exec proxy wget -q -T 2 -O- http://localhost/" --timeout 30
+        wait-for "docker exec client wget -q -T 2 -O- http://proxy/health" --timeout 30
+      checks:
+        - name: "the plain path was forwarded verbatim"
+          run: assert-evidence plain --where path=/health >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the /app/ prefix was stripped before the backend saw it"
+          run: assert-evidence rewritten --where path=/orders/42 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the backend saw the proxy's address, not the client's"
+          run: assert-evidence seenby --where isproxy=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        plain=$(docker exec client wget -q -O- http://proxy/health)
+        pp=$(echo "$plain" | sed -n 's/.*path=\([^ ]*\).*/\1/p')
+        cap plain path="$pp"
+        rw=$(docker exec client wget -q -O- http://proxy/app/orders/42)
+        rpath=$(echo "$rw" | sed -n 's/.*path=\([^ ]*\).*/\1/p')
+        cap rewritten path="$rpath"
+        rem=$(echo "$plain" | sed -n 's/.*remote=\([^ ]*\).*/\1/p')
+        myip=$(docker exec client hostname -i | awk '{print $1}')
+        if [ "$rem" != "$myip" ]; then cap seenby isproxy=yes; else cap seenby isproxy=no; fi
+
+    - id: p-terminate-tls
+      title: "Terminate TLS and resist a spoof"
+      goal: |
+        The setup has built a network `tls`, a plain-HTTP `backend` that reports `proto=`, `xreal=`,
+        `xff=` and `remote=` as it received them, a `proxy` that terminates TLS on 443 with a
+        self-signed cert and forwards X-Real-IP (from the observed address), X-Forwarded-For (appended)
+        and X-Forwarded-Proto, and a `client` with curl installed.
+
+        Make two HTTPS requests through the proxy and capture what the backend reported:
+
+        1. An honest request to `https://proxy/`. Capture event `honest` with `proto=<the proto= value
+           the backend returned>`, and `realclient=yes` if the backend's `xreal=` equals the client's
+           own address on `tls` (`realclient=no` otherwise).
+        2. A spoofing request to `https://proxy/` sending `X-Forwarded-For: 203.0.113.9`. Capture event
+           `spoof` with `realip_safe=yes` if the backend's `xreal=` is still the client's real address
+           and NOT `203.0.113.9` (`realip_safe=no` otherwise).
+
+        Use `curl -sk` so the self-signed cert is accepted; pull a `k=v` field out with `sed`.
+      hints:
+        - "The client's own address is `docker exec client hostname -i | awk '{print $1}'`."
+        - "Send the forged header with `curl -sk https://proxy/ -H 'X-Forwarded-For: 203.0.113.9'`."
+        - "Grab a field: `echo \"$line\" | sed -n 's/.*xreal=\\([^ ]*\\).*/\\1/p'` gives the xreal= value."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f backend proxy client >/dev/null 2>&1 || true
+        docker network rm tls >/dev/null 2>&1 || true
+        docker network create tls >/dev/null
+        docker run -d --name backend --network tls nginx:1.27-alpine >/dev/null
+        docker run -d --name proxy   --network tls nginx:1.27-alpine >/dev/null
+        docker run -d --name client  --network tls alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec backend sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgc2VydmVyX25hbWUgXzsKICBsb2NhdGlvbiAvIHsKICAgIGRlZmF1bHRfdHlwZSB0ZXh0L3BsYWluOwogICAgcmV0dXJuIDIwMCAicHJvdG89JGh0dHBfeF9mb3J3YXJkZWRfcHJvdG8geHJlYWw9JGh0dHBfeF9yZWFsX2lwIHhmZj0kaHR0cF94X2ZvcndhcmRlZF9mb3IgcmVtb3RlPSRyZW1vdGVfYWRkciI7CiAgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec backend nginx -s reload
+        docker exec proxy sh -c 'apk add --no-cache openssl >/dev/null && mkdir -p /etc/nginx/tls'
+        docker exec proxy openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/nginx/tls/key.pem -out /etc/nginx/tls/cert.pem -days 2 -subj "/CN=shop.test" >/dev/null 2>&1
+        docker exec proxy sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gNDQzIHNzbDsKICBzZXJ2ZXJfbmFtZSBfOwoKICBzc2xfY2VydGlmaWNhdGUgICAgIC9ldGMvbmdpbngvdGxzL2NlcnQucGVtOwogIHNzbF9jZXJ0aWZpY2F0ZV9rZXkgL2V0Yy9uZ2lueC90bHMva2V5LnBlbTsKCiAgbG9jYXRpb24gLyB7CiAgICBwcm94eV9wYXNzIGh0dHA6Ly9iYWNrZW5kOwogICAgcHJveHlfc2V0X2hlYWRlciBIb3N0ICAgICAgICAgICAgICAkaG9zdDsKICAgIHByb3h5X3NldF9oZWFkZXIgWC1SZWFsLUlQICAgICAgICAgJHJlbW90ZV9hZGRyOwogICAgcHJveHlfc2V0X2hlYWRlciBYLUZvcndhcmRlZC1Gb3IgICAkcHJveHlfYWRkX3hfZm9yd2FyZGVkX2ZvcjsKICAgIHByb3h5X3NldF9oZWFkZXIgWC1Gb3J3YXJkZWQtUHJvdG8gJHNjaGVtZTsKICB9Cn0K | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec proxy nginx -s reload
+        docker exec client sh -c 'apk add --no-cache curl >/dev/null'
+        wait-for "docker exec client curl -sk https://proxy/ -o /dev/null" --timeout 30
+      checks:
+        - name: "the backend learned the client used https across the termination boundary"
+          run: assert-evidence honest --where proto=https >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the honest request's real client address reached the backend"
+          run: assert-evidence honest --where realclient=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a spoofed X-Forwarded-For did not change the address the proxy observed"
+          run: assert-evidence spoof --where realip_safe=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        myip=$(docker exec client hostname -i | awk '{print $1}')
+        h=$(docker exec client curl -sk https://proxy/)
+        proto=$(echo "$h" | sed -n 's/.*proto=\([^ ]*\).*/\1/p')
+        xreal=$(echo "$h" | sed -n 's/.*xreal=\([^ ]*\).*/\1/p')
+        cap honest proto="$proto"
+        if [ "$xreal" = "$myip" ]; then cap honest realclient=yes; else cap honest realclient=no; fi
+        s=$(docker exec client curl -sk https://proxy/ -H 'X-Forwarded-For: 203.0.113.9')
+        sxreal=$(echo "$s" | sed -n 's/.*xreal=\([^ ]*\).*/\1/p')
+        if [ "$sxreal" = "$myip" ] && [ "$sxreal" != "203.0.113.9" ]; then cap spoof realip_safe=yes; else cap spoof realip_safe=no; fi
+
+    - id: p-pool-upstream
+      title: "Pool the upstream, cut the backend's churn"
+      goal: |
+        The setup has built a network `cx`, a `backend` nginx exposing `stub_status` at `/status`
+        (whose third line is `accepts handled requests`), a `proxy-plain` that uses nginx's default
+        per-request upstream connection, a `proxy-pool` that reuses upstream connections with a
+        keepalive pool, and a `client` with curl.
+
+        Send the same batch of 20 requests through each proxy and measure how many connections the
+        backend accepted for each:
+
+        1. Read the backend's accepted-connection count (first field of the third `/status` line). Send
+           20 requests through `proxy-plain`. Read the count again. Call the difference the plain delta.
+        2. Do the same through `proxy-pool`. Call the difference the pool delta.
+        3. Capture event `churn` with `plain=<plain delta>`, `pool=<pool delta>`, `perrequest=yes` if
+           the plain delta is at least 20 (`no` otherwise), and `pooled_fewer=yes` if the pool delta is
+           both less than the plain delta and less than 20 (`no` otherwise).
+
+        The deltas are transient, so capture the computed verdict and assert on it rather than racing a
+        live count.
+      hints:
+        - "Read the count: `docker exec client sh -c 'curl -s http://backend/status' | awk 'NR==3{print $1}'`."
+        - "Loop a batch: `for i in $(seq 20); do docker exec client curl -s http://proxy-plain/ -o /dev/null; done`."
+        - "Compute booleans with `[ \"$plain\" -ge 20 ]` and `[ \"$pool\" -lt \"$plain\" ] && [ \"$pool\" -lt 20 ]`, then `cap churn ...`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f backend proxy-plain proxy-pool client >/dev/null 2>&1 || true
+        docker network rm cx >/dev/null 2>&1 || true
+        docker network create cx >/dev/null
+        docker run -d --name backend --network cx nginx:1.27-alpine >/dev/null
+        docker run -d --name proxy-plain --network cx nginx:1.27-alpine >/dev/null
+        docker run -d --name proxy-pool  --network cx nginx:1.27-alpine >/dev/null
+        docker run -d --name client --network cx alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec client sh -c 'apk add --no-cache curl >/dev/null'
+        docker exec backend sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgc2VydmVyX25hbWUgXzsKICBsb2NhdGlvbiA9IC9zdGF0dXMgewogICAgc3R1Yl9zdGF0dXM7CiAgfQogIGxvY2F0aW9uIC8gewogICAgZGVmYXVsdF90eXBlIHRleHQvcGxhaW47CiAgICByZXR1cm4gMjAwICJvayI7CiAgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec backend nginx -s reload
+        docker exec proxy-plain sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgc2VydmVyX25hbWUgXzsKICBsb2NhdGlvbiAvIHsKICAgIHByb3h5X3Bhc3MgaHR0cDovL2JhY2tlbmQ7CiAgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec proxy-plain nginx -s reload
+        docker exec proxy-pool sh -c 'echo dXBzdHJlYW0gYmFjayB7CiAgc2VydmVyIGJhY2tlbmQ6ODA7CiAga2VlcGFsaXZlIDE2Owp9CnNlcnZlciB7CiAgbGlzdGVuIDgwOwogIHNlcnZlcl9uYW1lIF87CiAgbG9jYXRpb24gLyB7CiAgICBwcm94eV9wYXNzIGh0dHA6Ly9iYWNrOwogICAgcHJveHlfaHR0cF92ZXJzaW9uIDEuMTsKICAgIHByb3h5X3NldF9oZWFkZXIgQ29ubmVjdGlvbiAiIjsKICB9Cn0K | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec proxy-pool nginx -s reload
+        wait-for "docker exec client curl -s http://proxy-plain/ -o /dev/null" --timeout 30
+        wait-for "docker exec client curl -s http://proxy-pool/ -o /dev/null" --timeout 30
+      checks:
+        - name: "the plain proxy opened at least one backend connection per request"
+          run: assert-evidence churn --where perrequest=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the pool opened strictly fewer than the plain proxy, and fewer than the request count"
+          run: assert-evidence churn --where pooled_fewer=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        b1=$(docker exec client sh -c 'curl -s http://backend/status' | awk 'NR==3{print $1}')
+        for i in $(seq 20); do docker exec client curl -s http://proxy-plain/ -o /dev/null; done
+        a1=$(docker exec client sh -c 'curl -s http://backend/status' | awk 'NR==3{print $1}')
+        plain=$((a1-b1))
+        b2=$(docker exec client sh -c 'curl -s http://backend/status' | awk 'NR==3{print $1}')
+        for i in $(seq 20); do docker exec client curl -s http://proxy-pool/ -o /dev/null; done
+        a2=$(docker exec client sh -c 'curl -s http://backend/status' | awk 'NR==3{print $1}')
+        pool=$((a2-b2))
+        if [ "$plain" -ge 20 ]; then pr=yes; else pr=no; fi
+        if [ "$pool" -lt "$plain" ] && [ "$pool" -lt 20 ]; then pf=yes; else pf=no; fi
+        cap churn plain="$plain" pool="$pool" perrequest="$pr" pooled_fewer="$pf"

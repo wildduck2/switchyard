@@ -11,14 +11,17 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/
 
 /** every icon the site can draw; `satisfies` fails the build when the two lists part */
 const ICONS = {
+  code: true,
   docker: true,
   git: true,
   kafka: true,
   kubernetes: true,
   linux: true,
+  nginx: true,
   postgresql: true,
   redis: true,
   rust: true,
+  "system-design": true,
   typescript: true,
 } satisfies Record<CourseIcon, true>
 

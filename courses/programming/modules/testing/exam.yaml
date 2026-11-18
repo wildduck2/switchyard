@@ -1,0 +1,547 @@
+id: testing-exam
+title: "[[testing]] exam: Testing"
+intro: |
+  The questions ask what `cargo test` reports for short programs, how to run and read tests, which inputs are the edge cases, and how test-first work and `#[should_panic]` behave. The practical part asks you to write tests that catch every mistake in a cinema's ticket prices, make a word counter's tests pass, and describe a function that must panic.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-test-attribute
+    question: "What does `#[test]` above a function do?"
+    options:
+      - text: It marks the function as a test, so `cargo test` calls it and `cargo run` leaves it out
+        correct: true
+      - It runs the function once before `main`
+      - It makes the function panic when it returns the wrong value
+      - It checks the function's return type when the program is built
+    explain: "`#[test]` is an attribute that marks a test. Only the test build contains the function, and the test runner calls it."
+
+  - id: e-run-skips-tests
+    question: "A program's `src/main.rs` has `main` and three tests, one of which fails. What does `cargo run` do?"
+    options:
+      - text: It runs `main` as usual; the tests are not part of the program it builds
+        correct: true
+      - It runs the tests first and stops at the failing one
+      - It refuses to build while a test fails
+      - It runs `main`, then prints a summary of the tests
+    explain: "Only `cargo test` builds and runs the tests."
+
+  - id: e-predict-summary
+    question: "`fn minutes(hours: u32) -> u32 { hours * 60 }` has three tests: `assert_eq!(minutes(2), 120)`, `assert_eq!(minutes(0), 0)` and `assert_eq!(minutes(1), 100)`. What is the `test result` line?"
+    options:
+      - text: "`test result: FAILED. 2 passed; 1 failed; ...`"
+        correct: true
+      - "`test result: ok. 3 passed; 0 failed; ...`"
+      - "`test result: FAILED. 1 passed; 2 failed; ...`"
+      - "`test result: FAILED. 0 passed; 3 failed; ...`"
+    explain: "`minutes(1)` is 60, so the third test fails with `left: 60` and `right: 100`. The other two pass."
+
+  - id: e-forgot-test-attribute
+    question: "A test function has no `#[test]` line above it. What does `cargo test` report?"
+    options:
+      - text: "A warning that the function is never used, `running 0 tests`, and `test result: ok. 0 passed`"
+        correct: true
+      - "An error: every function in the file must be a test or be called"
+      - "`running 1 test`, and the test passes"
+      - "`running 1 test`, and the test fails"
+    explain: "Without `#[test]` the runner does not know it is a test. A run of 0 tests counts as ok, so check the count."
+
+  - id: e-first-failure-stops
+    question: "`fn price(items: u32) -> u32 { items * 5 }`. One test holds `assert_eq!(price(1), 5);`, then `assert_eq!(price(2), 11);`, then `assert_eq!(price(3), 16);`. What does its failure report show?"
+    options:
+      - text: "`left: 10` and `right: 11`, and the third assertion never runs"
+        correct: true
+      - "`left: 10` and `right: 11`, then `left: 15` and `right: 16`"
+      - "`left: 15` and `right: 16` only"
+      - "`left: 5` and `right: 5`"
+    explain: "The first failing assertion panics, and the panic ends the test."
+
+  - id: e-assert-bool
+    question: "`assert!(is_freezing(0));` fails. What does the report say under `panicked at`?"
+    options:
+      - text: "`assertion failed: is_freezing(0)`"
+        correct: true
+      - "`assertion `left == right` failed` with `left: false` and `right: true`"
+      - "`is_freezing returned false`"
+      - "`not yet implemented`"
+    explain: "`assert!` takes one condition and prints its code when it is `false`."
+
+  - id: e-assert-message
+    question: "`let left = 2;` then `assert!(left > 5, \"only {} seats left\", left);`. What does the failing test print under `panicked at`?"
+    options:
+      - text: "`only 2 seats left`"
+        correct: true
+      - "`assertion failed: left > 5`"
+      - "`only {} seats left`"
+      - "`assertion failed: only 2 seats left`"
+    explain: "With a message, `assert!` prints the message, filled in like `println!`, in place of the condition."
+
+  - id: e-assert-ne
+    question: "`next_ticket(99)` returns 1. What does `assert_ne!(next_ticket(99), 99);` do?"
+    options:
+      - text: It passes, because 1 and 99 are different
+        correct: true
+      - It fails, because the answer is not 99
+      - It fails, because `assert_ne!` needs a message
+      - It passes only if `next_ticket(99)` is 100
+    explain: "`assert_ne!` passes whenever the two values differ, which is why it checks less than `assert_eq!`."
+
+  - id: e-struct-compare
+    question: "`assert_eq!(from_minutes(135), Duration { hours: 2, minutes: 15 });` gives E0369 and E0277 for `Duration`. What fixes it?"
+    options:
+      - text: "`#[derive(Debug, PartialEq)]` above `struct Duration`"
+        correct: true
+      - "`#[test]` above `struct Duration`"
+      - "Comparing with `assert!` in place of `assert_eq!`"
+      - "Writing the struct's fields in alphabetical order"
+    explain: "`assert_eq!` compares with `==`, which needs `PartialEq`, and prints both sides with `{:?}`, which needs `Debug`."
+
+  - id: e-decimals
+    question: "`assert_eq!(0.1 + 0.2, 0.3);` What happens?"
+    options:
+      - text: "It fails with `left: 0.30000000000000004` and `right: 0.3`"
+        correct: true
+      - It passes
+      - It does not build, because decimals cannot be compared
+      - "It fails with `left: 0.3` and `right: 0.3`"
+    explain: "Most decimals are stored a tiny bit off. Compare with a tolerance: `assert!((a - b).abs() < 1e-9)`."
+
+  - id: e-filter
+    question: "A project's tests are `a_refund_within_30_days_is_full`, `no_refund_after_30_days`, `refund_of_nothing` and `a_late_return_gets_nothing`. What does `cargo test days` report?"
+    options:
+      - text: "`2 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out`"
+        correct: true
+      - "`0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out`"
+      - "`1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out`"
+      - "`4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`"
+    explain: "The filter runs the tests whose names contain `days` anywhere: the first two."
+
+  - id: e-show-output-place
+    question: "In `cargo test total -- --show-output`, which part does Cargo read and which does the test program read?"
+    options:
+      - text: "Cargo reads `total`, the filter; the test program reads `--show-output`, after the `--`"
+        correct: true
+      - Cargo reads both; the `--` is only there to separate words
+      - The test program reads both
+      - "Cargo reads `--show-output`, and `total` is ignored"
+    explain: "Options after a lone `--` are passed to the test program."
+
+  - id: e-parallel
+    question: "Why must a test never depend on another test having run before it?"
+    options:
+      - text: Tests run in parallel, and the order they run and finish in can change from run to run
+        correct: true
+      - Cargo deletes everything a test made as soon as it passes
+      - A test can only call each function once
+      - Cargo runs the tests in reverse alphabetical order
+    explain: "Each test sets up everything it needs. `--test-threads=1` runs them one at a time, but the rule stays."
+
+  - id: e-panic-in-function
+    question: "A test fails with `panicked at src/main.rs:2:5: attempt to multiply with overflow`, and line 2 is inside the function being tested. What happened?"
+    options:
+      - text: The function itself panicked, before the test's assertion ran
+        correct: true
+      - The assertion failed, because the answer was too big
+      - The test did not build
+      - The test passed, and the message is only a warning
+    explain: "Any panic fails a test. The location is the line that panicked."
+
+  - id: e-build-only-tests
+    question: "`cargo build` succeeds, but `cargo test` fails with ``error[E0308]: mismatched types`` and ``could not compile `fares` (bin \"fares\" test)``. Where is the mistake?"
+    options:
+      - text: In the tests; `cargo build` does not compile them
+        correct: true
+      - In `main`
+      - In Cargo.toml
+      - Nowhere; `cargo test` always repeats the build's warnings as errors
+    explain: "The word `test` in the last line says the test build failed. Only `cargo test` compiles the test functions."
+
+  - id: e-boundary-tests
+    question: "Delivery is free on orders of 5000 cents or more. Which pair of tests checks that the line is in the right place?"
+    options:
+      - text: "4999 and 5000"
+        correct: true
+      - "2500 and 12000"
+      - "0 and 1"
+      - "5000 and 10000"
+    explain: "A `>` written for `>=` moves the line by one, and only the values on both sides of it catch that."
+
+  - id: e-empty-average
+    question: "`average` adds the scores and divides by `scores.len() as u32`. A test calls `average(&[])` and expects 0. What happens?"
+    options:
+      - text: "The test fails with `attempt to divide by zero`"
+        correct: true
+      - It passes, because the total is 0
+      - "It fails with `left: 0` and `right: 0`"
+      - It does not build, because an empty list has no type
+    explain: "The length of an empty list is 0, and dividing by 0 panics. The edge case was worth its test."
+
+  - id: e-search-from-zero
+    question: "`warmest` starts with `let mut best = 0;` and keeps any reading bigger than `best`. Which test finds its mistake?"
+    options:
+      - text: "`assert_eq!(warmest(&[-5, -2, -9]), Some(-2));`"
+        correct: true
+      - "`assert_eq!(warmest(&[12, 18, 15]), Some(18));`"
+      - "`assert_eq!(warmest(&[3, 5, 20]), Some(20));`"
+      - "`assert_eq!(warmest(&[7]), Some(7));`"
+    explain: "With every reading below zero, none beats the made-up 0, and the function returns `Some(0)`."
+
+  - id: e-tdd-order
+    question: "In test-driven development, what comes right after a new test fails as you expected?"
+    options:
+      - text: Writing the least code that makes it pass, then running all the tests
+        correct: true
+      - Tidying the code
+      - Writing the next test
+      - Deleting the test until the code is finished
+    explain: "Red, green, refactor: the refactor comes once the tests are green."
+
+  - id: e-stub
+    question: "`fn word_count(text: &str) -> usize { todo!() }` and a test `assert_eq!(word_count(\"\"), 0);`. What does the test report?"
+    options:
+      - text: "It fails with `not yet implemented`, at the `todo!()` line"
+        correct: true
+      - It passes, because an empty text has 0 words
+      - It does not build, because the function has no body
+      - "It fails with `left: 0` and `right: 0`"
+    explain: "`todo!()` builds, and panics with `not yet implemented` when it runs."
+
+  - id: e-no-assert
+    question: "`#[test] fn saturday_is_a_weekend_day() { is_weekend(6); }`, and `is_weekend(6)` wrongly returns `false`. What does the test report?"
+    options:
+      - text: "`ok`; with no assertion, nothing can make it fail"
+        correct: true
+      - "`FAILED`, with `assertion failed`"
+      - "`FAILED`, because the result is unused"
+      - It is skipped, as `ignored`
+    explain: "A test passes unless it panics. Seeing a test fail before the code exists proves it checks something."
+
+  - id: e-should-panic-any
+    question: "`#[should_panic]`, with no `expected`, is on a test whose function panics with `attempt to subtract with overflow` instead of its own message. What does the test report?"
+    options:
+      - text: "`ok`; any panic passes it"
+        correct: true
+      - "`FAILED`, with `panic did not contain expected string`"
+      - "`FAILED`, with `test did not panic as expected`"
+      - It does not build
+    explain: "Give `expected = \"...\"` so that only the panic the function promises passes."
+
+  - id: e-should-panic-message
+    question: "`#[should_panic(expected = \"there is no month 13\")]`, and the function panics with `month 13 is out of range`. What does the report say?"
+    options:
+      - text: "`panic did not contain expected string`, with the panic message and the expected substring"
+        correct: true
+      - "`test did not panic as expected`"
+      - "`there_is_no_month_13 - should panic ... ok`"
+      - "`assertion `left == right` failed`"
+    explain: "It panicked, but its message does not contain the expected text."
+
+  - id: e-cfg-test
+    question: "A helper `shelf_with` is only called by tests, and `cargo build` warns that it is never used. What fixes the warning?"
+    options:
+      - text: "`#[cfg(test)]` above the helper, so only the test build contains it"
+        correct: true
+      - "`#[test]` above the helper"
+      - Calling it from `main` with made-up values
+      - "Renaming it `_shelf_with` and leaving it in every build"
+    explain: "`#[cfg(test)]` builds the item only for the tests. `#[test]` would make the runner call it as a test."
+
+  - id: e-run-refund-tests
+    kind: command
+    question: "Type the command that runs only the tests whose names contain `refund`."
+    accept: [cargo test refund]
+    placeholder: cargo test …
+
+practical:
+  intro: |
+    **Prepare the sandbox for this task** makes each task's package in `~/lab/testing/exam`, if it is not there yet.
+  tasks:
+    - id: p-cinema-tests
+      title: Catch every mistake in the ticket prices
+      goal: |
+        `~/lab/testing/exam/cinema` has a function `ticket_price(age, tuesday)` that is right: children under 12 pay 500 cents, people 65 and over pay 600, everyone else 900, and on a Tuesday every ticket costs 100 cents less. Write at least 4 tests, all passing, that would catch a mistake at either age boundary and in the Tuesday rule. Do not change the function. The checks run your tests on versions of it with one mistake each.
+      hints:
+        - "Two lines between groups: 11 and 12, and 64 and 65. Test both sides of each."
+        - "The Tuesday rule applies to every group: test it for a child, an adult and a senior."
+      folder: /home/learner/lab/testing/exam/cinema
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: cargo test runs at least 4 tests, and they all pass
+          run: |
+            @include shared/tests.sh
+            tests /home/learner/lab/testing/exam/cinema 4
+          expect: ok
+        - name: Your tests fail when a 12-year-old pays the child price
+          run: |
+            @include shared/tests.sh
+            caught /home/learner/lab/testing/exam/cinema ticket_price <<'RS'
+            fn ticket_price(age: u32, tuesday: bool) -> u32 {
+                let price = if age <= 12 { 500 } else if age >= 65 { 600 } else { 900 };
+                if tuesday { price - 100 } else { price }
+            }
+            RS
+          expect: caught
+        - name: Your tests fail when an 11-year-old pays the adult price
+          run: |
+            @include shared/tests.sh
+            caught /home/learner/lab/testing/exam/cinema ticket_price <<'RS'
+            fn ticket_price(age: u32, tuesday: bool) -> u32 {
+                let price = if age < 11 { 500 } else if age >= 65 { 600 } else { 900 };
+                if tuesday { price - 100 } else { price }
+            }
+            RS
+          expect: caught
+        - name: Your tests fail when a 65-year-old pays the adult price
+          run: |
+            @include shared/tests.sh
+            caught /home/learner/lab/testing/exam/cinema ticket_price <<'RS'
+            fn ticket_price(age: u32, tuesday: bool) -> u32 {
+                let price = if age < 12 { 500 } else if age > 65 { 600 } else { 900 };
+                if tuesday { price - 100 } else { price }
+            }
+            RS
+          expect: caught
+        - name: Your tests fail when a 64-year-old pays the senior price
+          run: |
+            @include shared/tests.sh
+            caught /home/learner/lab/testing/exam/cinema ticket_price <<'RS'
+            fn ticket_price(age: u32, tuesday: bool) -> u32 {
+                let price = if age < 12 { 500 } else if age >= 64 { 600 } else { 900 };
+                if tuesday { price - 100 } else { price }
+            }
+            RS
+          expect: caught
+        - name: Your tests fail when only adults get the Tuesday price
+          run: |
+            @include shared/tests.sh
+            caught /home/learner/lab/testing/exam/cinema ticket_price <<'RS'
+            fn ticket_price(age: u32, tuesday: bool) -> u32 {
+                let price = if age < 12 { 500 } else if age >= 65 { 600 } else { 900 };
+                if tuesday && price == 900 { price - 100 } else { price }
+            }
+            RS
+          expect: caught
+      solution: |
+        cd /home/learner/lab/testing/exam/cinema
+        grep -q 'fn a_child_is_under_12(' src/main.rs || cat >> src/main.rs <<'RS'
+
+        #[test]
+        fn a_child_is_under_12() {
+            assert_eq!(ticket_price(11, false), 500);
+            assert_eq!(ticket_price(12, false), 900);
+        }
+
+        #[test]
+        fn a_senior_is_65_or_over() {
+            assert_eq!(ticket_price(64, false), 900);
+            assert_eq!(ticket_price(65, false), 600);
+        }
+
+        #[test]
+        fn every_ticket_is_100_less_on_a_tuesday() {
+            assert_eq!(ticket_price(8, true), 400);
+            assert_eq!(ticket_price(30, true), 800);
+            assert_eq!(ticket_price(70, true), 500);
+        }
+
+        #[test]
+        fn other_days_cost_the_full_price() {
+            assert_eq!(ticket_price(8, false), 500);
+            assert_eq!(ticket_price(30, false), 900);
+            assert_eq!(ticket_price(70, false), 600);
+        }
+        RS
+        cargo test
+
+    - id: p-word-count
+      title: Make the word counter's tests pass
+      goal: |
+        `~/lab/testing/exam/word_count` has six tests for `word_count(text)`, which says how many words a text has, and the function is still a stub. Read the tests, then write `word_count` so that all six pass, with no warnings. Keep the tests as they are.
+      hints:
+        - "`text.split_whitespace()` gives the words of a text, however many spaces, tabs or line breaks are between them."
+        - "Count them with a `for` loop and a counter. A loop variable you never use is named `_word`, or just `_`."
+      folder: /home/learner/lab/testing/exam/word_count
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: cargo test runs at least 6 tests, and they all pass
+          run: |
+            @include shared/tests.sh
+            tests /home/learner/lab/testing/exam/word_count 6
+          expect: ok
+        - name: The six tests are still there, unchanged
+          run: |
+            grep -c -F -e 'assert_eq!(word_count(""), 0);' -e 'assert_eq!(word_count("hello"), 1);' -e 'assert_eq!(word_count("the quick brown fox"), 4);' -e 'assert_eq!(word_count("  spaced   out  "), 2);' -e 'assert_eq!(word_count("first line\nsecond line"), 4);' -e 'assert_eq!(word_count("    "), 0);' /home/learner/lab/testing/exam/word_count/src/main.rs
+          expect: "6"
+        - name: word_count counts the words of other texts too
+          run: |
+            @include shared/tests.sh
+            hidden /home/learner/lab/testing/exam/word_count <<'RS'
+            #[test]
+            fn grade_words() {
+                assert_eq!(word_count("a"), 1);
+                assert_eq!(word_count("tea\tand\tcake"), 3);
+                assert_eq!(word_count(" one two "), 2);
+                assert_eq!(word_count("\n\n"), 0);
+                assert_eq!(word_count("café crème"), 2);
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/testing/exam/word_count
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/testing/exam/word_count
+        cat > src/main.rs <<'RS'
+        // how many words a text has; words are separated by spaces, tabs or line breaks
+        fn word_count(text: &str) -> usize {
+            let mut count = 0;
+            for _word in text.split_whitespace() {
+                count += 1;
+            }
+            count
+        }
+
+        fn main() {
+            println!("{}", word_count("the quick brown fox"));
+        }
+
+        #[test]
+        fn an_empty_text_has_no_words() {
+            assert_eq!(word_count(""), 0);
+        }
+
+        #[test]
+        fn one_word() {
+            assert_eq!(word_count("hello"), 1);
+        }
+
+        #[test]
+        fn words_are_separated_by_spaces() {
+            assert_eq!(word_count("the quick brown fox"), 4);
+        }
+
+        #[test]
+        fn extra_spaces_do_not_make_extra_words() {
+            assert_eq!(word_count("  spaced   out  "), 2);
+        }
+
+        #[test]
+        fn a_line_break_separates_words_too() {
+            assert_eq!(word_count("first line\nsecond line"), 4);
+        }
+
+        #[test]
+        fn only_spaces_is_no_words() {
+            assert_eq!(word_count("    "), 0);
+        }
+        RS
+        cargo test
+
+    - id: p-percent-panics
+      title: Describe a function that must panic
+      goal: |
+        `~/lab/testing/exam/percent` has a function `percent(part, whole)` that is right: it says what percent `part` is of `whole`, rounded down, so `percent(3, 8)` is 37. A `whole` of 0, or a `part` bigger than the `whole`, is a mistake in the program that asks, and it panics: with `the whole cannot be 0`, or with a message that contains `is more than the whole`. Write at least 4 tests, all passing: at least two that check answers, one of them a percent that does not come out even, and one `#[should_panic(expected = "...")]` test for each of the two mistakes. Do not change the function.
+      hints:
+        - "`assert_eq!(percent(3, 8), 37);` checks the rounding down; 3 out of 8 is 37.5 percent."
+        - "`#[should_panic(expected = \"the whole cannot be 0\")]` goes on its own line, under `#[test]`, above a test that calls `percent(1, 0);`."
+      folder: /home/learner/lab/testing/exam/percent
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: cargo test runs at least 4 tests, and they all pass
+          run: |
+            @include shared/tests.sh
+            tests /home/learner/lab/testing/exam/percent 4
+          expect: ok
+        - name: At least two tests use should_panic with expected
+          run: |
+            n=$(grep -c 'should_panic(expected' /home/learner/lab/testing/exam/percent/src/main.rs)
+            if [ "$n" -ge 2 ]; then echo "at least 2"; else echo "$n"; fi
+          expect: at least 2
+        - name: Your tests fail when percent rounds to the nearest whole number
+          run: |
+            @include shared/tests.sh
+            caught /home/learner/lab/testing/exam/percent percent <<'RS'
+            fn percent(part: u32, whole: u32) -> u32 {
+                if whole == 0 {
+                    panic!("the whole cannot be 0");
+                }
+                if part > whole {
+                    panic!("the part ({}) is more than the whole ({})", part, whole);
+                }
+                (part * 100 + whole / 2) / whole
+            }
+            RS
+          expect: caught
+        - name: Your tests fail when a part bigger than the whole does not panic
+          run: |
+            @include shared/tests.sh
+            caught /home/learner/lab/testing/exam/percent percent <<'RS'
+            fn percent(part: u32, whole: u32) -> u32 {
+                if whole == 0 {
+                    panic!("the whole cannot be 0");
+                }
+                part * 100 / whole
+            }
+            RS
+          expect: caught
+        - name: Your tests fail when a whole of 0 panics with a divide by zero instead
+          run: |
+            @include shared/tests.sh
+            caught /home/learner/lab/testing/exam/percent percent <<'RS'
+            fn percent(part: u32, whole: u32) -> u32 {
+                if part > whole {
+                    panic!("the part ({}) is more than the whole ({})", part, whole);
+                }
+                part * 100 / whole
+            }
+            RS
+          expect: caught
+        - name: Your tests fail when a part bigger than the whole panics with another message
+          run: |
+            @include shared/tests.sh
+            caught /home/learner/lab/testing/exam/percent percent <<'RS'
+            fn percent(part: u32, whole: u32) -> u32 {
+                if whole == 0 {
+                    panic!("the whole cannot be 0");
+                }
+                if part > whole {
+                    panic!("part {} is too big", part);
+                }
+                part * 100 / whole
+            }
+            RS
+          expect: caught
+      solution: |
+        cd /home/learner/lab/testing/exam/percent
+        grep -q 'fn a_percent_is_rounded_down(' src/main.rs || cat >> src/main.rs <<'RS'
+
+        #[test]
+        fn a_percent_is_rounded_down() {
+            assert_eq!(percent(3, 8), 37);
+        }
+
+        #[test]
+        fn the_whole_is_100_percent() {
+            assert_eq!(percent(8, 8), 100);
+            assert_eq!(percent(0, 8), 0);
+        }
+
+        #[test]
+        #[should_panic(expected = "the whole cannot be 0")]
+        fn a_whole_of_0_is_a_mistake() {
+            percent(1, 0);
+        }
+
+        #[test]
+        #[should_panic(expected = "is more than the whole")]
+        fn a_part_bigger_than_the_whole_is_a_mistake() {
+            percent(9, 8);
+        }
+        RS
+        cargo test

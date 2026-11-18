@@ -1,0 +1,580 @@
+id: dynamo-style-quorums-exam
+title: "[[dynamo-style-quorums]] exam: Dynamo-style quorum systems"
+intro: |
+  This module's lessons lay Dynamo out as one data path -- hash a key to its preference list, quorum
+  over it without ever blocking a write, keep divergent versions apart with vector clocks, and reconcile
+  the drift with a Merkle tree. The practical part rebuilds those labs: route a key to its preference
+  list and read a quorum write back, drive two concurrent writes into a vector-clock conflict and
+  reconcile it, and find the one key two replicas differ on from their Merkle trees.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-five-techniques
+    question: 'Dynamo is five techniques, each solving one problem. Which pairing matches the paper?'
+    options:
+      - text: 'Consistent hashing partitions the keyspace and scales incrementally; a sloppy quorum with hinted handoff keeps writes available under temporary failure; Merkle-tree anti-entropy recovers replicas that drifted apart permanently'
+        correct: true
+      - 'Consistent hashing provides strong consistency; vector clocks detect network partitions; gossip stores the authoritative key index'
+      - 'Sloppy quorums partition the keyspace; Merkle trees elect a leader; read repair spreads membership'
+      - 'Gossip serialises writes into a total order; consistent hashing reconciles concurrent versions; hinted handoff rebalances the ring'
+    explain: 'The paper''s table pairs consistent hashing with partitioning and incremental scaling, vector-clock versioning with write availability, sloppy quorum plus hinted handoff with temporary failures, Merkle anti-entropy with permanent failures, and gossip with membership. The rows are a chain: because writes never block, versions diverge, so you need versioning; because versions diverge, replicas disagree, so you need repair.'
+
+  - id: e-preference-list
+    question: 'What is a key''s preference list, and how is it computed?'
+    options:
+      - text: 'The ordered list of the N nodes responsible for the key, found by hashing the key onto the ring and walking clockwise to the next N distinct nodes -- deterministic, so every node computes the same list with no coordination'
+        correct: true
+      - 'The N nodes with the most free disk, chosen by the coordinator at write time and recorded in a central table'
+      - 'A ranking of nodes by latency that the client refreshes on every request'
+      - 'The single node that owns the key''s hash range, plus N - 1 random backups'
+    explain: 'Hashing the key gives a point on the ring; the preference list is the next N distinct nodes clockwise. Because the ring and the hash are the same on every node, any node computes the identical list with no lookup -- which is what makes Dynamo a zero-hop store that routes straight to the replicas.'
+
+  - id: e-zero-hop
+    question: 'Dynamo is called a zero-hop distributed hash table. What does that mean here?'
+    options:
+      - text: 'Every node knows the whole ring from gossip, so the node a client talks to computes the preference list itself and forwards straight to the replicas, with no routing hops in between'
+        correct: true
+      - 'A read never touches the disk, so it completes in zero I/O hops'
+      - 'The client always reaches the one node that owns the key on the first try, because keys are assigned round-robin'
+      - 'There is no coordinator, so requests skip the quorum step entirely'
+    explain: 'Because the preference list is a deterministic function of the key and the ring, and every node holds the ring, the contacted node needs no lookup table to find the replicas -- it computes them and forwards directly. The first reachable node in the list coordinates the request.'
+
+  - id: e-rwn-overlap
+    question: 'A Dynamo store runs N = 3 with R = 2 and W = 2. Why does R + W > N guarantee a read sees the latest write?'
+    options:
+      - text: 'A write lands on W of the N nodes and a read asks R of the same N, so if R + W > N the read set and write set must share at least one node, and that node holds the latest value'
+        correct: true
+      - 'Because 2 + 2 = 4 is even, the replicas always agree by majority'
+      - 'Because W = 2 forces the third node to catch up before the read runs'
+      - 'Because R and W are equal, so every read hits exactly the nodes the write hit'
+    explain: 'The overlap is a counting argument: two sets drawn from the same N nodes, of sizes R and W, must intersect when R + W > N. At least one node in every read is therefore a node the write reached, so the read is guaranteed to see at least one copy of the latest value.'
+
+  - id: e-rwn-dials
+    question: 'A team wants writes to almost never block, accepting slower reads, at N = 3. Which R and W fits, and why?'
+    options:
+      - text: 'W = 1, R = 3: a write needs only one node so it rarely blocks, and R = 3 keeps R + W > N so the read set still overlaps the write set'
+        correct: true
+      - 'W = 3, R = 1: a write must reach every node, which is the opposite of never blocking'
+      - 'W = 1, R = 1: fast on both sides, and R + W > N still holds at N = 3'
+      - 'R and W do not matter once N is fixed; availability depends only on the node count'
+    explain: 'N, R and W are per-workload dials. To make writes almost never block, set W low (W = 1); the cost moves to reads, which must rise to keep the overlap, so R = 3. W = 1, R = 1 gives R + W = 2, not greater than 3, so reads could miss the latest write.'
+
+  - id: e-rw-leq-n
+    question: 'What does setting R + W <= N buy and cost, and is it a legitimate Dynamo configuration?'
+    options:
+      - text: 'It is legitimate: it gives more availability and lower latency on both paths, at the cost of giving up the overlap guarantee, so a read may miss the latest write'
+        correct: true
+      - 'It is forbidden; Dynamo rejects any N, R, W that do not satisfy R + W > N'
+      - 'It makes reads strongly consistent, because fewer nodes are involved'
+      - 'It has no effect on correctness as long as N is at least 3'
+    explain: 'Dynamo lets you tune below the overlap. With R + W <= N the read and write sets need not intersect, so a read can return a value older than a completed write. It is a real, weaker setting you choose when raw availability matters more than reading the newest value every time.'
+
+  - id: e-always-writeable
+    question: 'Dynamo starts from the rule that writes must always succeed. What does that one choice force on the rest of the design?'
+    options:
+      - text: 'Because a write can succeed on W nodes without the rest, replicas diverge -- so the store needs versioning to keep concurrent values apart, read repair and anti-entropy to reconcile drift, and gossip so every node knows the membership it all assumes'
+        correct: true
+      - 'Nothing -- always-writeable is a tuning flag that does not affect the other mechanisms'
+      - 'It forces strong consistency, because every write must reach every replica before returning'
+      - 'It forces a single coordinator to serialise all writes into one order'
+    explain: 'Every other mechanism exists to pay for the never-block promise. Writes that succeed on a subset leave other replicas stale, which demands versioning; stand-ins that took redirected writes must hand them back, which demands repair; and all of it assumes a current view of membership, which is gossip. The concessions chain off the first one.'
+
+  - id: e-eventual-consistency
+    question: 'What exactly does Dynamo''s eventual consistency promise, and what does it not?'
+    options:
+      - text: 'It promises the write was accepted and will not be lost, and that if writes stop the replicas converge to the same value; it does not promise you read your own write immediately or that two readers see the same thing at the same instant'
+        correct: true
+      - 'It promises every replica holds the same value at every instant, which is why it is called eventual'
+      - 'It promises reads are strongly consistent and only writes are eventual'
+      - 'It promises nothing about convergence; replicas may disagree forever'
+    explain: 'Eventual consistency is the sum of the concessions: writes are never refused and never silently dropped, and once the dust settles every copy agrees. What it gives up is the immediacy -- a read right after a write may be stale, and two concurrent readers may differ -- which is the right trade for a cart and the wrong one for a ledger.'
+
+  - id: e-version-number-loses
+    question: 'Two clients both read v1 of a key and both write back without seeing each other. Why does a single version number lose data here?'
+    options:
+      - text: 'The two writes are concurrent, but a single number can only express "came after", so it breaks the tie by discarding one write -- last-write-wins -- even though both should survive'
+        correct: true
+      - 'The version number overflows after v1, so the second write cannot be stored'
+      - 'Wall-clock timestamps are always identical on two machines, so the store rejects both writes'
+      - 'A single version number is fine; the loss comes from the network, not the versioning scheme'
+    explain: 'A counter encodes one line of history. Two writes that both branch off v1 are not on one line -- they are concurrent -- and the counter has no value for concurrent, so it treats them as a tie and keeps one, usually by timestamp, dropping the other with no error. Vector clocks exist to represent exactly that concurrency.'
+
+  - id: e-descends-from
+    question: 'A value has two siblings with clocks Sx:2 and Sx:1,Sy:1. What is the correct reading?'
+    options:
+      - text: 'Neither descends from the other -- Sx:2 is higher in Sx, Sx:1,Sy:1 is higher in Sy -- so the writes are concurrent and the store keeps both siblings for the client to reconcile'
+        correct: true
+      - 'Sx:2 descends from Sx:1,Sy:1 because 2 is greater than 1, so the store keeps only Sx:2'
+      - 'Sx:1,Sy:1 descends from Sx:2 because it names more nodes, so the store keeps only Sx:1,Sy:1'
+      - 'They are the same version written twice, so the store deduplicates to one'
+    explain: 'A clock descends from another only when it is at least equal in every component, treating a missing entry as zero. Sx:2 has Sy = 0 < 1; Sx:1,Sy:1 has Sx = 1 < 2. Each is ahead somewhere, so neither descends -- the definition of concurrent -- and the store keeps both as siblings.'
+
+  - id: e-coordinator-stamps
+    question: 'When a node coordinates a write in the vector-clock store, what does it do to the clock?'
+    options:
+      - text: 'It takes the vector clock the client supplied as context, increments its own entry, and attaches the result to the new value'
+        correct: true
+      - 'It replaces the whole clock with a fresh single counter starting at 1'
+      - 'It sets its entry to the current wall-clock time in milliseconds'
+      - 'It copies the highest entry it can find and uses that number for every node'
+    explain: 'The update rule is tiny: start from the client''s context (the clock of the value it last read), bump the coordinating node''s own entry by one, and stamp the new value with that. That is what makes a write from a known context descend from it, and what makes two writes off the same context concurrent.'
+
+  - id: e-syntactic-semantic
+    question: 'Why does Dynamo hand concurrent siblings back to the application, and what is the classic hazard?'
+    options:
+      - text: 'Only the application knows the data''s meaning -- that two cart adds should union -- so the store does syntactic reconciliation (a descendant wins) and leaves semantic merges to the client; the hazard is that a naive union has no way to represent a delete, so it can resurrect a removed item'
+        correct: true
+      - 'Merging is too slow on the server, so it is offloaded purely for performance with no correctness concern'
+      - 'The store merges everything itself; the application is only notified afterwards'
+      - 'Concurrent siblings are always identical, so the application just picks either one and there is no hazard'
+    explain: 'The store resolves a conflict mechanically only when one clock descends from another. When clocks are concurrent the right merge depends on meaning -- carts union, counters add -- so the store surfaces the siblings. The well-known trap is that a set union cannot express a deletion, so merging a concurrent add and remove brings the removed item back, which is why real systems use explicit tombstones.'
+
+  - id: e-reconcile-context
+    question: 'To collapse two siblings with clocks Sx:2 and Sx:1,Sy:1 into one reconciled value, what context must the reconciling write carry?'
+    options:
+      - text: 'The merged clock across both siblings, Sx:2,Sy:1, so the coordinator bumps its entry to Sx:3,Sy:1, which descends from both siblings at once and drops them'
+        correct: true
+      - 'Just Sx:2, the higher of the two Sx entries, because that is the newest branch'
+      - 'An empty context, so the reconciled value starts a fresh line of history'
+      - 'The lower clock Sx:1,Sy:1, so the write does not overrun either sibling'
+    explain: 'The reconciling value must supersede both branches, so its context is the component-wise max of the two sibling clocks, Sx:2,Sy:1. The coordinating node increments its own entry to Sx:3,Sy:1, which is at least equal to each sibling in every component, so the store drops both and keeps the single merged value.'
+
+  - id: e-clock-truncation
+    question: 'A vector clock grows an entry per coordinating node; Dynamo caps it at a threshold and drops the oldest entry. What does that cost?'
+    options:
+      - text: 'Dropping an entry can make two concurrent clocks look like one descends from the other, so the store can occasionally collapse a genuine conflict it should have surfaced -- a rare, bounded data loss traded for a bounded clock size'
+        correct: true
+      - 'Nothing -- truncation only removes entries for nodes that have left, which can never matter'
+      - 'It makes every future write slower, because the clock must be rebuilt from scratch'
+      - 'It resets all the counters to zero, so ordering restarts'
+    explain: 'Each dropped entry pairs with a timestamp so the oldest is identifiable, but losing it can hide a difference that marked two writes as concurrent, letting the store merge a conflict it should have kept. The paper reports it was never observed to matter in production -- a measured hole, judged small, and shipped with the measurement written down.'
+
+  - id: e-merkle-why
+    question: 'Why does a Merkle-tree comparison beat shipping one replica''s whole dataset to diff it?'
+    options:
+      - text: 'Equal roots prove the replicas are identical with one hash each way, and a mismatch is chased only down the differing subtrees, so the cost is proportional to the number of differences rather than the size of the dataset'
+        correct: true
+      - 'The tree compresses the values so the same data transfers in fewer bytes'
+      - 'Hashing is faster than comparing values, so the same full exchange just completes sooner'
+      - 'The tree lets a replica skip keys it has not read recently, trading completeness for speed'
+    explain: 'The root is a fingerprint of every leaf, so matching roots mean every value underneath matched and nothing more is sent -- the common case after a quiet period. When roots differ, a subtree whose hash matches is skipped whole, and only mismatching subtrees are descended to the few differing leaves. The transfer tracks the disagreement, not the dataset.'
+
+  - id: e-merkle-descend
+    question: 'Two replicas have leaves L0..L3 under internal nodes I0 (L0,L1) and I1 (L2,L3). Roots differ, A_I0 equals B_I0, A_I1 differs. What happens?'
+    options:
+      - text: 'The left subtree I0 is skipped entirely because its hash matches, so k0 and k1 are never examined, and only I1 is descended, comparing L2 and L3 to find the differing key'
+        correct: true
+      - 'All four leaves are compared, because the roots differed and the root covers everything'
+      - 'The whole tree is rebuilt on both replicas before the comparison can continue'
+      - 'Both subtrees are descended, since a differing root means both halves must be rechecked'
+    explain: 'A matching internal hash means every leaf under it matched, so I0 matching proves k0 and k1 agree and the left half is pruned without touching those keys. The mismatch is under I1, so only the right subtree is descended, and L2 versus L3 reveals the single differing key. That pruning is the point of the tree.'
+
+  - id: e-merkle-structure
+    question: 'How is a Merkle tree built, and what does the root represent?'
+    options:
+      - text: 'Each leaf is the hash of one key''s value, each internal node is the hash of its children''s hashes, and the root is a single hash that depends on every leaf -- change any value and the change propagates up to the root'
+        correct: true
+      - 'The root stores the full key list and the leaves store the values, so the root is a copy of the data'
+      - 'Each leaf is a key name and the root is the count of keys, so the root changes only when keys are added'
+      - 'The tree stores wall-clock timestamps and the root is the newest one'
+    explain: 'Leaves hash values, internal nodes hash the concatenation of their children, and the root is a fingerprint of the entire dataset in one small string. Because any value change alters its leaf, its parent and the root, the root alone tells two replicas whether they hold identical data.'
+
+  - id: e-merkle-limits
+    question: 'What does a Merkle comparison not do, and what most directly invalidates an existing tree?'
+    options:
+      - text: 'It finds which keys differ but not which side is right -- that is the versioning layer''s job -- and rebalancing that shifts a node''s key ranges forces the trees over the old ranges to be recomputed'
+        correct: true
+      - 'It resolves conflicts automatically by keeping the larger hash, and nothing invalidates a tree once built'
+      - 'It repairs data without any comparison, and only a full disk failure invalidates the tree'
+      - 'It orders writes into a total order, and clock skew invalidates the tree'
+    explain: 'The tree is a locator: it points at the keys two replicas disagree on, cheaply, but says nothing about which value to keep -- the vector clocks decide that. The structural cost is rebalancing: a tree is built over a fixed key range, so when membership moves the ranges a node owns, the old trees no longer align and must be rebuilt, which is why Dynamo-style systems favour many fixed small ranges.'
+
+  - id: e-merkle-insync
+    question: 'Two replicas are already in sync. What does a Merkle comparison cost, and why does that make continuous repair affordable?'
+    options:
+      - text: 'One root hash each way settles it -- the roots match, so the descent never starts and nothing is sent; because replicas agree almost always, a scheduled sweep transfers nothing nearly all the time'
+        correct: true
+      - 'The full dataset is still exchanged, but only to confirm the match, so it costs the same as a naive diff'
+      - 'The tree must be rebuilt on both sides first, so an in-sync comparison is the most expensive case'
+      - 'Nothing can be compared until a write arrives, so an in-sync sweep is skipped entirely'
+    explain: 'When roots match, every leaf underneath matched and the comparison ends after a single root exchange. Since replicas agree almost always and almost everywhere, a continuous repair sweep costs one root comparison per range and transfers data only where there is real disagreement -- which is exactly how Cassandra''s nodetool repair runs.'
+
+  - id: e-merkle-pairs-versioning
+    question: 'The lesson calls Merkle anti-entropy and vector-clock versioning "a pair". Why?'
+    options:
+      - text: 'The Merkle tree efficiently finds where two replicas disagree, and the vector clocks decide which value is correct for each disagreement -- find the differences cheaply, then resolve each one'
+        correct: true
+      - 'They are alternatives: a store uses Merkle trees or vector clocks, never both'
+      - 'Both compute the same hashes, so running them together is redundant but faster'
+      - 'The Merkle tree stores the vector clocks, so one cannot exist without the other'
+    explain: 'Anti-entropy answers "which keys do we differ on" and versioning answers "which side is right". The tree points at k2; it cannot say whether A''s value or B''s value wins -- that is the clocks, keeping the descendant or surfacing a sibling. Together they are the whole reconciliation: locate cheaply, then resolve.'
+
+  - id: e-coordinator-role
+    question: 'In the preference list [n4, n2, n1], which node coordinates the request, and what if it is down?'
+    options:
+      - text: 'The first node in the list, n4, coordinates; if it is down any other node in the list can coordinate instead, which is the availability instinct showing up in routing'
+        correct: true
+      - 'A fixed global coordinator outside the list handles every request'
+      - 'The node with the lowest hash coordinates, regardless of the preference list order'
+      - 'No node coordinates; the client contacts all three replicas directly and merges the replies'
+    explain: 'The first node in the preference list is the coordinator for that request. Because the list is ordered and every node can compute it, if the first is unreachable the next reachable node coordinates -- the store never blocks on one specific node being up, consistent with the always-writeable goal.'
+
+  - id: e-cart-example
+    question: 'Why does the Dynamo paper use a shopping cart as its versioning example?'
+    options:
+      - text: 'Two concurrent adds should both survive -- the customer wants eggs and bread -- which is a merge obvious to a human and invisible to a counter, so last-write-wins visibly drops an item while vector clocks keep both to union'
+        correct: true
+      - 'A cart is the only data structure vector clocks can represent'
+      - 'Carts never have concurrent writes, so they show versioning is unnecessary'
+      - 'A cart uses wall-clock timestamps, which is what the example is really about'
+    explain: 'The cart is chosen because the right answer is obvious to a person and impossible for a counter. Two concurrent adds of eggs and bread should both be kept and unioned at read time; last-write-wins keeps one and silently drops the other, and the customer only finds out at checkout. It makes the cost of guessing concrete.'
+
+  - id: e-read-highest
+    question: 'A quorum read gets R replies carrying different versions of the key. What does it return, and why is that correct?'
+    options:
+      - text: 'It keeps the highest version among the R replies; because R + W > N guarantees the read set overlaps the write set, at least one of those replies is the latest write, so the highest is current'
+        correct: true
+      - 'It returns the first reply to arrive, since all replicas are equivalent'
+      - 'It returns the lowest version, because the lowest is the one every replica has seen'
+      - 'It merges the R values by concatenating them, since a quorum cannot choose'
+    explain: 'A read waits for R replies and keeps the highest version among them. The overlap from R + W > N guarantees at least one of the R nodes was in the write set and holds the latest value, so taking the highest version returns the current write. The timing of which nodes answer first is a race, which is why the read keeps the max rather than the first.'
+
+  - id: e-nodetool-repair
+    question: 'Cassandra''s nodetool repair is named in the Merkle lesson as this structure in production. What does it do?'
+    options:
+      - text: 'It builds Merkle trees over token ranges and streams only the differing ranges between replicas, so a repair that finds replicas in sync transfers almost nothing'
+        correct: true
+      - 'It copies every replica''s full dataset to every other replica on a schedule'
+      - 'It elects a leader whose copy becomes authoritative for every key'
+      - 'It deletes any key whose replicas disagree and lets the next write recreate it'
+    explain: 'nodetool repair is exactly the Merkle anti-entropy of the lesson: build trees over token ranges, compare roots, and stream only the ranges that differ. When replicas agree -- almost always -- a sweep costs a root comparison per range and transfers nothing, which is what makes continuous repair affordable.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `dnet` that the ring replica containers and the coordinator share.'
+    accept:
+      - docker network create dnet
+    pattern: '^docker network create dnet$'
+    explain: 'The replicas and the coordinator sit on one user-defined network so the coordinator can reach each node by name on port 9000.'
+
+  - id: e-cmd-run-node
+    kind: command
+    question: 'Start ring replica `n1` in the background on `dnet` from the `nicolaka/netshoot:v0.13` image, idle so a server can be started in it.'
+    accept:
+      - docker run -d --name n1 --network dnet nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name n1 --network dnet nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'netshoot carries socat; the container is started detached with sleep infinity so the command returns and the kv server can be launched inside it.'
+
+  - id: e-cmd-cp-kv
+    kind: command
+    question: 'Copy the key-value server script `/tmp/kv.sh` into replica `n1` at `/kv.sh`.'
+    accept:
+      - docker cp /tmp/kv.sh n1:/kv.sh
+    pattern: '^docker cp /tmp/kv\.sh n1:/kv\.sh$'
+    explain: 'Each replica runs the same tiny kv.sh that reads one request line and either returns its stored version value or stores a new one.'
+
+  - id: e-cmd-serve
+    kind: command
+    question: 'In replica `n1`, start the kv server in the background: a forking socat listener on TCP port 9000 that runs `/kv.sh` per connection.'
+    accept:
+      - docker exec -d n1 socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv.sh
+    pattern: '^docker exec -d n1 socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv\.sh$'
+    explain: 'The -d detaches the listener so the command returns; reuseaddr lets it rebind immediately, and fork handles one connection per request.'
+
+  - id: e-cmd-token
+    kind: command
+    question: 'Compute the 8-hex-character ring token of the node name `n1` the way the coordinator does -- a sha256 of the name, cut to the first 8 hex characters.'
+    accept:
+      - printf '%s' n1 | sha256sum | cut -c1-8
+    pattern: '^printf ''%s'' n1 \| sha256sum \| cut -c1-8$'
+    explain: 'A node''s ring position is a stable hash of its name truncated to a token; the same hash over the key places it on the ring, and the preference list is the next N nodes clockwise.'
+
+  - id: e-cmd-merkle-leaf
+    kind: command
+    question: 'Hash the key-value line `k0=red` to a 12-hex Merkle leaf -- a sha256 cut to the first 12 hex characters.'
+    accept:
+      - printf '%s' k0=red | sha256sum | cut -c1-12
+    pattern: '^printf ''%s'' k0=red \| sha256sum \| cut -c1-12$'
+    explain: 'Each leaf of the Merkle tree is the hash of one key''s value; change the value and the leaf changes, which changes its parent and the root.'
+
+  - id: e-cmd-cap
+    kind: command
+    question: 'Capture the quorum read result as evidence event `qread` with fields `ver=5` and `val=socks`.'
+    accept:
+      - cap qread ver=5 val=socks
+    pattern: '^cap qread ver=5 val=socks$'
+    explain: 'The order nodes answer in is a race, so the read result is captured as one evidence line and the check asserts the invariant over the capture instead of the live read.'
+
+  - id: e-cmd-assert
+    kind: command
+    question: 'Assert that the captured `qread` event has version 5.'
+    accept:
+      - assert-evidence qread --where ver=5
+    pattern: '^assert-evidence qread --where ver=5$'
+    explain: 'assert-evidence reads the recorded history back and succeeds only if a qread line with ver=5 is present -- the overlap guarantee verified on a stable record.'
+
+  - id: e-cmd-rm
+    kind: command
+    question: 'Tear down the four ring replicas and the coordinator in one command.'
+    accept:
+      - docker rm -f n1 n2 n3 n4 coord
+    pattern: '^docker rm -f n1 n2 n3 n4 coord$'
+    explain: 'rm -f stops and removes the containers so the ring leaves no leftovers between runs.'
+
+  - id: e-cmd-net-rm
+    kind: command
+    question: 'Remove the `dnet` network once the containers are gone.'
+    accept:
+      - docker network rm dnet
+    pattern: '^docker network rm dnet$'
+    explain: 'The user-defined network is removed last, after the containers that were attached to it have been deleted.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s labs on the docker-and-netsim node: the tiny socat key-value
+    replicas for the quorum path, a POSIX vector-clock store for versioning, and sha256 Merkle trees for
+    anti-entropy. The transient moments are captured with `cap` so the checks assert an invariant rather
+    than racing a quorum or a merge.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-route-and-read
+      title: "Route a key to its preference list and read your write back"
+      goal: |
+        The setup has built a network `dxnet` with four replica containers `d1`, `d2`, `d3`, `d4` -- each a
+        tiny key-value server on port 9000 -- and a coordinator `dcoord`, all reachable, plus a fresh
+        evidence file. Drive the Dynamo data path for the key `order:77` with `N = 3`, `W = 2`, `R = 2`.
+
+        1. Compute the preference list: hash each node name and the key with `sha256sum` cut to 8 hex
+           characters, sort the nodes by hash, and take the first three distinct nodes whose hash is at or
+           after the key''s hash, wrapping around the ring. Write them one per line to `/tmp/pref.txt`.
+        2. Do a quorum write of version `9` value `blue` to the preference list, stopping once `W = 2` nodes
+           acknowledge. Capture `cap wrote ver=9 acks=<number of acks>`.
+        3. Do a quorum read of `R = 2` nodes from the same list, keep the highest version and its value, and
+           capture `cap readback ver=<version> val=<value>`.
+
+        The order nodes answer in is a race, so assert on the captured evidence, not on a live read.
+      hints:
+        - "Build the ring once: `for n in d1 d2 d3 d4; do echo \"$(printf '%s' $n | sha256sum | cut -c1-8) $n\"; done | sort > /tmp/ring.txt`."
+        - "Walk with wraparound by listing the ring twice: `{ cat /tmp/ring.txt; cat /tmp/ring.txt; } | awk -v kh=$kh 'NR<=4 && $1>=kh {print $2} NR>4 {print $2}' | awk '!seen[$0]++' | head -3`."
+        - "A write is `docker exec dcoord sh -c \"echo 'W 9 blue' | timeout 3 socat -t1 - TCP:$n:9000\"`; count a non-empty reply as an ack and stop the loop at 2."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f d1 d2 d3 d4 dcoord >/dev/null 2>&1 || true
+        docker network rm dxnet >/dev/null 2>&1 || true
+        cat > /tmp/dkv.sh <<'KVEOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        case "$1" in
+          R) cat /tmp/kv 2>/dev/null || echo "0 _" ;;
+          W) ver=$2; shift 2; val=$*
+             cur=$(cut -d' ' -f1 /tmp/kv 2>/dev/null); cur=${cur:-0}
+             [ "$ver" -ge "$cur" ] && echo "$ver $val" > /tmp/kv
+             echo "ACK $(cat /tmp/kv)" ;;
+        esac
+        KVEOF
+        chmod +x /tmp/dkv.sh
+        docker network create dxnet >/dev/null
+        for n in d1 d2 d3 d4; do
+          docker run -d --name $n --network dxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/dkv.sh $n:/kv.sh
+          docker exec $n sh -c 'echo "0 _" > /tmp/kv'
+          docker exec -d $n socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/kv.sh
+        done
+        docker run -d --name dcoord --network dxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for 'docker exec dcoord sh -c "echo R | timeout 3 socat -t1 - TCP:d1:9000"' --timeout 30
+      checks:
+        - name: "the preference list has exactly three distinct nodes"
+          run: test -s /tmp/pref.txt && sort -u /tmp/pref.txt | wc -l | tr -d ' '
+          expect: "3"
+        - name: "the preference list nodes are all real replicas"
+          run: grep -vxE 'd1|d2|d3|d4' /tmp/pref.txt | wc -l | tr -d ' '
+          expect: "0"
+        - name: "the write reached a quorum of two"
+          run: assert-evidence wrote --where acks=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the quorum read saw the version and value it wrote"
+          run: assert-evidence readback --where ver=9 >/dev/null && assert-evidence readback --where val=blue >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        tok() { printf '%s' "$1" | sha256sum | cut -c1-8; }
+        for n in d1 d2 d3 d4; do echo "$(tok $n) $n"; done | sort > /tmp/ring.txt
+        kh=$(tok "order:77")
+        { cat /tmp/ring.txt; cat /tmp/ring.txt; } \
+          | awk -v kh="$kh" 'NR<=4 && $1>=kh {print $2} NR>4 {print $2}' \
+          | awk '!seen[$0]++' | head -3 > /tmp/pref.txt
+        acks=0
+        for n in $(cat /tmp/pref.txt); do
+          [ "$acks" -ge 2 ] && break
+          r=$(docker exec dcoord sh -c "echo 'W 9 blue' | timeout 3 socat -t1 - TCP:$n:9000" 2>/dev/null)
+          [ -n "$r" ] && acks=$((acks+1))
+        done
+        cap wrote ver=9 acks=$acks
+        best=-1; bestval=""; got=0
+        for n in $(cat /tmp/pref.txt); do
+          [ "$got" -ge 2 ] && break
+          resp=$(docker exec dcoord sh -c "echo R | timeout 3 socat -t1 - TCP:$n:9000" 2>/dev/null)
+          [ -z "$resp" ] && continue
+          got=$((got+1)); v=${resp%% *}
+          [ "$v" -gt "$best" ] && { best=$v; bestval=${resp#* }; }
+        done
+        cap readback ver=$best val=$bestval
+
+    - id: p-vclock-conflict
+      title: "Make a vector-clock conflict, then reconcile it"
+      goal: |
+        The setup has written a POSIX vector-clock store to `/tmp/vclock.sh` and reset its state, and left
+        a fresh evidence file. The store takes `put <node> <value> <context>` and `get` (which prints each
+        sibling and a final `siblings <n>` line), exactly like the Rust store in the lesson but in shell so
+        it runs on this node. Reproduce a concurrent conflict on a key and then reconcile it.
+
+        1. Write the starting value: coordinator `Sx`, value `doc=v1`, empty context `-`.
+        2. Two clients both read that value (context `Sx:1`) and write concurrently: `Sx` writes `doc=title`
+           with context `Sx:1`, and `Sy` writes `doc=body` with context `Sx:1`.
+        3. Read the store and capture the number of siblings as `cap split n=<siblings>`.
+        4. Reconcile: write the merged value `doc=title+body`, coordinator `Sx`, with the context that
+           covers both siblings, `Sx:2,Sy:1`.
+        5. Read again and capture the number of siblings as `cap joined n=<siblings>`.
+
+        Whether both concurrent writes land before the read is a timing detail, so capture the sibling
+        counts and let the checks assert on the evidence.
+      hints:
+        - "The sibling count is the last line of `sh /tmp/vclock.sh get`; extract it with `sh /tmp/vclock.sh get | sed -n 's/^siblings //p'`."
+        - "Both concurrent writes pass context `Sx:1`, because both clients read the Sx:1 value -- that is what makes them branch."
+        - "The reconciling write passes context `Sx:2,Sy:1`, so its new clock Sx:3,Sy:1 descends from both siblings and collapses them."
+      setup: |
+        : > /tmp/evidence.jsonl
+        cat > /tmp/vclock.sh <<'VCEOF'
+        #!/bin/sh
+        STORE=/tmp/vc.store
+        descends() {
+          awk -v a="$1" -v b="$2" 'BEGIN{
+            if(a!="-"&&a!=""){na=split(a,AA,","); for(i=1;i<=na;i++){split(AA[i],p,":"); A[p[1]]=p[2]+0}}
+            if(b!="-"&&b!=""){nb=split(b,BB,","); for(i=1;i<=nb;i++){split(BB[i],p,":"); B[p[1]]=p[2]+0}}
+            ok=1; for(k in B){ av=(k in A)?A[k]:0; if(av<B[k]) ok=0 }
+            exit ok?0:1 }'
+        }
+        incr() {
+          awk -v c="$1" -v node="$2" 'BEGIN{
+            if(c!="-"&&c!=""){n=split(c,CC,","); for(i=1;i<=n;i++){split(CC[i],p,":"); M[p[1]]=p[2]+0}}
+            M[node]=(node in M?M[node]:0)+1
+            nk=0; for(k in M) K[++nk]=k
+            for(i=1;i<nk;i++) for(j=i+1;j<=nk;j++) if(K[i]>K[j]){t=K[i];K[i]=K[j];K[j]=t}
+            out=""; for(i=1;i<=nk;i++) out=out (i>1?",":"") K[i] ":" M[K[i]]
+            print out }'
+        }
+        case "$1" in
+          reset) : > "$STORE" ;;
+          put)
+            node="$2"; value="$3"; ctx="${4:--}"
+            newc=$(incr "$ctx" "$node")
+            : > "$STORE.tmp"
+            if [ -f "$STORE" ]; then
+              while read -r clk val; do
+                [ -z "$clk" ] && continue
+                descends "$newc" "$clk" && continue
+                printf '%s %s\n' "$clk" "$val" >> "$STORE.tmp"
+              done < "$STORE"
+            fi
+            add=1
+            while read -r clk val; do
+              [ -z "$clk" ] && continue
+              descends "$clk" "$newc" && { add=0; break; }
+            done < "$STORE.tmp"
+            [ "$add" = 1 ] && printf '%s %s\n' "$newc" "$value" >> "$STORE.tmp"
+            mv "$STORE.tmp" "$STORE"
+            echo "put ok clock=$newc" ;;
+          get)
+            n=0
+            if [ -f "$STORE" ]; then
+              while read -r clk val; do
+                [ -z "$clk" ] && continue
+                echo "sib $clk $val"; n=$((n+1))
+              done < "$STORE"
+            fi
+            echo "siblings $n" ;;
+        esac
+        VCEOF
+        sh /tmp/vclock.sh reset
+      checks:
+        - name: "the concurrent writes produced two siblings"
+          run: assert-evidence split --where n=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the reconciling write collapsed them to one"
+          run: assert-evidence joined --where n=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the surviving value is the merged one"
+          run: sh /tmp/vclock.sh get | grep '^sib '
+          expect: "sib Sx:3,Sy:1 doc=title+body"
+      solution: |
+        sh /tmp/vclock.sh put Sx "doc=v1" -
+        sh /tmp/vclock.sh put Sx "doc=title" Sx:1
+        sh /tmp/vclock.sh put Sy "doc=body" Sx:1
+        cap split n=$(sh /tmp/vclock.sh get | sed -n 's/^siblings //p')
+        sh /tmp/vclock.sh put Sx "doc=title+body" Sx:2,Sy:1
+        cap joined n=$(sh /tmp/vclock.sh get | sed -n 's/^siblings //p')
+
+    - id: p-merkle-diff
+      title: "Find the one key two replicas differ on"
+      goal: |
+        The setup has written a Merkle tree-builder to `/tmp/merkle.sh`, two replica data files `/tmp/RA.dat`
+        and `/tmp/RB.dat` that each hold four keys `k0`..`k3` and agree on all but one, and a fresh evidence
+        file. You do not know in advance which key differs -- find it the way anti-entropy does.
+
+        1. Build both trees and load them into shell variables with `eval`, prefixing A''s nodes with `A_`
+           and B''s with `B_`.
+        2. Compare the roots. If they differ, descend: skip any internal subtree whose hash matches, and
+           only in a mismatching subtree compare the leaves to find the differing key.
+        3. Capture the count the naive protocol would send as `cap full keys=<number of keys in RA.dat>`.
+        4. Capture the Merkle result as `cap repair sent=<number of differing keys> key=<the differing key>`.
+
+        The differing key is determined by the data, so find it from the hashes rather than assuming an
+        index, and let the checks assert the invariant that the tree sent exactly the one differing key.
+      hints:
+        - "`eval \"$(sh /tmp/merkle.sh /tmp/RA.dat | sed 's/^/A_/')\"` gives A_ROOT, A_I0, A_I1, A_L0..A_L3; do the same with B_ for /tmp/RB.dat."
+        - "I0 covers k0 and k1; I1 covers k2 and k3. Only compare the two leaves under an internal node whose hash differs."
+        - "`set -- $send` then `cap repair sent=$# key=$1` records the count and the one differing key."
+      setup: |
+        : > /tmp/evidence.jsonl
+        cat > /tmp/merkle.sh <<'MKEOF'
+        #!/bin/sh
+        f="$1"
+        h() { printf '%s' "$1" | sha256sum | cut -c1-12; }
+        L0=$(h "$(grep '^k0=' "$f")"); L1=$(h "$(grep '^k1=' "$f")")
+        L2=$(h "$(grep '^k2=' "$f")"); L3=$(h "$(grep '^k3=' "$f")")
+        I0=$(h "$L0$L1"); I1=$(h "$L2$L3")
+        ROOT=$(h "$I0$I1")
+        printf 'ROOT=%s\nI0=%s\nI1=%s\nL0=%s\nL1=%s\nL2=%s\nL3=%s\n' "$ROOT" "$I0" "$I1" "$L0" "$L1" "$L2" "$L3"
+        MKEOF
+        chmod +x /tmp/merkle.sh
+        printf 'k0=alpha\nk1=bravo\nk2=charlie\nk3=delta\n'   > /tmp/RA.dat
+        printf 'k0=alpha\nk1=BRAVO\nk2=charlie\nk3=delta\n'   > /tmp/RB.dat
+      checks:
+        - name: "the naive protocol would have sent all four keys"
+          run: assert-evidence full --where keys=4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the tree sent exactly one key"
+          run: assert-evidence repair --where sent=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the key the tree found is the one that actually differs"
+          run: assert-evidence repair --where key=k1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        eval "$(sh /tmp/merkle.sh /tmp/RA.dat | sed 's/^/A_/')"
+        eval "$(sh /tmp/merkle.sh /tmp/RB.dat | sed 's/^/B_/')"
+        cap full keys=$(grep -c '=' /tmp/RA.dat)
+        send=""
+        if [ "$A_ROOT" != "$B_ROOT" ]; then
+          if [ "$A_I0" != "$B_I0" ]; then
+            [ "$A_L0" != "$B_L0" ] && send="$send k0"
+            [ "$A_L1" != "$B_L1" ] && send="$send k1"
+          fi
+          if [ "$A_I1" != "$B_I1" ]; then
+            [ "$A_L2" != "$B_L2" ] && send="$send k2"
+            [ "$A_L3" != "$B_L3" ] && send="$send k3"
+          fi
+        fi
+        set -- $send
+        cap repair sent=$# key=$1

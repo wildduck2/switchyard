@@ -1,0 +1,548 @@
+id: service-discovery-exam
+title: "[[service-discovery]] exam: Service discovery"
+intro: |
+  This module's lessons build a service registry from redis, look a service up through it, and keep it
+  honest by deregistering the dead. The practical part rebuilds those labs: register a service and make
+  it survive a move, discover and load-balance from the client itself, and health-check a failed
+  instance out of the registry so traffic stops reaching it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-moving-target
+    question: 'A host and port that worked on one server breaks in a cluster of containers. Why?'
+    options:
+      - text: 'Instances are created, rescheduled, autoscaled and replaced constantly, and each replacement comes up at a network address nobody chose in advance, so a cached address soon points at an instance that was recycled an hour ago'
+        correct: true
+      - 'Containers cannot open network ports, so there is no fixed address to cache in the first place'
+      - 'A cluster encrypts every address, so each one must be looked up to be decrypted before use'
+      - 'Ports are randomised on every request for security, so no address is stable even for one instance'
+    explain: 'On one host the dependency stays where you put it, so a hardcoded address is correct forever. In a cluster the address is a moving target: a deploy, an autoscale event or a reschedule destroys instances and creates replacements at new addresses, and the cached value outlives the instance it named.'
+
+  - id: e-registry-job
+    question: 'What is a service registry, in one sentence?'
+    options:
+      - text: 'A database that holds the live, changing mapping from a stable service name to the current addresses of its instances, written when an instance comes up and deleted when it goes away'
+        correct: true
+      - 'A config file, edited by hand on each deploy, that lists every service address in the cluster'
+      - 'A proxy that every request flows through so no caller ever needs an address at all'
+      - 'A DNS cache that stores each address permanently once it has been resolved once'
+    explain: 'The registry answers one question asked constantly: where is a live instance of this service right now? Its rows are "this instance of this service is alive at this address," and a caller asks it for a current address instead of trusting a stale one it wrote down.'
+
+  - id: e-three-ops
+    question: 'A registry has a tiny interface. What are its three operations?'
+    options:
+      - text: 'Register (an instance announces its address on startup), look up (a caller asks for the current addresses), and deregister (an entry is removed when the instance stops or dies)'
+        correct: true
+      - 'Connect, retry and disconnect, matching the lifecycle of a single request'
+      - 'Encrypt, decrypt and rotate, protecting the addresses it stores'
+      - 'Elect, replicate and snapshot, which is how it stays consistent'
+    explain: 'Register on startup, look up on demand, deregister on death -- the whole interface. In the redis-backed lab SET is register, GET is look up and DEL is deregister. Deregistration is the hardest of the three because the common case is an instance that dies without getting to say anything.'
+
+  - id: e-caller-behavior
+    question: 'A caller needs the `orders` service. In the registry model, what does it actually do?'
+    options:
+      - text: 'It asks the registry for a current address for `orders` and connects to whatever it is handed, holding no address of its own'
+        correct: true
+      - 'It reads `orders` from its own config file, which the registry keeps up to date by editing the file'
+      - 'It broadcasts to every host on the network asking which one is `orders`'
+      - 'It opens a permanent connection to the registry, which proxies every request to `orders`'
+    explain: 'Look-up is one of the three operations. The caller holds only the service name, asks the registry for a live address, and connects to that. It keeps no copy, because the whole point is that the address moves and the registry is the one place that tracks the move.'
+
+  - id: e-self-vs-third
+    question: 'In Kubernetes you never write code to register your pods, yet they are discoverable. Which registration style is that, and what is its cost?'
+    options:
+      - text: 'Third-party registration: the platform registers and deregisters instances on their behalf, so the service code carries no discovery logic -- at the cost of another moving part, the registrar, that must be correct and running'
+        correct: true
+      - 'Self-registration: each pod calls the registry on startup, which Kubernetes hides inside the language runtime'
+      - 'No registration at all: Kubernetes scans every port on every node continuously to build the list'
+      - 'Client-side registration: the caller registers the services it discovers so others can reuse them'
+    explain: 'The platform started the pod, so it knows the pod exists and registers it; when the pod dies it removes it. That is third-party registration, and its benefit is service code that stays ignorant of discovery. Its cost is the registrar itself, which has to be running and correct. Self-registration instead puts registry client code in every service in every language.'
+
+  - id: e-registry-spof
+    question: 'Why can the registry not be a single instance of redis on one host, the way the lab builds it?'
+    options:
+      - text: 'Every caller depends on it to find every service, so if it is down the whole cluster goes dark; it must be replicated and highly available, which drags it into the CAP trade-off (a CP registry may refuse during a partition, an AP one keeps serving possibly-stale data)'
+        correct: true
+      - 'Redis cannot store more than a few keys, so a real registry would run out of room'
+      - 'A single host cannot run redis and a service at the same time'
+      - 'The registry must be colocated with every caller, so one host can never be enough'
+    explain: 'The registry is the single source of truth everything depends on, so it is the most important thing to keep alive. A real one is replicated and runs into consistency-versus-availability: etcd and ZooKeeper (CP) may refuse to answer during a partition rather than hand out a stale address; Eureka (AP) keeps answering with possibly-stale data. The lab redis is a teaching toy and a textbook single point of failure.'
+
+  - id: e-entry-not-health
+    question: 'What does a registry entry actually prove about the instance it names?'
+    options:
+      - text: 'Only that someone wrote "this address was live when I registered it" -- not that it is serving right now, since an instance can crash without deregistering and leave a lying entry behind'
+        correct: true
+      - 'That the instance passed a health check within the last second'
+      - 'That the instance is currently serving real traffic successfully'
+      - 'That the registry has an open connection to the instance confirming it is up'
+    explain: 'An entry is a promise about a moment in the past, not a live health signal. Keeping entries honest -- expiring the dead ones with health checks or leases -- is a separate job, and it is the subject of the module''s third lesson.'
+
+  - id: e-redis-as-registry
+    question: 'The lab builds the registry out of plain redis. Which redis commands play register, look up and deregister?'
+    options:
+      - text: 'SET registers an instance under its key, GET looks up the stored address, and DEL removes the entry; any store that can hold, return and expire a key can be a registry'
+        correct: true
+      - 'PUBLISH registers, SUBSCRIBE looks up, and UNSUBSCRIBE deregisters'
+      - 'INCR registers, DECR deregisters, and GET looks up the running count'
+      - 'LPUSH registers, LRANGE looks up, and LPOP deregisters, because a registry is a queue'
+    explain: 'The registry is a key-value store keyed by instance: SET is register, GET is look up, DEL is deregister. Real systems use purpose-built stores (Consul, etcd, ZooKeeper, Eureka) because the registry must be consistent, highly available and fast at once, but the operations are these three.'
+
+  - id: e-who-asks
+    question: 'Once a registry knows where every instance is, one question decides the shape of the whole system. What is it?'
+    options:
+      - text: 'Who queries the registry -- the caller itself (client-side discovery) or a router standing in front of it (server-side discovery)'
+        correct: true
+      - 'Which serialization format the registry stores addresses in'
+      - 'How often the registry snapshots itself to disk'
+      - 'Whether the registry runs redis or etcd underneath'
+    explain: 'Both styles sit on the same registry and differ only in who does the looking up. That single choice decides whether discovery logic lives in every client or in one shared component, whether there is an extra hop per call, and what you must keep alive for the system to function.'
+
+  - id: e-client-side-def
+    question: 'What is client-side discovery?'
+    options:
+      - text: 'The caller queries the registry itself, gets the list of live instances, picks one by its own load-balancing rule, and connects straight to it -- no middleman in the data path'
+        correct: true
+      - 'The caller dials one fixed router address and lets it choose an instance'
+      - 'The client registers itself with each instance it wants to call'
+      - 'The registry pushes the chosen instance to the client on every request'
+    explain: 'In client-side discovery the request goes directly from caller to chosen instance. Netflix''s Eureka with the Ribbon library is the classic example: no extra hop, and the caller holds the whole list so it can load-balance with full knowledge.'
+
+  - id: e-client-side-cost
+    question: 'What does client-side discovery cost, compared with server-side?'
+    options:
+      - text: 'It puts discovery logic -- registry client, instance caching, load-balancing policy -- into every client in every language you deploy, and couples each one to the registry''s address and API'
+        correct: true
+      - 'It is strictly better: no hop, no code, no coupling, which is why everyone uses it'
+      - 'It encrypts traffic the router would otherwise see, at the cost of being slower'
+      - 'It removes the registry entirely, since the client no longer needs one'
+    explain: 'Client-side discovery takes the middleman out of the data path, so there is no added latency and the client can load-balance exactly how it likes. The price is duplicated, discovery-aware code in every language and coupling to the registry, which is why polyglot fleets usually prefer server-side.'
+
+  - id: e-server-side-def
+    question: 'A caller dials one stable address, and a router queries the registry and forwards to a live instance. The caller never learns a backend address. Which style is this?'
+    options:
+      - text: 'Server-side discovery: the router does the lookup and load-balancing, so the client stays dumb and holds only one address'
+        correct: true
+      - 'Client-side discovery, because the client still initiated the request'
+      - 'Self-registration, because the router registers the client with the instance'
+      - 'Neither; without the client reading the registry there is no discovery happening'
+    explain: 'Who queries the registry is the whole distinction. Here the client dials a fixed address and a router consults the registry and forwards -- the shape of a Kubernetes Service or an ELB in front of an auto-scaling group. The clients are dumb and polyglot; the cost is an extra hop and a router to keep alive.'
+
+  - id: e-server-side-cost
+    question: 'What does server-side discovery cost?'
+    options:
+      - text: 'An extra network hop on every request -- caller to router to instance -- and a router you must run, scale and keep highly available, which is a single point of failure if there is only one'
+        correct: true
+      - 'Nothing: the router is a passive pipe with no latency or availability cost'
+      - 'Discovery code in every client, since the router only forwards'
+      - 'The loss of the registry, which the router replaces'
+    explain: 'The cost is the mirror image of the client-side win. The logic the clients shed did not vanish; it concentrated into a router that adds a hop and must stay healthy. If it is the only one, it is a single point of failure for the whole service.'
+
+  - id: e-k8s-service
+    question: 'You point a client at a Kubernetes Service''s cluster IP and write no discovery code, yet it reaches a live pod. What is happening, and what are you paying?'
+    options:
+      - text: 'Server-side discovery: the Service is a router that consults the endpoints (the registry) and forwards to a live pod, so you pay an extra hop and depend on that routing layer being healthy'
+        correct: true
+      - 'Client-side discovery, because the client''s own kernel reads the registry and chooses the pod'
+      - 'No discovery at all; the cluster IP is a fixed address that always maps to one single pod'
+      - 'The pods register with the client directly, so there is no router and no hop'
+    explain: 'A Kubernetes Service is server-side discovery you did not have to build: the client dials a stable cluster IP and kube-proxy forwards to a live pod, consulting the endpoints the control plane maintains. The benefit is dumb, language-agnostic clients; the cost is the extra hop and a routing layer the platform keeps healthy for you.'
+
+  - id: e-mesh
+    question: 'A service mesh is described as a clever third option between client-side and server-side discovery. How does it get the benefits of both?'
+    options:
+      - text: 'It puts a proxy sidecar next to every instance, so clients stay dumb (they call a local proxy) and there is no shared central router -- the router is local to every instance'
+        correct: true
+      - 'It removes the registry, so neither client nor router needs to look anything up'
+      - 'It forces every client to reimplement discovery, but in one shared language'
+      - 'It replaces the network with direct memory sharing between services'
+    explain: 'The mesh makes the router local. Each instance has a sidecar proxy, so the client makes an ordinary call to its local proxy (dumb client, no discovery code) and there is no single central router to run and scale. It is a later module, but it is the resolution of the client-versus-server trade.'
+
+  - id: e-stale-list-clientside
+    question: 'A client-side caller looks up the instance list once, caches it, and reuses it forever. What is wrong with that?'
+    options:
+      - text: 'The list is the moving target: instances come and go, so a stale list sends traffic to dead addresses and misses new ones; a client-side caller must refresh on a cadence or subscribe to changes'
+        correct: true
+      - 'Nothing: once looked up, an instance list never changes'
+      - 'Caching is fine, but the cache must be encrypted'
+      - 'The cache will grow without bound and crash the client'
+    explain: 'The whole reason to look up is that the answer changes. A cached list ages into lies the moment an instance is rescheduled or replaced, so treat any address as good only until the next failure and look up again on a cadence or on a change notification.'
+
+  - id: e-stale-entry-worse
+    question: 'An instance crashes but its registry entry remains. Why is this worse than the entry simply not existing?'
+    options:
+      - text: 'A confident wrong answer makes caller after caller charge into a dead address and fail; an empty answer would at least make callers back off'
+        correct: true
+      - 'It is not worse; a stale entry is harmless because callers retry automatically'
+      - 'The stale entry consumes so much memory that the registry crashes'
+      - 'A stale entry prevents the crashed instance from ever restarting'
+    explain: 'The registry''s value is that its answers are true. A stale entry is a false answer handed out with full confidence, so caller after caller is routed to an address where nothing is listening. An empty registry at least signals "I have no live instance," which makes a caller back off or fail fast.'
+
+  - id: e-two-leave
+    question: 'An instance leaves the registry for two very different reasons that need different machinery. What are they?'
+    options:
+      - text: 'Graceful shutdown, where the live instance removes its own entry before it stops; and failure, where it dies without running shutdown code, so the registry must detect and remove the entry itself'
+        correct: true
+      - 'A read and a write, which are the only two operations a registry supports'
+      - 'A promotion and a demotion, as the instance changes its role'
+      - 'A scale-up and a scale-down, which the autoscaler handles identically'
+    explain: 'Graceful shutdown is the clean case: the instance is alive and deregisters itself, so no caller is handed a dying address. Failure is the hard case: a crash, an OOM-kill or a partition means the instance never runs its shutdown hook, so the registry has to notice it is gone and remove the entry without asking it.'
+
+  - id: e-two-detect
+    question: 'A crashed instance cannot run its own shutdown code. What are the two standard ways the registry removes its entry anyway?'
+    options:
+      - text: 'Registry-initiated health checks that probe each instance and remove the ones that fail, and lease TTLs that expire an entry unless the instance keeps renewing it with a heartbeat'
+        correct: true
+      - 'Asking the crashed instance to confirm it is down, and deleting the entry once it replies'
+      - 'Waiting for an operator to notice an alert and delete the entry by hand'
+      - 'Restarting the whole registry, which clears all entries and forces everyone to re-register'
+    explain: 'Detection cannot depend on the dead instance acting. A pull-model health check has the registry probe each instance and deregister the ones that stop answering (Consul). A push-model lease ties the entry to a TTL the instance must renew with heartbeats (Eureka, etcd lease keepalive); stop renewing and the entry expires on its own.'
+
+  - id: e-lease-false-positive
+    question: 'How can a lease TTL wrongly deregister a healthy instance?'
+    options:
+      - text: '"Stopped sending heartbeats" is indistinguishable from "dead," so a healthy instance that is briefly slow, GC-paused or momentarily partitioned from the registry can miss a renewal and be removed while it is fine'
+        correct: true
+      - 'A lease can only expire an instance that has actually crashed, so this never happens'
+      - 'The registry deregisters an instance whenever its lease is renewed too often'
+      - 'A healthy instance is removed only if its health check also fails at the same moment'
+    explain: 'A lease is a failure detector, and it shares the failure detector''s false positive: from a distance, a living node that went quiet looks exactly like a dead one. Too short a TTL declares the living dead and churns the live set; too long leaves the dead in rotation. It is the same tuning trade-off as any heartbeat.'
+
+  - id: e-graceful-immediate
+    question: 'Why does the module call the graceful path "immediate" and the failure path "the slow way"?'
+    options:
+      - text: 'A live instance deregisters itself the instant it should, so it leaves with zero failed requests; a killed instance leaves the registry to discover the gap through a failed health check or an expired lease, during which some callers are handed a dead address'
+        correct: true
+      - 'Graceful shutdown is slower because it waits for the lease to lapse first'
+      - 'The failure path is faster because the registry notices a crash instantly'
+      - 'Both paths take exactly the same time; "immediate" is just a name'
+    explain: 'This is why shutdown hooks matter. An instance that deregisters on the way down is removed cleanly with no failed requests. One that is killed before it can run that hook leaves a stale entry until detection catches up, and callers fail against the dead address in the meantime.'
+
+  - id: e-gray-failure
+    question: 'A still-running instance''s `/health` returns `ok` from a spare thread pool, but every real request to it times out. What happens, and what fixes it?'
+    options:
+      - text: 'The cheap probe passes, so the registry keeps the instance registered and callers keep hitting a black hole; the fix is a health check that exercises the real path, so a sick instance fails the probe'
+        correct: true
+      - 'The lease expires automatically because real requests are failing, so no fix is needed'
+      - 'The registry detects the mismatch between the probe and real traffic on its own and deregisters it'
+      - 'Nothing is wrong; as long as the health check passes, the instance is healthy by definition'
+    explain: 'This is the gray-failure trap applied to a registry. The probe asks the easiest question -- "is a thread alive to answer?" -- and a dying instance keeps answering yes from a corner that still works, so it stays registered and sinks real traffic. The passing check is worse than no information because the registry acts on it. Make the health check do real work so an instance that cannot serve cannot pass.'
+
+  - id: e-prove-traffic-stops
+    question: 'After a health check deregisters `orders2`, why does client-side traffic stop reaching it without anyone telling the caller to avoid it?'
+    options:
+      - text: 'A client-side caller only ever connects to an instance it found in the live set, so once `orders2` is gone from the registry the caller never even considers it -- it vanished from the answer to "where is a live orders?"'
+        correct: true
+      - 'The caller keeps a blocklist of dead instances and adds `orders2` to it'
+      - 'The registry rewrites every request bound for `orders2` to point at `orders1`'
+      - 'A firewall rule drops packets to `orders2` once it is deregistered'
+    explain: 'Deregistration is only worth anything if callers actually stop reaching the dead instance. Because the caller re-reads the live set and chooses from it, removing the entry removes the instance from consideration entirely -- not by routing around it, but by it no longer appearing in the answer.'
+
+  - id: e-neither-right
+    question: 'Is client-side or server-side discovery the right answer in the abstract?'
+    options:
+      - text: 'Neither: they trade the same cost in opposite directions -- client-side pays in duplicated discovery code and registry coupling to avoid a hop, server-side pays in a hop and a router to run so clients can stay dumb -- so you choose per interaction, and the platform (Kubernetes gives you server-side for free) often decides'
+        correct: true
+      - 'Client-side is always right, because skipping the router hop is strictly faster'
+      - 'Server-side is always right, because a central router is simpler than client code'
+      - 'Whichever uses fewer containers is correct, since that is the only real difference'
+    explain: 'The two styles are mirror images of one trade, not a better and a worse option. A polyglot fleet leans server-side to avoid reimplementing discovery in five languages; a latency-critical same-language path sometimes leans client-side to shed the hop; and on Kubernetes a Service hands you server-side discovery without writing any of it. Pick per interaction, not per company.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `sd` that the registry, the service instances and the client share.'
+    accept:
+      - docker network create sd
+    pattern: '^docker network create sd$'
+    explain: 'The lab puts the registry and the instances on one user-defined network so names like `registry` and `orders1` resolve, and the client can reach them by name.'
+
+  - id: e-cmd-run-registry
+    kind: command
+    question: 'Start the redis registry in the background, named `registry`, attached to `sd`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name registry --network sd redis:7-alpine
+    pattern: '^docker run -d --name registry --network sd redis:7-alpine$'
+    explain: 'The registry is redis; detaching with -d makes the command return while the server keeps running. The client runs the same image so it carries redis-cli.'
+
+  - id: e-cmd-wait-ping
+    kind: command
+    question: 'Before using the registry, wait up to 30 seconds for it to answer `ping`, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec registry redis-cli ping'
+    pattern: '^wait-for --timeout 30 -- docker exec registry redis-cli ping$'
+    explain: 'A fixed sleep is a bet on how fast redis starts; wait-for polls the condition and gives up loudly if it never becomes true, instead of hanging.'
+
+  - id: e-cmd-inspect-ip
+    kind: command
+    question: 'Read instance `orders1`''s address on its Docker network with `docker inspect`, formatting out just the IP.'
+    accept:
+      - "docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' orders1"
+    pattern: '^docker inspect -f ''\{\{range \.NetworkSettings\.Networks\}\}\{\{\.IPAddress\}\}\{\{end\}\}'' orders1$'
+    explain: 'In a container the address that matters is the instance''s IP on the network; the Go-template format string pulls it out so it can be stored under the instance''s key.'
+
+  - id: e-cmd-scan
+    kind: command
+    question: 'From the `client`, list the live instance keys in the registry by scanning for the prefix `inst:orders:*`.'
+    accept:
+      - "docker exec client redis-cli -h registry --scan --pattern 'inst:orders:*'"
+    pattern: '^docker exec client redis-cli -h registry --scan --pattern ''inst:orders:\*''$'
+    explain: 'Registering each instance under a shared key prefix makes the live set everything matching the pattern, so the client (or a router) scans the prefix to get the current instances.'
+
+  - id: e-cmd-lookup
+    kind: command
+    question: 'From the `client`, read the address stored under the key `inst:orders:1` from the registry.'
+    accept:
+      - docker exec client redis-cli -h registry GET inst:orders:1
+    pattern: '^docker exec client redis-cli -h registry GET inst:orders:1$'
+    explain: 'Look-up is GET: the caller turns the instance key into a current address and connects to whatever comes back, holding no address of its own.'
+
+  - id: e-cmd-deregister
+    kind: command
+    question: 'Deregister instance `orders2` by deleting its entry, key `inst:orders:2`, from the registry.'
+    accept:
+      - docker exec registry redis-cli DEL inst:orders:2
+    pattern: '^docker exec registry redis-cli DEL inst:orders:2$'
+    explain: 'Deregister is DEL: removing the key takes the dead instance out of the live set, so callers stop being handed its address.'
+
+  - id: e-cmd-fail
+    kind: command
+    question: 'Fail instance `orders2` the clean way the lesson does, so its `/health` can never answer again: remove its container.'
+    accept:
+      - docker rm -f orders2
+    pattern: '^docker rm -f orders2$'
+    explain: 'Removing the container is the cleanest possible failure -- the process is gone -- and crucially it dies without deregistering, so its entry is left behind lying until the health check removes it.'
+
+  - id: e-cmd-exists
+    kind: command
+    question: 'Check whether the key `inst:orders:1` still exists in the registry (it answers 1 or 0).'
+    accept:
+      - docker exec registry redis-cli EXISTS inst:orders:1
+    pattern: '^docker exec registry redis-cli EXISTS inst:orders:1$'
+    explain: 'EXISTS returns 1 while the instance is registered and 0 after it has been deregistered, so it is a stable way to assert that the health check removed the dead entry and kept the live one.'
+
+  - id: e-cmd-probe-health
+    kind: command
+    question: 'From the `client`, probe `orders1`''s `/health` endpoint over HTTP with a 2-second timeout.'
+    accept:
+      - docker exec client wget -q -T 2 -O- http://orders1/health
+    pattern: '^docker exec client wget -q -T 2 -O- http://orders1/health$'
+    explain: 'The registry''s health check probes each registered instance''s `/health`; a short timeout means a dead instance fails the probe quickly instead of hanging the check.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's redis-registry labs -- an instance that moves to a new
+    address, a client that discovers and load-balances across instances itself, and a health check that
+    deregisters a dead instance -- and captures each transient outcome with `cap` so the checks assert an
+    invariant rather than racing a live request.
+  setup: docker pull -q redis:7-alpine && docker pull -q alpine:3.21
+  tasks:
+    - id: p-registry-move
+      title: "Register a service, then survive its move"
+      goal: |
+        The setup has built a Docker network `sd`, a redis registry `registry`, one `orders` instance
+        `orders1` serving its own name on port 80, and a `client` container with `redis-cli` and `wget`.
+        Nothing is registered yet.
+
+        Register the instance, then replace it and prove the caller still finds it at its new address
+        through the registry, without changing how it looks things up.
+
+        1. Read `orders1`''s IP with `docker inspect` and register it under the key `inst:orders:1` with
+           `redis-cli SET`. Read the key back and capture it as event `addr` with `phase=before ip=<the IP>`.
+        2. Destroy `orders1` with `docker rm -f orders1`, bring up a fresh instance of the same name with
+           the same run command, `wait-for` it to answer, read its new IP and `SET inst:orders:1` again.
+           Read the key back and capture `addr` with `phase=after ip=<the new IP>`.
+        3. Capture event `move` with `moved=1` if the before and after addresses differ (the instance
+           really moved), `moved=0` otherwise.
+        4. Have the caller look the service up in the registry and connect to whatever address it is handed
+           after the move; capture event `reached` with `body=<the body it got>` (it should be the
+           service''s name, `orders1`).
+
+        The address and the move are transient, so capture them with `cap` and let the checks assert the
+        invariant rather than reading a live value.
+      hints:
+        - "Read an instance's IP with `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' orders1`, then `docker exec registry redis-cli SET inst:orders:1 \"$IP\"`."
+        - "Compare the two addresses in the shell and capture a verdict: `[ \"$before\" != \"$after\" ] && cap move moved=1 || cap move moved=0`."
+        - "Docker hands a freed IP straight back to the next container, so after `docker rm -f orders1` hold the old address with a throwaway container while the replacement starts, then remove it -- otherwise the fresh instance comes up on the very same IP and nothing looks like it moved."
+        - "The caller holds no address of its own: `docker exec client sh -c 'addr=$(redis-cli -h registry GET inst:orders:1); wget -qO- \"http://$addr/\"'` looks up and connects, and its output is what you capture as `reached`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f registry orders1 client >/dev/null 2>&1 || true
+        docker network rm sd >/dev/null 2>&1 || true
+        docker network create sd >/dev/null
+        docker run -d --name registry --network sd redis:7-alpine >/dev/null
+        docker run -d --name orders1 --network sd -w /www alpine:3.21 \
+          sh -c 'echo orders1 > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name client --network sd redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 30 -- docker exec registry redis-cli ping
+        wait-for --timeout 30 -- docker exec client wget -q -T 2 -O- http://orders1/
+      checks:
+        - name: "the registry holds a non-empty address for orders after the move"
+          run: docker exec client sh -c 'addr=$(redis-cli -h registry GET inst:orders:1); [ -n "$addr" ] && echo CONFIRMED'
+          expect: CONFIRMED
+          within: 15
+        - name: "the instance really moved to a new address"
+          run: assert-evidence move --where moved=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the caller reached the service at its new address through the registry"
+          run: assert-evidence reached --where body=orders1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' orders1)
+        docker exec registry redis-cli SET inst:orders:1 "$IP" >/dev/null
+        before=$(docker exec registry redis-cli GET inst:orders:1); cap addr phase=before ip=$before
+        docker rm -f orders1 >/dev/null
+        docker run -d --name moved_placeholder --network sd alpine:3.21 sleep 60 >/dev/null
+        docker run -d --name orders1 --network sd -w /www alpine:3.21 \
+          sh -c 'echo orders1 > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker rm -f moved_placeholder >/dev/null
+        wait-for --timeout 30 -- docker exec client wget -q -T 2 -O- http://orders1/
+        IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' orders1)
+        docker exec registry redis-cli SET inst:orders:1 "$IP" >/dev/null
+        after=$(docker exec registry redis-cli GET inst:orders:1); cap addr phase=after ip=$after
+        [ "$before" != "$after" ] && cap move moved=1 || cap move moved=0
+        body=$(docker exec client sh -c 'addr=$(redis-cli -h registry GET inst:orders:1); wget -qO- "http://$addr/"')
+        cap reached body=$body
+
+    - id: p-client-side-lb
+      title: "Discover and load-balance from the client"
+      goal: |
+        The setup has built a Docker network `sd`, a redis registry `registry` with two `orders` instances
+        `orders1` and `orders2` already registered under `inst:orders:1` and `inst:orders:2`, and a
+        `client` container with `redis-cli` and `wget`. There is no gateway -- this is client-side
+        discovery.
+
+        Make the client discover the instances from the registry and load-balance across them itself, then
+        prove it connected to both backends directly.
+
+        1. From the `client`, read the live instance list from the registry
+           (`redis-cli --scan --pattern 'inst:orders:*'`).
+        2. Send six requests. For each, pick an instance from the list yourself (alternating is fine),
+           `GET` its address, connect to it directly with `wget`, and capture the backend that answered as
+           event `served` with `inst=<name>` (the body the backend returns is its name).
+        3. Introduce no gateway or proxy; the client connects to the instances directly.
+
+        The per-request backend is a race against your picking rule, so capture each with `cap` and let the
+        checks assert over the evidence.
+      hints:
+        - "List the instances with `docker exec client redis-cli -h registry --scan --pattern 'inst:orders:*'`."
+        - "For each request, GET the chosen key to turn it into an address, then `wget -qO- http://$addr/` connects straight to the instance."
+        - "`cap served inst=$(wget -qO- http://$addr/)` records whichever backend answered as one evidence line; alternate the two keys so both get requests."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f gw registry orders1 orders2 client >/dev/null 2>&1 || true
+        docker network rm sd >/dev/null 2>&1 || true
+        docker network create sd >/dev/null
+        docker run -d --name registry --network sd redis:7-alpine >/dev/null
+        for n in 1 2; do
+          docker run -d --name orders$n --network sd -w /www alpine:3.21 \
+            sh -c "echo orders$n > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www" >/dev/null
+        done
+        docker run -d --name client --network sd redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 30 -- docker exec registry redis-cli ping
+        wait-for --timeout 30 -- docker exec client wget -q -T 2 -O- http://orders1/
+        docker exec registry redis-cli SET inst:orders:1 orders1 >/dev/null
+        docker exec registry redis-cli SET inst:orders:2 orders2 >/dev/null
+      checks:
+        - name: "the client reached orders1 directly"
+          run: assert-evidence served --where inst=orders1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the client reached orders2 directly"
+          run: assert-evidence served --where inst=orders2 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "six requests were recorded in total"
+          run: assert-evidence served --count 6 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "no gateway was introduced -- the client talked to the instances itself"
+          run: docker ps --format '{{.Names}}' | grep -qx gw && echo HASGW || echo CONFIRMED
+          expect: CONFIRMED
+          within: 15
+      solution: |
+        insts=$(docker exec client redis-cli -h registry --scan --pattern 'inst:orders:*' | sort)
+        i=0
+        for n in 1 2 3 4 5 6; do
+          set -- $insts
+          shift $(( i % $# ))
+          addr=$(docker exec client redis-cli -h registry GET "$1")
+          name=$(docker exec client wget -qO- "http://$addr/")
+          cap served inst=$name
+          i=$(( i + 1 ))
+        done
+
+    - id: p-deregister-dead
+      title: "Deregister a dead instance and prove traffic stops"
+      goal: |
+        The setup has built a Docker network `sd`, a redis registry `registry`, two `orders` instances
+        `orders1` and `orders2` each serving its name on `/` and `ok` on `/health`, and a `client`
+        container with `redis-cli` and `wget`. Both instances are registered under `inst:orders:1` and
+        `inst:orders:2`.
+
+        One instance has failed and its entry is now stale. Detect it, deregister it, and prove client
+        traffic stops reaching it.
+
+        1. Fail `orders2` by removing its container, so its `/health` can never answer again. Its registry
+           entry stays behind, lying.
+        2. Run a health-check pass from the `client`: for every registered instance, probe
+           `http://<addr>/health` with a short timeout, and `DEL` the registry key of any instance that
+           does not answer.
+        3. Send eight client-side requests: for each, read the current live set from the registry, pick an
+           instance, connect, and capture the backend that answered as `served inst=<name>`.
+
+        After the health check the only live entry must be `orders1`, and no captured request may have been
+        served by `orders2`. Capture each request with `cap` so the checks assert over the record.
+      hints:
+        - "Fail the instance with `docker rm -f orders2`; its entry lingers until the health check removes it."
+        - "Loop the live keys with `redis-cli -h registry --scan --pattern 'inst:orders:*'`, GET each to an address, probe `wget -q -T 2 -O- http://$addr/health`, and `DEL` the key whose probe fails."
+        - "For the requests, re-scan the live set each time so a deregistered instance is never picked; `cap served inst=$(wget -qO- http://$addr/)` records each answer."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f registry orders1 orders2 client >/dev/null 2>&1 || true
+        docker network rm sd >/dev/null 2>&1 || true
+        docker network create sd >/dev/null
+        docker run -d --name registry --network sd redis:7-alpine >/dev/null
+        for n in 1 2; do
+          docker run -d --name orders$n --network sd -w /www alpine:3.21 \
+            sh -c "echo orders$n > index.html && echo ok > health && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www" >/dev/null
+        done
+        docker run -d --name client --network sd redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 30 -- docker exec registry redis-cli ping
+        wait-for --timeout 30 -- docker exec client wget -q -T 2 -O- http://orders1/health
+        wait-for --timeout 30 -- docker exec client wget -q -T 2 -O- http://orders2/health
+        docker exec registry redis-cli SET inst:orders:1 orders1 >/dev/null
+        docker exec registry redis-cli SET inst:orders:2 orders2 >/dev/null
+      checks:
+        - name: "the dead instance was deregistered"
+          run: docker exec registry redis-cli EXISTS inst:orders:2
+          expect: "0"
+          within: 15
+        - name: "the healthy instance is still registered"
+          run: docker exec registry redis-cli EXISTS inst:orders:1
+          expect: "1"
+          within: 15
+        - name: "no request was ever served by the dead instance"
+          run: assert-evidence served --where inst=orders2 --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the healthy instance served the traffic"
+          run: assert-evidence served --where inst=orders1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "all eight requests were captured"
+          run: assert-evidence served --count 8 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker rm -f orders2 >/dev/null
+        docker exec client sh -c '
+          for key in $(redis-cli -h registry --scan --pattern "inst:orders:*"); do
+            addr=$(redis-cli -h registry GET "$key")
+            if wget -q -T 2 -O- "http://$addr/health" >/dev/null 2>&1; then
+              :
+            else
+              redis-cli -h registry DEL "$key" >/dev/null
+            fi
+          done'
+        for n in 1 2 3 4 5 6 7 8; do
+          key=$(docker exec client redis-cli -h registry --scan --pattern 'inst:orders:*' | head -1)
+          addr=$(docker exec client redis-cli -h registry GET "$key")
+          name=$(docker exec client wget -qO- "http://$addr/")
+          cap served inst=$name
+        done
