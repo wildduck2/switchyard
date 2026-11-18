@@ -304,7 +304,7 @@ modules:
         objective: "Freeze a literal's type with `as const`, and read the deeply-readonly result."
       - id: assertion-vs-validation
         title: "Assertion versus validation"
-        objective: "Tell a compile-time assertion from a runtime check, and when each is safe."
+        objective: "Tell a compile-time assertion from a runtime check, and know when each is safe."
       - id: predicates-in-arrays
         title: "Predicates in arrays"
         objective: "Keep the narrowed type through `filter` with a typed predicate."

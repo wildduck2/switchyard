@@ -1,7 +1,7 @@
 ---
 id: user-defined-type-guards
 title: "User-defined type guards"
-summary: "A user-defined type guard is a function whose return type is a type predicate (written `x is T` instead of `boolean`), and the compiler trusts it to narrow a value wherever the function returns true. This lesson writes guards for primitives and for object unions, shows why a plain `boolean` helper narrows nothing, reads the predicate the compiler records in a declaration file, and warns that the compiler never checks the body against the claim, so a guard that lies crashes at runtime exactly like a bad assertion."
+summary: "A user-defined type guard is a function whose return type is a type predicate, written `x is T` instead of `boolean`. The compiler trusts it and narrows the value wherever the function returns true. This lesson writes guards for primitives and for object unions, shows why a plain `boolean` helper narrows nothing and reads the predicate the compiler records in a declaration file. It also shows that the compiler never checks the body against the claim, so a guard that lies crashes at runtime, the same way a bad assertion does."
 minutes: 25
 objectives:
   - "Write a function whose return type is a type predicate, `x is T`"
@@ -20,18 +20,18 @@ resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
-    note: "The chapter this module extends. Built-in narrowing (typeof, ===, in, instanceof) covers most cases; a user-defined guard is the escape hatch for a check the compiler has no built-in form for."
+    note: "The chapter this module extends. Built-in narrowing with `typeof`, `===`, `in` and `instanceof` covers most cases. A user-defined guard is for a check the compiler has no built-in form for."
   - title: "MDN: in operator"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/in
     kind: reference
-    note: "The runtime operator behind property-based guards: `\"meow\" in pet` is a real check that also narrows the type in TypeScript."
+    note: "The runtime operator behind property-based guards. `\"meow\" in pet` is a real check that also narrows the type in TypeScript."
 ---
 
 ## The problem a guard solves
 
-The compiler narrows a union all on its own when you use a check it understands: `typeof`, `===`, `in`, `instanceof`. That is the subject of [[narrowing]]. But sometimes the check you need lives in a function: a reusable `isUser`, a validator that inspects three fields, a test the built-in operators cannot express in one line. If you write that check as an ordinary function returning `boolean`, the compiler runs it but learns nothing from the result. A **user-defined type guard** fixes that: it is a function you mark so the compiler narrows the value when the function returns `true`.
+The compiler narrows a union on its own when you use a check it understands, such as `typeof`, `===`, `in` or `instanceof`, as [[narrowing]] showed. Sometimes the check you need lives in a function instead, such as a reusable `isUser`, a validator that inspects three fields or a test the built-in operators cannot express in one line. If you write that check as an ordinary function returning `boolean`, the call runs, but the compiler learns nothing from its result. A *user-defined type guard* fixes that. It is a function you mark so that the compiler narrows the value when the function returns `true`.
 
-The mark is the return type. Instead of `boolean`, you write a **type predicate**: `x is T`, where `x` is the name of a parameter and `T` is the type you are claiming it has.
+The mark is the return type. Instead of `boolean`, you write a *type predicate*, `x is T`, where `x` is the name of a parameter and `T` is the type you claim it has.
 
 ```console runnable
 $ mkdir -p ~/lab/type-guards-and-assertions/user-defined-type-guards
@@ -50,15 +50,17 @@ for (const v of vals) {
 }
 EOF
 
+$ tsc --noEmit basic.ts
+
 $ node basic.ts
 DUCK
 ```
 
-`isString` returns a boolean at runtime: its body is just `typeof x === "string"`. What the `x is string` return type adds is a message to the compiler: *when this returns true, treat the argument as a `string`.* So inside `if (isString(v))`, `v` is no longer `unknown`; it is `string`, and `v.toUpperCase()` type-checks. Only `"duck"` passes the check at runtime, so only `DUCK` prints.
+`isString` returns a boolean at runtime, because its body is `typeof x === "string"`. The `x is string` return type adds a message for the compiler, which says that when this returns true, the argument is a `string`. So inside `if (isString(v))`, `v` is no longer `unknown` but `string`, and `v.toUpperCase()` type-checks. Only `"duck"` passes the check at runtime, so only `DUCK` prints.
 
 ## Why a plain boolean narrows nothing
 
-Drop the predicate (make the return type the ordinary `boolean`) and the exact same body stops narrowing. The compiler runs the function and throws the answer away:
+Make the return type a plain `boolean` instead, and the same body stops narrowing. The call still runs, but the compiler learns nothing from its result:
 
 ```console runnable
 $ cat > wrong.ts <<'EOF'
@@ -75,23 +77,23 @@ $ tsc --noEmit --strict wrong.ts
 wrong.ts(6,15): error TS18046: 'u' is of type 'unknown'.
 ```
 
-`TS18046`: inside the `if`, `u` is still `unknown`, because `boolean` tells the compiler nothing about `u`. The body is identical to `isString`; the only difference is the return type. That is the whole point of the feature: the predicate, not the code, is what carries the narrowing. Change `boolean` to `u is string` and the error disappears.
+`TS18046` says that inside the `if`, `u` is still `unknown`, because `boolean` tells the compiler nothing about `u`. The body is the same as in `isString`, and only the return type differs. The predicate, not the code, carries the narrowing. Change `boolean` to `x is string` and the error disappears.
 
 ```quiz
 id: udtg-predicate-vs-boolean
-question: "Two functions share the identical body `return typeof x === \"string\"`. One is typed `(x: unknown): boolean`, the other `(x: unknown): x is string`. What is the difference?"
+question: "Two functions have the same body `return typeof x === \"string\"`. One is typed `(x: unknown): boolean`, the other `(x: unknown): x is string`. What is the difference?"
 options:
-  - text: "The second narrows the argument to `string` where it returns true; the first narrows nothing"
+  - text: "Only the second narrows the argument to `string`, because a predicate tells the compiler what a true result means"
     correct: true
-  - "The second runs faster because the compiler skips the check"
-  - "The first is invalid syntax"
-  - "There is no difference; the return type is cosmetic"
-explain: "A type predicate `x is string` is what tells the compiler to narrow the argument in the true branch. A plain `boolean` return value is discarded for narrowing, so the argument keeps its original type."
+  - "The second runs faster, because the compiler skips the check"
+  - "The first is invalid, because a type check must return a predicate"
+  - "There is no difference, because the return type is only documentation"
+explain: "A type predicate `x is string` tells the compiler to narrow the argument in the true branch. A plain `boolean` result tells it nothing, so the argument keeps its original type."
 ```
 
 ## A guard for an object union
 
-Guards shine on object unions, where you want one reusable test for which member a value is. Write the predicate over the union type and return a check that distinguishes the members:
+Guards are most useful on object unions, where you want one reusable test for which member a value is. Write the predicate over the union type and return a check that tells the members apart:
 
 ```console runnable
 $ cat > pet.ts <<'EOF'
@@ -100,19 +102,24 @@ type Dog = { kind: "dog"; bark: () => string }
 function isCat(a: Cat | Dog): a is Cat {
   return a.kind === "cat"
 }
-const pet: Cat | Dog = { kind: "cat", meow: () => "mrr" }
-if (isCat(pet)) {
-  console.log(pet.meow())
-} else {
-  console.log(pet.bark())
+function speak(pet: Cat | Dog): string {
+  if (isCat(pet)) {
+    return pet.meow()
+  }
+  return pet.bark()
 }
+console.log(speak({ kind: "cat", meow: () => "mrr" }))
+console.log(speak({ kind: "dog", bark: () => "woof" }))
 EOF
+
+$ tsc --noEmit pet.ts
 
 $ node pet.ts
 mrr
+woof
 ```
 
-In the `if` branch `pet` is `Cat`, so `pet.meow()` is allowed; in the `else` branch the compiler narrows it the other way, to `Dog`, so `pet.bark()` is allowed there. The guard packaged a one-line discriminant check into a named function you can reuse anywhere a `Cat | Dog` needs splitting.
+In the `if` branch `pet` is `Cat`, so `pet.meow()` is allowed. After the `if`, which returns, the compiler narrows the other way, to `Dog`, so `pet.bark()` is allowed there. The guard wraps a one-line discriminant check in a named function you can reuse anywhere a `Cat | Dog` needs splitting. The value has to arrive as the union, here as a parameter. A `const pet: Cat | Dog` initialized with a cat is already narrowed to `Cat` by its assignment, so its `else` branch would be `never`.
 
 ## The compiler records the predicate
 
@@ -131,11 +138,11 @@ $ cat num.d.ts
 declare function isNumber(x: unknown): x is number;
 ```
 
-The `.d.ts` keeps `x is number`, not `boolean`. That matters when you publish a library: consumers get the narrowing, not just a yes/no answer. A guard is as much a part of your API as the types it narrows.
+The `.d.ts` keeps `x is number`, not `boolean`. That matters when you publish a library, because consumers get the narrowing along with the yes or no answer. A guard is as much a part of your API as the types it narrows.
 
 ## The compiler trusts you
 
-Here is the catch, and it is the same catch as a type assertion. The compiler checks that the predicate is *well-formed* (that `string` is a real type, that `x` is a parameter), but it does **not** check that the body actually proves the claim. You can write a guard whose body is a lie, and it compiles:
+A guard has the same catch as a type assertion. The compiler checks that the predicate is well formed, meaning `string` is a real type and `x` is a parameter. It does not check that the body proves the claim. You can write a guard whose body is a lie, and it compiles:
 
 ```console runnable
 $ cat > lie.ts <<'EOF'
@@ -154,7 +161,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-The guard claims `x is string` but tests for a *number*. The compiler is silent. It took the predicate on faith. Now run it:
+The guard claims `x is string` but tests for a number. The compiler says nothing, because it takes the predicate on trust. Now run it:
 
 ```console runnable
 $ node lie.ts
@@ -163,25 +170,25 @@ $ node lie.ts
 TypeError: v.toUpperCase is not a function
 ```
 
-`42` passed the backwards check, the compiler believed `v` was a `string`, and `toUpperCase` does not exist on a number. A guard is a promise, just like `as`: the compiler narrows on your word, and if the word is wrong the bug surfaces at runtime. The discipline is simple: the body of a guard must genuinely verify the type in the predicate. Keep the guard small enough to read in one glance, so the check and the claim obviously match.
+`42` passed the backwards check, so the compiler treated `v` as a `string`, but a number has no `toUpperCase`. A guard is a promise, like `as`. The compiler narrows on your word, and if the word is wrong, the bug shows up at runtime. So the body of a guard must check the type its predicate names. Keep the guard small enough to read at a glance, so you can see that the check and the claim match.
 
 ```quiz
 id: udtg-trust
-question: "Does the compiler verify that a guard's body actually proves its `x is T` predicate?"
+question: "Does the compiler verify that a guard's body proves its `x is T` predicate?"
 options:
-  - text: "No: it trusts the predicate; a guard whose body checks the wrong thing still compiles and misleads every caller"
+  - text: "No, because it trusts the predicate, so a guard that checks the wrong thing still compiles"
     correct: true
-  - "Yes: a body that does not prove the type is a compile error"
-  - "Only under `strict`"
-  - "Only for primitive types"
-explain: "A type predicate is a promise, like an assertion. The compiler checks the predicate is well-formed but not that the body supports it, so a wrong guard compiles cleanly and causes a runtime crash where its callers trusted the narrowing."
+  - "Yes, because a body that does not prove the type is a compile error"
+  - "Only under `strict`, because strict mode checks guard bodies"
+  - "Only for primitive types, because the compiler can test those itself"
+explain: "A type predicate is a promise, like an assertion. The compiler checks that the predicate is well formed but not that the body supports it, so a wrong guard compiles and crashes at runtime wherever a caller trusted the narrowing."
 ```
 
 ```mistakes
-- **Returning `boolean` and expecting narrowing.** A helper typed `(x): boolean` runs but narrows nothing; the value keeps its union type. Write the predicate `x is T` as the return type.
+- **Returning `boolean` and expecting narrowing.** A helper typed `(x): boolean` runs but narrows nothing, and the value keeps its union type. Write the predicate `x is T` as the return type.
 - **A guard body that does not match the predicate.** The compiler does not check it. `x is string` with a body testing for a number compiles and crashes callers. Keep the body honest and small.
-- **Naming a non-parameter in the predicate.** `x is T` must name a parameter of the function (or `this`). You cannot write a predicate about an arbitrary expression.
-- **Reaching for a guard when a built-in check would do.** Inside one function a plain `typeof`/`in`/`instanceof` already narrows. A guard earns its place when the check is reused or too complex for one operator.
+- **Naming a non-parameter in the predicate.** `x is T` must name a parameter of the function, or `this` in a method. A predicate about any other expression is a syntax error.
+- **Writing a guard when a built-in check would do.** Inside one function, a plain `typeof`, `in` or `instanceof` already narrows. A guard is worth writing when the check is reused or too complex for one operator.
 ```
 
 ## Practice
@@ -239,7 +246,7 @@ setup: |
 hints:
   - 'Mark the function `export` so it appears in the `.d.ts`.'
   - 'Emit with `tsc --declaration --emitDeclarationOnly kind.ts`.'
-  - 'Read `kind.d.ts`; it should contain `x is number`.'
+  - 'Read `kind.d.ts`, which should contain `x is number`.'
 checks:
   - name: The declaration keeps the type predicate
     run: cd /home/learner/lab/type-guards-and-assertions/user-defined-type-guards && tsc --declaration --emitDeclarationOnly kind.ts && grep -q 'x is number' kind.d.ts && echo ok
