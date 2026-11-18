@@ -1,12 +1,12 @@
 ---
 id: async-generators
 title: "Async generators"
-summary: "An `async function*` is to an async iterable what a plain `function*` is to a sync one: the easiest way to produce a sequence, written as straight-line code with `yield`, except now you may `await` between yields. This lesson writes an async generator that paces its output with real delays, reads the `AsyncGenerator<Y, R, N>` type the compiler infers, chains generators into a transform pipeline, and watches an annotated yield type catch a wrong value with `TS2322`."
+summary: "An `async function*` does for async iterables what a plain `function*` does for synchronous ones. It is the easiest way to produce a sequence, written as straight-line code with `yield`, and it can also `await` between yields. This lesson writes an async generator that paces its output with real delays and reads the `AsyncGenerator<Y, R, N>` type that the compiler infers. It then chains generators into a pipeline of transforms and watches an annotated yield type catch a wrong value with `TS2322`."
 minutes: 26
 objectives:
   - "Produce an asynchronous sequence with `async function*` and `yield`"
   - "`await` between yields to pace a sequence over time"
-  - "Read the inferred `AsyncGenerator<Y, R, N>` type, including a literal-union yield"
+  - "Read the inferred `AsyncGenerator<Y, R, N>` type, including a yield type that is a union of literals"
   - "Chain async generators into a transform pipeline"
   - "Annotate a yield type and read the `TS2322` a wrong `yield` raises"
 sources:
@@ -20,18 +20,18 @@ resources:
   - title: "MDN: yield"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/yield
     kind: reference
-    note: "The operator at the heart of every generator. In an async generator it still pauses and produces one value, but the surrounding code may `await` between yields."
+    note: "The operator that every generator is built on. In an async generator it still pauses and produces one value, and the code around it can `await` between yields."
   - title: "MDN: AsyncIterator"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/AsyncIterator
     kind: docs
-    note: "The object an async generator returns. Reading its shape explains why a generator object is both an async iterator and async-iterable at once."
+    note: "The prototype that every async generator object inherits from. Its `[Symbol.asyncIterator]` method returns the object itself, which is why a generator object is both an async iterator and async-iterable."
 ---
 
 ## A generator that can wait
 
-Writing `[Symbol.asyncIterator]` and a promise-returning `next()` by hand, as the last lesson did, is the long way round. The short way is an **async generator**: a function declared `async function*`. Inside it you `yield` values as in any generator, and because the function is `async` you may `await` between them. Calling it returns an async generator object that is both an async iterator and async-iterable, so `for await...of` consumes it directly.
+Writing `[Symbol.asyncIterator]` and a `next()` that returns promises by hand, as the last lesson did, is the long way. The short way is an *async generator*, a function declared with `async function*`. Inside it you `yield` values as in any generator, and because the function is `async` you can `await` between them. Calling it returns an async generator object that is both an async iterator and async-iterable, so `for await...of` consumes it directly.
 
-Here a `heartbeat` yields three beats, pausing ten milliseconds before each. Watch the output interleave with the surrounding log:
+Here a `heartbeat` yields three beats and pauses 10 ms before each. Watch where its output lands between the other logs:
 
 ```console runnable
 $ cd ~/lab/async-iterators-and-streams
@@ -69,11 +69,11 @@ beat 3
 done
 ```
 
-`main` prints `start`, then the loop pulls the generator: it runs up to the first `await delay(10)`, waits, yields `beat 1`, and suspends. Each loop turn resumes it to the next `yield`. After the third beat the `while` ends, the generator finishes, and `done` prints. The `await` inside the generator is the whole point: the sequence is produced *over time*, and the consumer's loop waits for each value exactly as if it were reading from a slow source.
+`main` prints `start`, and then the loop pulls values from the generator. The generator runs up to the first `await delay(10)`, waits, yields `beat 1` and pauses. Each turn of the loop resumes it up to the next `yield`. After the third beat the `while` ends, the generator finishes and `done` prints. The `await` inside the generator is what makes it different from a synchronous one. The sequence is produced over time, and the loop of the consumer waits for each value, as if it were reading from a slow source.
 
 ## The type the compiler infers
 
-Leave the yield type off and the compiler works it out, just as for a sync generator, and just as precisely. Emit a declaration and read it:
+Leave the yield type off and the compiler works it out, as it does for a synchronous generator. Emit a declaration and read it:
 
 ```console runnable
 $ cat > counts.ts <<'EOF'
@@ -89,23 +89,29 @@ $ cat counts.d.ts
 export declare function counts(): AsyncGenerator<1 | 2, void, unknown>;
 ```
 
-The inferred type is `AsyncGenerator<1 | 2, void, unknown>`. Read the three parameters: `Y` (what it yields) is `1 | 2`, a union of the literal types that actually leave the generator, not widened to `number`. `R` (its return type) is `void`, because the body never `return`s a value. `N` (the type `next(x)` accepts) is `unknown`, because the body never reads a `yield` result. These are the same `Y, R, N` positions as a sync `Generator`, with `Async` on the front.
+`tsc` prints nothing and writes `counts.d.ts`, and its one line shows the inferred type `AsyncGenerator<1 | 2, void, unknown>`. It has three parameters:
+
+- `Y`, the type of the values it yields, is `1 | 2`. That is a union of the literal types that leave the generator, not widened to `number`.
+- `R`, the return type, is `void`, because the body never returns a value.
+- `N`, the type that `next(x)` accepts, is `unknown`, because the body never reads the result of a `yield`.
+
+These are the same `Y`, `R` and `N` positions as in a synchronous `Generator`, with `Async` in front.
 
 ```quiz
 id: ag-infer
 question: "An unannotated `async function*` yields `1` then `2`. What does the compiler infer as its type?"
 options:
-  - text: "`AsyncGenerator<1 | 2, void, unknown>`"
+  - text: "`AsyncGenerator<1 | 2, void, unknown>`, because the yield type is the union of the literals it yields"
     correct: true
-  - "`AsyncGenerator<number, void, unknown>`"
-  - "`Promise<number[]>`"
-  - "`AsyncIterable<any>`"
-explain: "The yield type is inferred as a union of the literal types actually yielded (`1 | 2`, not the wide `number`). Return type is `void` (no `return` value), and the `next()` channel is `unknown` (no `yield` result is read). It widens to `number` only if the yielded expressions are themselves typed `number`."
+  - "`AsyncGenerator<number, void, unknown>`, because yielded numbers are widened to `number`"
+  - "`Promise<number[]>`, because an async function returns a promise of all its values"
+  - "`AsyncIterable<any>`, because the compiler cannot infer the type of yielded values"
+explain: "The yield type is inferred as a union of the literal types that are yielded, `1 | 2`, not the wider `number`. The return type is `void` because there is no `return` value, and the `next()` type is `unknown` because no `yield` result is read. The yield type becomes `number` only if the yielded expressions already have the type `number`."
 ```
 
 ## Chaining generators into a pipeline
 
-Because an async generator both consumes (`for await`) and produces (`yield`), one can wrap another: a filter or a map that is itself an async iterable. Stack them and you have a streaming pipeline where each stage pulls from the one before, one value at a time:
+An async generator can both consume values with `for await` and produce them with `yield`, so one generator can wrap another. A filter or a map written that way is itself an async iterable. Stack them and you have a streaming pipeline in which each stage pulls from the one before it, one value at a time:
 
 ```console runnable
 $ cat > compose.ts <<'EOF'
@@ -144,11 +150,11 @@ $ node compose.ts
 40
 ```
 
-`source` yields `1, 2, 3, 4`. `evens` pulls each and re-yields only `2` and `4`. `times10` pulls those and yields `20` and `40`. Nothing is buffered into an array in between: each stage holds one value at a time and asks the previous stage for the next only when its own consumer asks. That is the shape every stream library is built from: small transforms composed by iteration, not by collecting whole lists.
+`source` yields `1`, `2`, `3` and `4`. `evens` pulls each one and yields only `2` and `4` again. `times10` pulls those and yields `20` and `40`. Nothing is collected into an array between the stages. Each stage holds one value at a time and asks the stage before it for the next value only when its own consumer asks. Stream libraries are built in the same way, from small transforms joined by iteration instead of by collecting whole lists.
 
 ## A typed yield catches a wrong value
 
-Annotate the yield type and the compiler checks every `yield` against it, the same assignability rule that guards variables and returns:
+Annotate the yield type and the compiler checks every `yield` against it, with the same assignability rule that it applies to variables and return values:
 
 ```console runnable
 $ cat > badyield.ts <<'EOF'
@@ -164,25 +170,25 @@ $ tsc --noEmit badyield.ts
 badyield.ts(3,9): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-`TS2322` points at `yield "two"`: the declared yield type is `number`, a string is not assignable to it, so the mistake is caught at compile time rather than flowing out to a consumer that expected numbers. Leave the annotation off and the compiler would instead widen the yield type to `string | number`; annotating is how you pin the channel to exactly what you mean.
+The position `(3,9)` points at the string `"two"` after `yield`. The declared yield type is `number`, and a string is not assignable to it, so the compiler catches the mistake before it reaches a consumer that expects numbers. Without the annotation, the compiler would infer the yield type as `"two" | 1` and accept the string. The annotation states which values the generator may yield, so that the compiler can enforce it.
 
 ```quiz
 id: ag-yield-error
 question: "In `async function* nums(): AsyncGenerator<number>`, the line `yield \"two\"` gives which error?"
 options:
-  - text: "`TS2322`: `string` is not assignable to `number`"
+  - text: "`TS2322`, because `string` is not assignable to the declared yield type `number`"
     correct: true
-  - "`TS2504`"
-  - "`TS2345`"
-  - "No error; `yield` accepts any value"
-explain: "The annotated yield type `number` makes the compiler check every `yield`. A yielded string is `TS2322`, the same assignability error seen for variables and returns, now guarding the generator's yield channel."
+  - "`TS2504`, because the generator is not async-iterable"
+  - "`TS2345`, because `yield` passes its value as an argument"
+  - "No error, because `yield` accepts any value"
+explain: "The annotated yield type `number` makes the compiler check every `yield`. A yielded string gives `TS2322`, the same assignability error that variables and return values give."
 ```
 
 ```mistakes
-- **Forgetting the `*` and writing a plain `async function`.** `async function f()` returns a single `Promise`; `async function* f()` returns an async iterable you `for await`. The star is what makes it a generator.
-- **Spreading an async generator with `[...gen()]`.** Spread uses the *synchronous* iterator, which an async generator does not have: `TS2488`. Collect an async iterable with a `for await` loop that pushes, or an `Array.fromAsync` where available.
-- **Expecting `await` to batch values.** `await` inside a generator pauses this one producer; it does not gather the sequence. Each `yield` still emits exactly one value.
-- **Blocking the loop with a synchronous wait.** A busy `while` loop between yields freezes the event loop and nothing else runs. Pace a generator with `await delay(...)`, never a spin loop.
+- **Forgetting the `*` and writing a plain `async function`.** `async function f()` returns a single `Promise`, and `async function* f()` returns an async iterable that you loop over with `for await`. The star is what makes it a generator.
+- **Spreading an async generator with `[...gen()]`.** Spread uses the synchronous iterator, which an async generator does not have, so the compiler reports `TS2488`. Collect an async iterable with a `for await` loop that pushes into an array. `Array.fromAsync` does the same in Node 24, but with the default settings the compiler reports `TS2550` for it until the `lib` option includes `esnext`.
+- **Expecting `await` to batch values.** `await` inside a generator pauses this one producer, and it does not gather the sequence. Each `yield` still produces exactly one value.
+- **Blocking the loop with a synchronous wait.** A busy `while` loop between yields freezes the event loop, and nothing else runs. Pace a generator with `await delay(...)`, never with a busy loop.
 ```
 
 ## Practice
@@ -191,7 +197,13 @@ explain: "The annotated yield type `number` makes the compiler check every `yiel
 id: ag-countdown
 title: Write a paced async generator
 goal: |
-  Work in `~/lab/async-iterators-and-streams`. Write `countdown.ts` with an async generator `function* countdown(from: number): AsyncGenerator<number>` that yields `from, from-1, ... , 1`, pausing a few milliseconds (use a `delay` helper built on `setTimeout`) before each yield. Consume it with `for await...of` from `3` and print each number, then print `liftoff`:
+  Work in `~/lab/async-iterators-and-streams`. Write `countdown.ts` with three parts:
+
+  - A `delay(ms)` helper that returns a promise resolved by `setTimeout`.
+  - An async generator `async function* countdown(from: number): AsyncGenerator<number>` that yields `from`, then `from - 1` and so on down to `1`, and awaits `delay` for a few milliseconds before each `yield`.
+  - An `async function` that loops over `countdown(3)` with `for await...of`, prints each number and then prints `liftoff`.
+
+  A second check looks for `async function* countdown` in `countdown.ts`. The output of `node countdown.ts` must be exactly:
 
   ```
   3
@@ -203,10 +215,10 @@ setup: |
   mkdir -p /home/learner/lab/async-iterators-and-streams
 hints:
   - 'Declare it `async function* countdown(from: number): AsyncGenerator<number>`.'
-  - 'A `delay` helper: `const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))`.'
-  - '`await delay(5)` before each `yield`, counting down with a `while` or `for`.'
+  - 'A short `delay` helper is `const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))`.'
+  - 'Write `await delay(5)` before each `yield`, and count down with a `while` or a `for` loop.'
 checks:
-  - name: It counts down then prints liftoff
+  - name: It counts down and then prints liftoff
     run: cd /home/learner/lab/async-iterators-and-streams && node countdown.ts
     expect: |
       3
@@ -246,7 +258,13 @@ solution: |
 id: ag-map-stage
 title: Chain a mapping generator
 goal: |
-  Still in `~/lab/async-iterators-and-streams`, write `pipeline.ts` with an async generator `source()` that yields `"a"`, `"b"`, `"c"`, and a second async generator `shout(input: AsyncIterable<string>)` that pulls each value from `input` with `for await` and yields it uppercased. Drive `shout(source())` with a `for await` loop and print each result:
+  Work in `~/lab/async-iterators-and-streams`. Write `pipeline.ts` with three parts:
+
+  - An async generator `source()` that yields `"a"`, `"b"` and `"c"`.
+  - An async generator `shout(input: AsyncIterable<string>)` that pulls each value from `input` with `for await` and yields it in uppercase.
+  - An `async function` that loops over `shout(source())` with `for await` and prints each result.
+
+  A second check looks for `AsyncIterable<string>` in `pipeline.ts`. The output of `node pipeline.ts` must be exactly:
 
   ```
   A
@@ -257,7 +275,7 @@ setup: |
   mkdir -p /home/learner/lab/async-iterators-and-streams
 hints:
   - 'Both functions are `async function*`.'
-  - '`shout` takes an `AsyncIterable<string>` and loops it with `for await (const s of input)`.'
+  - '`shout` takes an `AsyncIterable<string>` and loops over it with `for await (const s of input)`.'
   - 'Yield `s.toUpperCase()` from `shout`.'
 checks:
   - name: The pipeline uppercases each value
@@ -266,7 +284,7 @@ checks:
       A
       B
       C
-  - name: shout consumes an async iterable and re-yields
+  - name: shout takes an async iterable
     run: cd /home/learner/lab/async-iterators-and-streams && grep -qE 'AsyncIterable<string>' pipeline.ts && echo ok
     expect: ok
 solution: |

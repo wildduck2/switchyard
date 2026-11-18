@@ -961,7 +961,7 @@ modules:
     lessons:
       - id: the-async-iterable-protocol
         title: "The async iterable protocol"
-        objective: "Implement `Symbol.asyncIterator` and read `AsyncIterator`."
+        objective: "Implement `[Symbol.asyncIterator]` and read the `AsyncIterator` type."
       - id: async-generators
         title: "Async generators"
         objective: "Produce values over time with `async function*`."
@@ -973,10 +973,10 @@ modules:
         objective: "Read and write data with the WHATWG `ReadableStream` and `WritableStream`."
       - id: node-streams
         title: "Node streams"
-        objective: "Work with Node's stream types and `pipeline`."
+        objective: "Work with the stream types of Node and with `pipeline`."
       - id: backpressure
         title: "Backpressure"
-        objective: "Explain backpressure and why streaming beats buffering."
+        objective: "Explain backpressure and why streaming uses less memory than collecting."
   - id: resource-management
     part: "The runtime under the types"
     title: "Resource management"
