@@ -756,10 +756,10 @@ modules:
         objective: "See conditional, mapped, recursive and template types as a computation."
       - id: type-level-arithmetic
         title: "Type-level arithmetic"
-        objective: "Count and add at the type level with tuple length."
+        objective: "Count and add at the type level with tuple lengths."
       - id: parsing-at-the-type-level
         title: "Parsing at the type level"
-        objective: "Parse a string type into structured types."
+        objective: "Parse a string literal type into structured types."
       - id: state-machines-in-types
         title: "State machines in types"
         objective: "Encode allowed transitions so wrong ones fail to type-check."
