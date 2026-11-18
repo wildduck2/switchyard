@@ -1,0 +1,464 @@
+id: project-vm-exam
+title: "[[project-vm]] exam: Project: a language VM"
+intro: |
+  The practical part gives you the finished VM and asks you to extend it three ways: a native function, a new operator and a new statement, each graded by running programs through the machine.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-tagged-union
+    question: 'A `Value` holds `{VAL_BOOL, {.boolean = true}}`. What does reading `v.as.number` give?'
+    options:
+      - text: 'Whatever bytes the union holds, read as a double: the compiler does not check the tag'
+        correct: true
+      - text: 'A compile-time error, because the active member is boolean'
+      - text: 'Zero, because the union zero-fills inactive members'
+      - text: 'A runtime error from the C library'
+    explain: 'A union is overlapping storage. The tag is only a convention the program keeps, which is why the code reaches the payload through `IS_` and `AS_` macros that pair the check with the access.'
+
+  - id: e-value-size
+    question: 'On a 64-bit machine `sizeof(Value)` is 16 for a 4-byte tag and a union whose largest member is 8 bytes. Where do the extra 4 bytes come from?'
+    options:
+      - text: 'Padding after the tag so the union starts at an 8-byte aligned offset'
+        correct: true
+      - text: 'A hidden type pointer the compiler adds to every struct'
+      - text: 'The union stores both a double and a pointer at once'
+      - text: 'A reference count kept for the garbage collector'
+    explain: 'The union holds a double and a pointer, both 8-aligned, so it begins at offset 8. The gap between the tag and the union is padding.'
+
+  - id: e-obj-cast
+    question: 'Why can `(Obj *)string` be used to read the `type` of an `ObjString`?'
+    options:
+      - text: '`Obj` is the first member of `ObjString`, and a pointer to a struct points at its first member'
+        correct: true
+      - text: 'Any pointer can be cast to any other pointer type and read safely'
+      - text: 'The compiler checks the object tag at the cast'
+      - text: '`ObjString` and `Obj` are the same size'
+    explain: 'The header is first and there is no padding before the first member, so both pointers hold the same address and the header bytes are the same bytes.'
+
+  - id: e-flex-array
+    question: 'Strings use `char chars[]` as the last member. How many bytes are allocated for a string of length `n`?'
+    options:
+      - text: '`sizeof(ObjString) + n + 1`'
+        correct: true
+      - text: '`sizeof(ObjString)`'
+      - text: '`sizeof(ObjString) + n`'
+      - text: '`sizeof(ObjString) * (n + 1)`'
+    explain: '`sizeof` of a struct with a flexible array member does not include the array. The characters and the terminating NUL are added by hand, so the allocation is the struct plus `n + 1`.'
+
+  - id: e-token-view
+    question: 'A `Token` stores `start` and `length` instead of a copied string. What must stay true while the compiler uses the token?'
+    options:
+      - text: 'The source buffer the token points into must still be alive'
+        correct: true
+      - text: 'The token must be freed with `free` before the next token is read'
+      - text: 'The text must be NUL-terminated at the token''s end'
+      - text: 'The token must not be copied to another variable'
+    explain: 'The token owns no text. It is a slice of the source, so freeing the source while tokens are in use leaves `start` dangling. That is why a token prints with `%.*s`.'
+
+  - id: e-pratt-prec
+    question: 'In `binary`, the right operand is parsed with `parse_precedence(rule->precedence + 1)`. What does that give for `1 - 2 - 3`?'
+    options:
+      - text: 'Left associativity: `(1 - 2) - 3`'
+        correct: true
+      - text: 'Right associativity: `1 - (2 - 3)`'
+      - text: 'A syntax error'
+      - text: 'The same result as `1 - 2 * 3`'
+    explain: 'Asking for a strictly higher level on the right stops the right operand from swallowing another operator of the same level, so the second minus is picked up by the loop one level up.'
+
+  - id: e-ge-compile
+    question: 'The VM has no greater-or-equal instruction. What does the compiler emit for `a >= b` after pushing both operands?'
+    options:
+      - text: '`OP_LESS` then `OP_NOT`'
+        correct: true
+      - text: '`OP_GREATER` then `OP_NOT`'
+      - text: '`OP_EQUAL` then `OP_GREATER`'
+      - text: '`OP_NOT` then `OP_LESS`'
+    explain: '`a >= b` is `!(a < b)`. The compiler translates, so the instruction set stays small.'
+
+  - id: e-stack-trace
+    question: 'A chunk runs `OP_CONSTANT 2`, `OP_CONSTANT 3`, `OP_CONSTANT 4`, `OP_ADD`, `OP_MULTIPLY` (the constants are the numbers 2, 3, 4). What is left on the stack?'
+    options:
+      - text: 'The single number 14'
+        correct: true
+      - text: 'The single number 20'
+      - text: 'The numbers 5 and 4'
+      - text: 'The single number 24'
+    explain: 'The stack grows 2, 2 3, 2 3 4. ADD pops 4 and 3 and pushes 7, leaving 2 7. MULTIPLY pops both and pushes 14. This is `2 * (3 + 4)`.'
+
+  - id: e-jump-pop
+    question: '`OP_JUMP_IF_FALSE` is used by `if`, `and` and `or`. Why does it not pop the value it tests?'
+    options:
+      - text: 'An `and` or `or` needs the tested value as its result, so the compiler pops it explicitly where it is not wanted'
+        correct: true
+      - text: 'Popping would make the jump distance wrong'
+      - text: 'The stack is cleaned up automatically at the end of the statement'
+      - text: 'It does pop; the compiler adds a push after it'
+    explain: 'Leaving the value lets `a and b` yield `a` when `a` is falsey, with no extra instruction. For an `if` the compiler emits `OP_POP` at the start of both branches.'
+
+  - id: e-locals
+    question: 'What does the compiler remember so that a local variable costs nothing but an array index at run time?'
+    options:
+      - text: 'Which stack slot the variable occupies, so each use is `OP_GET_LOCAL slot`'
+        correct: true
+      - text: 'The variable name, looked up in a table at every use'
+      - text: 'A pointer to the heap object that holds the value'
+      - text: 'Nothing: locals are found by searching the stack'
+    explain: 'The initializer''s value on the stack is the variable. The compiler records its slot once, and names do not exist at run time.'
+
+  - id: e-intern
+    question: 'After strings are interned, how does `==` decide whether two string values are equal?'
+    options:
+      - text: 'By comparing the two object pointers'
+        correct: true
+      - text: 'By comparing every byte with `memcmp`'
+      - text: 'By comparing the lengths only'
+      - text: 'By comparing their hashes only'
+    explain: 'Interning guarantees one object per distinct text, so equal strings are the same object. The byte comparison happens once, when the string is created.'
+
+  - id: e-tombstone
+    question: 'Why does `table_delete` leave a tombstone instead of emptying the slot?'
+    options:
+      - text: 'A later key in the same probe chain would become unreachable behind an empty slot'
+        correct: true
+      - text: 'To keep the deleted value around for the collector'
+      - text: 'Emptying a slot is not possible in C'
+      - text: 'To make the table grow sooner'
+    explain: 'Lookup stops at the first empty slot. A tombstone says "keep probing", so keys placed after the deleted one are still found.'
+
+  - id: e-load-factor
+    question: 'A table has capacity 16 and a 0.75 load factor. When does inserting a new key make it grow?'
+    options:
+      - text: 'When `count + 1` would exceed 12'
+        correct: true
+      - text: 'When all 16 slots are full'
+      - text: 'When `count` reaches 8'
+      - text: 'It never grows'
+    explain: 'The check is `count + 1 > capacity * 0.75`, which is 12 for 16 slots. Keeping empty slots is what lets the probe loop terminate.'
+
+  - id: e-frame-slot
+    question: '`add(10, 20)` is called. In the callee, which expression is the second parameter?'
+    options:
+      - text: '`frame->slots[2]`'
+        correct: true
+      - text: '`frame->slots[1]`'
+      - text: '`frame->slots[0]`'
+      - text: '`vm.stack[1]`'
+    explain: 'Slot 0 of every call holds the callee itself, then come the arguments in order, so the second parameter is slot 2. The frame''s `slots` points into the shared stack.'
+
+  - id: e-return-reset
+    question: 'What does `frame_return` do to the value stack before pushing the result?'
+    options:
+      - text: 'Sets `stack_top` back to the frame''s `slots`, dropping the callee, arguments and locals together'
+        correct: true
+      - text: 'Pops each local with `OP_POP`'
+      - text: 'Leaves it untouched for the caller to clear'
+      - text: 'Frees the frame''s slots with `free`'
+    explain: 'The frame is a window onto the shared stack, not an allocation. Moving `stack_top` back to `slots` discards the whole window at once.'
+
+  - id: e-upvalue-close
+    question: 'A closure captured a local of a function that is now returning. What does `close_upvalues` do?'
+    options:
+      - text: 'Copies the variable''s value into the upvalue and points its `location` at that copy'
+        correct: true
+      - text: 'Frees the upvalue'
+      - text: 'Moves the stack slot to the heap'
+      - text: 'Marks the upvalue gray'
+    explain: 'Closing moves the value off the stack before the slot disappears. Code that reads through `*location` does not change.'
+
+  - id: e-gc-root
+    question: 'Which of these is not a root of the collector?'
+    options:
+      - text: 'The string intern table'
+        correct: true
+      - text: 'The values on the stack'
+      - text: 'The global variable table'
+      - text: 'The closure of every active call frame'
+    explain: 'The intern table is weak: if it counted as a root, no string would ever be freed. Before the sweep the collector removes the entries whose string was not marked.'
+
+  - id: e-gc-stress
+    question: 'What does running the VM with `--gc-stress` find that a normal run usually does not?'
+    options:
+      - text: 'An object kept only in a C local across an allocation, which a collection on every allocation sweeps away'
+        correct: true
+      - text: 'Syntax errors in the program being run'
+      - text: 'Slow bytecode handlers'
+      - text: 'Integer overflow in arithmetic'
+    explain: 'A normal run collects rarely, so a missing root can hide. Collecting at every allocation makes the bug fail at once, ideally under a sanitizer or valgrind.'
+
+  - id: e-computed-goto
+    question: 'What makes the `&&label` and `goto *expr` dispatch non-portable?'
+    options:
+      - text: 'Labels as values are a GNU extension, not part of C23, so `-pedantic` warns about it'
+        correct: true
+      - text: 'They need an assembler to be installed'
+      - text: 'They only work on 32-bit targets'
+      - text: 'They are removed by the optimizer'
+    explain: 'GCC and Clang accept them even in `-std=c23` mode, and warn under `-pedantic`. The header falls back to a switch on other compilers.'
+
+  - id: e-count-ratio
+    question: 'Why does the dispatch lesson compare executed-instruction counts, not elapsed time?'
+    options:
+      - text: 'The count is the same on every run, so the comparison cannot flake'
+        correct: true
+      - text: 'Time cannot be measured under valgrind'
+      - text: 'Instruction counts include the cost of cache misses'
+      - text: 'The operating system forbids timing programs'
+    explain: 'Wall time varies with load, clock frequency and branch prediction. A cachegrind instruction count is exact, so a ratio against a baseline is a stable test.'
+
+  - id: e-panic-mode
+    question: 'After the compiler reports a syntax error, what does panic mode do?'
+    options:
+      - text: 'It suppresses further errors until the next statement boundary, so one mistake reports once'
+        correct: true
+      - text: 'It stops the compiler at once'
+      - text: 'It runs the half-compiled program'
+      - text: 'It rewrites the bad token into a valid one'
+    explain: 'Cascading errors after the first are mostly noise. `synchronize` skips tokens to a statement boundary and compiling resumes there.'
+
+  - id: e-build-sanitizers
+    kind: command
+    question: 'Build every `.c` file in the folder to a binary named `prog` with C23, `-Wall -Wextra`, debug info and both AddressSanitizer and UBSan.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra -g -fsanitize=address,undefined *.c -o prog
+    pattern: '^(gcc|cc|clang) (-std=c23 |-Wall |-Wextra |-g |-fsanitize=address,undefined |-fsanitize=undefined,address ){5,6}\*\.c -o prog$'
+    explain: '`-fsanitize=address,undefined` turns on both sanitizers at once; `-g` makes their reports name source lines.'
+
+  - id: e-dis-flag
+    kind: command
+    question: 'The VM binary is `./prog` and the program is `tour.ql`. Print the bytecode instead of running it.'
+    accept:
+      - ./prog --dis tour.ql
+    pattern: '^\./prog (--dis tour\.ql|tour\.ql --dis)$'
+    explain: '`--dis` makes `main.c` compile the program and call the disassembler.'
+
+  - id: e-tokens-flag
+    kind: command
+    question: 'Print only the tokens of `tour.ql` with `./prog`.'
+    accept:
+      - ./prog --tokens tour.ql
+    pattern: '^\./prog (--tokens tour\.ql|tour\.ql --tokens)$'
+    explain: '`--tokens` runs the scanner to the end of the file and prints each token with its line.'
+
+  - id: e-stress-run
+    kind: command
+    question: 'Run `tour.ql` with `./prog` so the collector runs on every allocation.'
+    accept:
+      - ./prog --gc-stress tour.ql
+    pattern: '^\./prog (--gc-stress tour\.ql|tour\.ql --gc-stress)$'
+    explain: '`--gc-stress` sets `vm.gc_stress`, which makes `reallocate` collect whenever it grows an allocation.'
+
+  - id: e-valgrind-leak
+    kind: command
+    question: 'Run `./prog tour.ql` under valgrind with full leak checking.'
+    accept:
+      - valgrind --leak-check=full ./prog tour.ql
+    pattern: '^valgrind (--leak-check=full |-q ){1,2}\./prog tour\.ql$'
+    explain: 'Memcheck is valgrind''s default tool. `--leak-check=full` lists each leak with its allocation stack.'
+
+  - id: e-pedantic
+    kind: command
+    question: 'Compile `run.c` to an object file with C23 and `-pedantic`, to see which parts are not standard C.'
+    accept:
+      - gcc -std=c23 -pedantic -c run.c
+    pattern: '^(gcc|cc|clang) (-std=c23 -pedantic|-pedantic -std=c23) -c run\.c( -o run\.o)?$'
+    explain: '`-pedantic` asks for the diagnostics the standard requires, which includes the warning for taking the address of a label.'
+
+  - id: e-count-instr
+    kind: command
+    question: 'Use the course grader to print the instruction count of running `bench.ql` in the current folder.'
+    accept:
+      - cy-count . bench.ql
+    pattern: '^cy-count \.? ?bench\.ql$'
+    explain: '`cy-count DIR args` builds with `-O2` and reports cachegrind''s executed-instruction total for one run.'
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished VM with one extension point left open; the other two points are left as stubs and are not part of that task. A `ldflags` file already links the math library.
+  tasks:
+    - id: p-native-sqrt
+      title: Add a native function sqrt
+      goal: |
+        In `~/lab/project-vm/exam/sqrt`, `vm_init` calls `extra_init()` at the end, and `extra.c` defines it as empty. Make `sqrt(x)` available to Quill programs: define a native function named `sqrt` there with `define_native`, returning the square root of its one number argument. A call with any other number of arguments, or with a non-number, is a runtime error with the message `sqrt expects one number.` (use `runtime_error`, and return false).
+      hints:
+        - "A native has the type `bool (*)(int argc, Value *args, Value *result)`; store the answer in `*result` and return true."
+        - "`define_native(\"sqrt\", sqrt_native);` goes in `extra_init`."
+        - "Include `<math.h>`; the folder's `ldflags` already links `-lm`."
+      folder: /home/learner/lab/project-vm/exam/sqrt
+      setup: |
+        @include shared/exam.sh
+        exam_prepare sqrt
+      checks:
+        - name: sqrt returns square roots
+          run: |
+            printf 'print sqrt(16);\nprint sqrt(2) * sqrt(2) > 1.99;\nprint sqrt(0);\n' | cy-run /home/learner/lab/project-vm/exam/sqrt
+          expect: |
+            4
+            true
+            0
+        - name: sqrt is a native function value
+          run: printf 'print sqrt;\n' | cy-run /home/learner/lab/project-vm/exam/sqrt
+          expect: <native fn>
+        - name: Misuse is a runtime error with a trace and exit status 70
+          run: |
+            D=/home/learner/lab/project-vm/exam/sqrt
+            printf 'print sqrt("x");\n' | cy-run "$D" 2>&1 >/dev/null; echo "exit $?"
+            printf 'sqrt(1, 2);\n' | cy-run "$D" 2>&1 >/dev/null
+          expect: |
+            sqrt expects one number.
+            [line 1] in script
+            exit 70
+            sqrt expects one number.
+            [line 1] in script
+      solution: |
+        cd /home/learner/lab/project-vm/exam/sqrt
+        cat > extra.c <<'C'
+        #include <math.h>
+
+        #include "vm.h"
+
+        static bool sqrt_native(int argc, Value *args, Value *result) {
+          if (argc != 1 || !IS_NUMBER(args[0])) {
+            runtime_error("sqrt expects one number.");
+            return false;
+          }
+          *result = NUMBER_VAL(sqrt(AS_NUMBER(args[0])));
+          return true;
+        }
+
+        void extra_init(void) { define_native("sqrt", sqrt_native); }
+        C
+        printf 'print sqrt(16);\n' | cy-run .
+
+    - id: p-operator-modulo
+      title: Add the % operator
+      goal: |
+        In `~/lab/project-vm/exam/modulo`, the scanner reads `%`, the compiler gives it the precedence of `*` and `/` and emits a new opcode `OP_MODULO`, and the dispatch loop in `run.c` includes `modulo.inc` as the body of `CASE(OP_MODULO)`. That file is only a comment. Write it: pop the right operand, then the left, and push the remainder as `fmod(a, b)` does, so `-7 % 3` is `-1` and `5.5 % 2` is `1.5`. If either operand is not a number, call `runtime_error("Operands must be numbers.")` and `return INTERPRET_RUNTIME_ERROR;`.
+      hints:
+        - "Copy the shape of `BINARY_OP`: check `IS_NUMBER(peek(0))` and `IS_NUMBER(peek(1))` first."
+        - "The right operand was pushed last, so pop it first: `double b = AS_NUMBER(pop());`."
+        - "`modulo.inc` is pasted inside a block in `run.c`, so declare `a` and `b` there; `math.h` is already included."
+      folder: /home/learner/lab/project-vm/exam/modulo
+      setup: |
+        @include shared/exam.sh
+        exam_prepare modulo
+      checks:
+        - name: Remainders, including fractions and negatives
+          run: |
+            printf 'print 7 %% 3;\nprint 10 %% 5;\nprint 5.5 %% 2;\nprint -7 %% 3;\n' | cy-run /home/learner/lab/project-vm/exam/modulo
+          expect: |
+            1
+            0
+            1.5
+            -1
+        - name: It binds like * and groups to the left
+          run: |
+            printf 'print 2 + 7 %% 4 * 2;\nprint 100 %% 7 %% 4;\n{ var i = 0; while (i < 5) { if (i %% 2 == 0) print i; i = i + 1; } }\n' | cy-run /home/learner/lab/project-vm/exam/modulo
+          expect: |
+            8
+            2
+            0
+            2
+            4
+        - name: A non-number operand is a runtime error
+          run: |
+            printf 'print 1 %% nil;\n' | cy-run /home/learner/lab/project-vm/exam/modulo 2>&1 >/dev/null; echo "exit $?"
+          expect: |
+            Operands must be numbers.
+            [line 1] in script
+            exit 70
+      solution: |
+        cd /home/learner/lab/project-vm/exam/modulo
+        cat > modulo.inc <<'C'
+        if (!IS_NUMBER(peek(0)) || !IS_NUMBER(peek(1))) {
+          runtime_error("Operands must be numbers.");
+          return INTERPRET_RUNTIME_ERROR;
+        }
+        double b = AS_NUMBER(pop());
+        double a = AS_NUMBER(pop());
+        push(NUMBER_VAL(fmod(a, b)));
+        C
+        printf 'print 7 %% 3;\n' | cy-run .
+
+    - id: p-statement-for
+      title: Add the for statement
+      goal: |
+        In `~/lab/project-vm/exam/for`, the scanner reads `for`, and `statement` calls `for_statement()`, which `for_stmt.inc` defines as an error. Replace it with a real compiler for `for ( init ; condition ; increment ) body`. The init is a `var` declaration, an expression statement or empty; the condition and the increment may each be missing. A variable declared in the init is scoped to the loop. Compile it the way the `while` statement is compiled, with the increment placed after the body in the bytecode but run after it.
+      hints:
+        - "Wrap the whole statement in `begin_scope()` and `end_scope()` so the init variable is a local that disappears after the loop."
+        - "When there is an increment, emit an `OP_JUMP` over it first, remember where it starts, and `emit_loop` back to the condition after it; then the body loops to the increment."
+        - "Pop the condition value on both paths, as `while_statement` does."
+      folder: /home/learner/lab/project-vm/exam/for
+      setup: |
+        @include shared/exam.sh
+        exam_prepare for
+      checks:
+        - name: A counting loop, a sum, and a loop inside a function
+          run: |
+            printf 'for (var i = 0; i < 3; i = i + 1) print i;\nvar s = 0;\nfor (var j = 1; j <= 4; j = j + 1) s = s + j;\nprint s;\nfun f(n) { var t = 0; for (var i = 0; i < n; i = i + 1) t = t + i; return t; }\nprint f(5);\n' | cy-run /home/learner/lab/project-vm/exam/for
+          expect: |
+            0
+            1
+            2
+            10
+            10
+        - name: An expression init, a missing increment, and nested loops
+          run: |
+            printf 'var j;\nfor (j = 0; j < 2; j = j + 1) print j;\nfor (var k = 0; k < 2;) { print k; k = k + 1; }\nfor (var a = 0; a < 2; a = a + 1) for (var b = 0; b < 2; b = b + 1) print a * 10 + b;\n' | cy-run /home/learner/lab/project-vm/exam/for
+          expect: |
+            0
+            1
+            0
+            1
+            0
+            1
+            10
+            11
+        - name: The init variable does not outlive the loop
+          run: |
+            printf 'for (var i = 0; i < 1; i = i + 1) {}\nprint i;\n' | cy-run /home/learner/lab/project-vm/exam/for 2>&1 >/dev/null; echo "exit $?"
+          expect: |
+            Undefined variable 'i'.
+            [line 2] in script
+            exit 70
+      solution: |
+        cd /home/learner/lab/project-vm/exam/for
+        cat > for_stmt.inc <<'C'
+        static void for_statement(void) {
+          begin_scope();
+          consume(TOK_LEFT_PAREN, "Expect '(' after 'for'.");
+          if (match(TOK_SEMICOLON)) {
+            /* no initializer */
+          } else if (match(TOK_VAR)) {
+            var_declaration();
+          } else {
+            expression_statement();
+          }
+          int loop_start = current_chunk()->count;
+          int exit_jump = -1;
+          if (!match(TOK_SEMICOLON)) {
+            expression();
+            consume(TOK_SEMICOLON, "Expect ';' after loop condition.");
+            exit_jump = emit_jump(OP_JUMP_IF_FALSE);
+            emit_byte(OP_POP);
+          }
+          if (!match(TOK_RIGHT_PAREN)) {
+            int body_jump = emit_jump(OP_JUMP);
+            int increment_start = current_chunk()->count;
+            expression();
+            emit_byte(OP_POP);
+            consume(TOK_RIGHT_PAREN, "Expect ')' after for clauses.");
+            emit_loop(loop_start);
+            loop_start = increment_start;
+            patch_jump(body_jump);
+          }
+          statement();
+          emit_loop(loop_start);
+          if (exit_jump != -1) {
+            patch_jump(exit_jump);
+            emit_byte(OP_POP);
+          }
+          end_scope();
+        }
+        C
+        printf 'for (var i = 0; i < 3; i = i + 1) print i;\n' | cy-run .
