@@ -242,14 +242,14 @@ modules:
   - id: unions-and-literals
     part: "Shaping types"
     title: "Unions and literals"
-    outcome: "Combine types with unions and intersections, and pin values with literal types."
+    outcome: "Combine types with unions and intersections, and limit values to an exact set with literal types."
     lessons:
       - id: union-types
         title: "Union types"
-        objective: "Describe one-of-several with a union, and use only the members all of them share."
+        objective: "Describe a value that is one of several types with a union, and use only the members they all share."
       - id: literal-types
         title: "Literal types"
-        objective: "Narrow a type to exact values with string, number and boolean literals."
+        objective: "Limit a type to exact values with string, number and boolean literals."
       - id: intersection-types
         title: "Intersection types"
         objective: "Combine object types with `&`, and know what conflicting members produce."
@@ -261,7 +261,7 @@ modules:
         objective: "Tag each member of a union with a common literal field, and switch on the tag."
       - id: never-in-unions
         title: "never in unions"
-        objective: "Understand why `never` disappears from a union, and use it to model impossible states."
+        objective: "Understand why `never` disappears from a union, and use it to prove that a switch handles every case."
   - id: narrowing
     part: "Shaping types"
     title: "Narrowing"
