@@ -862,8 +862,24 @@ modules:
         objective: "Build an image FROM nginx:1.31.8 with COPY and RUN nginx -t, a multi-stage static site with precompressed files and a HEALTHCHECK, add a dynamic module built --with-compat, run nginx in front of an app with Compose on a user network, resolve the app's replicas through Docker's DNS at 127.0.0.11 with resolve and a short valid time, order start-up with depends_on and health checks, and compare the containers of Apache httpd, HAProxy, Caddy, Traefik, Envoy, Chainguard and distroless images."
   - id: nginx-and-kubernetes
     part: "Operations"
-    title: "Nginx and kubernetes"
-    lessons: []
+    title: "nginx and Kubernetes"
+    outcome: "Route traffic into a Kubernetes cluster with nginx, and leave ingress-nginx safely: follow a request from a Service through an Ingress and its controller, and write the nginx configuration an Ingress means, element-wise prefixes, exact paths and wildcard hosts included; read how ingress-nginx rendered a template, changed back ends with a Lua balancer, turned a whole host into case-insensitive regex locations with use-regex and rewrite-target, let snippets write nginx configuration, and fell to IngressNightmare through its admission webhook's nginx -t; state its retirement, announced on 2025-11-11 and archived on 2026-03-24, and the steps that follow; tell F5's NGINX Ingress Controller apart from it and read its nginx.org annotations, VirtualServer routes, matches, splits and actions, and its Plus-only policies; read the Gateway API's GatewayClass, Gateway and HTTPRoute by role, apply its precedence rules, weights and Core and Extended filters, and build the same routing with map, split_clients, return and proxy_pass; describe NGINX Gateway Fabric's control plane, per-Gateway data plane and NGINX Agent, its njs match evaluation and its policies, read a conformance report, convert annotations as ingress2gateway 1.0 does and test the five ingress-nginx behaviours it cannot keep, and compare Envoy Gateway, Istio, Contour, kgateway, Traefik, HAProxy Unified Gateway, Caddy, Apache httpd and the clouds' Gateway controllers."
+    lessons:
+      - id: traffic-into-a-cluster
+        title: "How traffic reaches a pod"
+        objective: "Say what each type of Service gives and why routing by host and path needs an Ingress or a Gateway, read an Ingress field by field and say what its controller does with it, match requests against Exact, Prefix and ImplementationSpecific paths, wildcard hosts and the default back end, write the nginx configuration that routes like an Ingress, and name the controllers built on nginx, Envoy, HAProxy and Traefik, and the cloud ones."
+      - id: ingress-nginx-and-its-retirement
+        title: "ingress-nginx, IngressNightmare and the retirement"
+        objective: "Describe how ingress-nginx turned API objects into nginx configuration and what its Lua balancer changed without a reload, write the nginx configuration a rewrite-target Ingress with TLS became, explain why use-regex and rewrite-target change every path of a host, explain why snippets were dangerous and how IngressNightmare reached code execution through nginx -t, and state the retirement's dates and terms and what a team that runs ingress-nginx does now."
+      - id: f5-nginx-ingress-controller
+        title: "F5's NGINX Ingress Controller"
+        objective: "Tell ingress-nginx and F5's NGINX Ingress Controller apart by repository, annotation prefix, resources and status, say what common nginx.org annotations become in nginx, read a VirtualServer's routes, matches, splits and actions and write the nginx configuration that does the same, name the Policy types that need NGINX Plus and the open-source way to do their job, and map ingress-nginx's annotations to F5's controller."
+      - id: the-gateway-api
+        title: "The Gateway API"
+        objective: "Name the Gateway API's resources, the role that owns each and the release that made each GA, read a Gateway's listeners and an HTTPRoute's parentRefs, hostnames, matches, filters and backendRefs, apply the precedence rules to say which rule takes a request, say which filters are Core and which Extended, and write the nginx configuration for an HTTPRoute with a header match, weights, a redirect and a prefix rewrite."
+      - id: gateway-fabric-and-migrating
+        title: "NGINX Gateway Fabric, ingress2gateway and the others"
+        objective: "Describe NGINX Gateway Fabric's control plane, data plane and NGINX Agent and how it evaluates matches that locations cannot, read a conformance report, say what ingress2gateway converts and what it warns about, convert an ingress-nginx canary and redirect to an HTTPRoute by hand, list the ingress-nginx behaviours a migration must test, and choose among Envoy Gateway, Istio, Traefik, HAProxy Unified Gateway, the clouds' controllers and NGINX's own."
   - id: apache-httpd-compared
     part: "nginx and the alternatives"
     title: "Apache httpd compared"
