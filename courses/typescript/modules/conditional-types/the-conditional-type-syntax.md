@@ -1,14 +1,14 @@
 ---
 id: the-conditional-type-syntax
 title: "The conditional-type syntax"
-summary: "A conditional type picks one of two types based on a test, written `T extends U ? X : Y`. Read it as the ternary `?:` lifted to the type level, where the condition is not a boolean but the assignability question \"is every `T` a `U`?\". If it is, the type resolves to the `X` branch; if not, to `Y`. This lesson writes the form, reads which branch the compiler took by forcing it to print the resolved type in an error, and nails down the one thing the `extends` here means: assignability, the same test the compiler runs everywhere else."
+summary: "A conditional type picks one of two types based on a test, written `T extends U ? X : Y`. Read it as the ternary `?:` at the type level, where the condition is not a boolean but an assignability question: is `T` assignable to `U`? If it is, the type resolves to the `X` branch, and if not, to `Y`. This lesson writes the form, reads which branch the compiler took from the resolved type it prints in an error and pins down what `extends` means here: assignability, the same test the compiler runs everywhere else."
 minutes: 24
 objectives:
   - "Write a conditional type `T extends U ? X : Y`"
   - "Read `extends` in a conditional as an assignability test, not inheritance"
   - "Force the compiler to print which branch a conditional resolved to"
   - "Resolve a conditional both ways by changing the type argument"
-  - "Explain why a conditional needs a type parameter to be interesting"
+  - "Explain why a conditional is useful only over a type parameter"
 sources:
   - title: "TypeScript Handbook: Conditional Types"
     url: https://www.typescriptlang.org/docs/handbook/2/conditional-types.html
@@ -18,22 +18,22 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: reference
-    note: "A conditional type is only useful over a type parameter, so the generics chapter is the background. If `<T>` on a type alias is unfamiliar, read that first; here `T` is the thing being tested."
+    note: "A conditional type is useful only over a type parameter, and this chapter covers type parameters. Here `T` is the type being tested."
   - title: "MDN: Conditional (ternary) operator"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Conditional_operator
     kind: docs
-    note: "The runtime `cond ? a : b` whose shape a conditional type borrows. The resemblance is deliberate, but the condition is a type test, and nothing runs."
+    note: "The runtime `cond ? a : b`, whose shape a conditional type borrows. The resemblance is deliberate, but the condition is a type test, and nothing runs."
 ---
 
 ## A ternary for types
 
-You already know the conditional operator in ordinary code: `cond ? a : b` evaluates `a` when `cond` is true and `b` when it is false. TypeScript lifts that exact shape to the type level. A **conditional type** chooses between two types based on a test:
+You already know the conditional operator in ordinary code: `cond ? a : b` evaluates `a` when `cond` is true and `b` when it is false. TypeScript uses the same shape at the type level. A *conditional type* chooses between two types based on a test:
 
 ```text
 T extends U ? X : Y
 ```
 
-Read it as a question: "is `T` assignable to `U`? If yes, the type is `X`; if no, the type is `Y`." The `?` and `:` are the same punctuation as the runtime ternary, but everything here happens at compile time and nothing is left in the output. The interesting part is the condition, `T extends U`, which is not a boolean. It is an **assignability test**.
+Read it as a question: is `T` assignable to `U`? If yes, the type is `X`, and if no, the type is `Y`. The `?` and `:` are the same punctuation as the runtime ternary, but everything here happens at compile time, and nothing is left in the output. The condition `T extends U` is not a boolean. It is an *assignability test*.
 
 Write one over a type parameter and resolve it both ways by changing the argument:
 
@@ -53,23 +53,23 @@ syntax.ts(2,7): error TS2322: Type '"no"' is not assignable to type '"yes"'.
 syntax.ts(3,7): error TS2322: Type '"yes"' is not assignable to type '"no"'.
 ```
 
-You cannot print a type at runtime, so to read what a conditional resolved to you force it into an error, the same trick the [[keyof-and-indexed-access]] lessons used. Line 2 assigns `"no"` to `IsString<string>`; the compiler complains it expected `"yes"`, which tells you `IsString<string>` took the **true** branch. Line 3 assigns `"yes"` to `IsString<number>` and is told it expected `"no"`: the **false** branch, because `number` is not assignable to `string`. One definition, two answers, chosen by the argument.
+You cannot print a type at runtime, so to read what a conditional resolved to, you force it into an error, the same trick [[keyof-and-indexed-access]] used. Line 2 assigns `"no"` to `IsString<string>`, and the compiler says it expected `"yes"`, which tells you that `IsString<string>` took the true branch. Line 3 assigns `"yes"` to `IsString<number>` and is told that `"no"` was expected. That is the false branch, because `number` is not assignable to `string`. The same definition gives two answers, chosen by the argument.
 
 ```quiz
 id: ct-reads
 question: "How do you read `T extends U ? X : Y`?"
 options:
-  - text: "If `T` is assignable to `U`, the type is `X`; otherwise it is `Y`"
+  - text: "If `T` is assignable to `U`, the type is `X`, and otherwise it is `Y`"
     correct: true
-  - "If `T` inherits from the class `U`, the type is `X`; otherwise `Y`"
+  - "If `T` inherits from the class `U`, the type is `X`, and otherwise `Y`"
   - "It runs `X` when `T` equals `U` at runtime, else `Y`"
   - "It is a syntax error unless `T` and `U` are classes"
-explain: "A conditional type is a type-level ternary. The condition `T extends U` is an assignability test; a true result selects the `X` branch, a false result selects `Y`. No code runs. It is resolved by the compiler."
+explain: "A conditional type is a ternary at the type level. The condition `T extends U` is an assignability test, and a true result selects the `X` branch while a false result selects `Y`. No code runs, because the compiler resolves it."
 ```
 
 ## extends here means assignable
 
-The word `extends` is overloaded in TypeScript. On an interface it means inheritance; on a generic constraint (`<T extends U>`) it bounds a parameter. In a conditional type it means neither of those exactly: it asks the plain assignability question "could a value of type `T` be used where a `U` is expected?" That includes a literal being assignable to its wider type:
+The word `extends` has several jobs in TypeScript. On an interface it means inheritance, and in a generic constraint such as `<T extends U>` it bounds a parameter. In a conditional type it asks the plain assignability question: could a value of type `T` be used where a `U` is expected? A literal type passes that test against its wider type:
 
 ```console runnable
 $ cat > assignable.ts <<'EOF'
@@ -81,23 +81,23 @@ $ tsc --noEmit assignable.ts
 assignable.ts(2,7): error TS2322: Type '"not"' is not assignable to type '"assignable"'.
 ```
 
-`1 extends number` is **true** (the literal `1` is assignable to `number`), so `Check` is `"assignable"`, and the compiler rejects the `"not"` we tried to store. Nothing is a class here; `1` is a number literal and `number` is a primitive. The test is one-directional: `1 extends number` holds, but `number extends 1` would not, because not every `number` is the literal `1`. Keep "is the left assignable to the right?" in mind and conditionals stop being mysterious.
+`1 extends number` is true, because the literal `1` is assignable to `number`. So `Check` is `"assignable"`, and the compiler rejects the `"not"` stored in `c`. No class is involved, since `1` is a number literal type and `number` is a primitive type. The test goes one way only: `1 extends number` holds, but `number extends 1` does not, because not every `number` is the literal `1`. Every conditional in this module asks the same question: is the left side assignable to the right side?
 
 ## A conditional needs a type parameter
 
-Write a conditional with both sides fixed and it is pointless. The compiler resolves it immediately to one branch and you may as well have written that branch:
+A conditional with both sides fixed is pointless. The compiler resolves it at once to one branch, so you could have written that branch yourself:
 
 ```text
-type Always = string extends string ? "a" : "b"   // just "a", always
+type Always = string extends string ? "a" : "b"   // always "a"
 ```
 
-The power comes from the condition mentioning a **type parameter** that is not known until the type is used, exactly like `IsString<T>` above. Each time someone writes `IsString<SomeType>`, the compiler substitutes the argument, runs the test, and resolves to a branch. A conditional type is a tiny function from a type to a type, and its parameter is what makes it worth writing. The real jobs (extracting, filtering, transforming) all build on this, and they lean on the generic machinery from [[generics]].
+A conditional becomes useful when the condition tests a type parameter that is not known until the type is used, as `IsString<T>` above does. Each time someone writes `IsString<SomeType>`, the compiler substitutes the argument, runs the test and resolves to a branch. A conditional type is a small function from a type to a type, and the type parameter is its input. Filtering, extracting and transforming types all build on this, with the type parameters that [[generics]] covers.
 
 ```mistakes
-- **Reading `extends` as class inheritance.** In a conditional it is an assignability test. `"a" extends string` is true because the literal fits the primitive, no classes involved.
+- **Reading `extends` as class inheritance.** In a conditional it is an assignability test. `"a" extends string` is true because the literal type is assignable to `string`, and no class is involved.
 - **Thinking the condition is a boolean you compute.** It is a type relationship the compiler checks. You cannot put `&&` or a runtime value in it.
-- **Writing a conditional with no type parameter.** `string extends string ? X : Y` resolves at once to `X`. A conditional earns its place only when it tests a parameter whose value varies per use.
-- **Expecting the branch to run.** Both branches are types. The `:` does not execute anything; the compiler simply keeps one type and discards the other.
+- **Writing a conditional with no type parameter.** `string extends string ? X : Y` resolves at once to `X`. A conditional is worth writing only when it tests a type parameter that changes from one use to the next.
+- **Expecting the branch to run.** Both branches are types. The `:` does not execute anything. The compiler keeps one type and discards the other.
 ```
 
 ## Practice
@@ -106,9 +106,9 @@ The power comes from the condition mentioning a **type parameter** that is not k
 id: ct-write-first
 title: Write and resolve a conditional
 goal: |
-  Work in `~/lab/conditional-types`. Write `isarray.ts` with a conditional type `IsArray<T> = T extends unknown[] ? true : false`, then two constants that pin down both branches: `const yes: IsArray<number[]> = true` and `const no: IsArray<string> = false`.
+  Work in `~/lab/conditional-types`. Write `isarray.ts` with a conditional type `IsArray<T> = T extends unknown[] ? true : false`. Then add two constants that pin down both branches: `const yes: IsArray<number[]> = true` and `const no: IsArray<string> = false`.
 
-  The file must type-check cleanly, proof that `IsArray<number[]>` really resolved to `true` and `IsArray<string>` to `false`:
+  The file must type-check cleanly, which shows that `IsArray<number[]>` resolved to `true` and `IsArray<string>` to `false`. Then `tsc --noEmit isarray.ts && echo clean` prints:
 
   ```
   clean
@@ -117,7 +117,7 @@ setup: |
   mkdir -p /home/learner/lab/conditional-types
 hints:
   - 'The test is `T extends unknown[]`, true for any array type.'
-  - 'An array type like `number[]` is assignable to `unknown[]`; a plain `string` is not.'
+  - 'An array type such as `number[]` is assignable to `unknown[]`, and a plain `string` is not.'
   - 'If the file type-checks, each conditional resolved to the branch you expected.'
 checks:
   - name: The conditional resolves both ways and the file type-checks
@@ -142,9 +142,9 @@ solution: |
 id: ct-read-branch
 title: Read which branch was taken
 goal: |
-  Still in `~/lab/conditional-types`, write `branch.ts` with a conditional `Label<T> = T extends boolean ? "flag" : "value"` and a single line `const x: Label<boolean> = "value"` that deliberately stores the wrong label.
+  Still in `~/lab/conditional-types`, write `branch.ts` with a conditional `Label<T> = T extends boolean ? "flag" : "value"` and a line `const x: Label<boolean> = "value"` that stores the wrong label on purpose.
 
-  Run `tsc --noEmit branch.ts` and confirm the error prints the branch the conditional actually resolved to:
+  Run `tsc --noEmit branch.ts` and confirm that the error prints the branch the conditional resolved to:
 
   ```
   branch.ts(2,7): error TS2322: Type '"value"' is not assignable to type '"flag"'.

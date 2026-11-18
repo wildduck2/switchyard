@@ -549,7 +549,7 @@ modules:
         objective: "Write `T extends U ? X : Y` and read which branch is taken."
       - id: distributive-conditionals
         title: "Distributive conditionals"
-        objective: "See a conditional distribute over a union, and switch it off with a tuple."
+        objective: "See a conditional distribute over a union and switch it off with a tuple."
       - id: nested-conditionals
         title: "Nested conditionals"
         objective: "Chain conditions to build a small type-level decision tree."
