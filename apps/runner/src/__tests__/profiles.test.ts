@@ -146,6 +146,18 @@ it("builds the linux base without Docker, which its add-on installs, and says so
   }
 })
 
+it("ships every script with a #! line executable, as the entrypoint, sandbox-reset and the add-ons run them by path", () => {
+  // git keeps the mode, and the image gets the one git has: a script committed without its x bit
+  // fails with "Permission denied" (exit 126) on every machine whose checkout does not hand it one
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const sets = [{ who: "linux", files: l.files }, ...l.addons.map((a) => ({ who: a.addon.name, files: a.files }))]
+  const notRunnable: string[] = []
+  for (const { who, files } of sets)
+    for (const f of files)
+      if (new TextDecoder().decode(f.content.subarray(0, 2)) === "#!" && f.mode !== 0o755) notRunnable.push(`${who}: ${f.name} ${f.mode.toString(8)}`)
+  expect(notRunnable).toEqual([])
+})
+
 it("ships the linux base's commands executable, and its settings as JSON", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const file = (name: string) => l.files.find((f) => f.name === name)
