@@ -707,7 +707,7 @@ modules:
     lessons:
       - id: interface-merging
         title: "Interface merging"
-        objective: "Merge two interface declarations of the same name."
+        objective: "Merge two interface declarations with the same name."
       - id: namespace-and-value-merging
         title: "Namespace and value merging"
         objective: "Merge a namespace with a function, class or enum."
@@ -716,13 +716,13 @@ modules:
         objective: "Add members to another module's types with `declare module`."
       - id: augmenting-global-types
         title: "Augmenting global types"
-        objective: "Extend `globalThis`, `Window` or `Array` with a global augmentation."
+        objective: "Add a method to `Array` or a variable to `globalThis` with a global augmentation."
       - id: merging-pitfalls
         title: "Merging pitfalls"
-        objective: "Avoid the surprises merging causes, and keep it local."
+        objective: "Avoid the surprises that merging causes, and keep merges local."
       - id: when-to-augment
         title: "When to augment"
-        objective: "Choose augmentation over a fork, and document it."
+        objective: "Choose between augmentation, a wrapper and an upstream fix, and document each augmentation."
   - id: the-top-and-bottom
     part: "The type system in depth"
     title: "unknown, any and never"

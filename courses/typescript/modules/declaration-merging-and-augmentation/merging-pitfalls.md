@@ -1,35 +1,35 @@
 ---
 id: merging-pitfalls
 title: "Merging pitfalls"
-summary: "Declaration merging is quiet by design (two interfaces of the same name combine with no warning), and that quiet is exactly what makes it dangerous when you did not mean it: a far-off declaration can add a required member you never see until a use site fails. This lesson walks the four traps: the accidental silent merge, the conflicting-member-type `TS2717`, the interface-versus-alias collision `TS2300`, and the global augmentation that leaks further than you intended, with the habits that keep merging local and deliberate."
+summary: "Declaration merging gives no warning. Two interfaces with the same name combine, and that is a problem when you did not mean it, because a declaration far away can add a required member that you only notice when a use site fails. This lesson covers four traps: the accidental merge, the `TS2717` error for members that disagree on type, the `TS2300` collision between an interface and a type alias, and a global augmentation that reaches further than you intended. It ends with the habits that keep merging local and deliberate."
 minutes: 25
 objectives:
-  - "Recognize an accidental merge, where a far-off declaration adds a required member"
-  - "Read the `TS2717` raised when merged members disagree on type"
-  - "Explain why an interface and a type alias of the same name collide (`TS2300`)"
-  - "Keep a global augmentation from leaking across a whole project"
+  - "Recognize an accidental merge, where a declaration far away adds a required member"
+  - "Read the `TS2717` error raised when merged members disagree on type"
+  - "Explain why an interface and a type alias with the same name collide with `TS2300`"
+  - "Keep a global augmentation from reaching every file in a project"
   - "Adopt habits that make every merge deliberate and local"
 sources:
   - title: "TypeScript Handbook: Declaration Merging"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html
   - title: "TypeScript Handbook: Declaration Merging (Disallowed Merges)"
-    url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html#merging-namespaces-with-classes-functions-and-enums
-  - title: "TypeScript Error Reference: TS2717"
+    url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html#disallowed-merges
+  - title: "TypeScript Handbook: Declaration Merging (Merging Interfaces)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html#merging-interfaces
 resources:
-  - title: "TypeScript Handbook: Modules (Augmentations)"
-    url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#augmentations
+  - title: "TypeScript Handbook: Global-modifying module template"
+    url: https://www.typescriptlang.org/docs/handbook/declaration-files/templates/global-modifying-module-d-ts.html
     kind: docs
-    note: "How an augmentation attaches to a module, and the boundary it must stay inside, the reference for keeping a global augmentation from leaking further than one named file."
-  - title: "TypeScript Handbook: Do's and Don'ts (Types)"
-    url: https://www.typescriptlang.org/docs/handbook/declaration-files/do-s-and-don-ts.html
+    note: "The handbook's declaration template for a module that changes the global scope when it is imported, such as a library that adds methods to `String.prototype`. The page calls the pattern somewhat dangerous because of possible runtime conflicts, and its template adds the types with a `declare global` block."
+  - title: "TypeScript Handbook: Differences Between Type Aliases and Interfaces"
+    url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#differences-between-type-aliases-and-interfaces
     kind: reference
-    note: "Guidance on keeping public types predictable, the backdrop for keeping augmentations narrow and documented rather than sprawling."
+    note: "The handbook's side-by-side comparison. It shows that an interface can be reopened to add fields, while a second `type Window` declaration is the error `Duplicate identifier 'Window'`."
 ---
 
-## The quiet trap: an accidental merge
+## The accidental merge
 
-Every good thing about interface merging is also its hazard. Two interfaces of the same name combine *silently* (no warning at either declaration), which is perfect when the standard library assembles `Window`, and a trap when two parts of your own code happen to pick the same name. The second declaration can add a **required** member, and nothing tells you until a value fails somewhere far away:
+Interface merging gives no warning. Two interfaces with the same name in one scope combine silently. That is useful when the standard library adds `includes` to `Array` from a separate file for ES2016, and it is a trap when two parts of your own code pick the same name. The second declaration can add a required member, and nothing tells you until a value fails somewhere else:
 
 ```console runnable
 $ mkdir -p ~/lab/declaration-merging-and-augmentation/pitfalls
@@ -55,23 +55,23 @@ $ tsc --noEmit accidental.ts
 accidental.ts(11,7): error TS2741: Property 'retries' is missing in type '{ timeout: number; }' but required in type 'Settings'.
 ```
 
-The two `interface Settings` blocks merged without complaint. The error lands at line 11 (the *use* site), naming a `retries` member you may not even know exists, because it was added by a declaration elsewhere. When an interface sprouts a required member you never wrote next to it, suspect an accidental merge: search the project for every declaration of that name. Giving public interfaces distinctive names, and not re-using a short one like `Options` or `Config`, is the cheapest defence.
+The two `interface Settings` blocks merged without an error. The error is at `(11,7)`, the variable `s` on line 11, which is the use site. It names a `retries` member that you may not know exists, because a declaration elsewhere added it. This kind of merge needs both declarations in one scope. It happens within one file, or across script files, which share the global scope. Two modules that each declare `interface Settings` get two separate types. When an interface requires a member that its declaration does not show, suspect an accidental merge, and search the project for every declaration of that name. Distinct names for global interfaces are the cheapest defense, so avoid short names such as `Options` or `Config`.
 
 ```quiz
 id: mp-accidental
-question: "An interface suddenly requires a member you never added where you defined it. What is the likely cause?"
+question: "An interface requires a member that you never added where you defined it. What is the likely cause?"
 options:
-  - text: "Another declaration of the same interface name merged in a required member"
+  - text: "Another declaration with the same name in the same scope added a required member, because interfaces with one name merge silently"
     correct: true
-  - "A compiler bug"
-  - "The member was always there but hidden"
-  - "`strict` mode injected it"
-explain: "Same-name interfaces merge silently. A second declaration (possibly in another file compiled together) can add a required member, and the error surfaces at a use site, not at either declaration."
+  - "A compiler bug, because no declaration contains the member"
+  - "The member was always there but hidden, because an interface shows only some of its members"
+  - "`strict` mode added it, because strict mode makes optional members required"
+explain: "Interfaces with the same name in one scope merge silently. A second declaration, in the same file or in another script file of the program, can add a required member, and the error appears at a use site, not at either declaration."
 ```
 
-## Conflicting member types: TS2717
+## Members that disagree on type
 
-Merging combines members, but it will not reconcile two members that *disagree*. If the same property is declared with two different types across declarations, that is not a merge. It is a contradiction, and the compiler rejects it:
+Merging combines members, but it does not reconcile two members that disagree. If the merged declarations give the same property two different types, the compiler rejects it:
 
 ```console runnable
 $ cat > conflict.ts <<'EOF'
@@ -88,11 +88,11 @@ $ tsc --noEmit conflict.ts
 conflict.ts(5,3): error TS2717: Subsequent property declarations must have the same type.  Property 'size' must be of type 'number', but here has type 'string'.
 ```
 
-`TS2717` is the rule stated as an error: a property shared across merged declarations must have *one* type everywhere. Method members are the exception (same-named methods with different signatures merge into an overload set), but a plain property like `size` must agree. This is most likely to bite when you augment a library type and guess the wrong type for a property it already declares.
+The position `(5,3)` points at `size` in the second declaration. `TS2717` states the rule: a property that appears in several merged declarations must have the same type in each of them. Methods are different. Methods with the same name and different signatures merge into an overload set, but a property such as `size` must agree. You are most likely to see `TS2717` when you augment a library type and give a property that it already declares a different type.
 
-## Interface versus alias: TS2300
+## An interface and a type alias with one name
 
-Merging is a privilege of matching declaration *kinds*. Two interfaces merge; an interface and a `type` alias of the same name do not. They collide, because an alias is a closed definition that cannot be reopened:
+Only some kinds of declarations merge. Two interfaces merge, but an interface and a `type` alias with the same name do not. They collide, because a type alias is closed and cannot be reopened:
 
 ```console runnable
 $ cat > mixedkind.ts <<'EOF'
@@ -110,43 +110,80 @@ mixedkind.ts(1,11): error TS2300: Duplicate identifier 'Config'.
 mixedkind.ts(4,6): error TS2300: Duplicate identifier 'Config'.
 ```
 
-`TS2300` flags both lines. If you want a type that others can merge into or augment, it must be an `interface` from the start. Switching a public `type` to an `interface` later is a breaking change for anyone who assumed it could not be reopened. Pick the interface when extensibility matters, and the alias when you want the name locked.
+`TS2300` marks both declarations. The position `(1,11)` is the name `Config` after `interface`, and `(4,6)` is the name after `type`. If you want a type that others can merge into or augment, it must be an `interface` from the start. Changing a public `interface` to a `type` alias later is a breaking change, because every augmentation that users wrote for it then fails with `TS2300`. Pick the interface when the type must stay open, and the alias when you want it closed.
 
 ```quiz
 id: mp-kinds
 question: "Why do `interface Config` and `type Config` in the same scope produce `TS2300`?"
 options:
-  - text: "Merging requires matching declaration kinds; an interface and a type alias are different kinds, so the names collide"
+  - text: "An interface and a type alias do not merge, so two type declarations with one name are a duplicate identifier"
     correct: true
-  - "A type alias cannot describe an object"
-  - "`Config` is a reserved name"
-  - "They would merge if both used `strict`"
-explain: "Only same-kind declarations merge: two interfaces, or a namespace with a value. An interface and a type alias are different kinds, so a shared name is a duplicate identifier rather than a merge."
+  - "A type alias cannot describe an object, because aliases are only for unions"
+  - "`Config` is a reserved name, because the compiler uses it for `tsconfig.json`"
+  - "They would merge under `strict`, because strict mode allows more merges"
+explain: "Two interfaces merge, and a namespace merges with a class, function or enum. A type alias is closed, so an interface with the same name is a duplicate identifier instead of a merge."
 ```
 
 ## Keeping a global augmentation local
 
-A `declare global` block is powerful precisely because it leaks everywhere, and that reach is the last pitfall. An augmentation added for one module becomes visible to the *entire* program, so a method you meant for internal use shows up on every array in every file, and a `globalThis` variable you typed as always-present may actually be undefined in code that runs before your assignment. Two habits keep it contained: put each global augmentation in a single, clearly named file (`globals.d.ts` or similar) so there is one place to find it, and prefer a plain function or an explicitly passed value over a global whenever the convenience is not worth the reach. And remember the rule from the last lesson (a `declare global` must live in a module, or it is `TS2669`), which at least forces the block into a file you chose on purpose.
+A `declare global` block reaches every file in the program, and that reach is the last trap. An augmentation that you add for one module is visible everywhere, so a method meant for internal use appears on every array. A script that never imports the augmenting file still type-checks against it:
+
+```console runnable
+$ cat > helpers.ts <<'EOF'
+export {}
+
+declare global {
+  interface Array<T> {
+    last(): T | undefined
+  }
+}
+
+Array.prototype.last = function <T>(this: T[]): T | undefined {
+  return this[this.length - 1]
+}
+EOF
+
+$ cat > other.ts <<'EOF'
+const names = ["ada", "grace"]
+console.log(names.last())
+EOF
+
+$ tsc --noEmit helpers.ts other.ts
+
+$ echo "exit $?"
+exit 0
+
+$ tsx other.ts
+```
+```text
+TypeError: names.last is not a function
+```
+
+`tsc` exits with `0`, because `helpers.ts` is in the program, so its augmentation applies to `other.ts` too. `tsx other.ts` runs only `other.ts`. Nothing loads `helpers.ts`, so the call fails at runtime, after a stack trace that points at line 2. A global variable declared with `var` in `declare global` has the same gap. Its type says that it always exists, but it is `undefined` in any code that runs before the assignment.
+
+Two habits keep the reach under control. Keep the global augmentations of a project in one file with a clear name, such as `globals.ts`, so that there is one place to find them and one import that loads their implementations. Prefer a plain function or a value passed as an argument over a global, unless the convenience is worth the reach.
 
 ```mistakes
-- **Re-using a short interface name like `Options` or `Config`.** Two of them merge silently. Name public interfaces distinctively, and suspect a merge when a required member appears from nowhere.
-- **Guessing a property's type when augmenting.** Declare a property with a type that disagrees with the original and you get `TS2717`, not a merge. Match the existing type exactly.
-- **Expecting an interface and a type alias to merge.** They collide with `TS2300`. Choose `interface` up front when a type must stay open to augmentation.
-- **Scattering `declare global` blocks across many files.** The reach is project-wide; the blocks should not be. Keep global augmentations in one named file and prefer non-global alternatives.
+- **Reusing a short interface name such as `Options` or `Config`.** Two declarations with that name in one scope merge silently. Give global interfaces distinct names, and suspect a merge when a required member appears that the declaration does not show.
+- **Guessing a property's type when augmenting.** A property whose type disagrees with the original declaration does not merge, and the compiler reports `TS2717`. Match the existing type exactly.
+- **Expecting an interface and a type alias to merge.** They collide with `TS2300`. Choose `interface` from the start when a type must stay open to augmentation.
+- **Scattering `declare global` blocks across many files.** Every block reaches the whole program, so keep them in one named file, and prefer alternatives that are not global.
 ```
 
 ## Practice
 
 ```task
 id: mp-conflict
-title: Trigger a conflicting-merge error
+title: Trigger a conflicting merge
 goal: |
-  Work in `~/lab/declaration-merging-and-augmentation/trap`. Write `clash.ts` with two `interface Record2` declarations that both declare a property `id` (the first as `number`, the second as `string`), so they conflict. Confirm `tsc --noEmit clash.ts` reports `TS2717`.
+  Work in `~/lab/declaration-merging-and-augmentation/trap`. Write `clash.ts` with two `interface Row` declarations that both declare a property `id`, the first as `number` and the second as `string`.
+
+  The check runs `tsc --noEmit clash.ts`, and its output must mention `TS2717` and `Property 'id'`.
 setup: |
   mkdir -p /home/learner/lab/declaration-merging-and-augmentation/trap
 hints:
-  - 'Declare `interface Record2 { id: number }` and separately `interface Record2 { id: string }`.'
-  - 'Add `export {}` so the file is a module.'
+  - 'Declare `interface Row { id: number }`, and then a second `interface Row { id: string }`.'
+  - 'Add `export {}`, so that the file is a module.'
   - '`tsc --noEmit clash.ts` reports `TS2717` on the second `id`.'
 checks:
   - name: The conflicting merge is reported
@@ -158,10 +195,10 @@ checks:
 solution: |
   cd ~/lab/declaration-merging-and-augmentation/trap
   cat > clash.ts <<'EOF'
-  interface Record2 {
+  interface Row {
     id: number
   }
-  interface Record2 {
+  interface Row {
     id: string
   }
   export {}
@@ -173,13 +210,15 @@ solution: |
 id: mp-kind-collision
 title: Watch an interface and an alias collide
 goal: |
-  Still in `~/lab/declaration-merging-and-augmentation/trap`, write `collide.ts` with `interface Shape { sides: number }` and a `type Shape = { color: string }` of the same name. Confirm `tsc --noEmit collide.ts` reports `TS2300` (duplicate identifier).
+  Work in `~/lab/declaration-merging-and-augmentation/trap`. Write `collide.ts` with `interface Shape { sides: number }` and `type Shape = { color: string }`.
+
+  The check runs `tsc --noEmit collide.ts`, and its output must mention `TS2300` and `Duplicate identifier 'Shape'`.
 setup: |
   mkdir -p /home/learner/lab/declaration-merging-and-augmentation/trap
 hints:
   - 'Declare both an `interface Shape` and a `type Shape` in the same file.'
-  - 'Add `export {}` so the file is a module.'
-  - '`tsc --noEmit collide.ts` reports `TS2300` twice, once per declaration.'
+  - 'Add `export {}`, so that the file is a module.'
+  - '`tsc --noEmit collide.ts` reports `TS2300` twice, once for each declaration.'
 checks:
   - name: The collision is a duplicate identifier
     run: cd /home/learner/lab/declaration-merging-and-augmentation/trap && tsc --noEmit collide.ts 2>&1 | grep -q "TS2300" && echo caught
