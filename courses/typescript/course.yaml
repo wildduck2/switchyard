@@ -661,7 +661,7 @@ modules:
     lessons:
       - id: structural-typing
         title: "Structural typing"
-        objective: "Accept a value because its shape fits, not because it was named."
+        objective: "Accept a value because its members fit, not because of the name of its type."
       - id: assignability-rules
         title: "Assignability rules"
         objective: "Apply the rules for objects, functions, unions and literals."
@@ -670,13 +670,13 @@ modules:
         objective: "Reason about parameter and return variance, and `strictFunctionTypes`."
       - id: variance-annotations
         title: "Variance annotations"
-        objective: "Annotate a type parameter with `in` and `out` when it helps."
+        objective: "Annotate a type parameter with `in` or `out`, and read the error for a wrong annotation."
       - id: fresh-object-literals
         title: "Fresh object literals"
         objective: "Explain excess-property checks on fresh literals."
       - id: the-soundness-gaps
         title: "The soundness gaps"
-        objective: "Name the deliberate holes: `any`, assertions, bivariant methods and index signatures."
+        objective: "Name the gaps that TypeScript leaves open on purpose, such as `any`, covariant arrays and unchecked index access."
   - id: branded-and-nominal-types
     part: "The type system in depth"
     title: "Branded and nominal types"

@@ -1,13 +1,13 @@
 ---
 id: fresh-object-literals
 title: Fresh object literals
-summary: "Structural typing lets a value carry more members than the target asks for, except in one case the compiler treats specially. An object literal written *directly* at a typed slot is 'fresh', and a fresh literal is checked for excess properties: a member the target does not declare is an error, not ignored. This lesson triggers that `TS2353`, sees the friendlier `TS2561` the compiler gives when the extra name looks like a typo, and shows how assigning the same object through a variable loses its freshness and lets the extra member slip through under the ordinary structural rule."
+summary: "Structural typing lets a value have more members than the target asks for, with one exception. An object literal written directly where a typed value is expected is fresh, and the compiler checks a fresh literal for excess properties. A member that the target does not declare is then an error. This lesson triggers that `TS2353` error and reads the `TS2561` error that the compiler gives when the extra name looks like a typo. It also shows that the same object assigned through a variable is no longer fresh, so the ordinary structural rule allows the extra member."
 minutes: 22
 objectives:
-  - "State the excess-property rule: a fresh object literal may specify only known properties"
+  - "State the excess-property rule, which says that a fresh object literal may specify only known properties"
   - "Trigger `TS2353` with an object literal that has an extra member"
   - "Recognize `TS2561`, the typo-suggesting variant, when the extra name is close to a real one"
-  - "Explain why assigning through a variable bypasses the check"
+  - "Explain why assigning through a variable skips the check"
   - "Know that the same check applies to object-literal function arguments"
 sources:
   - title: "TypeScript Handbook: Object Types (Excess Property Checks)"
@@ -15,21 +15,21 @@ sources:
   - title: "TypeScript Handbook: Interfaces (Excess Property Checks)"
     url: https://www.typescriptlang.org/docs/handbook/interfaces.html#excess-property-checks
 resources:
-  - title: "tsconfig reference: suppressExcessPropertyErrors"
-    url: https://www.typescriptlang.org/tsconfig/#suppressExcessPropertyErrors
+  - title: "TypeScript 2.4 release notes: Weak type detection"
+    url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-4.html#weak-type-detection
     kind: reference
-    note: "The compiler flag that disables excess-property checking entirely. Reach for it only to understand what the check costs; leaving it on is what catches the typos this lesson shows."
+    note: "The release that added the `TS2559` check for types whose members are all optional. It explains why a value that shares no member with such a type is rejected even when it is not fresh."
   - title: "TypeScript Handbook: Object Types (Index Signatures)"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html#index-signatures
     kind: docs
-    note: "An index signature such as `[key: string]: unknown` makes a type accept arbitrary extra members, which switches excess-property checking off for that type. The deliberate way to allow extras, rather than suppressing the check globally."
+    note: "The handbook section on index signatures. An index signature such as `[key: string]: unknown` makes a type accept any extra members, which turns the excess-property check off for that type. It is the intended way to allow extra members."
 ---
 
-## The one exception to "more is fine"
+## When extra members are an error
 
-Every lesson so far has said that extra members are harmless: a value with more than the target requires still fits, because the target can only ever read what it declared. That is the rule, with a single, deliberate exception. When you assign an **object literal written right at the typed slot**, the compiler also checks that the literal has *no members the target does not declare*. Such a literal is called **fresh**, and a fresh literal may specify only known properties.
+The lessons so far have said that extra members do no harm. A value with more members than the target requires still fits, because code that uses the target can only read the members that the target declares. There is one exception. When you assign an object literal directly to a typed variable, the compiler also checks that the literal has no members that the target does not declare. Such a literal is called *fresh*, and a fresh literal may specify only known properties.
 
-Give an `Options` that wants just `width` a literal that also has `height`:
+Here, `Options` declares only `width`, and the literal also has `height`:
 
 ```console runnable
 $ mkdir -p ~/lab/assignability-and-variance/fresh
@@ -45,27 +45,27 @@ $ tsc --noEmit excess.ts
 excess.ts(2,33): error TS2353: Object literal may only specify known properties, and 'height' does not exist in type 'Options'.
 ```
 
-`TS2353` points straight at the extra `height`. By the plain structural rule this would be fine: the object has a `width`, which is everything `Options` needs. But a fresh literal is held to a stricter standard, because a property the target cannot use is almost always a mistake: a typo, a wrong field name, or a leftover from a copy-paste. Catching it at the literal, where you wrote it, is far more useful than silently dropping it.
+`TS2353` names the extra property, and the position `(2,33)` points at `height`. By the plain structural rule, this assignment would be fine, because the object has a `width`, which is everything that `Options` needs. A fresh literal is held to a stricter rule, because a property that the target does not declare is usually a mistake, such as a typo, a wrong field name or a leftover from copied code. Nothing can read `height` through `o`, so the compiler reports it where you wrote it.
 
 ## When it looks like a typo
 
-The check earns its keep most when the extra name is *close* to a real one. Then the compiler upgrades the message to `TS2561` and suggests the property you probably meant:
+The check is most useful when the extra name is close to a real one. The compiler then reports `TS2561` instead and suggests the property that you probably meant:
 
 ```console runnable
 $ cat > typo.ts <<'EOF'
-interface Config { color?: string }
-const c: Config = { colour: "red" }
+interface Config { color?: string; width?: number }
+const c: Config = { colour: "red", width: 100 }
 EOF
 
 $ tsc --noEmit typo.ts
 typo.ts(2,21): error TS2561: Object literal may only specify known properties, but 'colour' does not exist in type 'Config'. Did you mean to write 'color'?
 ```
 
-`color` is **optional**, so without the excess check this would compile to an empty `Config` and the `colour` you actually set would be silently discarded, a bug that never raises its hand. The fresh-literal check turns it into `TS2561`, names the misspelling, and points at the spelling you wanted. This is the single most common reason the exception exists.
+The position `(2,21)` points at `colour`, and the message suggests `color`. Both members of `Config` are optional, so the object is missing nothing that `Config` requires, and only the excess check catches the misspelling. The handbook explains the check with the same example.
 
 ## Freshness is lost through a variable
 
-The check applies only to a literal written *directly* at the slot. Put the same object in a variable first and it is no longer fresh. The ordinary structural rule takes over and the extra member is simply ignored:
+The check applies only to a literal that is written directly where the typed value is expected. Put the same object in a variable first, and it is no longer fresh. The ordinary structural rule then applies, and the compiler ignores the extra member:
 
 ```console runnable
 $ cat > bypass.ts <<'EOF'
@@ -81,11 +81,31 @@ $ node bypass.ts
 10 20
 ```
 
-`raw` is inferred as `{ width: number; height: number }`. Assigning `raw` to `o` is a plain type-to-type assignment, not a fresh literal, so excess-property checking does not run: `raw` has at least a `width`, so it fits `Options`, and the extra `height` is allowed and still reachable through `raw`. This is not a loophole to reach for; it is what tells you the check is specifically about *literals you write at the slot*, the place a typo would appear. When you genuinely need a type to accept extra members, add an index signature such as `[key: string]: unknown` rather than laundering the value through a variable.
+`raw` is inferred as `{ width: number; height: number }`. The assignment `const o: Options = raw` assigns a variable, not a fresh literal, so the excess-property check does not run. `raw` has a `width`, so it fits `Options`. The extra `height` is allowed, and the program reads it through `raw` and prints `10 20`.
+
+The same route hides the misspelling from the previous section:
+
+```console runnable
+$ cat > typo-var.ts <<'EOF'
+interface Config { color?: string; width?: number }
+const raw = { colour: "red", width: 100 }
+const c: Config = raw
+console.log(c.color, c.width)
+EOF
+
+$ tsc --noEmit typo-var.ts
+
+$ node typo-var.ts
+undefined 100
+```
+
+`tsc` accepts the assignment, and `c.color` is `undefined` at runtime, because the object has `colour`, not `color`. The `width` member matters here. If `Config` declared only `color`, the variable version would fail too, with `TS2559: Type '{ colour: string; }' has no properties in common with type 'Config'`. A type whose members are all optional rejects a value that shares none of them.
+
+Do not use a variable to get around the check. When a type needs to accept extra members, add an index signature such as `[key: string]: unknown` to it.
 
 ## The same check on arguments
 
-A literal passed **directly as a function argument** is fresh too, and checked the same way, which is where you meet `TS2353` most in real code:
+A literal passed directly as a function argument is fresh too, and the compiler checks it the same way. In real code, this is a common place to meet `TS2353`:
 
 ```console runnable
 $ cat > arg.ts <<'EOF'
@@ -100,25 +120,25 @@ $ tsc --noEmit arg.ts
 arg.ts(5,33): error TS2353: Object literal may only specify known properties, and 'height' does not exist in type 'Options'.
 ```
 
-Calling `resize({ width: 10, height: 20 })` fails for exactly the reason the assignment did: the argument is a fresh literal, and `height` is not a known property of `Options`. Assign the object to a variable first and the call would compile, same freshness rule, same escape.
+The call `resize({ width: 10, height: 20 })` fails for the same reason as the assignment. The argument is a fresh literal, and `height` is not a known property of `Options`. The position `(5,33)` points at `height` inside the call. With the object in a variable first, the call would compile, because the variable is not fresh.
 
 ```quiz
 id: fresh-which-errors
 question: "`interface P { x: number }`. Which of these reports an excess-property error?"
 options:
-  - text: "`const p: P = { x: 1, y: 2 }`: a fresh literal with an extra member"
+  - text: "`const p: P = { x: 1, y: 2 }`, because a fresh literal has an extra member"
     correct: true
-  - "`const raw = { x: 1, y: 2 }; const p: P = raw`: assigned through a variable"
-  - "`const p: P = { x: 1 }`: exactly the declared member"
-  - "A `P`-typed value flowing into another `P`-typed slot"
-explain: "Only the fresh object literal assigned directly to the typed slot is checked for excess properties, so `{ x: 1, y: 2 }` is `TS2353`. Going through `raw` loses freshness and the extra `y` is ignored by the ordinary structural rule."
+  - "`const raw = { x: 1, y: 2 }; const p: P = raw`, because `raw` has the extra member `y`"
+  - "`const p: P = { x: 1 }`, because every fresh literal is checked for excess properties"
+  - "A variable of type `P` assigned to another variable of type `P`, because the compiler checks every assignment for excess properties"
+explain: "Only a fresh object literal is checked for excess properties, so `{ x: 1, y: 2 }` gives `TS2353`. `raw` is not fresh, so the ordinary structural rule ignores its extra `y`. `{ x: 1 }` is fresh but has no extra member, and a variable of type `P` is not fresh either."
 ```
 
 ```mistakes
-- **Thinking excess properties are always rejected.** They are rejected only for a *fresh* literal at a typed slot or argument. A value that arrives through a variable keeps its extras silently.
-- **Thinking excess properties are always allowed.** The symmetric mistake. The direct-literal case is exactly where more is *not* fine: that is the whole point of the check.
-- **Laundering a literal through a variable to silence `TS2353`.** That hides a real typo. If you truly want extra members, add an index signature; if you do not, fix the name.
-- **Confusing `TS2353` and `TS2561`.** Same rule: `TS2353` for an unknown property, `TS2561` when the unknown name is close enough to a real one that the compiler suggests the fix.
+- **Thinking that excess properties are always rejected.** They are rejected only for a fresh literal that is assigned to a typed variable or passed as an argument. A value that comes from a variable keeps its extra members without an error.
+- **Thinking that excess properties are always allowed.** This is the opposite mistake. A fresh literal is the one case where extra members are an error, and that case is the reason for the check.
+- **Moving a literal into a variable to silence `TS2353`.** That hides a real typo. If you want extra members, add an index signature. If you do not, fix the name.
+- **Confusing `TS2353` and `TS2561`.** They report the same rule. `TS2353` reports an unknown property, and `TS2561` reports one whose name is close enough to a real one that the compiler suggests the fix.
 ```
 
 ## Practice
@@ -127,13 +147,13 @@ explain: "Only the fresh object literal assigned directly to the typed slot is c
 id: fresh-excess
 title: Trigger an excess-property error
 goal: |
-  Work in `~/lab/assignability-and-variance/fresh`. Write `point.ts` with an `interface Point { x: number; y: number }` and a `const p: Point = { x: 1, y: 2, z: 3 }`, a fresh literal with the extra member `z`. Confirm the compiler rejects it with `TS2353`.
+  Work in `~/lab/assignability-and-variance/fresh`. Write `point.ts` with an interface `Point { x: number; y: number }` and a constant `const p: Point = { x: 1, y: 2, z: 3 }`, a fresh literal with the extra member `z`. Run `tsc --noEmit point.ts`, and confirm that the compiler rejects the literal with `TS2353`.
 
-  Run `tsc --noEmit point.ts` and confirm it reports `TS2353`.
+  The check runs `tsc --noEmit point.ts`, and its output must mention `TS2353`.
 setup: |
   mkdir -p /home/learner/lab/assignability-and-variance/fresh
 hints:
-  - 'Write the object literal directly at the typed slot so it is fresh.'
+  - 'Write the object literal directly in the declaration of `p`, so that it is fresh.'
   - 'The extra member `z` is not declared on `Point`.'
   - 'The error for an unknown property on a fresh literal is `TS2353`.'
 checks:
@@ -153,9 +173,9 @@ solution: |
 id: fresh-bypass
 title: Lose freshness through a variable
 goal: |
-  Still in `~/lab/assignability-and-variance/fresh`, write `thaw.ts` that defines the same `interface Point { x: number; y: number }`, builds `const data = { x: 1, y: 2, z: 3 }` (with the extra `z`), assigns `const p: Point = data`, and prints `p.x + p.y`.
+  Still in `~/lab/assignability-and-variance/fresh`, write `thaw.ts` with the same interface `Point { x: number; y: number }`, a constant `const data = { x: 1, y: 2, z: 3 }` with the extra member `z` and a constant `const p: Point = data`. Print `p.x + p.y`.
 
-  The file must type-check with a bare `tsc --noEmit`, and running it must print exactly:
+  The file must type-check with `tsc --noEmit`, and the output must be exactly:
 
   ```
   3
@@ -163,11 +183,11 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/assignability-and-variance/fresh
 hints:
-  - 'Put the object in `data` first, so what you assign to `p` is a variable, not a fresh literal.'
-  - 'The extra `z` is ignored once freshness is lost: the assignment type-checks.'
+  - 'Put the object in `data` first, so that you assign a variable to `p`, not a fresh literal.'
+  - 'A variable is not fresh, so the compiler ignores the extra `z`, and the assignment type-checks.'
   - 'Print `p.x + p.y`, which is `1 + 2`.'
 checks:
-  - name: The variable-laundered assignment type-checks
+  - name: The assignment through a variable type-checks
     run: cd /home/learner/lab/assignability-and-variance/fresh && tsc --noEmit thaw.ts && echo clean
     expect: clean
   - name: Running it sums the two declared members

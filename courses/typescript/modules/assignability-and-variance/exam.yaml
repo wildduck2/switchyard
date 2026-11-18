@@ -1,28 +1,29 @@
 id: assignability-and-variance-exam
 title: "Exam: [[assignability-and-variance]]"
 intro: |
-  Six lessons on the one question underneath the whole type system: is this
-  value assignable to that type? Structural typing, where a value fits a type
-  when its shape has the required members, names aside, so two separate
-  interfaces with the same shape are interchangeable and a class satisfies an
-  interface it never declares. The precise rules per kind of type: an object
-  needs at least the target's members, a function may take fewer parameters
-  and must return a compatible type, a value joins a union by matching one
-  member, and a literal is assignable up to its widened type but not back
-  down. Variance of functions: return types covariant, parameter types
-  contravariant under `strictFunctionTypes`, with method parameters left
-  bivariant on purpose. The optional `in` and `out` annotations that document
-  and check variance, and the `TS2636` a wrong one triggers. The fresh-object-
-  literal exception, where a literal written at a typed slot may specify only
-  known properties. And the soundness gaps the language keeps by design:
-  `any`, mutable-array covariance, and unchecked index access.
+  Six lessons on the question behind the whole type system, whether a value
+  is assignable to a type. Structural typing, where a value fits a type when
+  it has the required members, whatever the names, so that two separate
+  interfaces with the same members are interchangeable and a class satisfies
+  an interface that it never names. The rules for each kind of type. An
+  object needs at least the target's members, and a function may take fewer
+  parameters but must return a compatible type. A value fits a union by
+  matching one member, and a literal is assignable to its widened type but
+  not back. Variance of functions, with covariant return types,
+  contravariant parameter types under `strictFunctionTypes` and method
+  parameters left bivariant on purpose. The optional `in` and `out`
+  annotations that document and check variance, and the `TS2636` error for a
+  wrong one. The fresh-literal exception, where an object literal written
+  directly where a typed value is expected may specify only known
+  properties. And the soundness gaps that the language keeps by design,
+  which are `any`, covariant mutable arrays and unchecked index access.
 
-  The questions ask you to decide assignability in each direction, read the
-  error codes (`TS2322`, `TS2345`, `TS2741`, `TS2636`, `TS2353`) and name
-  what each gap and flag does. The practical gives you a sandbox: build a file
-  that exercises structural assignment, a covariant annotated reader, and a
-  contravariant function assignment, and prove it type-checks under strict and
-  runs.
+  The questions ask you to decide assignability in both directions and to
+  read the error codes `TS2322`, `TS2345`, `TS2741`, `TS2636`, `TS2353` and
+  `TS2561`. They also ask what each gap and each option does. The practical
+  gives you a sandbox: you build one file with a structural assignment, a
+  covariant annotated reader and a contravariant function assignment, and
+  prove that it type-checks under `strict` and runs.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -30,242 +31,236 @@ questions:
   - id: e-av-structural
     question: "What decides whether a value is assignable to a type in TypeScript?"
     options:
-      - text: "Whether the value's shape has the members the type requires, regardless of declared names"
+      - text: "Whether the value has the members that the type requires, whatever the names of the types"
         correct: true
-      - "Whether the value was declared with that type's name"
-      - "Whether the two types share a common base class"
-      - "Whether the value was created with the `new` keyword"
-    explain: "TypeScript is structurally typed: assignability compares the members of the two types, not their names. A value fits when its shape has at least what the target requires."
+      - "Whether the value was declared with that type's name, because TypeScript compares names"
+      - "Whether the two types share a base class, because assignability follows inheritance"
+      - "Whether the value was created with `new`, because only class instances are checked"
+    explain: "TypeScript is structurally typed. Assignability compares the members of the two types, not their names. A value fits when it has at least the members that the target requires."
   - id: e-av-two-interfaces
-    question: "Two interfaces `Point` and `Coord` are declared separately with identical members. Is a `Coord` assignable to a `Point`?"
+    question: "Two interfaces `Point` and `Coord` are declared separately with the same members. Is a `Coord` assignable to a `Point`?"
     options:
-      - text: "Yes: identical shapes are interchangeable, names aside"
+      - text: "Yes, because types with the same members are interchangeable, whatever their names"
         correct: true
-      - "No: they are different named types"
-      - "Only if `Coord extends Point`"
-      - "Only with a type assertion"
-    explain: "Structural typing ignores the declared names. `Point` and `Coord` have the same members, so values of each are mutually assignable with no `extends` and no cast."
+      - "No, because they are different named types"
+      - "Only if `Coord extends Point`, which links the two names"
+      - "Only with a type assertion, because separate interfaces are never compared"
+    explain: "Structural typing ignores the names. `Point` and `Coord` have the same members, so each one is assignable to the other with no `extends` and no type assertion."
   - id: e-av-class-no-implements
     question: "A `class Dog` has a `name: string` but never writes `implements Named`. Can a `Dog` instance be assigned to a `Named` variable where `interface Named { name: string }`?"
     options:
-      - text: "Yes: it has the required shape, so `implements` is not needed"
+      - text: "Yes, because it has the required members, so `implements` is not needed"
         correct: true
-      - "No: a class must declare `implements Named`"
-      - "Only if `Dog` has no extra members"
-      - "Only if `Named` is a type alias, not an interface"
-    explain: "`implements` only asks the compiler to check the class as you write it. At the use site all that matters is the shape, and a `Dog` has the `name` that `Named` requires."
+      - "No, because a class must declare `implements Named`"
+      - "Only if `Dog` has no extra members, because extra members break the match"
+      - "Only if `Named` is a type alias, because interfaces need `implements`"
+    explain: "`implements` asks the compiler to check the class where it is declared. Where an instance is used, only the members matter, and a `Dog` has the `name` that `Named` requires."
   - id: e-av-ts2741
     question: "`interface Point { x: number; y: number }` and `const p: Point = { x: 1 }`. What does the compiler report?"
     options:
-      - text: "`TS2741`: property `y` is missing"
+      - text: "`TS2741`, because the property `y` is missing"
         correct: true
-      - "Nothing: extra-less objects are always fine"
-      - "`TS2322`: type mismatch on `x`"
-      - "`TS2353`: excess property"
-    explain: "A missing required member is `TS2741`. The structural rule requires at least every member the target declares; `y` is absent, so the shape does not match."
+      - "Nothing, because an object with fewer members always fits"
+      - "`TS2322` on `x`, because `x` has the wrong type"
+      - "`TS2353`, because the literal has an excess property"
+    explain: "A missing required member gives `TS2741`. The structural rule requires every member that the target declares, and `y` is absent."
   - id: e-av-object-extra
-    question: "An object value (through a variable) has every member the target needs plus one more. Is it assignable?"
+    question: "An object in a variable has every member that the target needs, plus one more. Is it assignable?"
     options:
-      - text: "Yes: a source may have more than the target requires"
+      - text: "Yes, because a source may have more members than the target requires"
         correct: true
-      - "No: the shapes must match exactly"
-      - "Only if the extra member is optional"
-      - "Only under `--strict`"
-    explain: "Object assignability requires at least the target's members; extras are allowed and ignored. The one exception is a fresh object literal, which is checked for excess properties."
+      - "No, because the members must match exactly"
+      - "Only if the extra member is optional, because required extras are rejected"
+      - "Only under `--strict`, because the default rule is exact"
+    explain: "Object assignability requires at least the target's members, and extra members are allowed. The exception is a fresh object literal, which is checked for excess properties."
   - id: e-av-fewer-params
     question: "Is `(value: number) => void` assignable to the type `(value: number, index: number) => void`?"
     options:
-      - text: "Yes: a function may take fewer parameters than its type allows"
+      - text: "Yes, because a function may take fewer parameters than its type allows"
         correct: true
-      - "No: the parameter counts must match"
-      - "Only if the missing parameter is optional"
-      - "Only when called with one argument"
-    explain: "A function with fewer parameters is assignable to a type expecting more; the extra arguments are simply ignored. This is what lets a one-parameter callback satisfy `forEach`."
+      - "No, because the parameter counts must match"
+      - "Only if the missing parameter is optional, because required parameters must be declared"
+      - "Only when it is called with one argument, because a second argument would break it"
+    explain: "A function with fewer parameters is assignable to a type that expects more, and the extra arguments go unused. That is why a one-parameter callback works with `forEach`."
   - id: e-av-return-covariant
     question: "`Dog` is a subtype of `Animal`. Is `() => Dog` assignable to `() => Animal`?"
     options:
-      - text: "Yes: return types are covariant, so a more specific return is allowed"
+      - text: "Yes, because return types are covariant, so a more specific return type is allowed"
         correct: true
-      - "No: the return types must be identical"
-      - "No: returns are contravariant"
-      - "Only under `strictFunctionTypes`"
-    explain: "Return types are covariant: a function may return a subtype of what is required. Every `Dog` is an `Animal`, so the caller's expectation is met."
+      - "No, because the return types must be identical"
+      - "No, because return types are contravariant"
+      - "Only under `strictFunctionTypes`, because that option checks return types"
+    explain: "Return types are covariant, so a function may return a subtype of the required type. Every `Dog` is an `Animal`, so the caller gets what it expects."
   - id: e-av-param-contravariant
     question: "`Dog` is a subtype of `Animal`. Which function assignment is safe?"
     options:
-      - text: "`(a: Animal) => void` into a `(d: Dog) => void` slot"
+      - text: "`(a: Animal) => void` assigned to a `(d: Dog) => void` variable, because a function that takes any `Animal` handles every `Dog`"
         correct: true
-      - "`(d: Dog) => void` into an `(a: Animal) => void` slot"
-      - "Both directions"
-      - "Neither direction"
-    explain: "Parameters are contravariant: a stand-in must accept a more general type. A function taking `Animal` handles every `Dog`, so it fits a `Dog`-slot. The reverse is unsafe."
+      - "`(d: Dog) => void` assigned to an `(a: Animal) => void` variable, because `Dog` is the more specific type"
+      - "Both directions, because the two types share the `name` member"
+      - "Neither direction, because the two parameter types differ"
+    explain: "Parameters are contravariant, so a stand-in must accept the required type or a more general one. A function that takes an `Animal` handles every `Dog`. The reverse is unsafe."
   - id: e-av-param-bad-code
-    question: "Assigning a `(d: Dog) => void` into an `(a: Animal) => void` slot under `strictFunctionTypes` reports which error?"
+    question: "Which error does the compiler report when a `(d: Dog) => void` is assigned to an `(a: Animal) => void` variable under `strictFunctionTypes`?"
     options:
-      - text: "`TS2322`: the parameter types are incompatible"
+      - text: "`TS2322`, because the parameter types are incompatible"
         correct: true
-      - "`TS2345`: argument type mismatch"
-      - "`TS2741`: missing property"
-      - "Nothing: it is allowed"
-    explain: "The unsafe parameter direction is a plain assignment error, `TS2322`, reported because the `Dog`-handler would be called with bare `Animal`s it cannot handle."
+      - "`TS2345`, because a function is passed as an argument"
+      - "`TS2741`, because the `breed` property is missing"
+      - "Nothing, because the parameter counts match"
+    explain: "The unsafe parameter direction is an assignment error, `TS2322`. The `Dog` handler could be called with an `Animal` that has no `breed`. The last line of the message mentions the missing `breed`, but the error code is `TS2322`."
   - id: e-av-to-union
     question: "Is the value `42` assignable to a variable typed `string | number`?"
     options:
-      - text: "Yes: a value joins a union if it matches at least one member"
+      - text: "Yes, because a value fits a union when it matches at least one member"
         correct: true
-      - "No: it must match every member"
-      - "Only if the union is written `number | string`"
-      - "Only after a type assertion"
-    explain: "A value is assignable to a union when it fits any one member. `42` fits the `number` arm, so it is assignable to `string | number`."
+      - "No, because it must match every member"
+      - "Only if the union is written `number | string`, because the order of the members matters"
+      - "Only after a type assertion, because a union needs one"
+    explain: "A value is assignable to a union when it fits one member. `42` fits `number`, so it is assignable to `string | number`."
   - id: e-av-from-union
-    question: "A value typed `string | number` is passed to a function wanting a `string`. What happens?"
+    question: "A value typed `string | number` is passed to a function that takes a `string`. What happens?"
     options:
-      - text: "`TS2345`: the union is not assignable to a single member"
+      - text: "`TS2345`, because the union is not assignable to one of its members"
         correct: true
-      - "It is accepted: a union always fits one of its members"
-      - "`TS2741`: missing property"
-      - "It is accepted only if the runtime value is a string"
-    explain: "To fit a single `string`, every member of the union would have to be a `string`, and `number` is not. The argument error is `TS2345`; you would narrow first."
+      - "The call compiles, because a union always fits one of its members"
+      - "`TS2741`, because a property is missing"
+      - "The call compiles if the runtime value is a string, because the compiler checks the value"
+    explain: "To fit `string`, every member of the union would have to be a `string`, and `number` is not. The argument error is `TS2345`, and you would narrow the value first."
   - id: e-av-literal-direction
     question: "`let wide: string` and `const narrow: \"hello\"`. Which assignment type-checks?"
     options:
-      - text: "`wide = narrow`: a literal is assignable to its widened type"
+      - text: "`wide = narrow`, because a literal is assignable to its widened type"
         correct: true
-      - "`const bad: \"hello\" = wide`: the wide type fits the literal"
-      - "Both"
-      - "Neither"
-    explain: "Assignability runs specific-to-general. The literal `\"hello\"` fits `string`, but a `string` is not assignable to `\"hello\"` because it could be any other string. That direction is `TS2322`."
+      - "`const bad: \"hello\" = wide`, because a `string` can hold `\"hello\"`"
+      - "Both, because `\"hello\"` and `string` are compatible in both directions"
+      - "Neither, because a literal type and `string` are different types"
+    explain: "Assignability runs from the specific type to the general one. The literal `\"hello\"` fits `string`, but a `string` is not assignable to `\"hello\"`, because it could be any other string. That direction gives `TS2322`."
   - id: e-av-ts2322-vs-2345
     question: "What distinguishes `TS2322` from `TS2345`?"
     options:
-      - text: "`TS2322` is an assignment mismatch; `TS2345` is a function-argument mismatch: same rule, two places"
+      - text: "`TS2322` reports an assignment and `TS2345` reports a function argument, with the same rule in both places"
         correct: true
-      - "`TS2322` is for objects, `TS2345` for functions"
-      - "`TS2322` is a warning, `TS2345` is an error"
-      - "They are unrelated checks"
-    explain: "Both report a failed assignability check. `TS2322` fires on an assignment (`x = y`, `const x: T = y`), `TS2345` on a function argument. The underlying rule is identical."
+      - "`TS2322` is for objects and `TS2345` is for functions, because each kind of type has its own code"
+      - "`TS2322` is a warning and `TS2345` is an error, because assignments are checked more loosely"
+      - "They are unrelated checks, because they come from different parts of the compiler"
+    explain: "Both report a failed assignability check. `TS2322` reports an assignment, such as `x = y` or `const x: T = y`, and `TS2345` reports a function argument. The rule is the same."
   - id: e-av-strict-function-types
     question: "What does `strictFunctionTypes` do?"
     options:
-      - text: "Checks function-type parameters contravariantly instead of bivariantly"
+      - text: "It checks the parameters of function types contravariantly instead of bivariantly"
         correct: true
-      - "Forbids functions with fewer parameters than their type"
-      - "Requires an explicit return type on every function"
-      - "Turns every `any` into `unknown`"
-    explain: "`strictFunctionTypes`, part of `strict`, makes function-type parameters checked contravariantly, the sound rule. Off, parameters are bivariant, the older unsound default."
+      - "It forbids functions with fewer parameters than their type, because missing parameters are unsafe"
+      - "It requires a return type on every function, because inferred return types are unchecked"
+      - "It turns every `any` into `unknown`, because `any` is unsound"
+    explain: "`strictFunctionTypes`, which is part of `strict`, checks the parameters of function types contravariantly, which is the sound rule. With the option off, parameters are bivariant, as they were before TypeScript 2.6."
   - id: e-av-method-bivariant
-    question: "Why is a parameter written in method syntax `handle(x: Dog)` checked differently from `handle: (x: Dog) => void`?"
+    question: "Why is the parameter of a method `handle(x: Dog): void` checked differently from the parameter of a property `handle: (x: Dog) => void`?"
     options:
-      - text: "Method parameters are bivariant even under `strictFunctionTypes`, a deliberate hole that keeps `Array<Dog>` assignable to `Array<Animal>`"
+      - text: "Method parameters stay bivariant under `strictFunctionTypes`, which keeps `Dog[]` assignable to `Animal[]`"
         correct: true
-      - "Method syntax is always an error under strict"
-      - "Methods cannot take parameters of a subtype"
-      - "There is no difference"
-    explain: "`strictFunctionTypes` exempts method parameters, leaving them bivariant, so that covariant arrays (whose `push` is a method) stay assignable. The function-property form is checked contravariantly."
+      - "Method syntax is an error under `strict`, because methods are unsound"
+      - "Methods cannot take a parameter of a subtype, because methods are checked more strictly"
+      - "There is no difference, because both declare a function"
+    explain: "`strictFunctionTypes` leaves method parameters out, so they stay bivariant. That keeps arrays covariant, because array methods such as `push` take the element type as a parameter. A property with a function type is checked contravariantly."
   - id: e-av-out-annotation
     question: "What does `out` assert in `interface Store<out T>`?"
     options:
-      - text: "`T` is covariant (`Store<Dog>` is assignable to `Store<Animal>`), and the compiler checks `T` is only produced"
+      - text: "`T` is covariant, so `Store<Dog>` is assignable to `Store<Animal>`, and the compiler checks that the type does not take `T` as input"
         correct: true
-      - "`T` is contravariant"
-      - "`T` must be the return type of every method"
-      - "`T` is stripped from the output"
-    explain: "`out` declares covariance: the type produces `T`, so a store of a subtype is a store of the supertype. It is checked: a `T` used as an input triggers `TS2636`."
+      - "`T` is contravariant, because values flow out of the caller into the store"
+      - "`T` must be the return type of every method, because `out` marks a return value"
+      - "`T` is removed from the emitted JavaScript, because `out` marks a type for erasure"
+    explain: "`out` declares covariance. The type produces values of `T`, so a store of a subtype can be used as a store of the supertype. The compiler checks the annotation, and a `T` used as input gives `TS2636`."
   - id: e-av-in-annotation
-    question: "A type parameter used only as a function parameter is best annotated how?"
+    question: "A type parameter that appears only as a parameter of a function type is best annotated how?"
     options:
-      - text: "`in`: it is contravariant, consumed rather than produced"
+      - text: "`in`, because it is contravariant, consumed rather than produced"
         correct: true
-      - "`out`: it is covariant"
-      - "`readonly`"
-      - "It cannot be annotated"
-    explain: "A parameter that only flows in is contravariant, annotated `in`. `out` would contradict its usage and be rejected."
+      - "`out`, because the value flows out of the caller"
+      - "`readonly`, because the parameter is never written"
+      - "It cannot be annotated, because only covariant parameters take annotations"
+    explain: "A type parameter that only goes in is contravariant, and `in` states that. `out` would contradict how the type uses it, and the compiler would reject it with `TS2636`."
   - id: e-av-ts2636
     question: "`interface Box<out T> { get: () => T; set: (value: T) => void }` reports which error?"
     options:
-      - text: "`TS2636`: the `out` annotation conflicts with `set`, which consumes `T`"
+      - text: "`TS2636`, because the `out` annotation conflicts with `set`, which takes `T` as input"
         correct: true
-      - "`TS2322`: assignment mismatch"
-      - "Nothing: the annotation is optional"
-      - "`TS2741`: missing property"
-    explain: "`set` uses `T` in an input position, making the type invariant, which contradicts the `out` annotation. The compiler reports that conflict as `TS2636`."
+      - "`TS2322`, because `get` and `set` disagree about `T`"
+      - "Nothing, because annotations are optional and never checked"
+      - "`TS2741`, because a property is missing"
+    explain: "`set` takes `T` as input, which makes the type invariant and contradicts the `out` annotation. The compiler reports the conflict as `TS2636`."
   - id: e-av-fresh-excess
     question: "`interface O { width: number }` and `const o: O = { width: 10, height: 20 }`. What happens?"
     options:
-      - text: "`TS2353`: a fresh object literal may specify only known properties"
+      - text: "`TS2353`, because a fresh object literal may specify only known properties"
         correct: true
-      - "Nothing: extra members are always ignored"
-      - "`TS2741`: missing property"
-      - "`TS2322`: type mismatch on `width`"
-    explain: "A fresh object literal assigned directly to a typed slot is checked for excess properties. `height` is not declared on `O`, so it is `TS2353`."
+      - "Nothing, because extra members are always ignored"
+      - "`TS2741`, because `height` is missing from `O`"
+      - "`TS2322` on `width`, because `10` is a literal"
+    explain: "A fresh object literal assigned directly to a typed variable is checked for excess properties. `O` does not declare `height`, so the compiler reports `TS2353`."
   - id: e-av-freshness-lost
     question: "How do you make `{ width: 10, height: 20 }` assignable to `{ width: number }` without an error?"
     options:
-      - text: "Assign it to a variable first: freshness is lost and the extra member is ignored"
+      - text: "Assign it to a variable first, because a variable is not fresh and the extra member is allowed"
         correct: true
-      - "There is no way; the extra member is always rejected"
-      - "Add `--strict`"
-      - "Rename the interface"
-    explain: "Excess-property checking applies only to a fresh literal at the slot. Through a variable the ordinary structural rule applies, and the extra member is allowed and ignored."
+      - "There is no way, because the extra member is always rejected"
+      - "Add `--strict`, because strict mode allows extra members"
+      - "Rename the interface, because the check compares names"
+    explain: "The excess-property check applies only to a fresh literal. Through a variable, the ordinary structural rule applies, and the extra member is allowed. When a type should accept extra members, an index signature states that in the type."
   - id: e-av-ts2561
     question: "`interface Config { color?: string }` and `const c: Config = { colour: \"red\" }`. What does the compiler report?"
     options:
-      - text: "`TS2561`: unknown property `colour`, with a suggestion to write `color`"
+      - text: "`TS2561`, because `colour` is an unknown property, and the message suggests `color`"
         correct: true
-      - "Nothing: `color` is optional"
-      - "`TS2741`: missing `color`"
-      - "`TS2322`: type mismatch"
-    explain: "The fresh-literal check sees `colour` is not a known property, and because it is close to the real `color`, upgrades the message to `TS2561` with a 'did you mean' suggestion."
+      - "Nothing, because `color` is optional and the object is missing no required member"
+      - "`TS2741`, because `color` is missing"
+      - "`TS2322`, because `colour` has the wrong type"
+    explain: "The fresh-literal check finds that `colour` is not a known property. The name is close to the real `color`, so the compiler reports `TS2561` with a suggestion to write `color`."
   - id: e-av-any-gap
-    question: "Why can code that passes an `any` value to a `number` parameter crash at runtime despite a clean compile?"
+    question: "Why can code that passes an `any` value to a `number` parameter compile without errors and still crash at runtime?"
     options:
-      - text: "`any` opts out of checking, so the static `number` type is unverified: a soundness gap"
+      - text: "`any` turns checking off, so nothing verifies the static `number` type, which is a soundness gap"
         correct: true
-      - "`any` is always `undefined` at runtime"
-      - "The compiler forgot to check it"
-      - "`number` parameters never check their arguments"
-    explain: "A value typed `any` is assignable to everything and checked nowhere. The compiler cannot catch the mismatch, so the lie surfaces only at runtime. TypeScript is unsound by design."
+      - "`any` is always `undefined` at runtime, because it has no type"
+      - "The compiler skipped the check by mistake, because `any` confuses it"
+      - "`number` parameters never check their arguments, because numbers are primitives"
+    explain: "A value of type `any` is assignable to every type and is never checked. The compiler cannot catch the mismatch, so it shows up only at runtime. TypeScript is unsound by design."
   - id: e-av-array-covariance
     question: "Why is assigning a `Cat[]` to an `Animal[]` and then pushing an `Animal` a soundness gap?"
     options:
-      - text: "Arrays are mutably covariant, so the push puts a bare `Animal` into what is really a `Cat[]`"
+      - text: "Mutable arrays are covariant, so the `push` puts a plain `Animal` into the original `Cat[]`"
         correct: true
-      - "Arrays cannot be assigned between element types at all"
-      - "`push` is not allowed on a covariant array"
-      - "The two arrays are copies, so nothing breaks"
-    explain: "The two names refer to the same array. Covariance allows the wider-typed alias, and `push` (a bivariant method) accepts an `Animal`, corrupting the `Cat[]`, a type error that only crashes at runtime."
+      - "Arrays cannot be assigned between element types, because the element types differ"
+      - "`push` is not allowed on a covariant array, because the compiler forbids it"
+      - "Nothing breaks, because the assignment copies the array"
+    explain: "Both names refer to the same array. Covariance allows the alias with the wider type, and `push`, a bivariant method, accepts an `Animal`. The `Cat[]` then holds a plain `Animal`, and the mistake shows up only at runtime."
   - id: e-av-nouncheckedindex
-    question: "Which flag makes `arr[i]` yield `T | undefined`, closing the unchecked-index gap?"
+    question: "Which option gives `arr[i]` the type `T | undefined` and closes the unchecked-index gap?"
     options:
-      - text: "`noUncheckedIndexedAccess`"
+      - text: "`noUncheckedIndexedAccess`, because it adds `undefined` to every indexed access"
         correct: true
-      - "`strictFunctionTypes`"
-      - "`noImplicitAny`"
-      - "`suppressExcessPropertyErrors`"
-    explain: "`noUncheckedIndexedAccess` adds `undefined` to every indexed access, forcing a check before use. It is opt-in, not part of `strict`."
+      - "`strictFunctionTypes`, because it checks every access through a function"
+      - "`noImplicitAny`, because it removes the implicit types of array elements"
+      - "`exactOptionalPropertyTypes`, because it makes every read include `undefined`"
+    explain: "`noUncheckedIndexedAccess` adds `undefined` to the type of every indexed access, so you have to check the value before you use it. It is not part of `strict`, so you turn it on yourself."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will write one file that exercises structural
-    assignment, a covariant annotated reader, and a contravariant function
-    assignment, then prove it type-checks under strict and prints the expected
-    lines.
+    file from nothing. You write one file that uses a structural assignment,
+    a covariant annotated reader and a contravariant function assignment.
+    The file must type-check under `strict`, and the grader checks the
+    annotation, the assignment and the three printed lines.
   tasks:
     - id: p-av-variance-toolkit
-      title: Structural, covariant, and contravariant in one file
+      title: Structural, covariant and contravariant in one file
       goal: |
-        Work in `~/lab/exam-assignability`. Write `variance.ts` with:
+        Work in `~/lab/exam-assignability`. Write `variance.ts` with four parts:
 
-        - `interface Dog { name: string; breed: string }` and
-          `interface Animal { name: string }`,
-        - `const rex: Dog = { name: "Rex", breed: "corgi" }` assigned to a
-          `const a: Animal = rex` (structural typing),
-        - `interface Reader<out T> { read: () => T }`, a
-          `const dogReader: Reader<Dog> = { read: () => rex }`, and a
-          `const animalReader: Reader<Animal> = dogReader` (covariant annotation),
-        - `let onDog: (d: Dog) => void`, a
-          `const onAnimal: (x: Animal) => void = (x) => console.log("handled " + x.name)`,
-          then `onDog = onAnimal` (contravariant parameter) and a call `onDog(rex)`.
+        - Two interfaces, `interface Dog { name: string; breed: string }` and `interface Animal { name: string }`.
+        - A constant `const rex: Dog = { name: "Rex", breed: "corgi" }` and a constant `const a: Animal = rex`, which relies on structural typing.
+        - An interface `interface Reader<out T> { read: () => T }`, a constant `const dogReader: Reader<Dog> = { read: () => rex }` and a constant `const animalReader: Reader<Animal> = dogReader`, which relies on the covariant annotation.
+        - A variable `let onDog: (d: Dog) => void`, a constant `const onAnimal: (x: Animal) => void = (x) => console.log("handled " + x.name)`, the assignment `onDog = onAnimal`, which relies on contravariant parameters, and a call `onDog(rex)`.
 
         End with two prints:
 
@@ -285,17 +280,17 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-assignability
       hints:
-        - 'The covariant reader needs the `out` annotation written as `Reader<out T>`.'
-        - 'The safe function direction assigns the `Animal`-handler into the `Dog`-slot: `onDog = onAnimal`.'
+        - 'Write the covariant reader with the annotation `Reader<out T>`.'
+        - 'The safe direction assigns the `Animal` handler to the `Dog` variable, as in `onDog = onAnimal`.'
         - '`onDog(rex)` runs `onAnimal`, which prints `handled Rex` before the two name lines.'
       checks:
-        - name: The file type-checks cleanly under strict
+        - name: The file type-checks under strict
           run: cd /home/learner/lab/exam-assignability && tsc --noEmit --strict variance.ts && echo clean
           expect: clean
         - name: It uses a covariant annotation and the contravariant assignment
           run: 'cd /home/learner/lab/exam-assignability && grep -q ''Reader<out T>'' variance.ts && grep -q ''onDog = onAnimal'' variance.ts && echo ok'
           expect: ok
-        - name: Running it prints the handler line then the two names
+        - name: Running it prints the handler line and then the two names
           run: cd /home/learner/lab/exam-assignability && node variance.ts
           expect: |
             handled Rex
