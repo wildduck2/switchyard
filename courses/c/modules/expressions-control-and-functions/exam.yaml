@@ -1,0 +1,474 @@
+id: expressions-control-and-functions-exam
+title: "[[expressions-control-and-functions]] exam: Expressions, control and functions"
+intro: |
+  Trace expressions by precedence and sequencing, read switch, loop and short-circuit
+  behavior, and reason about prototypes, attributes and variadic functions. The
+  practical part asks you to pack and read bits, dispatch with a switch, and write a
+  variadic reducer.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-and-eq
+    question: "`unsigned v = 6;` What does `v & 2 == 2` evaluate to?"
+    options:
+      - text: "0"
+        correct: true
+        why: "`==` binds tighter than `&`, so this is `v & (2 == 2)` = `v & 1` = 0."
+      - text: "1"
+        why: "`2 == 2` is 1, but `6 & 1` is 0."
+      - text: "2"
+        why: That is what `(v & 2) == 2` gives; the parentheses are not there.
+      - text: "6"
+        why: "`&` does not win over `==`; the comparison happens first."
+    explain: "`==` has higher precedence than `&`. `v & 2 == 2` is `v & (2 == 2)` = `v & 1` = 0. Write `(v & 2) == 2` to test the bit."
+
+  - id: e-shift-add
+    question: "What does `printf(\"%u\\n\", 1u << 4 + 1);` print?"
+    options:
+      - text: "32"
+        correct: true
+        why: "`+` binds tighter than `<<`, so this is `1u << (4 + 1)` = `1u << 5` = 32."
+      - text: "17"
+        why: That would be `(1u << 4) + 1`, but `<<` has lower precedence than `+`.
+      - text: "16"
+        why: "`1u << 4` is 16, but the `+ 1` is inside the shift count, making it `<< 5`."
+      - text: "33"
+        why: "`1u << 5` is 32, not 33; nothing adds 1 to the result."
+    explain: "Shift binds lower than `+`, so `1u << 4 + 1` is `1u << 5` = 32. Parenthesize the shift: `(1u << 4) + 1` is 17."
+
+  - id: e-mask-clear
+    question: "`unsigned x = 0b1011u;` What does `x & ~(1u << 0)` evaluate to?"
+    options:
+      - text: "10"
+        correct: true
+        why: "`~(1u << 0)` is a mask with every bit set but bit 0; ANDing clears bit 0 of `0b1011`, giving `0b1010`."
+      - text: "11"
+        why: That is `x` unchanged; ANDing with the inverted mask clears the low bit.
+      - text: "1"
+        why: "`1u << 0` is 1, but `~` inverts it into a clear-bit-0 mask, and the result keeps the other bits."
+      - text: "8"
+        why: Only bit 0 is cleared, not bits 0 and 1; bits 1 and 3 remain set.
+    explain: "`~(1u << 0)` clears bit 0. `0b1011 & 0b…1110` = `0b1010` = 10."
+
+  - id: e-unsequenced
+    question: "Which expression is undefined behavior?"
+    options:
+      - text: "`int x = i++ + i++;`"
+        correct: true
+        why: "`i` is modified twice with no sequence point between the modifications."
+      - text: "`f(i++, j++);`"
+        why: Two different objects, each modified once; the call order is unspecified but defined.
+      - text: "`int x = (i++, i++);`"
+        why: The comma operator sequences its operands, so the two `++` are sequenced.
+      - text: "`int x = i++ + 1;`"
+        why: "`i` is modified once and read once as part of that `i++`; no second unsequenced access."
+    explain: "Undefined behavior needs two unsequenced accesses to one object with at least one write. Only `i++ + i++` has that, because `+` does not sequence its operands."
+
+  - id: e-arg-order
+    question: "`static int n = 0;` and `next()` returns `++n`. What can `printf(\"%d %d\\n\", next(), next());` print?"
+    options:
+      - text: "`1 2` on one compiler and `2 1` on another"
+        correct: true
+        why: Argument evaluation order is unspecified, so compilers may differ.
+      - text: "Always `1 2`"
+        why: Left-to-right is not guaranteed; GCC evaluates these arguments right to left.
+      - text: "Always `2 1`"
+        why: Right-to-left is not guaranteed either; Clang evaluates them left to right.
+      - text: "It is undefined behavior"
+        why: Each call is internally sequenced, so this is unspecified, not undefined.
+    explain: "Argument order is unspecified. Each `next()` is sequenced within itself, so the result is `1 2` or `2 1` depending on the compiler."
+
+  - id: e-fallthrough
+    question: "A switch on `grade` has `case 3: bonus += 10; [[fallthrough]]; case 2: bonus += 10; [[fallthrough]]; case 1: bonus += 10;` with `bonus` starting at 0. What is the result for `grade` 2?"
+    options:
+      - text: "20"
+        correct: true
+        why: Entry at case 2 adds 10, then falls through to case 1 which adds 10, giving 20.
+      - text: "10"
+        why: The fall-through continues from case 2 into case 1, adding two tens.
+      - text: "30"
+        why: Entry is at case 2, not case 3; case 3 never runs.
+      - text: "0"
+        why: "`grade` 2 matches case 2, so the switch body does run."
+    explain: "A switch enters at the matching label and falls through the rest. grade 2 runs cases 2 and 1: 10 + 10 = 20."
+
+  - id: e-missing-break
+    question: "In `switch (c) { case 'r': r = 1; case 'w': r = 2; default: break; }` with `r` starting at 0, what is `r` after `c` is `'r'`?"
+    options:
+      - text: "2"
+        correct: true
+        why: case 'r' sets `r` to 1, then falls through into case 'w', which sets it to 2.
+      - text: "1"
+        why: Without a `break` after case 'r', control falls into case 'w' and overwrites `r`.
+      - text: "0"
+        why: "`c` is 'r', which matches case 'r', so `r` is changed."
+      - text: "It does not compile"
+        why: Fall-through compiles fine (it may warn with `-Wimplicit-fallthrough`); it is a logic bug, not an error.
+    explain: "A missing `break` lets case 'r' fall into case 'w', so `r` ends at 2. Add `break` after each case to stop the spill."
+
+  - id: e-short-circuit
+    question: "`int g(void){ return 0; }` and `f` returns 1 and prints a line. How many times does `f` run in `if (g() && f() || f()) {}`?"
+    options:
+      - text: "Once"
+        correct: true
+        why: "`g()` is 0, so `&&` skips the first `f()` and is false; `||` then runs the second `f()` once."
+      - text: "Twice"
+        why: The first `f()` is skipped because `g()` was false.
+      - text: "Zero times"
+        why: "`&&` is false, so `||` must evaluate its right operand, calling `f()` once."
+      - text: "Three times"
+        why: There are only two `f()` calls in the source, and short-circuit skips the first.
+    explain: "`g()` is 0, so `&&` short-circuits past the first `f()`. The `||` then evaluates the second `f()`. `f` runs once."
+
+  - id: e-do-while
+    question: "How many times does the body of `int i = 5; do { i++; } while (i < 3);` run?"
+    options:
+      - text: "Once"
+        correct: true
+        why: "`do`/`while` tests after the body, so the body runs once before `5 < 3` is found false."
+      - text: "Zero times"
+        why: That is how a `while` with this condition would behave; `do`/`while` runs the body first.
+      - text: "Twice"
+        why: After one pass `i` is 6 and `6 < 3` is false, so it stops; the body runs only once.
+      - text: "Forever"
+        why: "`i` only grows, so `i < 3` stays false and the loop stops after the first pass."
+    explain: "`do`/`while` runs the body, then tests. The body runs once; `5 < 3` (after the increment, `6 < 3`) is false, so it stops."
+
+  - id: e-empty-parens
+    question: "In C23, `int read_byte();` declares a function that takes what?"
+    options:
+      - text: "No arguments, the same as `int read_byte(void);`"
+        correct: true
+        why: C23 makes an empty parameter list mean `(void)`.
+      - text: "Any number of arguments, unchecked"
+        why: That was the pre-C23 meaning of `()`, which C23 removed.
+      - text: "Exactly one `int`"
+        why: An empty list means no parameters; one `int` would be `(int)`.
+      - text: "It is a syntax error without `void`"
+        why: "`()` is legal and now means `(void)`."
+    explain: "C23 redefined `()` to mean `(void)`. `read_byte()` takes no arguments, and passing one is an error."
+
+  - id: e-static-local
+    question: "`static int tick(void){ static int n = 10; return n++; }` called three times returns what?"
+    options:
+      - text: "10, 11, 12"
+        correct: true
+        why: "`n` is initialized to 10 once; `n++` returns the value then increments."
+      - text: "10, 10, 10"
+        why: The initializer runs only on the first call, so `n` is not reset each time.
+      - text: "11, 12, 13"
+        why: "`n++` returns `n` before incrementing, so the first result is 10."
+      - text: "12, 11, 10"
+        why: Each call increments `n`, so the values rise, not fall.
+    explain: "A static local is initialized once and keeps its value. `n++` yields then increments: 10, 11, 12."
+
+  - id: e-static-vs-auto
+    question: "What makes a `static` local different from an ordinary local?"
+    options:
+      - text: "It lives for the whole program and is initialized once, keeping its value across calls"
+        correct: true
+        why: "`static` gives a local the program's lifetime and a one-time initializer."
+      - text: "It is stored in read-only memory and cannot be changed"
+        why: A static local can be modified freely; it is not read-only.
+      - text: "It is visible to other functions in the file"
+        why: A static local is still local in scope; `static` here changes lifetime, not scope.
+      - text: "It is created fresh on each call, like any local"
+        why: That describes an ordinary local; a static local is not recreated per call.
+    explain: "On a local, `static` changes lifetime: one instance for the whole program, initialized once, surviving between calls."
+
+  - id: e-nodiscard
+    question: "What does `[[nodiscard]]` on a function do?"
+    options:
+      - text: "Makes the compiler warn if a caller ignores the return value"
+        correct: true
+        why: It turns a discarded result into a `-Wunused-result` warning.
+      - text: "Makes the function return void"
+        why: It does not change the return type; the value is still returned.
+      - text: "Prevents the function being called twice"
+        why: It is about the returned value being used, not the call count.
+      - text: "Frees the return value automatically"
+        why: C has no automatic cleanup; the attribute only affects a warning.
+    explain: "`[[nodiscard]]` makes ignoring the result a `-Wunused-result` warning, for functions whose return value should not be thrown away."
+
+  - id: e-noreturn
+    question: "A function marked `[[noreturn]]` has a path that reaches its closing brace and returns. What happens?"
+    options:
+      - text: "The compiler warns that the noreturn function can return"
+        correct: true
+        why: GCC and Clang both warn (`-Winvalid-noreturn` on Clang).
+      - text: "Nothing; the attribute is only a hint"
+        why: Both compilers check and warn when a noreturn function can return.
+      - text: "A hard error that stops compilation"
+        why: It is a warning, though it marks a real bug.
+      - text: "The return value is discarded silently"
+        why: A noreturn function returns nothing; the problem is that it returns at all.
+    explain: "`[[noreturn]]` promises the function never returns. A path that returns breaks the promise, and both compilers warn."
+
+  - id: e-maybe-unused
+    question: "Why mark a parameter `[[maybe_unused]]`?"
+    options:
+      - text: "To keep it in the signature while telling the compiler its being unused is deliberate, silencing -Wunused-parameter"
+        correct: true
+        why: It documents intent and removes the unused-parameter warning without changing the signature.
+      - text: "To remove the parameter from the function"
+        why: The parameter stays; deleting it would change the signature.
+      - text: "To give the parameter a default value"
+        why: C has no default arguments; the attribute does not set a value.
+      - text: "To make the parameter read-only"
+        why: It does not affect mutability, only the unused warning.
+    explain: "`[[maybe_unused]]` says an unused name is intentional, silencing the warning while keeping the parameter in the signature."
+
+  - id: e-va-count
+    question: "Why must a variadic function be told how many arguments it got (a count or a sentinel)?"
+    options:
+      - text: "The language records neither the number of extra arguments nor their types"
+        correct: true
+        why: "`...` discards that information, so the convention is the only source of the count."
+      - text: "`va_arg` returns a special end marker after the last argument"
+        why: "`va_arg` does not detect the end; reading past the last argument is undefined."
+      - text: "`va_list` stores its length, which you read first"
+        why: A `va_list` is only a cursor with no length.
+      - text: "Only mixed-type calls need it; same-type calls stop on their own"
+        why: Nothing stops the walk on its own; a count or sentinel is always required.
+    explain: "`...` throws away how many arguments there are. The callee learns the count only from a convention: a leading count or a sentinel."
+
+  - id: e-va-float
+    question: "A variadic function is called with `avg(2, 1.5f, 2.5f)`. How must the body read each value with `va_arg`?"
+    options:
+      - text: "As `double`, because a float is promoted to double through `...`"
+        correct: true
+        why: The default argument promotions turn float into double.
+      - text: "As `float`, matching the `f` suffix"
+        why: The float is promoted to double in transit; reading it as float is undefined.
+      - text: "As `int`, since `va_arg` reads integers"
+        why: "`va_arg` reads whatever type you name; these are floating-point values."
+      - text: "As `long double`, to be safe"
+        why: Promotion makes float into double, not long double; the wrong type is undefined.
+    explain: "Through `...`, a float is promoted to double. `va_arg(ap, double)` reads it; `va_arg(ap, float)` is undefined."
+
+  - id: e-cmd-build
+    kind: command
+    question: "Compile `main.c` into a program named `prog`, as C23, with the usual warnings on (`-Wall -Wextra`)."
+    accept:
+      - gcc -std=c23 -Wall -Wextra main.c -o prog
+      - cc -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^(gcc|cc) -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: "`-std=c23` selects the standard, `-Wall -Wextra` turn the warnings on, `main.c` is the source and `-o prog` names the output."
+
+  - id: e-cmd-fallthrough
+    kind: command
+    question: "Compile `lex.c` as C23 with `-Wall -Wextra` and also the warning that flags a switch case running into the next, producing `lex`."
+    accept:
+      - gcc -std=c23 -Wall -Wextra -Wimplicit-fallthrough lex.c -o lex
+    pattern: '^(gcc|cc) -std=c23 -Wall -Wextra -Wimplicit-fallthrough lex\.c -o lex$'
+    explain: "`-Wimplicit-fallthrough` warns when a switch case falls into the next without a `break` or `[[fallthrough]]`."
+
+  - id: e-cmd-clang
+    kind: command
+    question: "Build `attr.c` with Clang, as C23, warnings on, into `attr`."
+    accept:
+      - clang -std=c23 -Wall -Wextra attr.c -o attr
+    pattern: '^clang -std=c23 -Wall -Wextra (attr\.c -o attr|-o attr attr\.c)$'
+    explain: "Clang takes the same flags as GCC: `-std=c23` for the standard, `-Wall -Wextra` for warnings, `-o attr` for the output."
+
+  - id: e-cmd-dmacro
+    kind: command
+    question: "Ask GCC which C standard version macro is in effect for `main.c`, by dumping the predefined macros and filtering for `__STDC_VERSION__`."
+    accept:
+      - gcc -dM -E main.c | grep __STDC_VERSION__
+    pattern: '^gcc -dM -E main\.c \| grep __STDC_VERSION__$'
+    explain: "`-dM -E` dumps every predefined macro; piping to `grep __STDC_VERSION__` shows the standard's version number."
+
+  - id: e-cmd-compile-only
+    kind: command
+    question: "Compile `log.c` to an object file only (no linking), as C23 with `-Wall -Wextra`."
+    accept:
+      - gcc -std=c23 -Wall -Wextra -c log.c
+      - cc -std=c23 -Wall -Wextra -c log.c
+    pattern: '^(gcc|cc) -std=c23 -Wall -Wextra -c log\.c$'
+    explain: "`-c` stops after compiling, producing `log.o` without linking a program."
+
+practical:
+  intro: |
+    Three small programs, each in its own folder. Write the named function in the
+    named file; a hidden test builds it with your code and checks it.
+  tasks:
+    - id: p-extract
+      title: Read one channel out of a packed color
+      goal: |
+        In `~/lab/expressions-control-and-functions/exam/color`, finish
+        `channel(unsigned rgb, int which)` in `color.c` so it returns one 8-bit channel
+        of a `0xRRGGBB` value: `which` 0 is blue (bits 0 to 7), 1 is green (bits 8 to
+        15), 2 is red (bits 16 to 23). Use a shift and a mask.
+      hints:
+        - "Shift the value right so the channel you want sits in the low 8 bits."
+        - "`which` 0 shifts by 0, 1 by 8, 2 by 16: that is `which * 8`."
+        - "Mask the low 8 bits with `& 0xFFu`."
+      folder: /home/learner/lab/expressions-control-and-functions/exam/color
+      setup: |
+        mkdir -p /home/learner/lab/expressions-control-and-functions/exam/color
+        cd /home/learner/lab/expressions-control-and-functions/exam/color
+        [ -f color.h ] || cat > color.h <<'H'
+        unsigned channel(unsigned rgb, int which);
+        H
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "color.h"
+        int main(void) { printf("%u\n", channel(0x123456u, 1)); return 0; }
+        M
+        [ -f color.c ] || cat > color.c <<'C'
+        #include "color.h"
+        unsigned channel(unsigned rgb, int which) {
+            (void)rgb; (void)which;
+            return 0;   /* TODO: shift and mask out the channel */
+        }
+        C
+      checks:
+        - name: channel extracts each byte
+          run: |
+            cy-test /home/learner/lab/expressions-control-and-functions/exam/color <<'T'
+            #include <cy/assert.h>
+            #include "color.h"
+            CY_TEST(extract) {
+                CY_ASSERT_EQ(channel(0x123456u, 0), 0x56u);
+                CY_ASSERT_EQ(channel(0x123456u, 1), 0x34u);
+                CY_ASSERT_EQ(channel(0x123456u, 2), 0x12u);
+                CY_ASSERT_EQ(channel(0x00FF00u, 1), 0xFFu);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/expressions-control-and-functions/exam/color
+        cat > color.c <<'C'
+        #include "color.h"
+        unsigned channel(unsigned rgb, int which) {
+            return (rgb >> (which * 8)) & 0xFFu;
+        }
+        C
+        cy-build .
+
+    - id: p-op
+      title: Recognize an operator byte
+      goal: |
+        In `~/lab/expressions-control-and-functions/exam/op`, finish `is_op(int c)` in
+        `op.c` so it returns 1 when `c` is one of the four operator bytes `'+'`, `'-'`,
+        `'*'`, `'/'`, and 0 otherwise. Use a single `switch`.
+      hints:
+        - "Stack the four `case` labels so they share one `return 1;`."
+        - "A `default:` returns 0 for everything else."
+        - "`return` from each case; no `break` is then needed."
+      folder: /home/learner/lab/expressions-control-and-functions/exam/op
+      setup: |
+        mkdir -p /home/learner/lab/expressions-control-and-functions/exam/op
+        cd /home/learner/lab/expressions-control-and-functions/exam/op
+        [ -f op.h ] || cat > op.h <<'H'
+        int is_op(int c);
+        H
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "op.h"
+        int main(void) { printf("%d %d\n", is_op('+'), is_op('x')); return 0; }
+        M
+        [ -f op.c ] || cat > op.c <<'C'
+        #include "op.h"
+        int is_op(int c) {
+            (void)c;
+            return 0;   /* TODO: 1 for + - * / , else 0 */
+        }
+        C
+      checks:
+        - name: is_op recognizes the four operators
+          run: |
+            cy-test /home/learner/lab/expressions-control-and-functions/exam/op <<'T'
+            #include <cy/assert.h>
+            #include "op.h"
+            CY_TEST(ops) {
+                CY_ASSERT_EQ(is_op('+'), 1);
+                CY_ASSERT_EQ(is_op('-'), 1);
+                CY_ASSERT_EQ(is_op('*'), 1);
+                CY_ASSERT_EQ(is_op('/'), 1);
+                CY_ASSERT_EQ(is_op('x'), 0);
+                CY_ASSERT_EQ(is_op('0'), 0);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/expressions-control-and-functions/exam/op
+        cat > op.c <<'C'
+        #include "op.h"
+        int is_op(int c) {
+            switch (c) {
+                case '+':
+                case '-':
+                case '*':
+                case '/':
+                    return 1;
+                default:
+                    return 0;
+            }
+        }
+        C
+        cy-build .
+
+    - id: p-vsum
+      title: Sum a run of integers
+      goal: |
+        In `~/lab/expressions-control-and-functions/exam/varargs`, finish
+        `vsum(int n, ...)` in `varargs.c` so it returns the sum of its `n` integer
+        arguments. Walk them with `<stdarg.h>` and pair `va_start` with `va_end`.
+      hints:
+        - "`va_start(ap, n)` starts the walk after the named parameter `n`."
+        - "Call `va_arg(ap, int)` exactly `n` times in a loop."
+        - "Return a running total; it fits in a `long`."
+      folder: /home/learner/lab/expressions-control-and-functions/exam/varargs
+      setup: |
+        mkdir -p /home/learner/lab/expressions-control-and-functions/exam/varargs
+        cd /home/learner/lab/expressions-control-and-functions/exam/varargs
+        [ -f varargs.h ] || cat > varargs.h <<'H'
+        long vsum(int n, ...);
+        H
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "varargs.h"
+        int main(void) { printf("%ld\n", vsum(3, 10, 20, 30)); return 0; }
+        M
+        [ -f varargs.c ] || cat > varargs.c <<'C'
+        #include <stdarg.h>
+        #include "varargs.h"
+        long vsum(int n, ...) {
+            (void)n;
+            return 0;   /* TODO: walk n int arguments and sum them */
+        }
+        C
+      checks:
+        - name: vsum adds its arguments
+          run: |
+            cy-test /home/learner/lab/expressions-control-and-functions/exam/varargs <<'T'
+            #include <cy/assert.h>
+            #include "varargs.h"
+            CY_TEST(sums) {
+                CY_ASSERT_EQ(vsum(3, 10, 20, 30), 60);
+                CY_ASSERT_EQ(vsum(5, 1, 2, 3, 4, 5), 15);
+                CY_ASSERT_EQ(vsum(1, -8), -8);
+                CY_ASSERT_EQ(vsum(2, -5, 5), 0);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/expressions-control-and-functions/exam/varargs
+        cat > varargs.c <<'C'
+        #include <stdarg.h>
+        #include "varargs.h"
+        long vsum(int n, ...) {
+            va_list ap;
+            va_start(ap, n);
+            long total = 0;
+            for (int i = 0; i < n; i++)
+                total += va_arg(ap, int);
+            va_end(ap);
+            return total;
+        }
+        C
+        cy-build .

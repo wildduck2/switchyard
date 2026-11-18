@@ -1,0 +1,497 @@
+id: structs-unions-and-enums-exam
+title: "[[structs-unions-and-enums]] exam: Structs, unions and enums"
+intro: |
+  Trace struct layout and padding, tell a defined bit-field wrap from an out-of-range
+  one, read a union's overlapping members, and build three small programs that order a
+  struct tightly, reinterpret bytes safely, and read a tagged value through its tag.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-dot-arrow
+    question: '`p` is a `struct packet *`. Which expression reads its `length` member?'
+    options:
+      - text: '`p->length`'
+        correct: true
+      - text: '`p.length`'
+        why: '`.` works on a struct value, not a pointer; use `->` on a pointer.'
+      - text: '`*p.length`'
+        why: 'This parses as `*(p.length)`, and `p` is not a struct.'
+      - text: '`length(p)`'
+        why: 'A member is not a function; there is no call syntax.'
+    explain: 'Use `.` on a struct value and `->` on a pointer to one; `p->length` is `(*p).length`.'
+
+  - id: e-partial-init
+    question: '`struct packet b = { .dest_port = 80 };`. What are `b.source_port` and `b.length`?'
+    options:
+      - text: 'Both 0: any member left out of an initializer is zero-initialized.'
+        correct: true
+      - text: 'Indeterminate, so reading them is undefined.'
+        why: 'That is true only with no initializer at all; naming one member zeroes the rest.'
+      - text: 'Both 80, copied from `dest_port`.'
+        why: 'A designated initializer sets only the named member; others default to zero.'
+      - text: 'It does not compile with members missing.'
+        why: 'A designated initializer may set any subset of members.'
+    explain: 'Once an aggregate has an initializer, every unmentioned member is zero-initialized.'
+
+  - id: e-struct-copy
+    question: '`struct point a = { 3, 4 }; struct point b = a; b.x = 99;`. What is `a.x`?'
+    options:
+      - text: '3, because `b = a` copied the members.'
+        correct: true
+      - text: '99, because `b` references the same object.'
+        why: 'A struct is a value; assignment copies it, so `a` and `b` are independent.'
+      - text: 'Indeterminate.'
+        why: 'The copy is well defined; `a` keeps its value.'
+      - text: 'It does not compile; structs cannot be assigned.'
+        why: 'Whole-struct assignment is allowed and copies every member.'
+    explain: 'Struct assignment copies all members; `a` and `b` are separate objects.'
+
+  - id: e-pad-size
+    question: 'On x86-64, `struct s { char a; long b; char c; };` with `long` 8-aligned. What is `sizeof(struct s)`?'
+    options:
+      - text: '24'
+        correct: true
+      - text: '10'
+        why: 'That ignores alignment; `b` cannot sit at offset 1.'
+      - text: '16'
+        why: '`c` is at offset 16, so the struct rounds up past 16 to 24.'
+      - text: '17'
+        why: 'The size rounds up to the struct''s 8-byte alignment, giving 24.'
+    explain: '`a` at 0, pad to 8, `b` at 8, `c` at 16, then tail padding to a multiple of 8 gives 24.'
+
+  - id: e-reorder-size
+    question: 'Reordered to `struct s { long b; char a; char c; };`. What is `sizeof` now?'
+    options:
+      - text: '16'
+        correct: true
+      - text: '24'
+        why: 'Putting the `long` first removes the gap that the other order forced before it.'
+      - text: '10'
+        why: 'The size rounds up to the 8-byte alignment, so not 10.'
+      - text: '12'
+        why: 'The alignment is 8, so the size is a multiple of 8.'
+    explain: '`b` at 0, `a` at 8, `c` at 9, then tail padding to 16.'
+
+  - id: e-offsetof
+    question: 'What does `offsetof(struct record, value)` return?'
+    options:
+      - text: 'The byte offset of `value` from the start of the struct.'
+        correct: true
+      - text: 'The size of the `value` member in bytes.'
+        why: 'That is `sizeof`; `offsetof` gives the position, not the size.'
+      - text: 'The alignment `value` requires.'
+        why: 'That is `alignof`; `offsetof` gives the member''s offset.'
+      - text: 'The address of `value` at run time.'
+        why: 'It is a compile-time offset from the struct''s base, not an address.'
+    explain: '`offsetof(type, member)` from `<stddef.h>` is the member''s byte offset within the type.'
+
+  - id: e-alignas
+    question: 'What can `alignas(N)` do to a member''s alignment?'
+    options:
+      - text: 'Only strengthen it: raise it to `N`, never below what the type needs.'
+        correct: true
+      - text: 'Set it to any value, including less than the type requires.'
+        why: 'Asking for weaker alignment than the type needs is an error.'
+      - text: 'Remove all padding from the struct.'
+        why: 'It controls alignment, not packing; it can add padding, not strip it.'
+      - text: 'Change the member''s size.'
+        why: 'It changes the boundary the member starts on, not its size.'
+    explain: '`alignas` can only increase an alignment; requesting less than the type''s natural alignment is rejected.'
+
+  - id: e-bitfield-wrap
+    question: '`struct s { unsigned n : 2; }; struct s x = { .n = 3 }; x.n = x.n + 2; printf("%u\n", x.n);`. What prints?'
+    options:
+      - text: '1'
+        correct: true
+      - text: '5'
+        why: '5 does not fit in two bits; the field keeps only the low two.'
+      - text: '3'
+        why: 'A bit-field truncates rather than saturating at its maximum.'
+      - text: 'It is undefined behaviour.'
+        why: 'Storing out of range into an unsigned bit-field truncates; it is defined.'
+    explain: 'A 2-bit field keeps the low two bits of 5 (`101`), which is `01` = 1.'
+
+  - id: e-bitfield-portable
+    question: 'Why is a bit-field struct a poor overlay for a packet''s header word?'
+    options:
+      - text: 'The order fields pack within a word is implementation-defined, so bit positions are not guaranteed.'
+        correct: true
+      - text: 'Bit-fields cannot be read back, only written.'
+        why: 'They read and write like any member.'
+      - text: 'A struct with bit-fields cannot be put in an array.'
+        why: 'It can; the problem is the bit layout, not aggregation.'
+      - text: 'Bit-fields are always slower than masks.'
+        why: 'The compiler emits equivalent shifts and masks.'
+    explain: 'Packing order and alignment are implementation-defined; for an external format use explicit shifts and masks.'
+
+  - id: e-bitfield-signed
+    question: 'Why should a one-bit flag be declared `unsigned x : 1;` rather than `int x : 1;`?'
+    options:
+      - text: 'Whether a plain `int` bit-field is signed is implementation-defined, so `int x : 1` may hold 0 and -1.'
+        correct: true
+      - text: 'A plain `int` bit-field does not compile.'
+        why: 'It compiles; its signedness is just not guaranteed.'
+      - text: 'A one-bit field must always be `int`.'
+        why: 'Any integer base type is allowed; `unsigned` is the safe choice.'
+      - text: '`unsigned` makes the field take less space.'
+        why: 'Both take one bit; the difference is the value set, 0/1 versus 0/-1.'
+    explain: 'The signedness of a bare `int` bit-field is implementation-defined, so write `unsigned` (or `signed`) explicitly.'
+
+  - id: e-fam-sizeof
+    question: 'For `struct message { int topic; size_t len; unsigned char data[]; };`, what does `sizeof(struct message)` measure?'
+    options:
+      - text: 'Only the header (`topic`, `len` and padding); the flexible array member adds nothing.'
+        correct: true
+      - text: 'The header plus one byte for `data`.'
+        why: 'An empty-bracket array contributes zero to the type''s size.'
+      - text: 'The header plus the last `malloc` size.'
+        why: '`sizeof` is a compile-time property and cannot know a run-time allocation.'
+      - text: 'It does not compile.'
+        why: 'An unsized trailing array is a valid flexible array member.'
+    explain: 'A flexible array member has no size in the type; `sizeof` gives the header size.'
+
+  - id: e-fam-alloc
+    question: 'To hold a `struct message` whose tail is `n` bytes, which allocation is right?'
+    options:
+      - text: '`malloc(sizeof *m + n)`'
+        correct: true
+      - text: '`malloc(sizeof *m)`'
+        why: 'That reserves the header only, with no room for the tail.'
+      - text: '`malloc(n)`'
+        why: 'That leaves no room for the header members.'
+      - text: '`malloc(sizeof *m * n)`'
+        why: 'That is far more than needed and still the wrong shape.'
+    explain: 'Allocate the header plus the tail: `sizeof(struct) + count * element_size`, here `sizeof *m + n`.'
+
+  - id: e-union-size
+    question: '`union u { char c; int i; double d; };` on x86-64. What is `sizeof(union u)`?'
+    options:
+      - text: '8'
+        correct: true
+      - text: '13'
+        why: 'A union does not sum its members; they overlap.'
+      - text: '4'
+        why: '`double` is larger than `int`, so the union must fit 8 bytes.'
+      - text: '16'
+        why: 'It is sized to its largest member (8), not twice that.'
+    explain: 'A union is as large as its largest member, and they share storage from offset 0.'
+
+  - id: e-strict-aliasing
+    question: '`float f = 2.0f; int x = *(int *)&f;` built with `-O2`. What is guaranteed about `x`?'
+    options:
+      - text: 'Nothing: reading a `float` through an `int *` is undefined under strict aliasing.'
+        correct: true
+      - text: '`x` holds the bits of `2.0f`, 0x40000000.'
+        why: 'It may, but it is not guaranteed; relying on it relies on undefined behaviour.'
+      - text: '`x` is 2, the value converted.'
+        why: 'A pointer cast reinterprets bytes, it does not convert, and the read is undefined anyway.'
+      - text: 'The program always crashes.'
+        why: 'Undefined behaviour need not crash; it often prints a wrong-looking value.'
+    explain: 'To reinterpret bytes legally, use a union member or `memcpy`, not a cast between unrelated pointer types.'
+
+  - id: e-enum-running
+    question: '`enum e { A = 1, B, C = 10, D };`. What are `B` and `D`?'
+    options:
+      - text: '`B` is 2 and `D` is 11.'
+        correct: true
+      - text: '`B` is 1 and `D` is 3.'
+        why: 'Counting continues from the previous value, not from the list position.'
+      - text: '`B` is 2 and `D` is 4.'
+        why: '`D` follows `C`=10, so it is 11.'
+      - text: 'It does not compile.'
+        why: 'Enum values may be set freely and need not be contiguous.'
+    explain: 'An unvalued enum constant is one more than the previous, so `D` follows `C`=10.'
+
+  - id: e-enum-unchecked
+    question: '`enum dir { NORTH, EAST, SOUTH, WEST }; enum dir d = 99;`. What does the compiler do?'
+    options:
+      - text: 'Accepts it: an enum variable is an integer and is not restricted to the listed constants.'
+        correct: true
+      - text: 'Rejects it: 99 is not a listed constant.'
+        why: 'C does not range-check an enum variable against its constants.'
+      - text: 'Wraps 99 to one of the four constants.'
+        why: 'No wrapping happens; `d` simply holds 99.'
+      - text: 'Warns and sets `d` to `NORTH`.'
+        why: 'There is no such fallback; the value is stored as is.'
+    explain: 'An enum constant is just a named `int`, and C does not constrain an enum variable to the set.'
+
+  - id: e-enum-fixed
+    question: 'In C23, `enum color : unsigned char { RED, GREEN, BLUE };`. What is `sizeof(enum color)` and `sizeof(RED)`?'
+    options:
+      - text: 'Both are 1.'
+        correct: true
+      - text: '`sizeof(enum color)` is 1 but `sizeof(RED)` is 4.'
+        why: 'With a fixed underlying type the constants take the enum''s type too.'
+      - text: 'Both are 4.'
+        why: 'Fixing the type to `unsigned char` makes the enum one byte.'
+      - text: 'It does not compile.'
+        why: 'C23 added the `: type` fixed-underlying-type syntax.'
+    explain: 'A C23 fixed underlying type sizes both the enum and its constants, here at one byte.'
+
+  - id: e-tagged-size
+    question: '`struct token` has an `unsigned char kind` and an anonymous union of `long`, `bool` and `const char *`. What is `sizeof(struct token)` on x86-64?'
+    options:
+      - text: '16'
+        correct: true
+      - text: '10'
+        why: 'The union must start on an 8-byte boundary, so the tag is followed by padding.'
+      - text: '24'
+        why: 'The union overlaps its members in 8 bytes; it does not sum them.'
+      - text: '8'
+        why: 'The tag needs a byte outside the union, and alignment rounds the total past 8.'
+    explain: 'One tag byte, 7 padding, and an 8-byte union give 16.'
+
+  - id: e-tagged-wrong-read
+    question: 'A token has `kind == TOK_INT` and `as_int == 1500`; code reads `t.as_word` (a `const char *`) with `%s`. What happens?'
+    options:
+      - text: 'Undefined behaviour: 1500 is read as a pointer and dereferenced, usually crashing.'
+        correct: true
+      - text: 'It prints `1500` as text.'
+        why: '`%s` follows the bytes as a pointer, it does not format the integer.'
+      - text: 'The compiler rejects the mismatch.'
+        why: 'The compiler cannot check the run-time tag against the member read.'
+      - text: 'It prints an empty string.'
+        why: 'There is no defined result; the bytes are not a valid string pointer.'
+    explain: 'The tag is the only record of the active member, and it is not enforced; always switch on it before reading.'
+
+  - id: e-switch-warn
+    question: 'A `switch` on an `enum dir` value handles NORTH, EAST and SOUTH but not WEST, with no `default`. What does `-Wall` do?'
+    options:
+      - text: 'Warns that `WEST` is not handled in the switch (`-Wswitch`).'
+        correct: true
+      - text: 'Nothing; a `switch` need not cover every case.'
+        why: '`-Wswitch`, part of `-Wall`, warns on a missing enum case when there is no `default`.'
+      - text: 'Errors, because the switch is not exhaustive.'
+        why: 'It is a warning, not an error, unless you promote it with `-Werror`.'
+      - text: 'Warns only if a `default` is present.'
+        why: 'Adding a `default` silences the warning; its absence is what triggers it.'
+    explain: 'An exhaustive `switch` on an enum with no `default` makes `-Wswitch` flag any constant you forget.'
+
+  - id: e-cmd-build
+    kind: command
+    question: 'Compile `main.c` into a program named `prog` with the C23 standard and `-Wall -Wextra`, using gcc.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-std=c23` selects the standard and `-Wall -Wextra` turn on the common warnings.'
+
+  - id: e-cmd-padded
+    kind: command
+    question: 'Compile `main.c` (gcc, C23, `-Wall -Wextra`) and also warn about every padding byte the compiler inserts into a struct.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra -Wpadded main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Wall -Wextra -Wpadded (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-Wpadded` reports each pad between and after members, off by default because most structs are padded.'
+
+  - id: e-cmd-clang
+    kind: command
+    question: 'Compile `main.c` into `prog` with clang, the C23 standard and `-Wall -Wextra`.'
+    accept:
+      - clang -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^clang -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: 'Clang takes the same flags as gcc; reading both compilers'' diagnostics is part of the course.'
+
+  - id: e-cmd-werror-switch
+    kind: command
+    question: 'Compile `main.c` (gcc, C23) so that a missing enum case in a switch is a hard error, not a warning.'
+    accept:
+      - gcc -std=c23 -Werror=switch main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Werror=switch (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-Werror=switch` promotes just the `-Wswitch` warning to an error, so an unhandled enum case fails the build.'
+
+  - id: e-cmd-save-temps
+    kind: command
+    question: 'Compile `main.c` (gcc, C23) and keep the assembly so you can inspect the struct layout the compiler chose.'
+    accept:
+      - gcc -std=c23 -save-temps main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -save-temps (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-save-temps` leaves the preprocessed and assembly files (`main.s`) beside the output.'
+
+practical:
+  intro: |
+    Three small programs. Each folder starts from a visibly wrong version: an oversized
+    struct, a stubbed byte view, and a tagged value whose reader is unfinished.
+  tasks:
+    - id: p-shrink-frame
+      title: Order a frame tightly
+      goal: |
+        `~/lab/structs-unions-and-enums/exam/frame/main.c` defines a `struct frame`
+        ordered so it wastes space. Reorder its four members (keep all of them: a
+        `double timestamp`, an `int length`, a `short channel`, a `char kind`) so the
+        struct is as small as possible, then print its real size. With a good order it
+        prints exactly:
+
+        ```
+        sizeof(struct frame) = 16
+        ```
+      hints:
+        - 'Padding aligns each member; list the widest members first.'
+        - 'A `double` is 8-aligned, an `int` 4-aligned, a `short` 2-aligned, a `char` needs none.'
+        - '`sizeof` reports the real size; make the struct that size, do not type the number.'
+      folder: /home/learner/lab/structs-unions-and-enums/exam/frame
+      setup: |
+        mkdir -p /home/learner/lab/structs-unions-and-enums/exam/frame
+        [ -f /home/learner/lab/structs-unions-and-enums/exam/frame/main.c ] && exit 0
+        cat > /home/learner/lab/structs-unions-and-enums/exam/frame/main.c <<'C'
+        #include <stdio.h>
+
+        struct frame {
+            char   kind;
+            double timestamp;
+            short  channel;
+            int    length;
+        };
+
+        int main(void) {
+            printf("sizeof(struct frame) = %zu\n", sizeof(struct frame));
+            return 0;
+        }
+        C
+      checks:
+        - name: the reordered frame is 16 bytes
+          run: cy-run /home/learner/lab/structs-unions-and-enums/exam/frame
+          expect: "sizeof(struct frame) = 16"
+      solution: |
+        cd /home/learner/lab/structs-unions-and-enums/exam/frame
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        struct frame {
+            double timestamp;
+            int    length;
+            short  channel;
+            char   kind;
+        };
+
+        int main(void) {
+            printf("sizeof(struct frame) = %zu\n", sizeof(struct frame));
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o prog
+        ./prog
+
+    - id: p-byte-view
+      title: View an integer's bytes
+      goal: |
+        In `~/lab/structs-unions-and-enums/exam/bytes`, fix `main.c` so it uses a union
+        to print the four bytes of the `unsigned` value `0x01020304`, low byte first (as
+        x86-64 stores it). It must print exactly:
+
+        ```
+        bytes: 04 03 02 01
+        ```
+      hints:
+        - 'A `union { unsigned u; unsigned char b[4]; }` views the same four bytes two ways.'
+        - 'Set `.u = 0x01020304`, then read `b[0]` through `b[3]`.'
+        - '`%02x` prints each byte as two hex digits.'
+      folder: /home/learner/lab/structs-unions-and-enums/exam/bytes
+      setup: |
+        mkdir -p /home/learner/lab/structs-unions-and-enums/exam/bytes
+        [ -f /home/learner/lab/structs-unions-and-enums/exam/bytes/main.c ] && exit 0
+        cat > /home/learner/lab/structs-unions-and-enums/exam/bytes/main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            printf("bytes: 00 00 00 00\n");
+            return 0;
+        }
+        C
+      checks:
+        - name: the bytes print low-byte-first
+          run: cy-run /home/learner/lab/structs-unions-and-enums/exam/bytes
+          expect: "bytes: 04 03 02 01"
+      solution: |
+        cd /home/learner/lab/structs-unions-and-enums/exam/bytes
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        union word {
+            unsigned u;
+            unsigned char b[4];
+        };
+
+        int main(void) {
+            union word w = { .u = 0x01020304 };
+            printf("bytes: %02x %02x %02x %02x\n", w.b[0], w.b[1], w.b[2], w.b[3]);
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o prog
+        ./prog
+
+    - id: p-tagged-event
+      title: Read a tagged event
+      goal: |
+        A `struct event` is a tagged union: an `enum event_kind { EV_CLICK, EV_KEY,
+        EV_QUIT }` tag and an anonymous union with a `struct { int x, y; } click` and an
+        `int key`. In `~/lab/structs-unions-and-enums/exam/event`, finish `name` in
+        `event.c` so it returns `"click"` for `EV_CLICK`, `"key"` for `EV_KEY`, and
+        `"quit"` for `EV_QUIT`, chosen by the tag. The test builds one event of each
+        kind and checks the result.
+      hints:
+        - '`switch (e.kind)` with a `case` per constant, returning the matching string.'
+        - 'The tag alone names the kind; you need not read the union payload.'
+        - 'Leave off `default` so a forgotten case warns.'
+      folder: /home/learner/lab/structs-unions-and-enums/exam/event
+      setup: |
+        mkdir -p /home/learner/lab/structs-unions-and-enums/exam/event
+        cd /home/learner/lab/structs-unions-and-enums/exam/event
+        [ -f event.h ] || cat > event.h <<'H'
+        enum event_kind : unsigned char { EV_CLICK, EV_KEY, EV_QUIT };
+
+        struct event {
+            enum event_kind kind;
+            union {
+                struct { int x, y; } click;
+                int key;
+            };
+        };
+
+        const char *name(struct event e);
+        H
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "event.h"
+        int main(void) {
+            struct event e = { .kind = EV_QUIT };
+            printf("%s\n", name(e));
+            return 0;
+        }
+        M
+        [ -f event.c ] || cat > event.c <<'C'
+        #include "event.h"
+        const char *name(struct event e) {
+            (void)e;
+            return "?";        /* TODO: return "click", "key" or "quit" by the tag */
+        }
+        C
+      checks:
+        - name: name reads each event by its tag
+          run: |
+            cy-test /home/learner/lab/structs-unions-and-enums/exam/event <<'T'
+            #include <cy/assert.h>
+            #include "event.h"
+            CY_TEST(kinds) {
+                CY_ASSERT_STR(name((struct event){ .kind = EV_CLICK, .click = { 1, 2 } }), "click");
+                CY_ASSERT_STR(name((struct event){ .kind = EV_KEY,   .key = 65 }), "key");
+                CY_ASSERT_STR(name((struct event){ .kind = EV_QUIT }), "quit");
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/structs-unions-and-enums/exam/event
+        cat > event.c <<'C'
+        #include "event.h"
+        const char *name(struct event e) {
+            switch (e.kind) {
+                case EV_CLICK: return "click";
+                case EV_KEY:   return "key";
+                case EV_QUIT:  return "quit";
+            }
+            return "?";
+        }
+        C
+        cy-build .

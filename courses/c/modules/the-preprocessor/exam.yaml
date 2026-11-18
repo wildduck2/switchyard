@@ -1,0 +1,452 @@
+id: the-preprocessor-exam
+title: "[[the-preprocessor]] exam: The preprocessor"
+intro: |
+  Trace macro expansion and its traps, read # and ## and __VA_OPT__, branch with the
+  conditional directives, and build three small programs that parenthesize a macro,
+  embed a file, and log with an optional argument list.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-text-substitution
+    question: What does the preprocessor do with a macro?
+    options:
+      - text: 'Replaces the macro name with its replacement text, before the compiler runs.'
+        correct: true
+      - text: 'Evaluates the macro to a value and stores it in a variable.'
+        why: 'A macro is text substitution; no value is computed or stored by the preprocessor.'
+      - text: 'Calls it like a function at run time.'
+        why: 'Nothing is called; the text is pasted in before compilation.'
+      - text: 'Type-checks the macro against its arguments.'
+        why: 'The preprocessor knows nothing of types; it only substitutes text.'
+    explain: 'A macro is pure text substitution done by the preprocessor, before the compiler sees the code.'
+
+  - id: e-unparenthesized
+    question: 'With `#define SCALE(x) x * x`, what does `SCALE(2 + 3)` compute to?'
+    options:
+      - text: '11, because the text becomes `2 + 3 * 2 + 3`.'
+        correct: true
+      - text: '25, because the argument is squared.'
+        why: 'Without parentheses the text is `2 + 3 * 2 + 3`, and `*` binds first, giving 11.'
+      - text: '10, because `2 + 3` is 5 and doubled.'
+        why: 'The macro squares, not doubles, and pastes unparenthesized text.'
+      - text: 'It fails to compile.'
+        why: 'It compiles; it just means `2 + 3 * 2 + 3` = 11, not 25.'
+    explain: '`SCALE(2 + 3)` expands to `2 + 3 * 2 + 3`; precedence binds the `*` first, so the result is 11. `((x) * (x))` would give 25.'
+
+  - id: e-why-parenthesize
+    question: Why wrap both each parameter and the whole body of an expression macro in parentheses?
+    options:
+      - text: 'Inner parentheses protect each argument from surrounding operators; the outer pair protects the result from operators outside the macro.'
+        correct: true
+      - text: 'To make the macro evaluate its arguments only once.'
+        why: 'Parentheses do not change how many times an argument is evaluated; that is a separate hazard.'
+      - text: 'Because the compiler requires parentheses in every macro body.'
+        why: 'They are not required syntactically; they are needed for correct precedence.'
+      - text: 'To turn the macro into a real function.'
+        why: 'A macro stays text substitution; parentheses only fix precedence.'
+    explain: 'A macro pastes text, so parentheses are what keep precedence correct both inside the body and where the result is used.'
+
+  - id: e-double-eval
+    question: 'With `#define MAX(a, b) ((a) > (b) ? (a) : (b))`, why is `MAX(i++, 5)` a bug?'
+    options:
+      - text: '`i++` is pasted twice, so if the first operand wins it is evaluated a second time and `i` advances twice.'
+        correct: true
+      - text: 'The parentheses are missing, so precedence is wrong.'
+        why: 'The parentheses are present; the problem is the doubled argument, which parentheses cannot fix.'
+      - text: '`MAX` cannot take an expression as an argument.'
+        why: 'It can; the trouble is specifically the side effect in a doubled argument.'
+      - text: 'It does not compile.'
+        why: 'It compiles; it just evaluates `i++` more than once at run time.'
+    explain: 'Any argument a macro names twice is pasted twice, so a side effect like `i++` happens twice. Use a function when the body uses an argument more than once.'
+
+  - id: e-stringize-raw
+    question: '`#define TAG 7` and `#define S(x) #x`. What is `S(TAG)`?'
+    options:
+      - text: '`"TAG"`, because `#` stringizes the argument before it is expanded.'
+        correct: true
+      - text: '`"7"`, because `TAG` expands first.'
+        why: 'An argument next to `#` is not expanded; you need a second macro layer to get `"7"`.'
+      - text: '`7` as an integer.'
+        why: '`#` always yields a string literal, not a number.'
+      - text: 'It fails to compile.'
+        why: 'It is valid; it stringizes the token `TAG`.'
+    explain: '`#` acts on the raw argument, so `S(TAG)` is `"TAG"`. A second layer, `#define XS(x) S(x)`, would expand `TAG` to 7 first.'
+
+  - id: e-paste-token
+    question: 'With `#define J(a, b) a ## b`, what does `J(irq_, 7)` produce?'
+    options:
+      - text: 'The single token `irq_7`.'
+        correct: true
+      - text: 'Two tokens `irq_ 7`.'
+        why: '`##` joins its operands into one token; there is no space in the result.'
+      - text: 'The string `"irq_7"`.'
+        why: '`##` pastes tokens; it does not produce a string literal. That is `#`.'
+      - text: 'A compile error, because you cannot paste a digit.'
+        why: '`irq_7` is a valid identifier, so the paste is fine.'
+    explain: '`##` welds `irq_` and `7` into the one token `irq_7`. The result must be a single valid token.'
+
+  - id: e-paste-invalid
+    question: Why does `a ## b` fail when it is asked to paste `1` and `+`?
+    options:
+      - text: '`1+` is not a single valid preprocessing token, and `##` must form one.'
+        correct: true
+      - text: 'Because `+` is an operator and cannot appear in a macro.'
+        why: '`+` can appear in a macro body; the problem is pasting it onto a digit.'
+      - text: 'Because the arguments are different types.'
+        why: 'The preprocessor has no types; it is about forming a valid token.'
+      - text: 'It does not fail; it yields `1 + `.'
+        why: 'It is an error: `##` has to form one token, and `1+` is not one.'
+    explain: '`##` must produce a single valid token. `1+` is not one, so the preprocessor rejects the paste.'
+
+  - id: e-vaopt
+    question: 'With `#define LOG(fmt, ...) printf(fmt "\n" __VA_OPT__(,) __VA_ARGS__)`, what does `LOG("done")` expand to?'
+    options:
+      - text: '`printf("done" "\n" )`, with no comma, because `__VA_OPT__(,)` vanishes when there are no variadic arguments.'
+        correct: true
+      - text: '`printf("done" "\n", )`, keeping the comma.'
+        why: '`__VA_OPT__` emits its content only when variadic arguments are present; here there are none.'
+      - text: 'A compile error, because `...` requires at least one argument.'
+        why: 'A variadic macro may be called with zero variadic arguments; `__VA_OPT__` handles exactly that.'
+      - text: '`printf("done\n")` with the newline merged by the preprocessor.'
+        why: 'The adjacent literals merge at compile time, but the expansion keeps them written separately.'
+    explain: '`__VA_OPT__(,)` expands to nothing when the variadic part is empty, so `LOG("done")` has no trailing comma and compiles.'
+
+  - id: e-va-naive
+    question: 'Why does `#define LOG(fmt, ...) printf(fmt "\n", __VA_ARGS__)` fail for `LOG("ready")`?'
+    options:
+      - text: 'With no variadic arguments, the expansion ends `"\n", )`, a comma with nothing after it.'
+        correct: true
+      - text: 'Because `printf` needs at least two arguments.'
+        why: '`printf` is fine with one argument; the macro produced a dangling comma.'
+      - text: 'Because `fmt` cannot be a string literal.'
+        why: '`fmt` is a string literal here and that is fine; the trailing comma is the problem.'
+      - text: 'Because `__VA_ARGS__` is undefined.'
+        why: '`__VA_ARGS__` is defined (as empty); the unconditional comma before it is what breaks.'
+    explain: 'The hard-coded comma before `__VA_ARGS__` has nothing after it when no arguments are passed. `__VA_OPT__(,)` is the fix.'
+
+  - id: e-elifdef
+    question: What does C23's `#elifdef NAME` mean?
+    options:
+      - text: 'Else, if `NAME` is defined: the C23 short form of `#elif defined(NAME)`.'
+        correct: true
+      - text: 'Else, if `NAME` is non-zero.'
+        why: 'That is `#elif NAME`; `#elifdef` tests only whether the name is defined.'
+      - text: 'Define `NAME` in the else branch.'
+        why: 'It is a conditional test, not a definition.'
+      - text: 'End the conditional if `NAME` is defined.'
+        why: 'It is an else-if branch, not an `#endif`.'
+    explain: '`#elifdef NAME` is C23 shorthand for `#elif defined(NAME)`, an else-if branch taken when the name is defined.'
+
+  - id: e-undef-if
+    question: 'In `#if ENABLE_CACHE`, what happens if `ENABLE_CACHE` was never defined?'
+    options:
+      - text: 'The name is replaced by `0`, so the branch is false, with no error unless `-Wundef` is on.'
+        correct: true
+      - text: 'A compile error, because the macro is undefined.'
+        why: 'An undefined identifier in a `#if` is treated as 0, not an error, by default.'
+      - text: 'The branch is taken, because an undefined macro is truthy.'
+        why: 'An undefined name evaluates to 0, which is false.'
+      - text: 'The preprocessor asks for a definition.'
+        why: 'It silently substitutes 0; `-Wundef` is what makes it warn.'
+    explain: 'An identifier that is not a defined macro is replaced by 0 in a `#if`, so a typo silently takes the false branch. `-Wundef` warns about it.'
+
+  - id: e-has-include
+    question: What does `#if __has_include(<threads.h>)` test?
+    options:
+      - text: 'Whether that header could be included, yielding 1 if so and 0 if not.'
+        correct: true
+      - text: 'Whether `<threads.h>` has already been included in this file.'
+        why: 'It tests availability, not whether it was already pulled in.'
+      - text: 'Whether the program uses threads.'
+        why: 'It only checks that the header is findable, not how the program uses it.'
+      - text: 'Whether the compiler supports C23.'
+        why: 'That is `__STDC_VERSION__`; `__has_include` probes for a header.'
+    explain: '`__has_include` is 1 when the named header could be included and 0 otherwise, so you can branch before trying to use it.'
+
+  - id: e-include-double
+    question: Why can including a header twice in one translation unit break the build?
+    options:
+      - text: 'Its body is pasted twice, so a type definition or typedef in it is defined twice, which is a conflict.'
+        correct: true
+      - text: 'The compiler runs out of memory from the second copy.'
+        why: 'The problem is a redefinition, not memory; an include guard, not more memory, fixes it.'
+      - text: 'The linker sees two object files.'
+        why: 'This happens within one translation unit, before linking; it is a redefinition in the same file.'
+      - text: 'It never breaks; duplicate includes are always ignored.'
+        why: 'They are ignored only if the header has an include guard; without one the text repeats.'
+    explain: 'A second include pastes the header text again, redefining its types. An include guard makes the body expand at most once.'
+
+  - id: e-guard
+    question: How does an `#ifndef GUARD` / `#define GUARD` / `#endif` include guard work?
+    options:
+      - text: 'The first include defines `GUARD` and compiles the body; later includes see `GUARD` defined and skip the body.'
+        correct: true
+      - text: 'It tells the linker to drop duplicate symbols.'
+        why: 'It acts in the preprocessor, before linking, by skipping the repeated text.'
+      - text: 'It makes the header include itself only once across the whole program.'
+        why: 'A guard is per translation unit; each `.c` that includes it compiles the body once.'
+      - text: 'It compresses the header so the duplicate is free.'
+        why: 'Nothing is compressed; the second include simply expands to nothing.'
+    explain: 'The guard macro is defined on the first pass, so the `#ifndef` drops the body on every later include in the same translation unit.'
+
+  - id: e-header-contents
+    question: Which belongs in a header shared by several .c files?
+    options:
+      - text: 'A function declaration like `int next_id(void);`.'
+        correct: true
+      - text: 'A global variable definition like `int counter = 0;`.'
+        why: 'That defines the variable in every includer; put it in one .c with an `extern` declaration in the header.'
+      - text: 'A non-inline function body.'
+        why: 'A definition in a header is compiled into every includer, and the linker sees duplicate symbols.'
+      - text: 'The program''s `main` function.'
+        why: '`main` is one definition for the whole program; a header would duplicate it.'
+    explain: 'Headers hold declarations, type definitions and macros, which are safe to repeat. Definitions with external linkage go in exactly one .c.'
+
+  - id: e-xmacro
+    question: In an X-macro, you add one entry to the shared list and rebuild. What happens to the tables generated from it?
+    options:
+      - text: 'Every table that expands the list regenerates with a matching entry.'
+        correct: true
+      - text: 'Only the first table updates; the others must be edited by hand.'
+        why: 'Each table is produced by expanding the one list, so all of them update together.'
+      - text: 'Nothing, until you also edit each table.'
+        why: 'There are no hand-written tables to edit; they are all generated from the list.'
+      - text: 'The build fails because the list changed.'
+        why: 'Changing the list is the intended way to update; it does not break the build.'
+    explain: 'An X-macro is one list expanded in several places, so a single edit updates every generated table, which is the point.'
+
+  - id: e-xmacro-undef
+    question: Why must an X-macro `#undef X` after each expansion of the list?
+    options:
+      - text: 'So the next place can `#define X` with a different meaning, and so `X` does not leak out to collide elsewhere.'
+        correct: true
+      - text: 'Because `X` must be exactly one character long.'
+        why: 'The name is a convention, not a rule; the reason to undefine it is to redefine it cleanly.'
+      - text: 'Because the list can be expanded only once per program.'
+        why: 'It can be expanded many times; each expansion redefines `X` first.'
+      - text: 'It is optional and only silences a warning.'
+        why: 'Skipping it does warn, but the real reason is to reuse `X` with a new meaning and avoid collisions.'
+    explain: 'Each table defines `X` to mean its own shape, so `X` must be undefined after each list expansion to be redefined for the next and to avoid leaking.'
+
+  - id: e-generic-type
+    question: 'With `#define k(x) _Generic((x), int: "i", double: "d", default: "?")`, what is `k(2.5f)` where `2.5f` is a float?'
+    options:
+      - text: '`"?"`, because `float` matches no listed type and falls to `default`.'
+        correct: true
+      - text: '`"d"`, because `float` promotes to `double`.'
+        why: '`_Generic` matches the exact type with no promotion; `float` is not `double`.'
+      - text: '`"i"`, the first association.'
+        why: 'There is no fallthrough to the first arm; an unmatched type goes to `default`.'
+      - text: 'A compile error.'
+        why: 'A `default` arm is present, so an unmatched type is well defined.'
+    explain: '`_Generic` selects by exact type. `float` matches neither `int` nor `double`, so `k(2.5f)` is the `default`, `"?"`.'
+
+  - id: e-embed-size
+    question: 'A file `key.bin` holds 4 bytes. After `static const unsigned char k[] = {` then `#embed "key.bin"` then `};`, what is `sizeof k`?'
+    options:
+      - text: '4, one `unsigned char` element per byte of the file.'
+        correct: true
+      - text: '5, because a terminating NUL is appended.'
+        why: '`#embed` is not a string literal; it adds no NUL.'
+      - text: '1, the whole file as one element.'
+        why: 'Each byte becomes its own element.'
+      - text: 'It depends on the byte values.'
+        why: 'The count is the byte count; only the values depend on contents.'
+    explain: '`#embed` expands to one integer per byte, so a 4-byte file gives an array of 4 elements. Nothing is added.'
+
+  - id: e-cmd-preprocess
+    kind: command
+    question: 'Run only the preprocessor on `main.c` and print the result to the terminal.'
+    accept:
+      - gcc -E main.c
+    pattern: '^(gcc|cc|clang) -E main\.c$'
+    explain: '`-E` stops after the preprocessor and writes the expanded source to standard output.'
+
+  - id: e-cmd-define
+    kind: command
+    question: 'Compile `main.c` into `prog` with gcc, C23, defining the macro `DEBUG` from the command line.'
+    accept:
+      - gcc -std=c23 -DDEBUG main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -DDEBUG (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-DDEBUG` defines `DEBUG` as 1 for the build, as if the source had `#define DEBUG 1`.'
+
+  - id: e-cmd-define-value
+    kind: command
+    question: 'Compile `main.c` into `prog` with gcc, C23, defining `MAX_CONN` to `64` from the command line.'
+    accept:
+      - gcc -std=c23 -DMAX_CONN=64 main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -DMAX_CONN=64 (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-DNAME=value` defines the macro with that value, here `MAX_CONN` as `64`.'
+
+  - id: e-cmd-wundef
+    kind: command
+    question: 'Compile `main.c` into `prog` with gcc, C23, `-Wall -Wextra`, and the warning that flags an undefined macro used in `#if`.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra -Wundef main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Wall -Wextra -Wundef (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-Wundef` warns when a `#if` evaluates an identifier that is not a defined macro, which is otherwise silently 0.'
+
+  - id: e-cmd-dumpmacros
+    kind: command
+    question: 'Print every macro the preprocessor has defined for `main.c` (preprocess only, dump macro definitions).'
+    accept:
+      - gcc -dM -E main.c
+    pattern: '^(gcc|cc|clang) -dM -E main\.c$'
+    explain: '`-dM -E` runs the preprocessor and prints a `#define` for every macro in effect, including the built-in ones.'
+
+  - id: e-cmd-preprocess-file
+    kind: command
+    question: 'Preprocess `main.c` with gcc and write the expanded output to the file `main.i`.'
+    accept:
+      - gcc -E main.c -o main.i
+    pattern: '^(gcc|cc|clang) -E (main\.c -o main\.i|-o main\.i main\.c)$'
+    explain: '`-E` preprocesses and `-o main.i` sends the result to a file instead of the terminal.'
+
+practical:
+  intro: |
+    Three small programs about the preprocessor. Each folder starts from a visibly wrong or
+    incomplete version: a macro that drops its parentheses, a size that is hard-coded instead
+    of embedded, and a log macro that cannot take a bare message.
+  tasks:
+    - id: p-parenthesize
+      title: Parenthesize a macro so it survives its context
+      goal: |
+        `~/lab/the-preprocessor/exam/square/square.h` defines `SQUARE(x)` without
+        parentheses, so it breaks on a sum argument and inside a larger expression. Fix the
+        macro so `SQUARE(2 + 3)` is 25 and `100 / SQUARE(2)` is 25, by parenthesizing each
+        use of the parameter and the whole body.
+      hints:
+        - 'Write the body as `((x) * (x))`: the argument in its own parentheses, the result in another pair.'
+        - 'The inner parentheses fix `SQUARE(2 + 3)`; the outer pair fixes `100 / SQUARE(2)`.'
+        - 'Change only `square.h`.'
+      folder: /home/learner/lab/the-preprocessor/exam/square
+      setup: |
+        mkdir -p /home/learner/lab/the-preprocessor/exam/square
+        cd /home/learner/lab/the-preprocessor/exam/square
+        [ -f square.h ] || cat > square.h <<'H'
+        #define SQUARE(x) x * x
+        H
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "square.h"
+        int main(void) {
+            printf("%d\n", SQUARE(2 + 3));
+            return 0;
+        }
+        M
+      checks:
+        - name: SQUARE survives an additive argument and a surrounding divide
+          run: |
+            cy-test /home/learner/lab/the-preprocessor/exam/square <<'T'
+            #include <cy/assert.h>
+            #include "square.h"
+            CY_TEST(sq) {
+                CY_ASSERT_EQ(SQUARE(2 + 3), 25);
+                CY_ASSERT_EQ(100 / SQUARE(2), 25);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/the-preprocessor/exam/square
+        cat > square.h <<'H'
+        #define SQUARE(x) ((x) * (x))
+        H
+        cy-build .
+
+    - id: p-embed
+      title: Embed a file's bytes into the program
+      goal: |
+        In `~/lab/the-preprocessor/exam/motd`, `motd.txt` holds a short message. Write
+        `main.c` so it embeds `motd.txt` into a `static const unsigned char` array with
+        `#embed` and prints the array's size, so the size comes from the file and is not
+        hard-coded. The starter prints `motd is 0 bytes`; it must print exactly:
+
+        ```
+        motd is 5 bytes
+        ```
+      hints:
+        - 'Initialize the array with `#embed "motd.txt"` on its own line between the braces.'
+        - '`sizeof array` is the number of bytes, since each element is one `unsigned char`.'
+        - '`motd.txt` is `halt` plus a newline, which is 5 bytes.'
+      folder: /home/learner/lab/the-preprocessor/exam/motd
+      setup: |
+        mkdir -p /home/learner/lab/the-preprocessor/exam/motd
+        cd /home/learner/lab/the-preprocessor/exam/motd
+        [ -f motd.txt ] || printf 'halt\n' > motd.txt
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+
+        int main(void) {
+            printf("motd is 0 bytes\n");
+            return 0;
+        }
+        M
+      checks:
+        - name: the size is read from the embedded file, not hard-coded
+          run: cy-run /home/learner/lab/the-preprocessor/exam/motd
+          expect: "motd is 5 bytes"
+      solution: |
+        cd /home/learner/lab/the-preprocessor/exam/motd
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        static const unsigned char motd[] = {
+        #embed "motd.txt"
+        };
+
+        int main(void) {
+            printf("motd is %zu bytes\n", sizeof motd);
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o prog
+        ./prog
+
+    - id: p-trace
+      title: A trace macro with an optional argument list
+      goal: |
+        In `~/lab/the-preprocessor/exam/trace`, finish `trace.h` so the macro `TRACE` works
+        both with format arguments and without any. The starter writes an unconditional comma
+        before `__VA_ARGS__`, so `TRACE("giving up")` fails to compile. Use `__VA_OPT__` so
+        the comma appears only when arguments follow. `main.c` calls it both ways and must
+        print exactly:
+
+        ```
+        trace: retry 2 of 5
+        trace: giving up
+        ```
+      hints:
+        - 'Put the separator inside `__VA_OPT__`: `fmt "\n" __VA_OPT__(,) __VA_ARGS__`.'
+        - '`__VA_OPT__(,)` expands to a comma only when the variadic part is non-empty.'
+        - 'Change only `trace.h`.'
+      folder: /home/learner/lab/the-preprocessor/exam/trace
+      setup: |
+        mkdir -p /home/learner/lab/the-preprocessor/exam/trace
+        cd /home/learner/lab/the-preprocessor/exam/trace
+        [ -f trace.h ] || cat > trace.h <<'H'
+        #include <stdio.h>
+        #define TRACE(fmt, ...) printf("trace: " fmt "\n", __VA_ARGS__)
+        H
+        [ -f main.c ] || cat > main.c <<'M'
+        #include "trace.h"
+        int main(void) {
+            TRACE("retry %d of %d", 2, 5);
+            TRACE("giving up");
+            return 0;
+        }
+        M
+      checks:
+        - name: the macro compiles and prints both the formatted and the bare line
+          run: cy-run /home/learner/lab/the-preprocessor/exam/trace
+          expect: |-
+            trace: retry 2 of 5
+            trace: giving up
+      solution: |
+        cd /home/learner/lab/the-preprocessor/exam/trace
+        cat > trace.h <<'H'
+        #include <stdio.h>
+        #define TRACE(fmt, ...) printf("trace: " fmt "\n" __VA_OPT__(,) __VA_ARGS__)
+        H
+        cy-run /home/learner/lab/the-preprocessor/exam/trace

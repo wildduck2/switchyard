@@ -1,0 +1,63 @@
+name: c
+title: C
+description: >-
+  The C toolchain the course uses: GCC and Clang (C23), lld and the LLVM tools, clang-tidy,
+  clang-format and clangd, GDB and LLDB, valgrind, strace and ltrace, Make, CMake, Ninja, AFL++ and
+  cppcheck, QEMU for user-mode and for a RISC-V machine, the grading helpers, and (on arm64) the
+  x86-64 cross toolchain so the assembly lessons are the same on every host. About 2.5 GB on disk.
+install: |
+  echo "Installing the C compilers, debuggers, sanitizers and tools the course uses"
+  # the toolchain and tools, all from Ubuntu's pinned snapshot, so a rebuild gets the same versions
+  packages install gcc g++ clang lld llvm clang-tools clang-format clang-tidy clangd \
+    gdb lldb valgrind strace ltrace make cmake ninja-build pkg-config bear cppcheck \
+    libc6-dev musl-tools tmux less
+  # the library and POSIX manual pages, so `man 3 printf` and `man 2 open` work as the lessons show
+  packages install manpages-dev manpages-posix-dev
+  # libcrypt's header and pkg-config file, the deterministic example the build-systems module links
+  # with pkg-config (it is not pulled in on its own since the add-on avoids build-essential)
+  packages install libcrypt-dev
+  # the fuzzers, the two tools the server and database projects are graded with, binutils for ELF,
+  # and liburing for the io_uring lesson
+  packages install afl++ sqlite3 redis-tools binutils liburing-dev
+  # clang's compiler-rt, matching the installed clang, for libFuzzer and clang's own sanitizer
+  # runtimes (libclang_rt.fuzzer.a and friends). The version is clang's major version, not pinned by
+  # hand, so a snapshot bump moves both together
+  cv=$(clang --version | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -1)
+  [ -n "$cv" ] && packages install "libclang-rt-$cv-dev"
+  # QEMU: user-mode to run x86-64 and other binaries, and a RISC-V machine for the kernel project
+  packages install qemu-user qemu-user-binfmt qemu-system-riscv
+  # on arm64 the assembly and compiler projects target x86-64, so the course output is the same on
+  # every host: the cross compiler, its libc, and gdb-multiarch to debug the result under QEMU. On an
+  # x86-64 node these are native and nothing cross is needed
+  case $(uname -m) in
+    aarch64)
+      packages install gcc-x86-64-linux-gnu g++-x86-64-linux-gnu binutils-x86-64-linux-gnu \
+        libc6-dev-amd64-cross gdb-multiarch ;;
+  esac
+  # the grading helpers and assert.h come from files/; make them runnable
+  chmod 755 /usr/local/bin/cy-* /usr/local/lib/cy/common.sh 2>/dev/null || true
+  install -d -o learner -g learner /var/cache/cy-grade
+  echo "The C toolchain is ready"
+remove: |
+  set -- gcc g++ clang lld llvm clang-tools clang-format clang-tidy clangd \
+    gdb lldb valgrind strace ltrace make cmake ninja-build pkg-config bear cppcheck \
+    libc6-dev musl-tools tmux less manpages-dev manpages-posix-dev libcrypt-dev afl++ sqlite3 redis-tools binutils liburing-dev \
+    qemu-user qemu-user-binfmt qemu-system-riscv
+  cv=$(clang --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -1)
+  [ -z "$cv" ] || set -- "$@" "libclang-rt-$cv-dev"
+  case $(uname -m) in
+    aarch64) set -- "$@" gcc-x86-64-linux-gnu g++-x86-64-linux-gnu binutils-x86-64-linux-gnu \
+      libc6-dev-amd64-cross gdb-multiarch ;;
+  esac
+  packages remove "$@"
+  rm -rf /var/cache/cy-grade
+files: files/
+ready: { run: "cc --version | head -1; clang --version | head -1", timeout: 180 }
+reset: |
+  # what the graders built, and any program a lesson left running in the node
+  find /var/cache/cy-grade -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+  # kill the learner's leftover long-running lab processes by name, never by the reset's own text
+  for p in qemu-system-riscv64 qemu-x86_64 afl-fuzz; do pkill -u learner -x "$p" 2>/dev/null; done
+  # tmux sessions a cy-tty check may have left (its own are cytty_*, but a learner may start others)
+  runuser -u learner -- tmux kill-server 2>/dev/null || true
+memory: 3072

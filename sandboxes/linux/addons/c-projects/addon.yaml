@@ -1,0 +1,21 @@
+name: c-projects
+title: C project checkpoints
+description: >-
+  The reference checkpoints for the course's projects, one folder per lesson state under
+  /opt/c-course. A project lesson copies the state the previous lesson leaves into the learner's lab
+  folder only when it is not already there, so the learner's own work is never overwritten. Small,
+  and grows as the project modules land.
+install: |
+  # the checkpoints come from files/ already; keep them readable and owned by root so a reset never
+  # has to restore them and the learner cannot change the reference
+  if [ -d /opt/c-course ]; then
+    chown -R root:root /opt/c-course
+    chmod -R a+rX /opt/c-course
+    echo "The project checkpoints are in place under /opt/c-course"
+  else
+    echo "No project checkpoints shipped yet"
+  fi
+remove: |
+  rm -rf /opt/c-course
+files: files/
+ready: { run: "test -d /opt/c-course && echo ready", timeout: 30 }

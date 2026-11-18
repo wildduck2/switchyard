@@ -1,0 +1,853 @@
+id: project-allocator-exam
+title: "[[project-allocator]] exam: Project: a memory allocator"
+intro: |
+  The practical part extends the allocator you built: report a block's usable size, and make realloc
+  shrink a block in place instead of keeping the whole thing.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-mmap-reserve
+    question: "Why does the allocator reserve one large region with `mmap` up front and carve allocations out of it, rather than calling `mmap` per allocation?"
+    options:
+      - text: One reserved region gives a contiguous heap to manage with headers and free lists, and anonymous pages only cost memory when first written.
+        correct: true
+      - text: "`mmap` can only be called once per process."
+      - text: Per-allocation mmap would return unaligned memory.
+      - text: A single region avoids ever having to call the kernel again.
+    explain: A contiguous reservation lets the allocator place headers, walk blocks and coalesce; with MAP_NORESERVE and demand paging it costs almost nothing until used.
+  - id: e-bump-nofree
+    question: "A pure bump allocator hands out `a` then `b`, and the program frees `a`. Why can the bump allocator not reuse `a`'s bytes?"
+    options:
+      - text: It tracks only the top of the region, so a hole in the middle cannot be recorded.
+        correct: true
+      - text: Freeing `a` also frees `b`, so there is nothing to reuse.
+      - text: The bytes are returned to the kernel immediately.
+      - text: It can, on the very next allocation.
+    explain: With only a bump pointer there is no per-block bookkeeping, so a freed block in the middle is lost until the whole region is released.
+  - id: e-implicit-step
+    question: "In the implicit free list, the next block after `b` is found at which address?"
+    options:
+      - text: "`b + bsize(b)`, because the header's size says how far the block extends."
+        correct: true
+      - text: "`b + 16`, a fixed header's width."
+      - text: Wherever a next pointer in the header points.
+      - text: The next 16-aligned address holding a nonzero word.
+    explain: "The links in an implicit list are the sizes: adding the current block's size to its address lands on the next header."
+  - id: e-inuse-mask
+    question: "A block's true size is 48 and it is in use, so its header word is `48 | 1`. Code reads the size as `*(size_t *)b` without masking. What goes wrong?"
+    options:
+      - text: It reads 49, so stepping by it lands one byte into the next block and the following header read is misaligned.
+        correct: true
+      - text: It reads 48; the compiler strips the flag.
+      - text: It reads 0, because the flag clears the size.
+      - text: Nothing; the flag is in a separate byte.
+    explain: The size and the in-use bit share one word. Without `& ~(ALIGN - 1)` the value is 49, the walk desyncs, and the next size_t read is misaligned, which UBSan reports.
+  - id: e-footer-why
+    question: "Why does coalescing require a footer (a boundary tag) on every block?"
+    options:
+      - text: So a freed block can read the previous block's size from the footer just below its header and merge backward in O(1).
+        correct: true
+      - text: To detect heap corruption by comparing header and footer.
+      - text: To store the block's payload length separately from its capacity.
+      - text: So the allocator can store a next pointer at the end of each block.
+    explain: Merging forward needs only the next header; merging backward needs the previous block's size, and its footer sits immediately before the current header.
+  - id: e-coalesce-count
+    question: "Blocks lie in order A, B, C; A and C are free and B is in use. The program frees B. How many free blocks span A..C afterward?"
+    options:
+      - text: One, because B merges with both free neighbours.
+        correct: true
+      - text: Three, because freeing B merges nothing.
+      - text: Two, because B merges with only one side.
+      - text: Two, because A and C were already merged.
+    explain: Two-sided coalescing joins B with the free A before it and the free C after it, collapsing the three into one block.
+  - id: e-explicit-links
+    question: "An explicit free list stores each free block's next and prev pointers where?"
+    options:
+      - text: In the free block's own payload, which is idle while the block is free.
+        correct: true
+      - text: In a separate array indexed by block number.
+      - text: In the block header, which is widened to hold them.
+      - text: In a global map from address to links.
+    explain: The links are intrusive, living in the unused payload, which is why the minimum block size must be large enough to hold two pointers.
+  - id: e-min-size
+    question: "Why is the minimum block size 48 bytes in the explicit-list allocator?"
+    options:
+      - text: A free block must hold a 16-byte header, two 8-byte links and an 8-byte footer, which rounds to 48.
+        correct: true
+      - text: 48 is the cache line size.
+      - text: The kernel allocates memory in 48-byte units.
+      - text: It is an arbitrary round number with no meaning.
+    explain: The links live in the payload, so the payload must fit two pointers; header plus two links plus footer is 40, rounded up to the 16-byte alignment is 48.
+  - id: e-segregated-up
+    question: "A request's size falls in class 3, which is empty. Why is the first block found in class 4 guaranteed to fit?"
+    options:
+      - text: Every block in class 4 is at least class 4's lower bound, which exceeds class 3's range.
+        correct: true
+      - text: Class 4 blocks are exactly double the request.
+      - text: Class 4 is kept sorted, so its head is smallest.
+      - text: It is not guaranteed; the block must be split first.
+    explain: Size classes have rising lower bounds, so any block in a higher class already exceeds the request; searching upward always yields one big enough.
+  - id: e-realloc-inplace
+    question: "When can `my_realloc(p, bigger)` return the same pointer `p`?"
+    options:
+      - text: When the block right after p's is free and the two together are at least the new size.
+        correct: true
+      - text: Whenever the new size is larger than the old.
+      - text: Only when shrinking.
+      - text: Never; realloc always moves.
+    explain: If a free following block supplies the extra room, realloc absorbs it and returns the same pointer; otherwise it allocates, copies and frees.
+  - id: e-align-why
+    question: "Why must every returned block be aligned to `alignof(max_align_t)` (16 bytes here)?"
+    options:
+      - text: The caller may store any type, so the block must meet the strictest alignment any type needs.
+        correct: true
+      - text: Because 16 bytes is the cache line size.
+      - text: Only so the in-use bit has room in the header.
+      - text: Only blocks over 16 bytes need alignment.
+    explain: A general allocator does not know the stored type, so it must satisfy the widest scalar alignment, or a stored type performs a misaligned, undefined access.
+  - id: e-big-mmap
+    question: "Why serve a request above the threshold from its own `mmap` rather than the shared heap?"
+    options:
+      - text: It avoids growing and fragmenting the small heap, and its pages can be returned to the kernel on free with munmap.
+        correct: true
+      - text: mmap is faster for every request size.
+      - text: The heap cannot hold a block larger than one page.
+      - text: Big blocks do not need alignment.
+    explain: A large block in the shared heap both grows it and leaves a fragmenting hole; its own mapping sidesteps both and is released on free.
+  - id: e-is-big
+    question: "How does `my_free` tell a big mmap block from a small heap block?"
+    options:
+      - text: By testing whether the address falls outside the reserved heap region, since a separate mapping always does.
+        correct: true
+      - text: By a flag the caller passes to free.
+      - text: By looking the pointer up in a list of big blocks.
+      - text: Big blocks are always at higher addresses.
+    explain: The small heap is one contiguous region; a separate mapping lands outside it, so an address range test distinguishes the two exactly.
+  - id: e-arena-contention
+    question: "What does giving each thread its own arena solve that a single global lock does not?"
+    options:
+      - text: It removes the contention where threads allocating at once queue through one lock, letting threads on different arenas run in parallel.
+        correct: true
+      - text: It makes a previously incorrect allocator correct.
+      - text: It removes all locking.
+      - text: It avoids a system call on each allocation.
+    explain: One lock serializes all allocation; per-arena locks mean threads on different arenas never wait on each other, so allocation scales with cores.
+  - id: e-free-owner
+    question: "Thread B (arena 2) frees a block thread A allocated on arena 1. Which arena does it return to?"
+    options:
+      - text: Arena 1, found by the arena whose address range contains the block.
+        correct: true
+      - text: Arena 2, the freeing thread's arena.
+      - text: Either; free lists are shared.
+      - text: Neither; it is unmapped.
+    explain: A block's metadata and neighbours live in its owning arena, found by address; freeing it elsewhere would corrupt both arenas.
+  - id: e-preload-interpose
+    question: "Why does defining `malloc` in an LD_PRELOAD library make an unmodified `python3` use it?"
+    options:
+      - text: The loader binds each symbol to the first library that defines it, and LD_PRELOAD is searched first.
+        correct: true
+      - text: python checks LD_PRELOAD and calls the allocator specially.
+      - text: LD_PRELOAD recompiles python.
+      - text: The library patches python's code at run time.
+    explain: Symbol interposition resolves `malloc` to the preloaded definition, so every call binds to yours at load time with no change to the program.
+  - id: e-preload-norecurse
+    question: "Why can this allocator safely become the system `malloc` under LD_PRELOAD when an allocator built on `malloc` could not?"
+    options:
+      - text: It gets memory from mmap directly, so as `malloc` it never calls the function it replaces.
+        correct: true
+      - text: Because it is single-threaded.
+      - text: Because LD_PRELOAD disables the C library's malloc.
+      - text: Because calloc zeroes memory.
+    explain: An allocator that called malloc would recurse forever once interposed; this one asks the kernel for pages, so it stands on its own.
+  - id: e-measure-time
+    question: "Why does the measuring lesson compare instruction counts rather than wall-clock time?"
+    options:
+      - text: Instruction count is deterministic for a given program and input, so a change between versions is real; wall time is noisy.
+        correct: true
+      - text: Instruction count is always exactly proportional to time.
+      - text: Wall time cannot be measured in the sandbox.
+      - text: Instruction count includes kernel time and wall time does not.
+    explain: Wall time varies with load and frequency scaling, so it cannot attribute a change to your code; instruction count depends only on code and input.
+  - id: e-fragmentation
+    question: "A workload reports `heap=1179648 free=588080`. What is the roughly 50% fragmentation?"
+    options:
+      - text: About half the memory held from the kernel sits in free blocks, not in use though still held.
+        correct: true
+      - text: Half of all allocations failed.
+      - text: The allocator used half the memory it needed.
+      - text: Half the blocks are corrupted.
+    explain: "Fragmentation here is free bytes over heap bytes: the share of claimed memory that is free but scattered between live blocks."
+  - id: e-build-so
+    kind: command
+    question: "Compile `alloc.c` and `preload.c` into a position-independent shared object `liballoc.so`, in C23, linked with pthreads."
+    accept:
+      - "gcc -std=c23 -fPIC -shared -pthread alloc.c preload.c -o liballoc.so"
+      - "cc -std=c23 -fPIC -shared -pthread alloc.c preload.c -o liballoc.so"
+    pattern: '^(gcc|cc|clang) -std=c23 -fPIC -shared -pthread alloc\.c preload\.c -o liballoc\.so$'
+    explain: "`-fPIC` makes position-independent code, `-shared` builds the shared object, and `-pthread` links the thread support the arenas use."
+  - id: e-preload-run
+    kind: command
+    question: "Run `./prog` with `liballoc.so` interposed ahead of the C library as its allocator."
+    accept:
+      - "LD_PRELOAD=./liballoc.so ./prog"
+    pattern: '^LD_PRELOAD=\./liballoc\.so \./prog$'
+    explain: LD_PRELOAD names a library the loader loads first, so its `malloc` and friends interpose on every call the program makes.
+  - id: e-count
+    kind: command
+    question: "Count the instructions for one run of the project in the current directory, using the course's deterministic counter."
+    accept:
+      - "cy-count ."
+    pattern: '^cy-count \.$'
+    explain: "`cy-count` runs the program under Cachegrind and prints the instruction count, which is reproducible and so comparable between versions."
+  - id: e-nm-malloc
+    kind: command
+    question: "List the dynamic symbols that `liballoc.so` defines, to confirm it exports `malloc`."
+    accept:
+      - "nm -D liballoc.so"
+      - "nm --dynamic liballoc.so"
+    pattern: '^nm (-D|--dynamic) liballoc\.so$'
+    explain: "`nm -D` shows the dynamic symbol table, where the interposing `malloc`, `free`, `calloc` and `realloc` appear."
+  - id: e-valgrind
+    kind: command
+    question: "Run `./prog` under valgrind with a full leak check."
+    accept:
+      - "valgrind --leak-check=full ./prog"
+    pattern: '^valgrind --leak-check=full \./prog$'
+    explain: "`--leak-check=full` reports each leak with the stack that allocated it, confirming big blocks are unmapped and the heap is accounted for."
+
+practical:
+  intro: |
+    Each task extends the finished allocator in `~/lab/project-allocator/exam/alloc`. The header
+    already declares the new function; implement it in `alloc.c` so the hidden test passes.
+  tasks:
+    - id: p-usable-size
+      title: Report a block's usable size
+      goal: |
+        The header declares `size_t my_usable_size(void *ptr)`, and `alloc.c` has it as a stub
+        returning 0. Implement it: for a small heap block return `bsize(b) - HDR - FTR`; for a big
+        mmap block (one with no owning arena) return its total size minus `HDR`; for a null pointer
+        return 0. The result is the number of bytes the caller may safely use, at least the size
+        requested.
+      hints:
+        - "`from_payload(ptr)` gives the block; `owner(b)` is null for a big mmap block."
+        - "A small block's usable bytes are its total size less the header and footer."
+        - "A big block's header holds `total | INUSE`; mask the flag and subtract `HDR`."
+      folder: /home/learner/lab/project-allocator/exam/alloc
+      setup: |
+        @include shared/exam.sh
+        prepare_exam
+      checks:
+        - name: usable size is at least the request, for small and big blocks
+          run: |
+            cy-test /home/learner/lab/project-allocator/exam/alloc <<'T'
+            #include <cy/assert.h>
+            #include <string.h>
+            #include "alloc.h"
+            CY_TEST(usable_reports_room) {
+                char *p = my_malloc(100);
+                size_t u = my_usable_size(p);
+                CY_ASSERT(u >= 100);
+                memset(p, 0xAB, u);                 /* every usable byte is writable */
+                char *big = my_malloc(1 << 20);
+                CY_ASSERT(my_usable_size(big) >= (1u << 20));
+                CY_ASSERT_EQ(my_usable_size(NULL), 0);
+                my_free(p); my_free(big);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/project-allocator/exam/alloc
+        cat > alloc.c <<'C'
+        #define _DEFAULT_SOURCE
+        #include <pthread.h>
+        #include <stdint.h>
+        #include <string.h>
+        #include <sys/mman.h>
+        #include "alloc.h"
+
+        /* Stage 8: per-thread arenas. A single global lock would serialise every thread through one
+         * allocator. Instead there are several arenas, each a complete heap with its own free lists and
+         * its own lock, and each thread is assigned one. Two threads on different arenas never wait on
+         * each other. A block is freed back to the arena whose region contains its address. */
+
+        #define ALIGN 16u
+        #define HDR   16u
+        #define FTR   8u
+        #define INUSE 1u
+        #define MIN   48u
+        #define CHUNK (64u * 1024u)
+        #define RESERVE ((size_t)64 * 1024 * 1024)   /* per arena */
+        #define BIG   (128u * 1024u)
+        #define CLASSES 12
+        #define NARENAS 4
+
+        typedef struct {
+            unsigned char  *base, *end, *cap;
+            unsigned char  *bins[CLASSES];
+            size_t          managed, freeb;
+            pthread_mutex_t lock;
+        } arena_t;
+
+        static arena_t arenas[NARENAS] = {
+            { .lock = PTHREAD_MUTEX_INITIALIZER }, { .lock = PTHREAD_MUTEX_INITIALIZER },
+            { .lock = PTHREAD_MUTEX_INITIALIZER }, { .lock = PTHREAD_MUTEX_INITIALIZER },
+        };
+        static pthread_mutex_t assign_lock = PTHREAD_MUTEX_INITIALIZER;
+        static pthread_mutex_t big_lock = PTHREAD_MUTEX_INITIALIZER;
+        static unsigned assign_next;
+        static size_t mmap_total;
+        static thread_local arena_t *cur;
+
+        static size_t roundup(size_t n, size_t a) { return (n + a - 1) & ~(a - 1); }
+
+        static size_t bsize(unsigned char *b) { return *(size_t *)b & ~(size_t)(ALIGN - 1); }
+        static int    inuse(unsigned char *b) { return (int)(*(size_t *)b & INUSE); }
+        static void   bset(unsigned char *b, size_t size, int used) {
+            size_t tag = size | (used ? INUSE : 0);
+            *(size_t *)b = tag;
+            *(size_t *)(b + size - FTR) = tag;
+        }
+        static unsigned char *payload(unsigned char *b) { return b + HDR; }
+        static unsigned char *from_payload(void *p) { return (unsigned char *)p - HDR; }
+        static unsigned char **lnext(unsigned char *b) { return (unsigned char **)(b + HDR); }
+        static unsigned char **lprev(unsigned char *b) { return (unsigned char **)(b + HDR + sizeof(void *)); }
+
+        static int size_class(size_t size) {
+            int c = 0; size_t limit = MIN;
+            while (c < CLASSES - 1 && size > limit) { limit <<= 1; c++; }
+            return c;
+        }
+        static void bin_insert(arena_t *a, unsigned char *b) {
+            int c = size_class(bsize(b));
+            *lprev(b) = NULL;
+            *lnext(b) = a->bins[c];
+            if (a->bins[c]) *lprev(a->bins[c]) = b;
+            a->bins[c] = b;
+        }
+        static void bin_remove(arena_t *a, unsigned char *b) {
+            int c = size_class(bsize(b));
+            unsigned char *p = *lprev(b), *n = *lnext(b);
+            if (p) *lnext(p) = n; else a->bins[c] = n;
+            if (n) *lprev(n) = p;
+        }
+
+        static int arena_start(arena_t *a) {
+            if (a->base) return 1;
+            void *r = mmap(NULL, RESERVE, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+            if (r == MAP_FAILED) return 0;
+            a->base = a->end = r;
+            a->cap = a->base + RESERVE;
+            return 1;
+        }
+        static unsigned char *heap_extend(arena_t *a, size_t need) {
+            size_t grow = roundup(need < CHUNK ? CHUNK : need, ALIGN);
+            if (a->end + grow > a->cap) return NULL;
+            unsigned char *b = a->end;
+            a->end += grow;
+            a->managed += grow;
+            a->freeb += grow;
+            bset(b, grow, 0);
+            return b;
+        }
+        static unsigned char *coalesce(arena_t *a, unsigned char *b) {
+            size_t size = bsize(b);
+            unsigned char *after = b + size;
+            if (after < a->end && !inuse(after)) {
+                bin_remove(a, after);
+                size += bsize(after);
+                bset(b, size, 0);
+            }
+            if (b > a->base) {
+                size_t psize = *(size_t *)(b - FTR) & ~(size_t)(ALIGN - 1);
+                unsigned char *prev = b - psize;
+                if (!inuse(prev)) {
+                    bin_remove(a, prev);
+                    size += psize;
+                    b = prev;
+                    bset(b, size, 0);
+                }
+            }
+            return b;
+        }
+        static void *take(arena_t *a, unsigned char *b, size_t need) {
+            size_t size = bsize(b);
+            a->freeb -= size;
+            if (size - need >= MIN) {
+                unsigned char *rest = b + need;
+                bset(rest, size - need, 0);
+                bin_insert(a, rest);
+                a->freeb += size - need;
+                bset(b, need, 1);
+            } else {
+                bset(b, size, 1);
+            }
+            return payload(b);
+        }
+        static void *small_malloc(arena_t *a, size_t need) {
+            for (int c = size_class(need); c < CLASSES; c++)
+                for (unsigned char *b = a->bins[c]; b; b = *lnext(b))
+                    if (bsize(b) >= need) { bin_remove(a, b); return take(a, b, need); }
+            unsigned char *b = heap_extend(a, need);
+            if (!b) return NULL;
+            b = coalesce(a, b);
+            return take(a, b, need);
+        }
+
+        static arena_t *current_arena(void) {
+            if (!cur) {
+                pthread_mutex_lock(&assign_lock);
+                cur = &arenas[assign_next++ % NARENAS];
+                pthread_mutex_unlock(&assign_lock);
+            }
+            return cur;
+        }
+        static arena_t *owner(unsigned char *b) {
+            for (int i = 0; i < NARENAS; i++)
+                if (arenas[i].base && b >= arenas[i].base && b < arenas[i].cap) return &arenas[i];
+            return NULL;
+        }
+
+        static void *big_malloc(size_t size) {
+            size_t total = roundup(size + HDR, 4096);
+            void *r = mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (r == MAP_FAILED) return NULL;
+            *(size_t *)r = total | INUSE;
+            pthread_mutex_lock(&big_lock);
+            mmap_total += total;
+            pthread_mutex_unlock(&big_lock);
+            return (unsigned char *)r + HDR;
+        }
+
+        void *my_malloc(size_t size) {
+            if (size == 0) return NULL;
+            if (size >= BIG) return big_malloc(size);
+            size_t need = roundup(size + HDR + FTR, ALIGN);
+            if (need < MIN) need = MIN;
+            arena_t *a = current_arena();
+            pthread_mutex_lock(&a->lock);
+            if (!arena_start(a)) { pthread_mutex_unlock(&a->lock); return NULL; }
+            void *p = small_malloc(a, need);
+            pthread_mutex_unlock(&a->lock);
+            return p;
+        }
+
+        void my_free(void *ptr) {
+            if (!ptr) return;
+            unsigned char *b = from_payload(ptr);
+            arena_t *a = owner(b);
+            if (!a) {
+                size_t total = *(size_t *)b & ~(size_t)(ALIGN - 1);
+                pthread_mutex_lock(&big_lock);
+                mmap_total -= total;
+                pthread_mutex_unlock(&big_lock);
+                munmap(b, total);
+                return;
+            }
+            pthread_mutex_lock(&a->lock);
+            size_t size = bsize(b);
+            bset(b, size, 0);
+            a->freeb += size;
+            b = coalesce(a, b);
+            bin_insert(a, b);
+            pthread_mutex_unlock(&a->lock);
+        }
+
+        void *my_calloc(size_t n, size_t size) {
+            if (n && size > (size_t)-1 / n) return NULL;
+            size_t total = n * size;
+            void *p = my_malloc(total);
+            if (p) memset(p, 0, total);
+            return p;
+        }
+
+        void *my_realloc(void *ptr, size_t size) {
+            if (!ptr) return my_malloc(size);
+            if (size == 0) { my_free(ptr); return NULL; }
+            unsigned char *b = from_payload(ptr);
+            arena_t *a = owner(b);
+            if (!a) {   /* big block: copy to a fresh allocation */
+                void *np = my_malloc(size);
+                if (!np) return NULL;
+                size_t old = (*(size_t *)b & ~(size_t)(ALIGN - 1)) - HDR;
+                memcpy(np, ptr, old < size ? old : size);
+                my_free(ptr);
+                return np;
+            }
+            size_t need = roundup(size + HDR + FTR, ALIGN);
+            if (need < MIN) need = MIN;
+            pthread_mutex_lock(&a->lock);
+            size_t have = bsize(b);
+            if (have >= need) { pthread_mutex_unlock(&a->lock); return ptr; }
+            unsigned char *after = b + have;
+            if (after < a->end && !inuse(after) && have + bsize(after) >= need) {
+                bin_remove(a, after);
+                a->freeb -= bsize(after);
+                size_t merged = have + bsize(after);
+                if (merged - need >= MIN) {
+                    unsigned char *rest = b + need;
+                    bset(rest, merged - need, 0);
+                    bin_insert(a, rest);
+                    a->freeb += merged - need;
+                    bset(b, need, 1);
+                } else {
+                    bset(b, merged, 1);
+                }
+                pthread_mutex_unlock(&a->lock);
+                return ptr;
+            }
+            pthread_mutex_unlock(&a->lock);
+            void *np = my_malloc(size);
+            if (!np) return NULL;
+            size_t old = have - HDR - FTR;
+            memcpy(np, ptr, old < size ? old : size);
+            my_free(ptr);
+            return np;
+        }
+
+        size_t my_heap_bytes(void) {
+            size_t t = 0;
+            for (int i = 0; i < NARENAS; i++) t += arenas[i].managed;
+            return t;
+        }
+        size_t my_free_bytes(void) {
+            size_t t = 0;
+            for (int i = 0; i < NARENAS; i++) t += arenas[i].freeb;
+            return t;
+        }
+
+        int my_arenas_used(void) {
+            int n = 0;
+            for (int i = 0; i < NARENAS; i++) if (arenas[i].managed > 0) n++;
+            return n;
+        }
+
+        size_t my_usable_size(void *ptr) {
+            if (!ptr) return 0;
+            unsigned char *b = from_payload(ptr);
+            if (!owner(b)) return (*(size_t *)b & ~(size_t)(ALIGN - 1)) - HDR;   /* a big mmap block */
+            return bsize(b) - HDR - FTR;
+        }
+        C
+        cy-build .
+    - id: p-realloc-shrink
+      title: Shrink a block in place
+      goal: |
+        When `my_realloc` is asked for a size the block already covers, it currently keeps the whole
+        block. Make it shrink in place: when `have - need >= MIN`, split the block at `need`, mark the
+        front in use, and return the tail to the free list (adjusting `free_total`). Keep the original
+        pointer and the data intact.
+      hints:
+        - "This is the `have >= need` branch of `my_realloc`, under the arena lock already held."
+        - "Carve the tail at `b + need`, `bset` it free, `bin_insert` it, and add its size to the arena's free bytes."
+        - "Only split when the tail is at least `MIN`; otherwise leave the block whole."
+      folder: /home/learner/lab/project-allocator/exam/alloc
+      setup: |
+        @include shared/exam.sh
+        prepare_exam
+      checks:
+        - name: shrinking returns the tail to the free pool and keeps the data
+          run: |
+            cy-test /home/learner/lab/project-allocator/exam/alloc <<'T'
+            #include <cy/assert.h>
+            #include <string.h>
+            #include "alloc.h"
+            CY_TEST(shrink_frees_tail) {
+                void *keep = my_malloc(16);
+                (void)keep;
+                char *p = my_malloc(4000);
+                strcpy(p, "keepme");
+                size_t before = my_free_bytes();
+                char *p2 = my_realloc(p, 100);      /* shrink */
+                CY_ASSERT(p2 == p);
+                CY_ASSERT_STR(p2, "keepme");
+                CY_ASSERT(my_free_bytes() > before);  /* the tail came back */
+                my_free(p2); my_free(keep);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/project-allocator/exam/alloc
+        cat > alloc.c <<'C'
+        #define _DEFAULT_SOURCE
+        #include <pthread.h>
+        #include <stdint.h>
+        #include <string.h>
+        #include <sys/mman.h>
+        #include "alloc.h"
+
+        /* Stage 8: per-thread arenas. A single global lock would serialise every thread through one
+         * allocator. Instead there are several arenas, each a complete heap with its own free lists and
+         * its own lock, and each thread is assigned one. Two threads on different arenas never wait on
+         * each other. A block is freed back to the arena whose region contains its address. */
+
+        #define ALIGN 16u
+        #define HDR   16u
+        #define FTR   8u
+        #define INUSE 1u
+        #define MIN   48u
+        #define CHUNK (64u * 1024u)
+        #define RESERVE ((size_t)64 * 1024 * 1024)   /* per arena */
+        #define BIG   (128u * 1024u)
+        #define CLASSES 12
+        #define NARENAS 4
+
+        typedef struct {
+            unsigned char  *base, *end, *cap;
+            unsigned char  *bins[CLASSES];
+            size_t          managed, freeb;
+            pthread_mutex_t lock;
+        } arena_t;
+
+        static arena_t arenas[NARENAS] = {
+            { .lock = PTHREAD_MUTEX_INITIALIZER }, { .lock = PTHREAD_MUTEX_INITIALIZER },
+            { .lock = PTHREAD_MUTEX_INITIALIZER }, { .lock = PTHREAD_MUTEX_INITIALIZER },
+        };
+        static pthread_mutex_t assign_lock = PTHREAD_MUTEX_INITIALIZER;
+        static pthread_mutex_t big_lock = PTHREAD_MUTEX_INITIALIZER;
+        static unsigned assign_next;
+        static size_t mmap_total;
+        static thread_local arena_t *cur;
+
+        static size_t roundup(size_t n, size_t a) { return (n + a - 1) & ~(a - 1); }
+
+        static size_t bsize(unsigned char *b) { return *(size_t *)b & ~(size_t)(ALIGN - 1); }
+        static int    inuse(unsigned char *b) { return (int)(*(size_t *)b & INUSE); }
+        static void   bset(unsigned char *b, size_t size, int used) {
+            size_t tag = size | (used ? INUSE : 0);
+            *(size_t *)b = tag;
+            *(size_t *)(b + size - FTR) = tag;
+        }
+        static unsigned char *payload(unsigned char *b) { return b + HDR; }
+        static unsigned char *from_payload(void *p) { return (unsigned char *)p - HDR; }
+        static unsigned char **lnext(unsigned char *b) { return (unsigned char **)(b + HDR); }
+        static unsigned char **lprev(unsigned char *b) { return (unsigned char **)(b + HDR + sizeof(void *)); }
+
+        static int size_class(size_t size) {
+            int c = 0; size_t limit = MIN;
+            while (c < CLASSES - 1 && size > limit) { limit <<= 1; c++; }
+            return c;
+        }
+        static void bin_insert(arena_t *a, unsigned char *b) {
+            int c = size_class(bsize(b));
+            *lprev(b) = NULL;
+            *lnext(b) = a->bins[c];
+            if (a->bins[c]) *lprev(a->bins[c]) = b;
+            a->bins[c] = b;
+        }
+        static void bin_remove(arena_t *a, unsigned char *b) {
+            int c = size_class(bsize(b));
+            unsigned char *p = *lprev(b), *n = *lnext(b);
+            if (p) *lnext(p) = n; else a->bins[c] = n;
+            if (n) *lprev(n) = p;
+        }
+
+        static int arena_start(arena_t *a) {
+            if (a->base) return 1;
+            void *r = mmap(NULL, RESERVE, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+            if (r == MAP_FAILED) return 0;
+            a->base = a->end = r;
+            a->cap = a->base + RESERVE;
+            return 1;
+        }
+        static unsigned char *heap_extend(arena_t *a, size_t need) {
+            size_t grow = roundup(need < CHUNK ? CHUNK : need, ALIGN);
+            if (a->end + grow > a->cap) return NULL;
+            unsigned char *b = a->end;
+            a->end += grow;
+            a->managed += grow;
+            a->freeb += grow;
+            bset(b, grow, 0);
+            return b;
+        }
+        static unsigned char *coalesce(arena_t *a, unsigned char *b) {
+            size_t size = bsize(b);
+            unsigned char *after = b + size;
+            if (after < a->end && !inuse(after)) {
+                bin_remove(a, after);
+                size += bsize(after);
+                bset(b, size, 0);
+            }
+            if (b > a->base) {
+                size_t psize = *(size_t *)(b - FTR) & ~(size_t)(ALIGN - 1);
+                unsigned char *prev = b - psize;
+                if (!inuse(prev)) {
+                    bin_remove(a, prev);
+                    size += psize;
+                    b = prev;
+                    bset(b, size, 0);
+                }
+            }
+            return b;
+        }
+        static void *take(arena_t *a, unsigned char *b, size_t need) {
+            size_t size = bsize(b);
+            a->freeb -= size;
+            if (size - need >= MIN) {
+                unsigned char *rest = b + need;
+                bset(rest, size - need, 0);
+                bin_insert(a, rest);
+                a->freeb += size - need;
+                bset(b, need, 1);
+            } else {
+                bset(b, size, 1);
+            }
+            return payload(b);
+        }
+        static void *small_malloc(arena_t *a, size_t need) {
+            for (int c = size_class(need); c < CLASSES; c++)
+                for (unsigned char *b = a->bins[c]; b; b = *lnext(b))
+                    if (bsize(b) >= need) { bin_remove(a, b); return take(a, b, need); }
+            unsigned char *b = heap_extend(a, need);
+            if (!b) return NULL;
+            b = coalesce(a, b);
+            return take(a, b, need);
+        }
+
+        static arena_t *current_arena(void) {
+            if (!cur) {
+                pthread_mutex_lock(&assign_lock);
+                cur = &arenas[assign_next++ % NARENAS];
+                pthread_mutex_unlock(&assign_lock);
+            }
+            return cur;
+        }
+        static arena_t *owner(unsigned char *b) {
+            for (int i = 0; i < NARENAS; i++)
+                if (arenas[i].base && b >= arenas[i].base && b < arenas[i].cap) return &arenas[i];
+            return NULL;
+        }
+
+        static void *big_malloc(size_t size) {
+            size_t total = roundup(size + HDR, 4096);
+            void *r = mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (r == MAP_FAILED) return NULL;
+            *(size_t *)r = total | INUSE;
+            pthread_mutex_lock(&big_lock);
+            mmap_total += total;
+            pthread_mutex_unlock(&big_lock);
+            return (unsigned char *)r + HDR;
+        }
+
+        void *my_malloc(size_t size) {
+            if (size == 0) return NULL;
+            if (size >= BIG) return big_malloc(size);
+            size_t need = roundup(size + HDR + FTR, ALIGN);
+            if (need < MIN) need = MIN;
+            arena_t *a = current_arena();
+            pthread_mutex_lock(&a->lock);
+            if (!arena_start(a)) { pthread_mutex_unlock(&a->lock); return NULL; }
+            void *p = small_malloc(a, need);
+            pthread_mutex_unlock(&a->lock);
+            return p;
+        }
+
+        void my_free(void *ptr) {
+            if (!ptr) return;
+            unsigned char *b = from_payload(ptr);
+            arena_t *a = owner(b);
+            if (!a) {
+                size_t total = *(size_t *)b & ~(size_t)(ALIGN - 1);
+                pthread_mutex_lock(&big_lock);
+                mmap_total -= total;
+                pthread_mutex_unlock(&big_lock);
+                munmap(b, total);
+                return;
+            }
+            pthread_mutex_lock(&a->lock);
+            size_t size = bsize(b);
+            bset(b, size, 0);
+            a->freeb += size;
+            b = coalesce(a, b);
+            bin_insert(a, b);
+            pthread_mutex_unlock(&a->lock);
+        }
+
+        void *my_calloc(size_t n, size_t size) {
+            if (n && size > (size_t)-1 / n) return NULL;
+            size_t total = n * size;
+            void *p = my_malloc(total);
+            if (p) memset(p, 0, total);
+            return p;
+        }
+
+        void *my_realloc(void *ptr, size_t size) {
+            if (!ptr) return my_malloc(size);
+            if (size == 0) { my_free(ptr); return NULL; }
+            unsigned char *b = from_payload(ptr);
+            arena_t *a = owner(b);
+            if (!a) {   /* big block: copy to a fresh allocation */
+                void *np = my_malloc(size);
+                if (!np) return NULL;
+                size_t old = (*(size_t *)b & ~(size_t)(ALIGN - 1)) - HDR;
+                memcpy(np, ptr, old < size ? old : size);
+                my_free(ptr);
+                return np;
+            }
+            size_t need = roundup(size + HDR + FTR, ALIGN);
+            if (need < MIN) need = MIN;
+            pthread_mutex_lock(&a->lock);
+            size_t have = bsize(b);
+            if (have >= need) {
+                if (have - need >= MIN) {                 /* shrink in place: return the tail */
+                    unsigned char *rest = b + need;
+                    bset(rest, have - need, 0);
+                    bin_insert(a, rest);
+                    a->freeb += have - need;
+                    bset(b, need, 1);
+                }
+                pthread_mutex_unlock(&a->lock);
+                return ptr;
+            }
+            unsigned char *after = b + have;
+            if (after < a->end && !inuse(after) && have + bsize(after) >= need) {
+                bin_remove(a, after);
+                a->freeb -= bsize(after);
+                size_t merged = have + bsize(after);
+                if (merged - need >= MIN) {
+                    unsigned char *rest = b + need;
+                    bset(rest, merged - need, 0);
+                    bin_insert(a, rest);
+                    a->freeb += merged - need;
+                    bset(b, need, 1);
+                } else {
+                    bset(b, merged, 1);
+                }
+                pthread_mutex_unlock(&a->lock);
+                return ptr;
+            }
+            pthread_mutex_unlock(&a->lock);
+            void *np = my_malloc(size);
+            if (!np) return NULL;
+            size_t old = have - HDR - FTR;
+            memcpy(np, ptr, old < size ? old : size);
+            my_free(ptr);
+            return np;
+        }
+
+        size_t my_heap_bytes(void) {
+            size_t t = 0;
+            for (int i = 0; i < NARENAS; i++) t += arenas[i].managed;
+            return t;
+        }
+        size_t my_free_bytes(void) {
+            size_t t = 0;
+            for (int i = 0; i < NARENAS; i++) t += arenas[i].freeb;
+            return t;
+        }
+
+        int my_arenas_used(void) {
+            int n = 0;
+            for (int i = 0; i < NARENAS; i++) if (arenas[i].managed > 0) n++;
+            return n;
+        }
+
+        size_t my_usable_size(void *ptr) {
+            (void)ptr;
+            return 0;   /* TODO: the number of bytes the caller may safely use in ptr's block */
+        }
+        C
+        cy-build .

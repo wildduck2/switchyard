@@ -1,0 +1,415 @@
+# shared/repl.sh: the shell skeleton, with run_program left unimplemented for the read-eval-loop lesson
+# Writes the whole shell from scratch every time (no guard), so a setup is a reset to this
+# lesson's starting state and the lesson verifies on its own and in sequence.
+L=/home/learner/lab/project-shell/shell
+
+prepare_repl() {
+  mkdir -p "$L"
+  cat > "$L/shell.h" <<'CY_FILE'
+#ifndef SHELL_H
+#define SHELL_H
+
+#include <stddef.h>
+#include <sys/types.h>
+
+/* shell: a small job-control shell, built across this project. The library is lexer.c,
+ * parser.c, expand.c, exec.c, jobs.c, builtins.c and line.c behind this one header; main.c
+ * is the thin REPL that is not part of the library. The grader links every .c but main.c,
+ * so a test sees exactly this header and the compiled library behind it. */
+
+/* ---- tokens (lexer) ---- */
+typedef enum {
+    T_WORD,     /* a word, with quotes already removed */
+    T_PIPE,     /* |  */
+    T_AND,      /* && */
+    T_OR,       /* || */
+    T_SEMI,     /* ;  */
+    T_AMP,      /* &  */
+    T_LESS,     /* <  */
+    T_GREAT,    /* >  */
+    T_DGREAT,   /* >> */
+    T_DLESS,    /* << */
+    T_EOF
+} tok_kind;
+
+typedef struct {
+    tok_kind kind;
+    char    *text;        /* T_WORD: the unquoted word; other kinds: nullptr */
+    int      had_squote;  /* the word held a single-quoted part: blocks $ and glob */
+    int      had_dquote;  /* the word held a double-quoted part: blocks glob */
+} token;
+
+typedef struct {
+    token *items;
+    size_t len;
+    size_t cap;
+} tok_list;
+
+tok_list lex(const char *line);   /* tokenize one line; words are already unquoted */
+void     tok_free(tok_list *t);
+
+/* ---- parse tree ---- */
+typedef enum { R_IN, R_OUT, R_APPEND, R_HEREDOC } redir_kind;
+
+typedef struct {
+    redir_kind kind;
+    char      *target;    /* a filename, or a here-document delimiter */
+    char      *heredoc;   /* R_HEREDOC: the collected body, filled by the reader; else nullptr */
+} redir;
+
+typedef struct {
+    token  *words;        /* the command's words, with their quote flags kept for expansion */
+    size_t  nword;
+    redir  *redirs;
+    size_t  nredir;
+} command;
+
+typedef struct {
+    command *cmds;        /* commands joined by | */
+    size_t   ncmd;
+} pipeline;
+
+typedef enum { OP_SEMI, OP_AND, OP_OR } op_kind;
+
+typedef struct {
+    pipeline *pipes;      /* npipe pipelines ... */
+    op_kind  *ops;        /* ... joined by ops[i] between pipes[i] and pipes[i+1] */
+    size_t    npipe;
+    int       background; /* the job ended with & */
+} job_spec;
+
+typedef struct {
+    job_spec *jobs;       /* jobs separated by ; or & */
+    size_t    njob;
+    int       ok;         /* 0 if the line had a syntax error */
+    char      error[64];  /* the message when ok is 0 */
+} program;
+
+program *parse(const tok_list *t);
+void     prog_free(program *p);
+
+/* ---- the shell's running state ---- */
+typedef struct job job;   /* a background or stopped job, defined in jobs.c */
+
+typedef struct {
+    int   last_status;    /* $? of the last command */
+    int   interactive;    /* stdin is a terminal: do job control and line editing */
+    pid_t pgid;           /* the shell's own process group */
+    int   term_fd;        /* the controlling terminal */
+    int   should_exit;    /* the exit builtin was run */
+    int   exit_code;
+    job  *jobs;           /* the job list, managed by jobs.c */
+    int   next_job_id;
+} shell;
+
+/* ---- expansion ---- */
+/* Expand one command's words into an argv: $VAR and $? first, then globbing, honoring the
+ * quote flags. Returns a newly allocated nullptr-terminated array of owned strings; the
+ * count goes in *out_n. Free it with free_argv. */
+char **expand_words(const command *c, const shell *sh, size_t *out_n);
+void   free_argv(char **argv);
+
+/* ---- builtins ---- */
+int  is_builtin(const char *name);
+/* Run a builtin in the shell process. Returns its exit status; sets sh->should_exit for exit. */
+int  run_builtin(char **argv, size_t argc, shell *sh);
+
+/* ---- execution ---- */
+int  run_program(program *p, shell *sh);              /* run a parsed line */
+int  run_line(const char *line, shell *sh);           /* lex, parse, run one line */
+
+/* ---- jobs (job control) ---- */
+void jobs_init(shell *sh);        /* take the shell's group and terminal, set signal handling */
+void jobs_reap(shell *sh);        /* report and clear finished background jobs */
+int  jobs_builtin(char **argv, size_t argc, shell *sh);  /* jobs, fg, bg; -1 if not one of them */
+
+/* Between exec.c and jobs.c: wait for a foreground pipeline (returning its status, or noting a
+ * stop), or register a background one. cmd is the pipeline's text, for the job listing. */
+int  jobs_foreground(shell *sh, pid_t *pids, size_t n, pid_t pgid, const char *cmd);
+int  jobs_register_background(shell *sh, pid_t *pids, size_t n, pid_t pgid, const char *cmd);
+void jobs_reset_signals(void);    /* a child restores the default signal handling before exec */
+
+/* ---- line editing ---- */
+/* Read one line. In interactive mode this is the raw-mode editor with history; otherwise it
+ * reads a plain line. Returns an owned string without the newline, or nullptr at end of input. */
+char *read_line(shell *sh, const char *prompt);
+
+#endif
+CY_FILE
+  cat > "$L/lexer.c" <<'CY_FILE'
+#include <stdlib.h>
+#include <string.h>
+#include "shell.h"
+
+/* The first lexer: split the line on spaces into words. It does not yet understand quotes or the
+ * operators | && || ; & < >, so 'a b' is three characters in one word only by luck, and a pipe is
+ * just another character. The quoting lexer replaces this in the next lesson. */
+
+static void push(tok_list *t, token tok) {
+    if (t->len == t->cap) {
+        size_t cap = t->cap ? t->cap * 2 : 8;
+        t->items = realloc(t->items, cap * sizeof *t->items);
+        t->cap = cap;
+    }
+    t->items[t->len++] = tok;
+}
+
+tok_list lex(const char *line) {
+    tok_list t = { 0 };
+    const char *s = line;
+    while (*s) {
+        if (*s == ' ' || *s == '\t') { s++; continue; }
+        const char *start = s;
+        while (*s && *s != ' ' && *s != '\t') s++;
+        size_t n = (size_t)(s - start);
+        char *word = malloc(n + 1);
+        memcpy(word, start, n);
+        word[n] = '\0';
+        push(&t, (token){ .kind = T_WORD, .text = word, .had_squote = 0, .had_dquote = 0 });
+    }
+    push(&t, (token){ .kind = T_EOF, .text = nullptr, .had_squote = 0, .had_dquote = 0 });
+    return t;
+}
+
+void tok_free(tok_list *t) {
+    for (size_t i = 0; i < t->len; i++) free(t->items[i].text);
+    free(t->items);
+    t->items = nullptr;
+    t->len = t->cap = 0;
+}
+CY_FILE
+  cat > "$L/parser.c" <<'CY_FILE'
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "shell.h"
+
+/* The first parser: gather the words into one command. It knows nothing of pipelines, of the &&
+ * and || lists, or of redirections, so a line is at most a single command and the first operator
+ * ends it. The next lesson replaces this with a parser that builds the whole tree. */
+
+static char *dupstr(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *d = malloc(n);
+    memcpy(d, s, n);
+    return d;
+}
+
+program *parse(const tok_list *t) {
+    program *prog = calloc(1, sizeof *prog);
+    prog->ok = 1;
+
+    size_t nword = 0;
+    while (nword < t->len && t->items[nword].kind == T_WORD) nword++;
+    if (nword == 0) return prog;   /* an empty line, or a line that starts with an operator */
+
+    prog->jobs = calloc(1, sizeof *prog->jobs);
+    prog->njob = 1;
+    prog->jobs[0].pipes = calloc(1, sizeof *prog->jobs[0].pipes);
+    prog->jobs[0].npipe = 1;
+    command *c = calloc(1, sizeof *c);
+    prog->jobs[0].pipes[0].cmds = c;
+    prog->jobs[0].pipes[0].ncmd = 1;
+
+    c->words = calloc(nword, sizeof *c->words);
+    c->nword = nword;
+    for (size_t i = 0; i < nword; i++) {
+        c->words[i].kind = T_WORD;
+        c->words[i].text = dupstr(t->items[i].text);
+        c->words[i].had_squote = t->items[i].had_squote;
+        c->words[i].had_dquote = t->items[i].had_dquote;
+    }
+    return prog;
+}
+
+static void command_free(command *c) {
+    for (size_t i = 0; i < c->nword; i++) free(c->words[i].text);
+    free(c->words);
+    for (size_t i = 0; i < c->nredir; i++) { free(c->redirs[i].target); free(c->redirs[i].heredoc); }
+    free(c->redirs);
+}
+
+void prog_free(program *p) {
+    if (!p) return;
+    for (size_t i = 0; i < p->njob; i++) {
+        job_spec *j = &p->jobs[i];
+        for (size_t k = 0; k < j->npipe; k++) {
+            for (size_t m = 0; m < j->pipes[k].ncmd; m++) command_free(&j->pipes[k].cmds[m]);
+            free(j->pipes[k].cmds);
+        }
+        free(j->pipes);
+        free(j->ops);
+    }
+    free(p->jobs);
+    free(p);
+}
+CY_FILE
+  cat > "$L/expand.c" <<'CY_FILE'
+#include <stdlib.h>
+#include <string.h>
+#include "shell.h"
+
+/* The first "expansion": none. Each word becomes one argument unchanged, so $HOME is the literal
+ * text and a * is passed to the program as a star. The variables-and-globbing lesson replaces this
+ * with real expansion. */
+
+char **expand_words(const command *c, const shell *sh, size_t *out_n) {
+    (void)sh;
+    char **argv = calloc(c->nword + 1, sizeof *argv);
+    for (size_t i = 0; i < c->nword; i++) {
+        size_t n = strlen(c->words[i].text) + 1;
+        argv[i] = malloc(n);
+        memcpy(argv[i], c->words[i].text, n);
+    }
+    argv[c->nword] = nullptr;
+    *out_n = c->nword;
+    return argv;
+}
+
+void free_argv(char **argv) {
+    if (!argv) return;
+    for (size_t i = 0; argv[i]; i++) free(argv[i]);
+    free(argv);
+}
+CY_FILE
+  cat > "$L/exec.c" <<'CY_FILE'
+#include <stdio.h>
+#include "shell.h"
+
+/* The read-eval loop is not wired up yet: a parsed line is thrown away unrun. This lesson's job is
+ * to make run_program actually fork a child, exec the command and wait for it. */
+
+int run_program(program *p, shell *sh) {
+    (void)p;
+    return sh->last_status;   /* TODO: run each command with fork, exec and wait */
+}
+
+int run_line(const char *line, shell *sh) {
+    tok_list t = lex(line);
+    program *p = parse(&t);
+    int r = run_program(p, sh);
+    prog_free(p);
+    tok_free(&t);
+    return r;
+}
+CY_FILE
+  cat > "$L/builtins.c" <<'CY_FILE'
+#include "shell.h"
+
+/* No builtins yet: every command is an external program. cd, exit, export and pwd arrive in the
+ * builtins lesson, where they must run in the shell process rather than a forked child. */
+
+int is_builtin(const char *name) {
+    (void)name;
+    return 0;
+}
+
+int run_builtin(char **argv, size_t argc, shell *sh) {
+    (void)argv; (void)argc; (void)sh;
+    return 0;
+}
+CY_FILE
+  cat > "$L/jobs.c" <<'CY_FILE'
+#define _GNU_SOURCE
+#include <signal.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include "shell.h"
+
+/* No job control yet. The shell waits for each command in the foreground and a background & just
+ * waits too. Process groups, the terminal hand-off and the jobs, fg and bg builtins arrive in the
+ * job-control lesson. */
+
+static int status_of(int st) {
+    if (WIFEXITED(st)) return WEXITSTATUS(st);
+    if (WIFSIGNALED(st)) return 128 + WTERMSIG(st);
+    return 0;
+}
+
+void jobs_reset_signals(void) {
+    signal(SIGINT, SIG_DFL);
+    signal(SIGQUIT, SIG_DFL);
+    signal(SIGTSTP, SIG_DFL);
+    signal(SIGTTIN, SIG_DFL);
+    signal(SIGTTOU, SIG_DFL);
+}
+
+void jobs_init(shell *sh) {
+    sh->term_fd = STDIN_FILENO;
+    sh->next_job_id = 1;
+    sh->pgid = getpgrp();
+}
+
+int jobs_foreground(shell *sh, pid_t *pids, size_t n, pid_t pgid, const char *cmd) {
+    (void)sh; (void)pgid; (void)cmd;
+    int status = 0;
+    for (size_t i = 0; i < n; i++) {
+        int st;
+        if (waitpid(pids[i], &st, 0) >= 0 && i == n - 1) status = status_of(st);
+    }
+    return status;
+}
+
+int jobs_register_background(shell *sh, pid_t *pids, size_t n, pid_t pgid, const char *cmd) {
+    (void)sh; (void)pgid; (void)cmd;
+    int st = 0;
+    for (size_t i = 0; i < n; i++) waitpid(pids[i], &st, 0);
+    return 0;
+}
+
+void jobs_reap(shell *sh) { (void)sh; }
+
+int jobs_builtin(char **argv, size_t argc, shell *sh) {
+    (void)argv; (void)argc; (void)sh;
+    return -1;
+}
+CY_FILE
+  cat > "$L/line.c" <<'CY_FILE'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "shell.h"
+
+/* The first line reader: print the prompt and read a whole line with getline, letting the
+ * terminal's own line discipline handle echo and backspace. There is no cursor, no history and no
+ * raw mode yet; the line-editing lesson adds them. */
+
+char *read_line(shell *sh, const char *prompt) {
+    if (sh->interactive) { fputs(prompt, stdout); fflush(stdout); }
+    char *line = nullptr;
+    size_t cap = 0;
+    ssize_t r = getline(&line, &cap, stdin);
+    if (r < 0) { free(line); return nullptr; }
+    if (r > 0 && line[r - 1] == '\n') line[r - 1] = '\0';
+    return line;
+}
+CY_FILE
+  cat > "$L/main.c" <<'CY_FILE'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include "shell.h"
+
+/* The REPL: read a line, run it, repeat, until end of input or the exit builtin. It reads from the
+ * terminal (interactive) or a pipe. Reading a script named on the command line, and here-documents,
+ * come in the scripts lesson. This file is not part of the library; the grader supplies its own
+ * main for the tests. */
+
+int main(void) {
+    shell sh = { 0 };
+    sh.interactive = isatty(STDIN_FILENO);
+    jobs_init(&sh);
+
+    while (!sh.should_exit) {
+        if (sh.interactive) jobs_reap(&sh);
+        char *line = read_line(&sh, "sh$ ");
+        if (!line) break;
+        if (*line) run_line(line, &sh);
+        free(line);
+    }
+    return sh.exit_code;
+}
+CY_FILE
+}

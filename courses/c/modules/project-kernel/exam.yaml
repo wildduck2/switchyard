@@ -1,0 +1,499 @@
+id: project-kernel-exam
+title: "[[project-kernel]] exam: Project: a RISC-V kernel"
+intro: |
+  Add three features to the finished kernel: a new system call, a new shell command, and a second
+  clock built on the timer interrupt. Each task starts from a working copy of the kernel in its own
+  folder.
+passPercent: 80
+minutes: 20
+draw: 15
+questions:
+  - id: e-entry-address
+    question: 'On the QEMU virt machine with `-bios default`, at which address does OpenSBI jump to the kernel, and in which mode?'
+    options:
+      - text: '0x80200000, in S-mode'
+        correct: true
+      - text: '0x80000000, in M-mode'
+      - text: '0x10000000, in S-mode'
+      - text: '0x80200000, in U-mode'
+    explain: 'OpenSBI itself sits at the start of RAM, 0x80000000, in M-mode. It jumps to 0x80200000, where the linker script places the kernel, in S-mode.'
+  - id: e-volatile-uart
+    question: 'Why is the UART pointer declared `volatile uint8_t *`?'
+    options:
+      - text: 'Without it the compiler may merge or delete stores that nothing in the program reads back, and the device would never see them.'
+        correct: true
+      - text: 'It makes the store atomic.'
+      - text: 'It tells the linker to place the UART at 0x10000000.'
+      - text: 'It flushes the CPU cache after each store.'
+    explain: 'Stores to a device register have effects the compiler cannot see. volatile forces each access to happen as written.'
+  - id: e-bss-zero
+    question: 'Who zeroes `.bss` in this kernel, and when?'
+    options:
+      - text: 'The boot stub, with a loop, before it calls kmain.'
+        correct: true
+      - text: 'QEMU, when it loads the ELF file.'
+      - text: 'The C compiler, by emitting a call to memset in main.'
+      - text: 'Nobody: globals start with whatever RAM held.'
+    explain: 'In a freestanding kernel there is no runtime. The boot stub clears the range from __bss to __bss_end itself.'
+  - id: e-linker-symbol
+    question: 'The linker script defines `__free_ram = .;`. In C it is declared `extern char __free_ram[];`. What does the expression `__free_ram` evaluate to?'
+    options:
+      - text: 'The address where free RAM starts.'
+        correct: true
+      - text: 'The first byte stored at that address.'
+      - text: 'The size of the free RAM region.'
+      - text: 'A null pointer until the program assigns it.'
+    explain: 'A linker symbol has no storage of its own: its value is its address.'
+  - id: e-thre
+    question: 'What does `uart_putc` wait for before it stores a byte?'
+    options:
+      - text: 'Bit 5 (THRE) of the line status register: the transmitter can take another byte.'
+        correct: true
+      - text: 'Bit 0 (DR) of the line status register.'
+      - text: 'An interrupt from the UART.'
+      - text: 'A reply from OpenSBI.'
+    explain: 'Polling THRE paces the kernel to the device. Bit 0 says a byte has arrived, which is what uart_getc tests.'
+  - id: e-scause-trace
+    question: 'After a trap, scause reads 0x8000000000000005. What happened?'
+    options:
+      - text: 'A supervisor timer interrupt.'
+        correct: true
+      - text: 'A load page fault.'
+      - text: 'An ecall from user mode.'
+      - text: 'An illegal instruction.'
+    explain: 'The top bit marks an interrupt, and the low bits, 5, name the supervisor timer. 0xd is a load page fault, 0x8 an ecall from user mode, 0x2 an illegal instruction.'
+  - id: e-sepc-skip
+    question: 'A handler for an illegal instruction returns without changing `f->sepc`. What happens?'
+    options:
+      - text: 'sret goes back to the same instruction, which traps again, forever.'
+        correct: true
+      - text: 'The CPU skips the instruction automatically.'
+      - text: 'The kernel shuts down.'
+      - text: 'The instruction executes successfully the second time.'
+    explain: 'sepc is the address of the instruction that trapped, and sret resumes exactly there.'
+  - id: e-sepc-four
+    question: 'The build uses `-march=rv64im_zicsr` and not `rv64gc`. Why does that matter for the trap handler?'
+    options:
+      - text: 'Without the compressed extension every instruction is 4 bytes, so `sepc += 4` steps over exactly one.'
+        correct: true
+      - text: 'It removes floating point, so the trap frame is smaller.'
+      - text: 'It lets sret return to user mode.'
+      - text: 'It is required by OpenSBI.'
+    explain: 'With compressed instructions an instruction can be 2 bytes, and a fixed step of 4 could skip half of the next one.'
+  - id: e-timer-deadline
+    question: 'Which call keeps the timer ticking every 10 ms, given a 10 MHz clock?'
+    options:
+      - text: '`sbi_set_timer(r_csr(time) + 100000)` in every tick'
+        correct: true
+      - text: '`sbi_set_timer(100000)` once'
+      - text: '`sbi_set_timer(r_csr(time))` in every tick'
+      - text: '`w_csr(time, 100000)` once'
+    explain: 'set_timer takes an absolute deadline. A periodic tick adds the interval to the current time each time it is re-armed.'
+  - id: e-timer-gates
+    question: 'The timer has been armed and `sie.STIE` is set, but no interrupt is ever taken. Which setting is most likely missing?'
+    options:
+      - text: '`SIE` in `sstatus`'
+        correct: true
+      - text: '`SPP` in `sstatus`'
+      - text: '`MTIE` in `mie`'
+      - text: '`SUM` in `sstatus`'
+    explain: 'An interrupt needs its own enable bit in sie and the global SIE bit in sstatus.'
+  - id: e-free-list-trace
+    question: 'After `pmm_init`, a program runs `a = pmm_alloc(); b = pmm_alloc(); pmm_free(b); pmm_free(a); c = pmm_alloc();`. Which frame is `c`?'
+    options:
+      - text: 'The same frame as a.'
+        correct: true
+      - text: 'The same frame as b.'
+      - text: 'The third frame of the region.'
+      - text: 'A new frame at the end of the region.'
+    explain: 'The free list is last in, first out. a was freed last, so it is at the head.'
+  - id: e-pmm-zero
+    question: 'Why does `pmm_alloc` zero every frame it hands out?'
+    options:
+      - text: 'A frame keeps its previous owner''s bytes, and a new page table needs every entry invalid.'
+        correct: true
+      - text: 'The hardware requires frames to be zero.'
+      - text: 'It makes the free list shorter.'
+      - text: 'It prevents double frees.'
+    explain: 'Zeroing at the allocator means no caller can forget, and nothing leaks from one owner to the next.'
+  - id: e-sv39-decode
+    question: 'Under Sv39, which indices does the walk use for virtual address `0x80200000`, root table first?'
+    options:
+      - text: 'VPN[2] = 2, VPN[1] = 1, VPN[0] = 0'
+        correct: true
+      - text: 'VPN[2] = 0x80, VPN[1] = 0x200, VPN[0] = 0'
+      - text: 'VPN[2] = 1, VPN[1] = 2, VPN[0] = 0'
+      - text: 'VPN[2] = 0, VPN[1] = 0, VPN[0] = 0x80200'
+    explain: 'Drop the 12 offset bits and slice the rest into three groups of nine bits. 0x80200000 >> 30 is 2, and (0x80200000 >> 21) & 0x1ff is 1.'
+  - id: e-pte-decode
+    question: 'A leaf page table entry reads `0x20084cc7`. Which statement is true?'
+    options:
+      - text: 'It maps frame 0x80213000, readable and writable by the kernel only, not executable.'
+        correct: true
+      - text: 'It maps frame 0x80213000 and user mode may execute it.'
+      - text: 'It maps frame 0x20084cc7.'
+      - text: 'It is a pointer to the next-level table.'
+    explain: 'The frame is the entry shifted right by 10, 0x80213. The low byte 0xc7 is D, A, W, R, V: no X and no U. With R and W set it is a leaf, not a pointer.'
+  - id: e-sum
+    question: 'The kernel maps a page with the `U` bit and then reads it, and gets a load page fault. What was left out?'
+    options:
+      - text: 'Setting SUM in sstatus, which lets S-mode access pages marked for user mode.'
+        correct: true
+      - text: 'An sfence.vma after the read.'
+      - text: 'The V bit in the root table.'
+      - text: 'A larger stack.'
+    explain: 'By default supervisor code may not touch U pages. SUM lifts that restriction.'
+  - id: e-switch-regs
+    question: 'Which registers must `switch_context` save and restore?'
+    options:
+      - text: 'ra and s0-s11, plus the stack pointer swap.'
+        correct: true
+      - text: 'All 31 general registers.'
+      - text: 'Only sp.'
+      - text: 'a0-a7 and t0-t6.'
+    explain: 'switch_context is called like a function, so the caller-saved registers are already dead across it. Only the callee-saved registers and ra must survive.'
+  - id: e-entry-return
+    question: 'A process entry function returns instead of calling `proc_exit`. What happens in this kernel?'
+    options:
+      - text: '`ret` jumps to ra, which still holds the entry address, so the function starts over.'
+        correct: true
+      - text: 'The process is removed from the table.'
+      - text: 'The kernel panics with a message.'
+      - text: 'Control returns to the scheduler.'
+    explain: 'The first frame puts the entry address in ra, and ret does not change ra, so a return jumps back to the start.'
+  - id: e-sscratch
+    question: 'In the final trap entry, what does `sscratch` hold while the CPU is running kernel code?'
+    options:
+      - text: 'Zero. It holds the process kernel stack top only while user code runs.'
+        correct: true
+      - text: 'The user stack pointer.'
+      - text: 'The address of trap_entry.'
+      - text: 'The current process pid.'
+    explain: 'The swap csrrw sp, sscratch, sp yields zero for a trap taken in the kernel and the kernel stack top for a trap from user mode.'
+  - id: e-ecall-sepc
+    question: 'A user program executes `ecall` at 0x1000018. What is `f->sepc` in `handle_syscall`, and what must `handle_trap` do after it returns?'
+    options:
+      - text: '0x1000018; add 4 so execution resumes at the next instruction.'
+        correct: true
+      - text: '0x100001c; nothing, it is already past the ecall.'
+      - text: '0x1000018; nothing, sret skips the ecall itself.'
+      - text: '0x1000000; add the offset of the next instruction.'
+    explain: 'ecall is an exception: sepc names the ecall. Without stepping over it, the same call repeats.'
+  - id: e-user-sret
+    question: 'How does the kernel start a program in user mode?'
+    options:
+      - text: 'It sets sstatus.SPP to 0, sepc to the entry address and sscratch to the kernel stack, then executes sret.'
+        correct: true
+      - text: 'It jumps to the entry address with a call instruction.'
+      - text: 'It writes the user mode number into a privilege register.'
+      - text: 'It sends an ecall to OpenSBI.'
+    explain: 'There is no instruction that enters user mode directly. sret returns to the mode in SPP, at sepc.'
+  - id: e-no-user-bss
+    question: 'Why is `user.bin` produced with `ld.lld --oformat binary`?'
+    options:
+      - text: 'The kernel loads it with a copy loop, so it needs a flat image of the memory with no ELF headers.'
+        correct: true
+      - text: 'Binary output makes the program run faster.'
+      - text: 'OpenSBI can only load binary files.'
+      - text: 'ELF files cannot contain RISC-V code.'
+    explain: 'The loader in kmain copies the bytes into mapped pages. An ELF file would need parsing.'
+  - id: e-clang-target
+    kind: command
+    question: 'Write the clang option that makes it generate code for 64-bit RISC-V.'
+    accept: ['--target=riscv64']
+    pattern: '^--target=riscv64$'
+    explain: 'clang is a cross-compiler by default; the target is chosen with --target.'
+  - id: e-readelf-entry
+    kind: command
+    question: 'Show the ELF header of kernel.elf, including its entry point.'
+    accept: ['readelf -h kernel.elf', 'llvm-readelf -h kernel.elf']
+    pattern: '^(llvm-)?readelf (-h|--file-header) kernel\.elf$'
+    explain: 'The ELF header holds the entry point address, which the linker script sets to 0x80200000.'
+  - id: e-qemu-boot
+    kind: command
+    question: 'Boot kernel.elf on the virt machine with the default firmware and the serial port on your terminal.'
+    accept: ['qemu-system-riscv64 -nographic -machine virt -bios default -kernel kernel.elf']
+    pattern: '^qemu-system-riscv64(?=.* -machine virt)(?=.* -bios default)(?=.* -kernel kernel\.elf)(?=.* -nographic)( .*)?$'
+    explain: '-machine virt picks the board, -bios default loads OpenSBI, -kernel loads the image at its link address, -nographic puts the UART on stdio.'
+  - id: e-is-interrupt
+    kind: command
+    question: 'Write the C expression that is true when `scause` (a `uint64_t`) describes an interrupt.'
+    accept: ['(int64_t)scause < 0']
+    pattern: '^\(int64_t\)\s*scause\s*<\s*0$'
+    explain: 'The top bit of scause marks an interrupt, and casting to a signed type turns it into a sign test.'
+  - id: e-satp
+    kind: command
+    question: 'Write the statement that turns on Sv39 paging with the root table `root` (a `uint64_t *`), using the `w_csr` macro and `SATP_SV39`.'
+    accept: ['w_csr(satp, SATP_SV39 | ((uint64_t)root >> 12));']
+    pattern: '^w_csr\(\s*satp\s*,\s*SATP_SV39\s*\|\s*\(?\(uint64_t\)\s*root\s*>>\s*12\)?\s*\);?$'
+    explain: 'satp holds the mode in its top bits and the root table frame number, the address shifted right by 12, in its low bits.'
+  - id: e-sfence
+    kind: command
+    question: 'Which instruction flushes the translation cache after the kernel changes a page table?'
+    accept: ['sfence.vma zero, zero', 'sfence.vma']
+    pattern: '^sfence\.vma( zero, ?zero)?$'
+    explain: 'sfence.vma makes the CPU forget stale translations.'
+  - id: e-flat-binary
+    kind: command
+    question: 'Link `user.o` with `user.ld` into a flat binary named `user.bin` using ld.lld.'
+    accept: ['ld.lld --oformat binary -T user.ld user.o -o user.bin']
+    pattern: '^ld\.lld(?=.* --oformat[ =]binary)(?=.* -T user\.ld)(?=.* -o user\.bin)( .*)?$'
+    explain: '--oformat binary writes the memory image with no headers, which the kernel copies into the user pages.'
+  - id: e-objdump
+    kind: command
+    question: 'Disassemble kernel.elf.'
+    accept: ['llvm-objdump -d kernel.elf', 'objdump -d kernel.elf']
+    pattern: '^(llvm-)?objdump (-d|--disassemble) kernel\.elf$'
+    explain: 'The disassembly shows the address of every instruction, which is how you match a sepc to the code that trapped.'
+practical:
+  intro: |
+    Each task starts from the finished kernel, copied into its own folder under
+    `~/lab/project-kernel/exam/`, and is built with `sh build.sh` and run with `sh run.sh`.
+  tasks:
+    - id: p-getpid
+      title: Add a system call
+      goal: |
+        In `~/lab/project-kernel/exam/getpid`, add system call number `5`, `getpid`, which returns the
+        pid of the calling process in `a0`. The test program in `shell.c` calls it and prints
+        `pid=` and the number; it prints `pid=error` when the call is unknown.
+      hints:
+        - "The calling process is `current`, and its pid is `current->pid`."
+        - "Add a `case 5:` to `handle_syscall` in `syscall.c`; results go back through `f->a0`."
+        - "The user process is the first one created, so its pid is 1."
+      folder: /home/learner/lab/project-kernel/exam/getpid
+      setup: |
+        @include shared/kernel.sh
+        @include shared/exam.sh
+        exam_getpid
+      checks:
+        - name: getpid returns the caller's pid
+          run: |
+            cd /home/learner/lab/project-kernel/exam/getpid && sh build.sh && sh run.sh < /dev/null | grep -c '^pid=1'
+          expect: "1"
+        - name: The call is no longer unknown
+          run: |
+            cd /home/learner/lab/project-kernel/exam/getpid && sh build.sh && sh run.sh < /dev/null | grep -c '^pid=error'
+          expect: "0"
+      solution: |
+        cd ~/lab/project-kernel/exam/getpid
+        cat > syscall.c <<'C'
+        #include "kernel.h"
+
+        void handle_syscall(struct trap_frame *f) {
+            switch (f->a7) {
+            case SYS_PUTCHAR:
+                uart_putc((char)f->a0);
+                f->a0 = 0;
+                break;
+            case SYS_GETCHAR:
+                f->a0 = (uint64_t)(int64_t)uart_getc();     /* -1 when nothing has arrived */
+                break;
+            case SYS_TICKS:
+                f->a0 = ticks;
+                break;
+            case SYS_EXIT:
+                proc_exit();
+            case 5:
+                f->a0 = (uint64_t)current->pid;
+                break;
+            default:
+                f->a0 = (uint64_t)-1;
+            }
+        }
+        C
+        sh build.sh && sh run.sh < /dev/null
+    - id: p-rev
+      title: Add a shell command
+      goal: |
+        In `~/lab/project-kernel/exam/rev`, add a command `rev TEXT` to `shell.c` that prints `TEXT`
+        reversed, so `rev hello` prints `olleh`. The other commands must keep working.
+      hints:
+        - "Match it like `echo `: a prefix test on the line, then work on `line + 4`."
+        - "Find the length first, then print from the last byte back to the first with `putchar`."
+        - "Put the new branch before the final `unknown command` branch."
+      folder: /home/learner/lab/project-kernel/exam/rev
+      setup: |
+        @include shared/kernel.sh
+        @include shared/exam.sh
+        exam_rev
+      checks:
+        - name: rev reverses a word
+          run: |
+            cd /home/learner/lab/project-kernel/exam/rev && sh build.sh && printf 'rev hello\nexit\n' | sh run.sh | grep -c '^olleh'
+          expect: "1"
+        - name: rev keeps spaces in place of the argument
+          run: |
+            cd /home/learner/lab/project-kernel/exam/rev && sh build.sh && printf 'rev a bc\nexit\n' | sh run.sh | grep -c '^cb a'
+          expect: "1"
+        - name: Existing commands still work
+          run: |
+            cd /home/learner/lab/project-kernel/exam/rev && sh build.sh && printf 'echo hi\nrev ab\nexit\n' | sh run.sh | grep -c -E '^(hi|ba)'
+          expect: "2"
+      solution: |
+        cd ~/lab/project-kernel/exam/rev
+        cat > shell.c <<'C'
+        static long syscall(long n, long arg) {
+            register long a0 asm("a0") = arg;
+            register long a7 asm("a7") = n;
+            asm volatile("ecall" : "+r"(a0) : "r"(a7) : "memory");
+            return a0;
+        }
+
+        static void putchar(char c) { syscall(1, c); }
+        static long ticks(void) { return syscall(3, 0); }
+        static void exit(void) { syscall(4, 0); }
+
+        static int getchar(void) {
+            long c;
+            while ((c = syscall(2, 0)) < 0) ;
+            return (int)c;
+        }
+
+        static void puts(const char *s) {
+            while (*s) putchar(*s++);
+        }
+
+        static void put_dec(unsigned long v) {
+            char buf[20];
+            int n = 0;
+            do { buf[n++] = '0' + v % 10; v /= 10; } while (v);
+            while (n) putchar(buf[--n]);
+        }
+
+        static int starts_with(const char *s, const char *prefix) {
+            while (*prefix) if (*s++ != *prefix++) return 0;
+            return 1;
+        }
+
+        static int same(const char *a, const char *b) {
+            while (*a && *a == *b) { a++; b++; }
+            return *a == *b;
+        }
+
+        static void read_line(char *buf, int max) {
+            int n = 0;
+            for (;;) {
+                int c = getchar();
+                if (c == '\r' || c == '\n') break;
+                if (n < max - 1) { buf[n++] = (char)c; putchar((char)c); }
+            }
+            buf[n] = 0;
+            putchar('\n');
+        }
+
+        __attribute__((section(".text.start"))) void start(void) {
+            char line[64];
+            puts("kernel shell ready\n");
+            for (;;) {
+                puts("$ ");
+                read_line(line, sizeof line);
+                if (same(line, "help")) {
+                    puts("commands: help echo uptime exit\n");
+                } else if (starts_with(line, "echo ")) {
+                    puts(line + 5);
+                    putchar('\n');
+                } else if (starts_with(line, "rev ")) {
+                    const char *t = line + 4;
+                    int n = 0;
+                    while (t[n]) n++;
+                    while (n > 0) putchar(t[--n]);
+                    putchar('\n');
+                } else if (same(line, "uptime")) {
+                    puts("uptime: ");
+                    put_dec(ticks() * 10);
+                    puts(" ms\n");
+                } else if (same(line, "exit")) {
+                    puts("bye\n");
+                    exit();
+                } else if (line[0]) {
+                    puts("unknown command: ");
+                    puts(line);
+                    putchar('\n');
+                }
+            }
+        }
+        C
+        sh build.sh && printf 'rev hello\nexit\n' | sh run.sh
+    - id: p-seconds
+      title: Add a second clock
+      goal: |
+        In `~/lab/project-kernel/exam/seconds`, give the kernel a wall-clock counter built on the timer
+        tick, and expose it:
+
+        - in `timer.c`, a `volatile uint64_t seconds` that increases by one every 100 ticks;
+        - in `syscall.c`, system call `6` returns `seconds`.
+
+        The test program waits for `seconds` to reach 1 and prints `one second passed`.
+      hints:
+        - "Declare `seconds` next to `ticks` in `timer.c`, and test `ticks % 100 == 0` in `timer_tick`."
+        - "`syscall.c` needs `extern volatile uint64_t seconds;` and a `case 6:` that stores it in `f->a0`."
+        - "The program gives up after 300 ticks and prints `seconds never advanced`."
+      folder: /home/learner/lab/project-kernel/exam/seconds
+      setup: |
+        @include shared/kernel.sh
+        @include shared/exam.sh
+        exam_seconds
+      checks:
+        - name: seconds reaches 1 after about a second
+          run: |
+            cd /home/learner/lab/project-kernel/exam/seconds && sh build.sh && sh run.sh < /dev/null | grep -c '^one second passed'
+          expect: "1"
+          within: 20
+        - name: The test program did not time out
+          run: |
+            cd /home/learner/lab/project-kernel/exam/seconds && sh build.sh && sh run.sh < /dev/null | grep -c '^seconds never advanced'
+          expect: "0"
+      solution: |
+        cd ~/lab/project-kernel/exam/seconds
+        cat > timer.c <<'C'
+        #include "kernel.h"
+
+        #define INTERVAL 100000      /* 10 ms at the virt machine's 10 MHz time base */
+
+        volatile uint64_t ticks;
+        volatile uint64_t seconds;
+
+        static uint64_t now(void) {
+            return r_csr(time);
+        }
+
+        void timer_init(void) {
+            sbi_set_timer(now() + INTERVAL);
+            w_csr(sie, r_csr(sie) | SIE_STIE);
+            w_csr(sstatus, r_csr(sstatus) | SSTATUS_SIE);
+        }
+
+        void timer_tick(void) {
+            ticks++;
+            if (ticks % 100 == 0) seconds++;
+            sbi_set_timer(now() + INTERVAL);
+        }
+        C
+        cat > syscall.c <<'C'
+        #include "kernel.h"
+
+        extern volatile uint64_t seconds;
+
+        void handle_syscall(struct trap_frame *f) {
+            switch (f->a7) {
+            case SYS_PUTCHAR:
+                uart_putc((char)f->a0);
+                f->a0 = 0;
+                break;
+            case SYS_GETCHAR:
+                f->a0 = (uint64_t)(int64_t)uart_getc();     /* -1 when nothing has arrived */
+                break;
+            case SYS_TICKS:
+                f->a0 = ticks;
+                break;
+            case SYS_EXIT:
+                proc_exit();
+            case 6:
+                f->a0 = seconds;
+                break;
+            default:
+                f->a0 = (uint64_t)-1;
+            }
+        }
+        C
+        sh build.sh && sh run.sh < /dev/null

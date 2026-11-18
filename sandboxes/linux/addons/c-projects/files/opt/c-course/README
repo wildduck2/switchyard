@@ -1,0 +1,3 @@
+Reference checkpoints for the C course projects, one folder per lesson state.
+A project lesson copies the previous lesson's state here into the learner's lab folder
+when it is not already present, so the learner's own work is never overwritten.

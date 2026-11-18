@@ -2,6 +2,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { rust } from "@codemirror/lang-rust"
 import { yaml } from "@codemirror/lang-yaml"
 import { bracketMatching, HighlightStyle, indentOnInput, type LanguageSupport, StreamLanguage, syntaxHighlighting } from "@codemirror/language"
+import { c } from "@codemirror/legacy-modes/mode/clike"
 import { dockerFile } from "@codemirror/legacy-modes/mode/dockerfile"
 import { json } from "@codemirror/legacy-modes/mode/javascript"
 import { python } from "@codemirror/legacy-modes/mode/python"
@@ -38,6 +39,8 @@ export function language(lang: string): Extension {
     case "rust":
     case "rs":
       return rust() as LanguageSupport
+    case "c":
+      return StreamLanguage.define(c)
     default: // sh, bash, shell and anything unknown
       return StreamLanguage.define(shell)
   }

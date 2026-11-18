@@ -1,0 +1,454 @@
+id: build-systems-exam
+title: "[[build-systems]] exam: Build systems"
+intro: |
+  Show that you can drive a real C build: write a Makefile that rebuilds only what changed,
+  describe a project to CMake and link its targets, find an installed library, and generate a
+  compilation database for your editor. The practical part asks you to build the same small
+  project three ways.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-rebuild-rule
+    question: "When does Make rebuild a target?"
+    options:
+      - text: When the target is missing, or any of its prerequisites is newer than it.
+        correct: true
+      - text: Every time you run `make`, regardless of timestamps.
+        why: Make skips a target whose prerequisites are all older than it.
+      - text: Only when you pass `-B` to force it.
+        why: "`-B` forces a rebuild, but normally timestamps decide."
+      - text: When the source file has syntax errors.
+        why: Make compares timestamps; it does not read the source to decide.
+    explain: "Make is timestamp-driven: a target is out of date when it is missing or a prerequisite is newer."
+
+  - id: e-recipe-tab
+    question: "Why must a Makefile recipe line begin with a tab, not spaces?"
+    options:
+      - text: Make uses the leading tab to tell a recipe line from other lines; spaces give `missing separator`.
+        correct: true
+      - text: Tabs make the file smaller than spaces.
+        why: Size is irrelevant; the tab is a required part of the syntax.
+      - text: Spaces are allowed, but tabs are conventional.
+        why: A space-indented recipe is an error, not a style choice.
+      - text: The compiler, not Make, requires the tab.
+        why: The compiler never sees the Makefile; Make's own parser requires the tab.
+    explain: "A real tab is how Make recognizes a recipe line; indent with spaces and it reports `missing separator`."
+
+  - id: e-touch-source
+    question: "A per-object Makefile builds `app` from `main.o` and `metrics.o`. You edit only `metrics.c`. Which recipes run?"
+    options:
+      - text: "`metrics.c` recompiles to `metrics.o`, then `app` relinks; `main.o` is untouched."
+        correct: true
+      - text: Both objects recompile, then `app` relinks.
+        why: "`main.c` is no newer than `main.o`, so its rule does not run."
+      - text: Only `metrics.o` rebuilds; `app` keeps its old code.
+        why: "`metrics.o` is now newer than `app`, so `app` relinks too."
+      - text: Nothing, because the objects already exist.
+        why: "`metrics.c` is newer than `metrics.o`, so the object is out of date."
+    explain: "A change reaches only as far as the prerequisite graph carries it: `metrics.c` to `metrics.o` to `app`."
+
+  - id: e-auto-vars
+    question: "In `%.o: %.c` with recipe `$(CC) -c $< -o $@`, what are `$<` and `$@` when building `metrics.o`?"
+    options:
+      - text: "`$<` is `metrics.c` (first prerequisite), `$@` is `metrics.o` (target)."
+        correct: true
+      - text: "`$<` is `metrics.o`, `$@` is `metrics.c`."
+        why: "`$@` is the target and `$<` the first prerequisite, the other way round."
+      - text: "`$<` is every prerequisite, `$@` the stem."
+        why: "`$^` is every prerequisite; `$*` is the stem."
+      - text: "Both are `metrics`, the stem with no extension."
+        why: The stem is `$*`; these are full filenames.
+    explain: "`$@` is the target to write, `$<` the source to read, so one pattern rule serves every object."
+
+  - id: e-mmd
+    question: "What do the `-MMD -MP` flags do during a compile?"
+    options:
+      - text: Write a `.d` file listing the headers the source included, as Make rules, so Make can track header dependencies.
+        correct: true
+      - text: Optimize the generated object code.
+        why: Those are `-O` flags; `-MMD -MP` only emit dependency files.
+      - text: Turn on more compiler warnings.
+        why: Warnings are `-W` flags; these generate dependency information.
+      - text: Link the program against the math library.
+        why: They affect dependency generation, not linking.
+    explain: "The compiler knows each file's headers; `-MMD` records them in a `.d` so Make rebuilds when a header changes, with `-MP` guarding a deleted header."
+
+  - id: e-include-deps
+    question: "Why does a Makefile end with `-include $(OBJ:.o=.d)` rather than `include`?"
+    options:
+      - text: "The leading `-` tells Make to include the `.d` files if they exist and stay silent when they do not, which is the case on the first build."
+        correct: true
+      - text: "`-include` includes the files only once, while `include` loops."
+        why: Both include once; the difference is how a missing file is handled.
+      - text: "`-include` compiles the included files."
+        why: It reads them as makefiles; it does not compile anything.
+      - text: There is no difference; the dash is cosmetic.
+        why: Plain `include` errors on a missing file; `-include` does not.
+    explain: "Before the first build no `.d` exists yet, so `-include` avoids an error that plain `include` would raise."
+
+  - id: e-parallel
+    question: "What does `make -j4` do, and what keeps it correct?"
+    options:
+      - text: Runs up to four recipes at once where dependencies allow; correct prerequisites keep the order right.
+        correct: true
+      - text: Builds the project four times to check for flakiness.
+        why: "`-j4` runs four jobs in parallel for one build, not four builds."
+      - text: Limits Make to four targets total.
+        why: It limits concurrent jobs, not the number of targets.
+      - text: Forces a rebuild of everything, like `-B`.
+        why: "`-j` controls parallelism; it does not force rebuilds."
+    explain: "`-j` lets independent recipes overlap; a build with honest prerequisites stays correctly ordered under it."
+
+  - id: e-cmake-two-steps
+    question: "CMake builds in two steps. What are they?"
+    options:
+      - text: Configure (probe the compiler and generate a build system) then build (run that build).
+        correct: true
+      - text: Compile then link, as two separate CMake commands.
+        why: Compiling and linking both happen in the single build step.
+      - text: Download dependencies then compile.
+        why: CMake configures and builds; it does not fetch dependencies by itself here.
+      - text: Lint then build.
+        why: There is no lint step; the first step is configure.
+    explain: "`cmake -S . -B build` configures, and `cmake --build build` builds; you configure once and build many times."
+
+  - id: e-cmake-link-order
+    question: "With `add_library(metrics ...)`, `add_executable(app ...)` and `target_link_libraries(app PRIVATE metrics)`, how does CMake order the builds?"
+    options:
+      - text: It builds `metrics` first, deriving the order from the link you declared.
+        correct: true
+      - text: It builds `app` first, in declaration order.
+        why: The link makes `metrics` a dependency, so it builds first regardless of order.
+      - text: It builds them in parallel with no ordering.
+        why: "`app` cannot link until `metrics` exists."
+      - text: You must write an explicit build-order rule.
+        why: The link already expresses the dependency.
+    explain: "You declare relationships; CMake derives the build order, as Make does from prerequisites."
+
+  - id: e-public-private
+    question: "A library sets its include directory `PUBLIC`. What does that mean for a program that links it?"
+    options:
+      - text: The program inherits that include path, so it can find the library's header without naming the path again.
+        correct: true
+      - text: The path is kept private to the library and not shared.
+        why: That is `PRIVATE`; `PUBLIC` passes the path to dependents.
+      - text: It makes the header downloadable over the network.
+        why: The keyword controls flag inheritance, not distribution.
+      - text: It exports the library as a system package.
+        why: It only affects how usage requirements flow to linkers of the target.
+    explain: "A `PUBLIC` usage requirement flows to every target that links the library, which is how a dependent finds the header."
+
+  - id: e-pkg-config
+    question: "What does `pkg-config --libs libcrypt` report, and why use it?"
+    options:
+      - text: The linker flags needed for the library on this machine, read from its installed description, so the build is not hardcoded.
+        correct: true
+      - text: The library's source code location to compile it.
+        why: It reports flags for an installed library; it does not build from source.
+      - text: Whether the library has any security advisories.
+        why: It reports compile and link flags, not advisories.
+      - text: The library's runtime memory usage.
+        why: It reports build flags, not runtime behavior.
+    explain: "pkg-config prints the exact flags from the library's own file, so the same build works wherever the library is installed."
+
+  - id: e-find-package
+    question: "In CMake, what do `find_package(PkgConfig REQUIRED)` and `pkg_check_modules(CRYPT REQUIRED IMPORTED_TARGET libcrypt)` together do?"
+    options:
+      - text: "Locate pkg-config, query libcrypt, and create a target `PkgConfig::CRYPT` carrying its flags to link against."
+        correct: true
+      - text: Download and compile libcrypt from source.
+        why: They find an already-installed library through pkg-config; nothing is downloaded.
+      - text: Generate compile_commands.json.
+        why: That is a separate export; these find and expose a dependency.
+      - text: Replace the need for add_executable.
+        why: You still declare your executable; these only supply the dependency to link.
+    explain: "`IMPORTED_TARGET` makes a ready-to-link target with the library's include and link flags, bridging pkg-config into CMake."
+
+  - id: e-link-order
+    question: "`gcc -lcrypt hash.c -o hash` fails with `undefined reference to 'crypt_r'`, though `-lcrypt` is present. Why?"
+    options:
+      - text: The library is listed before the file that uses it; the linker drops it before seeing the need, so libraries go after the sources.
+        correct: true
+      - text: "`-lcrypt` is the wrong name for the library."
+        why: The name is right; the position is wrong.
+      - text: The program must run as root to use libcrypt.
+        why: Linking is about order and symbols, not privileges.
+      - text: "`crypt_r` does not exist in libcrypt."
+        why: It does; the linker just discarded the library before `hash.c` referenced it.
+    explain: "The linker scans left to right and keeps only already-requested symbols, so a library must follow the objects that need it."
+
+  - id: e-why-db
+    question: "Why does clangd need compile_commands.json when it already contains a Clang?"
+    options:
+      - text: It can compile, but only the database supplies each file's real flags (include paths, `-std`, defines) so analysis matches the build.
+        correct: true
+      - text: Because clangd cannot parse C without it.
+        why: It parses C fine; without the database it uses guessed fallback flags.
+      - text: The database holds a prebuilt binary clangd executes.
+        why: It lists compile commands, not binaries.
+      - text: It tells clangd which files to skip.
+        why: It records how to compile each file, not which to ignore.
+    explain: "The one thing clangd cannot guess is your build flags, and the compilation database is exactly those."
+
+  - id: e-bear
+    question: "A project builds with a Makefile. What is the direct way to get compile_commands.json?"
+    options:
+      - text: "Run `bear -- make`; Bear watches the build and records the commands, with no change to the Makefile."
+        correct: true
+      - text: Port the project to CMake, the only tool that can emit it.
+        why: CMake can emit it, but Bear produces the same file from a Make build with no rewrite.
+      - text: Add a handwritten rule to print the database.
+        why: Bear generates it automatically; hand-maintaining it is error-prone.
+      - text: Ask clangd to generate it from the source.
+        why: clangd reads the database; it does not build the project to create one.
+    explain: "Bear observes a normal build and writes the database, so a Make project gets one unchanged."
+
+  - id: e-bear-uptodate
+    question: "You run `bear -- make`, but `compile_commands.json` comes out as `[]`. What went wrong?"
+    options:
+      - text: The build was already up to date, so Make compiled nothing and Bear saw no commands to record.
+        correct: true
+      - text: Bear is not installed correctly.
+        why: Bear ran; it simply observed no compiles because none happened.
+      - text: The Makefile has a syntax error.
+        why: An up-to-date build runs cleanly and still produces an empty database.
+      - text: clangd deleted the entries.
+        why: clangd only reads the file; Bear wrote it empty because nothing compiled.
+    explain: "Bear records only compiles it sees. Run `make clean` first (or `make -B`) so every source is recompiled."
+
+  - id: e-cmake-export
+    question: "What does configuring with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` do?"
+    options:
+      - text: Writes compile_commands.json into the build directory as CMake generates the build.
+        correct: true
+      - text: Turns on compiler optimizations.
+        why: It exports the compilation database; it does not change optimization.
+      - text: Exports the project as an installable package.
+        why: It emits the database, not a package.
+      - text: Runs clangd automatically after the build.
+        why: It only writes the database; your editor's clangd reads it.
+    explain: "CMake can emit the database itself, dropping compile_commands.json in the build directory with no wrapper."
+
+  - id: e-cmd-configure
+    kind: command
+    question: "Configure a CMake project out of source, with the current directory as source and `build` as the build directory."
+    accept:
+      - cmake -S . -B build
+    pattern: '^cmake -S \. -B build$'
+    explain: "`-S` names the source directory, `-B` the build directory; this is the configure step."
+
+  - id: e-cmd-build
+    kind: command
+    question: "Build the configured CMake project in the `build` directory."
+    accept:
+      - cmake --build build
+    pattern: '^cmake --build build$'
+    explain: "`cmake --build` runs the underlying generator, so you need not know whether it is Make or Ninja."
+
+  - id: e-cmd-pkgconfig
+    kind: command
+    question: "Print the linker flags for the installed library `libcrypt`."
+    accept:
+      - pkg-config --libs libcrypt
+    pattern: '^pkg-config --libs libcrypt$'
+    explain: "`--libs` reports the link flags; `--cflags` would report compile flags."
+
+  - id: e-cmd-bear
+    kind: command
+    question: "Generate a compilation database by running the Make build under Bear."
+    accept:
+      - bear -- make
+    pattern: '^bear -- make$'
+    explain: "Bear wraps the build and records every compile into compile_commands.json."
+
+  - id: e-cmd-parallel
+    kind: command
+    question: "Build with Make using four parallel jobs."
+    accept:
+      - make -j4
+      - make -j 4
+    pattern: '^make -j ?4$'
+    explain: "`-jN` lets Make run up to N recipes at once where dependencies allow."
+
+  - id: e-cmd-clean
+    kind: command
+    question: "Run the `clean` target of the Makefile in the current directory."
+    accept:
+      - make clean
+    pattern: '^make clean$'
+    explain: "`clean` is a conventional phony target that removes the build outputs."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Build the small metrics project three
+    ways: with Make, with CMake, and with a generated compilation database.
+  tasks:
+    - id: p-make
+      title: Build it with Make
+      goal: |
+        In `~/lab/build-systems/exam/make`, the three source files `metrics.h`, `metrics.c`
+        and `main.c` are written, with no Makefile. Write one that builds an executable `app`
+        from per-file object rules, so that an edit to the shared header recompiles the
+        objects that use it.
+
+        Running `make` then `./app` must print exactly:
+
+        ```
+        mean 22.8
+        max 45
+        ```
+      hints:
+        - "Each recipe line starts with a real tab, not spaces."
+        - "List `metrics.h` as a prerequisite of each object, or generate deps with `-MMD`."
+        - "Compile with `-c` into objects, then link the objects into `app`."
+      folder: /home/learner/lab/build-systems/exam/make
+      setup: |
+        @include shared/metrics.sh
+        metrics_src /home/learner/lab/build-systems/exam/make
+      checks:
+        - name: make builds app and it prints the metrics
+          run: |
+            cd /home/learner/lab/build-systems/exam/make || exit 1
+            make -s >/dev/null 2>&1 || exit 1
+            ./app
+          expect: |-
+            mean 22.8
+            max 45
+        - name: editing metrics.h recompiles both objects
+          run: |
+            cd /home/learner/lab/build-systems/exam/make || exit 1
+            make -s >/dev/null 2>&1 || exit 1
+            touch metrics.h
+            out=$(make 2>&1) || exit 1
+            printf '%s\n' "$out" | grep -c -- '-c '
+          expect: "2"
+      solution: |
+        cd /home/learner/lab/build-systems/exam/make
+        cat > Makefile <<'MK'
+        CC = gcc
+        CFLAGS = -std=c23 -Wall -Wextra -MMD -MP
+        OBJ = main.o metrics.o
+
+        app: $(OBJ)
+        	$(CC) $^ -o $@
+
+        %.o: %.c
+        	$(CC) $(CFLAGS) -c $< -o $@
+
+        clean:
+        	rm -f app $(OBJ) $(OBJ:.o=.d)
+
+        -include $(OBJ:.o=.d)
+        MK
+        make
+        ./app
+
+    - id: p-cmake
+      title: Build it with CMake
+      goal: |
+        In `~/lab/build-systems/exam/cmake`, the same three source files are written. Write a
+        `CMakeLists.txt` that requires C23, declares a library target `metrics` from
+        `metrics.c` with the source directory as its public include directory, and an
+        executable `app` from `main.c` linked against `metrics`.
+
+        After `cmake -S . -B build` and `cmake --build build`, running `./build/app` must
+        print exactly:
+
+        ```
+        mean 22.8
+        max 45
+        ```
+      hints:
+        - "`add_library(metrics metrics.c)` then `target_link_libraries(app PRIVATE metrics)`."
+        - "Give `metrics` a `PUBLIC` include directory so `app` finds `metrics.h`."
+        - "Configure with `-S . -B build`, then `cmake --build build`."
+      folder: /home/learner/lab/build-systems/exam/cmake
+      setup: |
+        @include shared/metrics.sh
+        metrics_src /home/learner/lab/build-systems/exam/cmake
+      checks:
+        - name: cmake builds and the program prints the metrics
+          run: |
+            cd /home/learner/lab/build-systems/exam/cmake || exit 1
+            cmake -S . -B build >/dev/null 2>&1 || exit 1
+            cmake --build build >/dev/null 2>&1 || exit 1
+            ./build/app
+          expect: |-
+            mean 22.8
+            max 45
+        - name: a separate metrics library was built
+          run: |
+            cd /home/learner/lab/build-systems/exam/cmake || exit 1
+            cmake -S . -B build >/dev/null 2>&1 || exit 1
+            cmake --build build >/dev/null 2>&1 || exit 1
+            find build -name 'libmetrics.a' | wc -l
+          expect: "1"
+      solution: |
+        cd /home/learner/lab/build-systems/exam/cmake
+        cat > CMakeLists.txt <<'CM'
+        cmake_minimum_required(VERSION 3.20)
+        project(metrics LANGUAGES C)
+
+        set(CMAKE_C_STANDARD 23)
+        set(CMAKE_C_STANDARD_REQUIRED ON)
+
+        add_library(metrics metrics.c)
+        target_include_directories(metrics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+        add_executable(app main.c)
+        target_link_libraries(app PRIVATE metrics)
+        CM
+        cmake -S . -B build
+        cmake --build build
+        ./build/app
+
+    - id: p-db
+      title: Generate a compilation database
+      goal: |
+        In `~/lab/build-systems/exam/db`, the metrics project and a working Makefile are
+        written, but there is no compilation database. Generate `compile_commands.json` by
+        running the build under `bear`, so clangd would see each file's real flags.
+
+        The project directory must then hold a `compile_commands.json` with an entry per
+        source that records the real `-std=c23` compile flag.
+      hints:
+        - "Prefix the normal build: `bear -- make`."
+        - "If the build is already up to date, `make clean` first so Bear sees the compiles."
+        - "Check the result with `cat compile_commands.json`."
+      folder: /home/learner/lab/build-systems/exam/db
+      setup: |
+        @include shared/metrics.sh
+        metrics_src /home/learner/lab/build-systems/exam/db
+        D=/home/learner/lab/build-systems/exam/db
+        [ -f "$D/Makefile" ] || cat > "$D/Makefile" <<'MK'
+        CC = gcc
+        CFLAGS = -std=c23 -Wall -Wextra
+        OBJ = main.o metrics.o
+
+        app: $(OBJ)
+        	$(CC) $^ -o $@
+
+        %.o: %.c
+        	$(CC) $(CFLAGS) -c $< -o $@
+
+        clean:
+        	rm -f app $(OBJ)
+        MK
+      checks:
+        - name: the database has one entry per source
+          run: |
+            cd /home/learner/lab/build-systems/exam/db || exit 1
+            grep -c '"file"' compile_commands.json 2>/dev/null
+          expect: "2"
+        - name: the database captured the real -std=c23 flag
+          run: |
+            cd /home/learner/lab/build-systems/exam/db || exit 1
+            grep -q 'std=c23' compile_commands.json && echo yes
+          expect: yes
+      solution: |
+        cd /home/learner/lab/build-systems/exam/db
+        make clean
+        bear -- make
+        cat compile_commands.json

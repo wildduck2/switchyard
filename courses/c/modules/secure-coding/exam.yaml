@@ -1,0 +1,530 @@
+id: secure-coding-exam
+title: "[[secure-coding]] exam: Secure coding"
+intro: |
+  The practical part asks you to size an allocation without overflow, keep user text out of a format string, open a file without a race, and read a binary's protections.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-cert-id
+    question: 'In the CERT rule `FIO30-C`, what does the number 30 tell you?'
+    options:
+      - text: 'It is a rule, since numbers 30 and above are rules and 00 to 29 are recommendations'
+        correct: true
+      - 'It is the 30th rule ever published'
+      - 'It is the severity, from 1 to 99'
+      - 'It is the C standard the rule applies to'
+    explain: 'The three letters name the area (FIO is file input and output), the number says rule (30 and up) or recommendation (below 30), and `-C` is the language.'
+
+  - id: e-atoi-trailing
+    question: 'What does `atoi("12abc")` return, and what tells the caller the rest of the text was ignored?'
+    options:
+      - text: '12, and nothing tells the caller'
+        correct: true
+      - '0, and errno is set to EINVAL'
+      - '-1, to show the input was not a whole number'
+      - 'It is undefined behavior, since the text is not a number'
+    explain: '`atoi` converts the leading digits and stops, with no error indicator at all. That is why ERR34-C says to use `strtol` and look at `endptr` and `errno`.'
+
+  - id: e-strtol-end
+    question: '`char *end; long v = strtol("12abc", &end, 10);` What are `v` and `*end`?'
+    options:
+      - text: '`v` is 12 and `*end` is the character `a`'
+        correct: true
+      - '`v` is 0 and `*end` is the character `1`'
+      - '`v` is 12 and `*end` is the terminator, since the rest is ignored'
+      - '`v` is undefined and `end` is null'
+    explain: '`strtol` converts as many leading digits as it can and leaves `end` at the first character it did not use. A caller that tests `*end != ''\0''` rejects this input.'
+
+  - id: e-narrowing
+    question: 'A function stores `strlen(s)`, a `size_t`, in a `uint8_t` with a plain assignment and the build is silent under `-Wall -Wextra`. Which GCC flag reports it?'
+    options:
+      - text: '`-Wconversion`'
+        correct: true
+      - '`-Wformat-security`'
+      - '`-fanalyzer`'
+      - '`-Wshadow`'
+    explain: 'Implicit narrowing is `-Wconversion` (Clang files it under `-Wimplicit-int-conversion`). Neither is part of `-Wall -Wextra`, so a project has to ask for it.'
+
+  - id: e-wrap-zero
+    question: 'On a 64-bit machine, `size_t count = 0x4000000000000000;` and then `malloc(count * 4)`. How many bytes does `malloc` receive?'
+    options:
+      - text: '0, because 2^62 times 4 is 2^64, which wraps to zero'
+        correct: true
+      - '2^64, which malloc refuses, so it returns NULL'
+      - 'The multiplication is undefined behavior, so nothing is guaranteed'
+      - '4, since the high bits of the count are ignored'
+    explain: 'Unsigned multiplication is defined to wrap modulo 2^64, so the product is exactly 0. The caller then writes `count` elements into a block of no size.'
+
+  - id: e-ckd-trace
+    question: '`uint32_t r; bool o = ckd_mul(&r, 65536u, 65536u);` What are `o` and `r`?'
+    options:
+      - text: '`o` is true and `r` is 0'
+        correct: true
+      - '`o` is false and `r` is 4294967296'
+      - '`o` is true and `r` is 4294967295'
+      - 'It is undefined behavior, since the product needs 33 bits'
+    explain: '`65536 * 65536` is 2^32, which does not fit in 32 bits, so `ckd_mul` returns true and stores the wrapped value, 0. The result must not be used when it returns true.'
+
+  - id: e-sizing-safe
+    question: 'A parser reads an element count from a packet and must allocate room for that many 24-byte records. Which is correct?'
+    options:
+      - text: '`if (ckd_mul(&bytes, count, 24)) return nullptr;` and then `malloc(bytes)`'
+        correct: true
+      - '`malloc(count * 24)`, since `size_t` cannot go negative'
+      - '`if (count * 24 < count) return nullptr;` and then `malloc(count * 24)`'
+      - '`malloc((int)count * 24)`, to catch a negative size'
+    explain: 'The check has to be on the arithmetic itself, before the allocation. A hand-written `a * b < a` test misses some wrapped products, and a cast to `int` makes it worse.'
+
+  - id: e-printf-user
+    question: '`char buf[64]` holds the text `%s%s%s%s` that arrived from the network, and the program calls `printf(buf);`. What most likely happens?'
+    options:
+      - text: 'Each `%s` takes a stack slot as a pointer to text, and the process very likely crashes'
+        correct: true
+      - 'It prints `%s%s%s%s`, since no arguments follow'
+      - 'The compiler rejects the program for the missing arguments'
+      - 'It prints four empty strings'
+    explain: '`printf` has no way to know how many arguments were passed, so it reads slots the caller never filled. Treating garbage as a pointer crashes, and `%x` or `%p` in the same place would leak stack memory.'
+
+  - id: e-format-fix
+    question: '`-Wformat-security` flags `syslog(LOG_ERR, msg);` where `msg` is a `const char *` from a request. Which change fixes the bug?'
+    options:
+      - text: '`syslog(LOG_ERR, "%s", msg);`'
+        correct: true
+      - '`syslog(LOG_ERR, (const char *)msg);`'
+      - '`syslog(LOG_ERR, msg, "");`'
+      - 'Build with `-Wno-format-security`'
+    explain: 'The format must be a literal and the untrusted text an argument. A cast or an extra argument only silences the warning, and the last choice turns it off.'
+
+  - id: e-format-attr
+    question: 'Your own `log_line(const char *fmt, ...)` calls `vfprintf`, and `log_line(user)` compiles with no warning under `-Wformat-security`. What is missing?'
+    options:
+      - text: 'The attribute `[[gnu::format(printf, 1, 2)]]` on `log_line`, so the compiler knows its first argument is a format'
+        correct: true
+      - 'The flag `-Wformat=0`'
+      - 'A `const` on the second parameter'
+      - 'Nothing: wrappers are never checked'
+    explain: 'The compiler checks only functions it knows take a format. The format attribute tells it that argument 1 is a `printf` format and the variadic arguments start at 2.'
+
+  - id: e-toctou-pair
+    question: 'Which sequence has a time-of-check to time-of-use race?'
+    options:
+      - text: '`if (access(path, R_OK) == 0) f = fopen(path, "r");`'
+        correct: true
+      - '`fd = open(path, O_RDONLY | O_NOFOLLOW); fstat(fd, &st);`'
+      - '`fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);`'
+      - '`fd = mkstemp(template);`'
+    explain: 'The path is resolved twice and can name a different file the second time. Opening first and then checking the descriptor, or making creation atomic with `O_EXCL`, leaves no window.'
+
+  - id: e-o-excl
+    question: 'What does `open(path, O_WRONLY | O_CREAT | O_EXCL, 0600)` do when `path` already exists as a symlink?'
+    options:
+      - text: 'It fails with EEXIST, without following the link and without creating anything'
+        correct: true
+      - 'It follows the link and truncates the target'
+      - 'It opens the target for writing and leaves it unchanged'
+      - 'It replaces the symlink with a new regular file'
+    explain: '`O_EXCL` with `O_CREAT` makes the open fail if the path exists at all, symlink included. Check and create happen in one atomic step.'
+
+  - id: e-eloop
+    question: '`open("/var/app/in.txt", O_RDONLY | O_NOFOLLOW)` is called on a path whose last component is a symlink. What happens?'
+    options:
+      - text: 'It fails with ELOOP and no descriptor is returned'
+        correct: true
+      - 'It opens the link target, since O_NOFOLLOW only matters for writes'
+      - 'It opens the symlink itself and read returns the target path'
+      - 'It is undefined behavior'
+    explain: '`O_NOFOLLOW` refuses a symlink as the final path component and reports ELOOP. A symlink earlier in the path is still followed, which `openat` and `openat2` address.'
+
+  - id: e-fortify-levels
+    question: 'What does `_FORTIFY_SOURCE=3` catch that level 2 does not?'
+    options:
+      - text: 'An overflow of a heap buffer whose size is only known at run time'
+        correct: true
+      - 'Overflows of fixed-size arrays on the stack'
+      - 'Any use after free'
+      - 'Integer overflow in a multiplication'
+    explain: 'Level 3 uses `__builtin_dynamic_object_size`, so it can see the size passed to `malloc` even when it is computed at run time. Level 2 knows only sizes fixed at compile time. Both need optimization.'
+
+  - id: e-relro-partial
+    question: '`readelf -lW prog` shows a `GNU_RELRO` segment, and `readelf -dW prog` shows no `BIND_NOW`. Which RELRO level is it?'
+    options:
+      - text: 'Partial: the function table is still writable because binding is lazy'
+        correct: true
+      - 'Full: the segment is all that full RELRO needs'
+      - 'None: without BIND_NOW there is no RELRO'
+      - 'It cannot be told from these two lines'
+    explain: 'Full RELRO is `GNU_RELRO` plus `BIND_NOW`, so every function is resolved at startup and the whole table can be made read-only. Build with `-Wl,-z,relro,-z,now`.'
+
+  - id: e-pie-type
+    question: '`readelf -h prog` prints `Type: EXEC (Executable file)`. What does that say about the program?'
+    options:
+      - text: 'It is not a PIE: its code is at fixed addresses on every run'
+        correct: true
+      - 'It is a PIE, since EXEC means position-independent'
+      - 'It is a shared library'
+      - 'It has no stack protector'
+    explain: 'A PIE shows `DYN`, like a shared library, because the loader may slide it to a new base. `EXEC` means the addresses are fixed.'
+
+  - id: e-gnu-stack
+    question: 'The `GNU_STACK` line in `readelf -lW prog` ends with the flags `RWE`. What does that mean?'
+    options:
+      - text: 'The program asked for an executable stack, so NX is off for the stack'
+        correct: true
+      - 'The stack is read, write and encrypted'
+      - 'It is normal: every binary shows RWE'
+      - 'The binary is a PIE'
+    explain: 'The E is the execute flag. A protected binary shows `RW`. `RWE` comes from `-z execstack` or an object file that did not say its stack need not be executable.'
+
+  - id: e-cmd-fmt-error
+    question: 'Build `main.c` as `prog` with C23, `-Wall -Wextra`, and make the format-security warning an error.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra -Werror=format-security main.c -o prog
+      - gcc -std=c23 -Wall -Wextra -Werror=format-security -o prog main.c
+    pattern: '^(gcc|cc|clang) (-[A-Za-z0-9=-]+ )*(-Werror=format-security) (-[A-Za-z0-9=-]+ )*(main\.c -o prog|-o prog main\.c)$'
+    explain: '`-Werror=format-security` promotes that one diagnostic to an error and leaves the other warnings alone.'
+
+  - id: e-cmd-wconversion
+    question: 'Build `main.c` as `prog` with C23 and `-Wall -Wextra` plus the flag that reports an implicit conversion that may change a value.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra -Wconversion main.c -o prog
+      - gcc -std=c23 -Wall -Wextra -Wconversion -o prog main.c
+    pattern: '^(gcc|cc|clang) (-[A-Za-z0-9=-]+ )*-Wconversion (-[A-Za-z0-9=-]+ )*(main\.c -o prog|-o prog main\.c)$'
+    explain: '`-Wconversion` is not part of `-Wall` or `-Wextra`; GCC words the report as "may change value".'
+
+  - id: e-cmd-canary
+    question: 'Compile `main.c` to `prog` with the stack protector that guards every function holding an array or a local whose address is taken.'
+    accept:
+      - gcc -fstack-protector-strong main.c -o prog
+      - gcc -std=c23 -fstack-protector-strong main.c -o prog
+    pattern: '^(gcc|cc|clang) (-[A-Za-z0-9=-]+ )*-fstack-protector-strong (-[A-Za-z0-9=-]+ )*(main\.c -o prog|-o prog main\.c)$'
+    explain: '`-fstack-protector-strong` is the usual choice; `-fstack-protector-all` guards every function and costs more.'
+
+  - id: e-cmd-relro
+    question: 'Compile `main.c` to `prog` passing the linker the two options that give full RELRO.'
+    accept:
+      - gcc main.c -Wl,-z,relro,-z,now -o prog
+      - gcc -Wl,-z,relro,-z,now main.c -o prog
+    pattern: '^(gcc|cc|clang) (-[A-Za-z0-9=,-]+ )*-Wl,-z,(relro,-z,now|now,-z,relro) (-[A-Za-z0-9=,-]+ )*(main\.c -o prog|-o prog main\.c)$|^(gcc|cc|clang) main\.c (-[A-Za-z0-9=,-]+ )*-Wl,-z,(relro,-z,now|now,-z,relro) (-[A-Za-z0-9=,-]+ )*-o prog$'
+    explain: '`-z relro` makes the relocation table read-only after loading, and `-z now` resolves every function at startup so the whole table can be frozen.'
+
+  - id: e-cmd-elftype
+    question: 'Show only the ELF `Type` line of `prog`, to see whether it is a PIE.'
+    accept:
+      - readelf -h prog | grep Type
+      - readelf -hW prog | grep Type
+    pattern: '^readelf (-h|-hW|-Wh|-W -h|--file-header) prog \| grep (-E |-w )?[''"]?Type[''"]?$'
+    explain: '`readelf -h` prints the ELF header. `DYN` on that line is a position-independent executable, `EXEC` is not.'
+
+  - id: e-cmd-segments
+    question: 'List the program headers (segments) of `prog`, where `GNU_RELRO` and `GNU_STACK` show up.'
+    accept:
+      - readelf -l prog
+      - readelf -lW prog
+    pattern: '^readelf (-l|-lW|-Wl|-l -W|-W -l|--segments|--program-headers) prog$'
+    explain: '`readelf -l` prints the program headers. `GNU_RELRO` and `GNU_STACK` are entries there, and the flags on `GNU_STACK` give the NX answer.'
+
+  - id: e-cmd-analyze
+    question: 'Run Clang''s static analyzer, without producing a program, on `main.c`.'
+    accept:
+      - clang --analyze main.c
+      - clang -std=c23 --analyze main.c
+    pattern: '^clang( -[A-Za-z0-9=]+)* --analyze( -[A-Za-z0-9=]+)* main\.c$'
+    explain: '`clang --analyze` runs the path-sensitive checkers, which find an unchecked NULL from `fopen` and a leaked stream that the ordinary warnings miss.'
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your code with the course graders, under the sanitizers where a test is run.
+  tasks:
+    - id: p-grid
+      title: A grid that cannot wrap
+      goal: |
+        In `~/lab/secure-coding/exam/grid`, `grid_alloc(rows, cols)` in `grid.c` returns room for `rows * cols` `int` values, or `nullptr` when the size in bytes does not fit in a `size_t`. It multiplies without checking, so a huge `rows` and `cols` wrap to a small size. Fix it with the `<stdckdint.h>` macros, with no cast and no division.
+      hints:
+        - 'There are two multiplications, `rows * cols` and then times `sizeof(int)`; each one can overflow.'
+        - '`ckd_mul(&cells, rows, cols)` stores the product and returns true when it did not fit.'
+        - 'Return `nullptr` before calling `malloc` when either check says overflow.'
+      folder: /home/learner/lab/secure-coding/exam/grid
+      setup: |
+        mkdir -p /home/learner/lab/secure-coding/exam/grid
+        cd /home/learner/lab/secure-coding/exam/grid
+        [ -f grid.h ] || cat > grid.h <<'H'
+        #include <stddef.h>
+        int *grid_alloc(size_t rows, size_t cols);
+        H
+        [ -f grid.c ] || cat > grid.c <<'C'
+        #include <stdlib.h>
+        #include "grid.h"
+
+        int *grid_alloc(size_t rows, size_t cols) {
+            return malloc(rows * cols * sizeof(int));   /* TODO: refuse a size that wraps */
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include "grid.h"
+
+        int main(void) {
+            int *g = grid_alloc(100, 100);
+            printf("grid: %s\n", g ? "ok" : "refused");
+            free(g);
+            return 0;
+        }
+        M
+      checks:
+        - name: an honest grid is allocated, and sizes that wrap in either multiplication are refused
+          run: |
+            cy-test /home/learner/lab/secure-coding/exam/grid <<'T'
+            #include <cy/assert.h>
+            #include <stdint.h>
+            #include <stdlib.h>
+            #include "grid.h"
+            CY_TEST(honest) {
+                int *g = grid_alloc(100, 50);
+                CY_ASSERT(g != nullptr);
+                g[100 * 50 - 1] = 7;
+                free(g);
+            }
+            CY_TEST(cells_wrap) {
+                CY_ASSERT(grid_alloc(0x100000000, 0x100000000) == nullptr);
+            }
+            CY_TEST(bytes_wrap) {
+                CY_ASSERT(grid_alloc(0x4000000000000000, 1) == nullptr);
+            }
+            CY_TEST(bytes_wrap_to_small) {
+                CY_ASSERT(grid_alloc(0x4000000000000001, 1) == nullptr);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/secure-coding/exam/grid
+        cat > grid.c <<'C'
+        #include <stdckdint.h>
+        #include <stdlib.h>
+        #include "grid.h"
+
+        int *grid_alloc(size_t rows, size_t cols) {
+            size_t cells, bytes;
+            if (ckd_mul(&cells, rows, cols)) return nullptr;
+            if (ckd_mul(&bytes, cells, sizeof(int))) return nullptr;
+            return malloc(bytes);
+        }
+        C
+        cy-run .
+
+    - id: p-banner
+      title: A banner that echoes safely
+      goal: |
+        In `~/lab/secure-coding/exam/banner`, `main.c` builds a line from the name it is given and prints it, and both calls pass the user's text as a format. The folder's `cflags` makes `format-security` an error, so it does not build. Fix it so the program prints `name: ` and the text exactly as given, whatever it contains.
+      hints:
+        - '`snprintf(line, sizeof line, name)` and `printf(line)` both use untrusted text as the format.'
+        - 'Give each call a literal format with one `%s`.'
+      folder: /home/learner/lab/secure-coding/exam/banner
+      setup: |
+        mkdir -p /home/learner/lab/secure-coding/exam/banner
+        cd /home/learner/lab/secure-coding/exam/banner
+        [ -f cflags ] || printf -- '-Werror=format-security\n' > cflags
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+
+        int main(int argc, char **argv) {
+            const char *name = argc > 1 ? argv[1] : "guest";
+            char line[128];
+            snprintf(line, sizeof line, name);
+            printf(line);
+            printf("\n");
+            return 0;
+        }
+        M
+      checks:
+        - name: the file builds with format-security as an error
+          run: cy-build /home/learner/lab/secure-coding/exam/banner
+          expect: ok
+        - name: text with percent conversions is printed back unchanged
+          run: cy-run /home/learner/lab/secure-coding/exam/banner '50%d%s%n done'
+          expect: 'name: 50%d%s%n done'
+      solution: |
+        cd /home/learner/lab/secure-coding/exam/banner
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(int argc, char **argv) {
+            const char *name = argc > 1 ? argv[1] : "guest";
+            char line[128];
+            snprintf(line, sizeof line, "name: %s", name);
+            printf("%s", line);
+            printf("\n");
+            return 0;
+        }
+        C
+        cy-run . 'a%sb'
+
+    - id: p-config
+      title: Read a config without the race
+      goal: |
+        In `~/lab/secure-coding/exam/config`, `config_read(path, buf, cap)` in `config.c` copies the file's text into `buf`, at most `cap - 1` bytes, ends it with a NUL and returns the number of bytes copied, or `-1` when the path is not a regular file. It checks with `stat()` and then opens with `fopen()`, so the path can change in between. Rewrite it to open once and check the descriptor: it must refuse a symlink in the last component, refuse a directory and a missing file, and call neither `stat` nor `access`.
+      hints:
+        - '`open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)`, then `fstat(fd, &st)` and `S_ISREG(st.st_mode)`.'
+        - 'Read with `read(fd, buf, cap - 1)`, put the NUL at the returned count, close the descriptor and return the count.'
+        - 'The starter defines `_GNU_SOURCE` so the open flags are visible under `-std=c23`.'
+      folder: /home/learner/lab/secure-coding/exam/config
+      setup: |
+        mkdir -p /home/learner/lab/secure-coding/exam/config
+        cd /home/learner/lab/secure-coding/exam/config
+        [ -f config.h ] || cat > config.h <<'H'
+        #include <stddef.h>
+        #include <sys/types.h>
+        ssize_t config_read(const char *path, char *buf, size_t cap);
+        H
+        [ -f config.c ] || cat > config.c <<'C'
+        #define _GNU_SOURCE
+        #include <fcntl.h>
+        #include <stdio.h>
+        #include <sys/stat.h>
+        #include <unistd.h>
+        #include "config.h"
+
+        ssize_t config_read(const char *path, char *buf, size_t cap) {
+            struct stat st;
+            if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return -1;   /* check */
+            FILE *f = fopen(path, "r");                                    /* use */
+            if (!f) return -1;
+            size_t n = fread(buf, 1, cap - 1, f);
+            buf[n] = '\0';
+            fclose(f);
+            return (ssize_t)n;
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "config.h"
+
+        int main(int argc, char **argv) {
+            char buf[256];
+            ssize_t n = argc > 1 ? config_read(argv[1], buf, sizeof buf) : -1;
+            if (n < 0) {
+                puts("refused");
+                return 1;
+            }
+            printf("%zd bytes\n", n);
+            return 0;
+        }
+        M
+      checks:
+        - name: a regular file is read; a symlink, a directory and a missing path are refused
+          run: |
+            cy-test /home/learner/lab/secure-coding/exam/config <<'T'
+            #define _GNU_SOURCE
+            #include <cy/assert.h>
+            #include <stdio.h>
+            #include <sys/stat.h>
+            #include <unistd.h>
+            #include "config.h"
+            static char dir[] = "/tmp/cy-config-XXXXXX";
+            CY_TEST(cases) {
+                CY_ASSERT(mkdtemp(dir) != nullptr);
+                char file[64], link[64], sub[64], none[64];
+                sprintf(file, "%s/app.conf", dir);
+                sprintf(link, "%s/link", dir);
+                sprintf(sub, "%s/sub", dir);
+                sprintf(none, "%s/none", dir);
+                FILE *f = fopen(file, "w");
+                CY_ASSERT(f != nullptr);
+                fputs("port=8080", f);
+                fclose(f);
+                CY_ASSERT(symlink(file, link) == 0);
+                CY_ASSERT(mkdir(sub, 0700) == 0);
+
+                char buf[32];
+                CY_ASSERT_EQ(config_read(file, buf, sizeof buf), 9);
+                CY_ASSERT_STR(buf, "port=8080");
+                char small[5];
+                CY_ASSERT_EQ(config_read(file, small, sizeof small), 4);
+                CY_ASSERT_STR(small, "port");
+                CY_ASSERT_EQ(config_read(link, buf, sizeof buf), -1);
+                CY_ASSERT_EQ(config_read(sub, buf, sizeof buf), -1);
+                CY_ASSERT_EQ(config_read(none, buf, sizeof buf), -1);
+
+                unlink(link);
+                unlink(file);
+                rmdir(sub);
+                rmdir(dir);
+            }
+            T
+          expect: ok
+        - name: the check-then-use calls are gone from the source
+          run: grep -cE '(^|[^_a-z])(stat|access) *\(' /home/learner/lab/secure-coding/exam/config/config.c || true
+          expect: "0"
+      solution: |
+        cd /home/learner/lab/secure-coding/exam/config
+        cat > config.c <<'C'
+        #define _GNU_SOURCE
+        #include <fcntl.h>
+        #include <sys/stat.h>
+        #include <unistd.h>
+        #include "config.h"
+
+        ssize_t config_read(const char *path, char *buf, size_t cap) {
+            int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+            if (fd < 0) return -1;
+            struct stat st;
+            if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+                close(fd);
+                return -1;
+            }
+            ssize_t n = read(fd, buf, cap - 1);
+            close(fd);
+            if (n < 0) return -1;
+            buf[n] = '\0';
+            return n;
+        }
+        C
+        cy-build .
+
+    - id: p-mystery
+      title: Read a binary's protections
+      goal: |
+        `~/lab/secure-coding/exam/mystery/bin/mystery` is a program built by someone else. Find out how it was hardened with `readelf`, and write one line into `~/lab/secure-coding/exam/mystery/report.txt` in this form, using the values you read:
+
+        ```
+        pie=<yes|no> relro=<none|partial|full> canary=<yes|no> nx=<yes|no>
+        ```
+
+        `pie` is from the ELF type, `relro` from the `GNU_RELRO` segment and `BIND_NOW`, `canary` from `__stack_chk_fail` in the symbol table, and `nx` from the flags on `GNU_STACK`.
+      hints:
+        - '`readelf -hW` for the type, `readelf -lW` for `GNU_RELRO` and `GNU_STACK`, `readelf -dW` for `BIND_NOW`.'
+        - '`readelf -sW bin/mystery | grep stack_chk` shows whether the canary is compiled in.'
+        - 'Write the line with `printf ''pie=... \n'' > report.txt`.'
+      folder: /home/learner/lab/secure-coding/exam/mystery
+      setup: |
+        mkdir -p /home/learner/lab/secure-coding/exam/mystery/bin
+        cd /home/learner/lab/secure-coding/exam/mystery
+        [ -f target.c ] || cat > target.c <<'M'
+        #include <stdio.h>
+        #include <string.h>
+
+        static void greet(const char *name) {
+            char buf[16];
+            strcpy(buf, name);
+            printf("hello, %s\n", buf);
+        }
+
+        int main(int argc, char **argv) {
+            greet(argc > 1 ? argv[1] : "world");
+            return 0;
+        }
+        M
+        [ -f bin/mystery ] || gcc -std=c23 -O2 -no-pie -fno-pie -fstack-protector-strong -D_FORTIFY_SOURCE=0 -Wl,-z,relro,-z,lazy -z noexecstack target.c -o bin/mystery
+      checks:
+        - name: report.txt describes the binary
+          run: cat /home/learner/lab/secure-coding/exam/mystery/report.txt
+          expect: pie=no relro=partial canary=yes nx=yes
+      solution: |
+        cd /home/learner/lab/secure-coding/exam/mystery
+        readelf -hW bin/mystery | grep Type
+        readelf -lW bin/mystery | grep -E 'GNU_RELRO|GNU_STACK'
+        readelf -dW bin/mystery | grep -c BIND_NOW
+        readelf -sW bin/mystery | grep -c stack_chk
+        printf 'pie=no relro=partial canary=yes nx=yes\n' > report.txt
+        cat report.txt

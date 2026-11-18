@@ -1,0 +1,10 @@
+#!/bin/sh
+# cy-asm file [flags...]: prints x86-64 assembly for a C file, the same on every host, so assembly
+# checks ("the loop vectorized", "the memcpy call is gone") read the same on arm64 and x86-64. Uses
+# clang's x86-64 target; defaults to -O2. Intel syntax, no debug directives, for a clean read.
+f=$1; shift
+[ -f "$f" ] || { echo "There is no file $f"; exit 1; }
+opt=-O2
+case " $* " in *" -O"*) opt= ;; esac
+clang --target=x86_64-linux-gnu -S $opt -fno-asynchronous-unwind-tables -fno-ident \
+  -masm=intel "$@" "$f" -o - 2>&1 | grep -vE '^\s*\.(file|ident|section\s+\.note|cfi_|p2align|size|type|globl|text|intel_syntax|addrsig)'

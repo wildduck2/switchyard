@@ -12,6 +12,7 @@ describe("CourseIcon", () => {
   it("draws every course's logo, as one filled path in the text colour", () => {
     const icons = readdirSync(COURSES).map((c) => /^icon: (\S+)$/m.exec(readFileSync(join(COURSES, c, "course.yaml"), "utf8"))?.[1])
     expect(icons.sort()).toEqual([
+      "c",
       "code",
       "docker",
       "git",

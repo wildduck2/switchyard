@@ -1,0 +1,549 @@
+id: threads-and-synchronization-exam
+title: "[[threads-and-synchronization]] exam: Threads and synchronization"
+intro: |
+  The practical part asks you to make a racy counter deterministic, build a table exactly
+  once across threads, and stop a two-lock transfer from deadlocking.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-join-why
+    question: "You create a thread with `pthread_create` and never call `pthread_join` or `pthread_detach` on it. What is the consequence?"
+    options:
+      - text: "Its resources are never reclaimed (a leak), and reading what it wrote may race with the thread still running."
+        correct: true
+      - text: "The thread never runs, because join is what schedules it."
+        why: "The thread runs as soon as it is created; join only waits for it to finish."
+      - text: "Nothing; the runtime joins every thread automatically at exit."
+        why: "There is no automatic join; an unjoined, undetached thread leaks."
+      - text: "The program fails to compile."
+        why: "It compiles and runs; the problem is a run-time leak and a possible race."
+    explain: "Join (or detach) every thread. Join also marks the point after which reading the thread's result is safe."
+
+  - id: e-race-signature
+    question: "Four threads each add 1,000,000 to one shared `long` with no lock, then main joins all and prints it. What do you see across several runs?"
+    options:
+      - text: "A total at or below 4,000,000 that differs from run to run."
+        correct: true
+      - text: "Exactly 4,000,000 every time."
+        why: "`x++` is load-add-store; unsynchronized, the stores clobber each other and increments are lost."
+      - text: "Exactly 1,000,000 every time."
+        why: "The loss is timing-dependent and not a fixed fraction; it varies."
+      - text: "A compile error about the shared variable."
+        why: "It compiles; the bug is a run-time data race."
+    explain: "A wrong, varying total is the signature of a data race. A mutex around the increment makes it the exact 4,000,000."
+
+  - id: e-critical-section
+    question: "Locking the whole counting loop instead of just the shared `counter++` produces the right total. What is the downside?"
+    options:
+      - text: "One thread holds the lock for its entire loop, so the threads run one at a time instead of in parallel."
+        correct: true
+      - text: "The total becomes wrong, because the loop is not atomic."
+        why: "It is correct; the cost is lost concurrency, not correctness."
+      - text: "It deadlocks."
+        why: "A single lock taken and released does not deadlock on its own."
+      - text: "It leaks the mutex."
+        why: "One balanced lock and unlock leaks nothing."
+    explain: "Keep the critical section to what must be exclusive; do private work outside the lock so threads overlap."
+
+  - id: e-predicate-loop
+    question: "Why must `pthread_cond_wait` be called inside a `while` loop that re-checks the predicate, not after a single `if`?"
+    options:
+      - text: "It can return without a matching signal (a spurious wakeup), or another thread may consume the condition first."
+        correct: true
+      - text: "A `while` loop makes the wait return faster."
+        why: "The construct changes correctness, not speed."
+      - text: "`pthread_cond_wait` is not allowed inside an `if`."
+        why: "It is allowed anywhere; one check is simply not enough."
+      - text: "The loop is only needed when there is exactly one waiter."
+        why: "It is needed for any number of waiters, because of spurious wakeups and other waiters."
+    explain: "Always wait on a boolean predicate in a loop, re-testing it after every wakeup."
+
+  - id: e-lost-wakeup
+    question: "A program sets a flag and calls `pthread_cond_signal` while holding the mutex, then starts a thread that locks the mutex and calls `pthread_cond_wait` with no surrounding loop. What happens?"
+    options:
+      - text: "The new thread blocks forever: the signal fired before it waited and was lost."
+        correct: true
+      - text: "The thread returns at once, because the earlier signal was queued for it."
+        why: "Signals are not queued; one sent with no waiter is gone."
+      - text: "The program crashes with a sanitizer error."
+        why: "It is a lost-wakeup hang, not a memory error."
+      - text: "It behaves the same with or without a loop."
+        why: "A `while` on the predicate would see the flag already set and never wait."
+    explain: "Test the predicate before waiting: `while (!ready) pthread_cond_wait(...)` never sleeps when ready is already set."
+
+  - id: e-cv-broadcast
+    question: "Several threads wait on one condition variable for a shared `done` flag that, once set, lets all of them proceed. Which call wakes them correctly?"
+    options:
+      - text: "`pthread_cond_broadcast`, because every waiter must wake to see `done`."
+        correct: true
+      - text: "`pthread_cond_signal`, which is always enough."
+        why: "Signal wakes only one; the rest sleep on and may hang."
+      - text: "Either works identically."
+        why: "They differ: signal wakes one waiter, broadcast wakes all."
+      - text: "Neither; you must destroy and recreate the condition variable."
+        why: "Broadcast is exactly the call for waking all waiters."
+    explain: "When a state change frees more than one waiter, broadcast. Signal is for handing one unit of work to one worker."
+
+  - id: e-rwlock-when
+    question: "When does a `pthread_rwlock` beat a plain mutex?"
+    options:
+      - text: "When reads vastly outnumber writes, so many readers hold it at once and only the rare writer is exclusive."
+        correct: true
+      - text: "Always; it is a faster drop-in for any mutex."
+        why: "With frequent writes it is slower, and writers can be starved by readers."
+      - text: "When several threads must write at the same instant."
+        why: "Writers are still exclusive; concurrent writes serialize."
+      - text: "When you want the read path to take no lock at all."
+        why: "Readers still take the lock in shared mode; it is not lock-free."
+    explain: "A read-write lock lets readers share and makes writers exclusive; it pays off only on read-mostly data."
+
+  - id: e-barrier-serial
+    question: "What does `pthread_barrier_wait` return?"
+    options:
+      - text: "`PTHREAD_BARRIER_SERIAL_THREAD` to exactly one released thread, and 0 to the others."
+        correct: true
+      - text: "The number of threads still waiting."
+        why: "By the time it returns, all have arrived and been released."
+      - text: "`PTHREAD_BARRIER_SERIAL_THREAD` to every thread."
+        why: "Exactly one thread gets that value; that is how you elect one."
+      - text: "An error code, since the thread was blocked."
+        why: "Blocking at a barrier is normal, not an error."
+    explain: "Use the serial-thread return value to run one single-threaded step, such as merging partial results."
+
+  - id: e-feature-macro
+    question: "Under `-std=c23`, a file using `pthread_rwlock_t` fails with `unknown type name 'pthread_rwlock_t'`. Why, and what fixes it?"
+    options:
+      - text: "These are POSIX, not ISO C, names; `#define _POSIX_C_SOURCE 200809L` before the includes exposes them."
+        correct: true
+      - text: "The pthreads library is missing; install it."
+        why: "The library is present; `-std=c23` strict mode just hides the POSIX names until a feature test macro asks for them."
+      - text: "`pthread_rwlock_t` does not exist; use a mutex instead."
+        why: "It exists; it is hidden by the feature-test-macro rules under a strict standard mode."
+      - text: "You must pass `-lrwlock`."
+        why: "There is no such library; the fix is the feature test macro."
+    explain: "A plain mutex needs no macro, but rwlocks and barriers do: define `_POSIX_C_SOURCE` (or compile with `-D_POSIX_C_SOURCE=200809L`)."
+
+  - id: e-once-count
+    question: "Eight threads each call `pthread_once(&flag, init)` on the same flag. How many times does `init` run?"
+    options:
+      - text: "Exactly once; the first caller runs it and the rest wait, then skip it."
+        correct: true
+      - text: "Eight times, once per thread."
+        why: "The whole point of pthread_once is a single run regardless of caller count."
+      - text: "Once per thread that wins a race, usually one or two."
+        why: "There is no race; pthread_once serializes the callers."
+      - text: "Zero times unless you add a mutex."
+        why: "pthread_once needs no external lock; it synchronizes itself."
+    explain: "pthread_once is the correct tool for one-time lazy init, safer than a hand-rolled flag that can race."
+
+  - id: e-thread-local
+    question: "A variable is declared `static thread_local long calls = 0;` and four threads each increment it. What is true?"
+    options:
+      - text: "Each thread has its own copy, so the increments never race and need no lock."
+        correct: true
+      - text: "All four share one `calls`, so the increments race unless locked."
+        why: "That is a plain static; thread_local gives each thread a separate copy."
+      - text: "Only the main thread gets a copy."
+        why: "Every thread gets its own initialized copy."
+      - text: "The copies are shared but the compiler inserts a lock."
+        why: "There is no shared object and no inserted lock."
+    explain: "thread_local turns a would-be shared variable into one-per-thread storage, removing the race rather than guarding it."
+
+  - id: e-deadlock-cycle
+    question: "Two threads each lock accounts A and B, but in opposite orders, and the program occasionally hangs. What is the cause?"
+    options:
+      - text: "A circular wait: each thread holds one lock and waits for the other, which the other holds."
+        correct: true
+      - text: "A forgotten unlock on one path."
+        why: "Here every lock is released; the threads wait on each other first."
+      - text: "Too much contention on a single mutex."
+        why: "That is slow, not a deadlock; a deadlock needs a cycle over at least two locks."
+      - text: "The same thread locked one mutex twice."
+        why: "That is self-deadlock, a different case; here two threads and two locks form the cycle."
+    explain: "Impose one global lock order (for example, always lock the lower id first) so the opposite ordering, and the cycle, cannot occur."
+
+  - id: e-timeout-124
+    question: "A program that might hang is run as `timeout 3 ./prog`, and `echo $?` prints 124. What does 124 mean?"
+    options:
+      - text: "The program did not finish within 3 seconds, so timeout killed it; 124 is its \"limit fired\" status."
+        correct: true
+      - text: "The program exited normally with status 124."
+        why: "124 is timeout's own status for killing the command, not the program's exit code."
+      - text: "A segmentation fault."
+        why: "A fatal signal shows as 128+signal (139 for SIGSEGV); 124 means the timeout fired."
+      - text: "The compile failed."
+        why: "Compilation already succeeded; 124 is a run-time timeout."
+    explain: "Bounding a suspected hang with timeout turns 'waits forever' into a detectable failure (exit 124)."
+
+  - id: e-pool-exit
+    question: "On what condition should a thread-pool worker exit its loop?"
+    options:
+      - text: "When the queue is empty and the pool has been told to shut down, so it drains all queued work first."
+        correct: true
+      - text: "As soon as the shutdown flag is set, whatever remains in the queue."
+        why: "That drops queued tasks no worker has taken; drain first."
+      - text: "After it has run exactly one task."
+        why: "A pool worker loops to handle many tasks."
+      - text: "Whenever `pthread_cond_wait` returns."
+        why: "A return can be a new task or a spurious wakeup; re-test the predicate."
+    explain: "Exit only on empty-and-done; checking the shutdown flag alone drops work still in the queue."
+
+  - id: e-shared-arg
+    question: "A loop runs `for (int i=0;i<4;i++) pthread_create(&th[i], NULL, say, &i);` where `say` reads `*(int*)arg`. What does it print?"
+    options:
+      - text: "Values that vary from run to run, with repeats and some out of range, not reliably 0 1 2 3."
+        correct: true
+      - text: "Always 0 1 2 3."
+        why: "All threads share `&i`, whose value keeps changing in the loop."
+      - text: "Always 0 0 0 0."
+        why: "The threads start at unpredictable moments and read different, changing values."
+      - text: "A compile error, since `&i` is not a `void *`."
+        why: "`&i` converts to `void *` fine; the bug is a run-time race on `i`."
+    explain: "Give each thread a pointer to its own storage (`&arg[i]`), never to a shared loop counter."
+
+  - id: e-cmd-link
+    kind: command
+    question: "Give the linker flag that links the POSIX threads library."
+    accept: ["-lpthread", "-pthread"]
+    pattern: '^-(l)?pthread$'
+    explain: "pthreads lives in its own library; link it with `-lpthread` (or the `-pthread` driver option)."
+
+  - id: e-cmd-std
+    kind: command
+    question: "Give the gcc flag that selects the C23 standard."
+    accept: ["-std=c23", "-std=gnu23"]
+    pattern: '^-std=(gnu|c)23$'
+    explain: "`-std=c23` compiles to the 2024 C standard the course uses."
+
+  - id: e-cmd-featuremacro
+    kind: command
+    question: "Give the command-line define that exposes `pthread_rwlock_t` and `pthread_barrier_t` under `-std=c23`."
+    accept: ["-D_POSIX_C_SOURCE=200809L", "-D_POSIX_C_SOURCE=200112L"]
+    pattern: '^-D_POSIX_C_SOURCE=20(0809|0112)L$'
+    explain: "These POSIX names are hidden under strict C23 until a feature test macro requests them."
+
+  - id: e-cmd-timeout
+    kind: command
+    question: "Run `./prog`, but kill it after 3 seconds if it has not finished (to catch a deadlock)."
+    accept: ["timeout 3 ./prog"]
+    pattern: '^timeout 3 \./prog$'
+    explain: "`timeout 3 ./prog` bounds a possible hang; exit status 124 means the limit fired."
+
+  - id: e-cmd-asan
+    kind: command
+    question: "Give the single gcc `-fsanitize=` flag that turns on both the address and the undefined-behavior sanitizers."
+    accept: ["-fsanitize=address,undefined", "-fsanitize=undefined,address"]
+    pattern: '^-fsanitize=(address,undefined|undefined,address)$'
+    explain: "ASan plus UBSan catch memory errors and undefined behavior at run time; the course's cy-test builds with both."
+
+  - id: e-cmd-build
+    kind: command
+    question: "Build the project in the current directory with the course's build grader."
+    accept: ["cy-build .", "cy-build ."]
+    pattern: '^cy-build \.$'
+    explain: "`cy-build .` compiles the folder's C files with -Wall -Wextra and prints ok only on a clean build."
+
+  - id: e-cmd-compile
+    kind: command
+    question: "Compile and link `main.c` into `prog` with gcc, C23, `-Wall -Wextra`, and the pthreads library."
+    accept: ["gcc -std=c23 -Wall -Wextra main.c -o prog -lpthread", "cc -std=c23 -Wall -Wextra main.c -o prog -lpthread"]
+    pattern: '^(gcc|cc|clang) -std=c23 -Wall -Wextra main\.c -o prog -lpthread$'
+    explain: "A pthreads program needs `-lpthread` at link time, on top of the usual compile flags."
+
+practical:
+  intro: Starting resets the sandbox and empties `~/lab`. Each task builds with the cy-* graders, as the lessons' tasks did.
+  tasks:
+    - id: p-counter
+      title: Make the counter deterministic
+      goal: |
+        `~/lab/threads-and-synchronization/exam/counter` has `count_up()` in `counter.c`: it
+        starts four threads that each increment a shared counter `per` times, joins them, and
+        returns the total, which should be `4 * per`. The starter increments with no lock, so
+        it races and returns too little, differently each run. Add a mutex so the total is
+        exactly `4 * per` every time.
+      hints:
+        - "Add a `static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;` and wrap `counter++` in `pthread_mutex_lock`/`pthread_mutex_unlock`."
+        - "Join all four threads before reading the counter; the starter already does."
+        - "The deterministic total is what lets the test grade it."
+      folder: /home/learner/lab/threads-and-synchronization/exam/counter
+      setup: |
+        mkdir -p /home/learner/lab/threads-and-synchronization/exam/counter
+        cd /home/learner/lab/threads-and-synchronization/exam/counter
+        [ -f ldflags ] || printf -- '-lpthread\n' > ldflags
+        [ -f counter.h ] || cat > counter.h <<'H'
+        long count_up(long per);
+        H
+        [ -f counter.c ] || cat > counter.c <<'C'
+        #include <pthread.h>
+        #include "counter.h"
+
+        static long counter;
+
+        /* BUG: counter++ with no lock is a data race; increments are lost. */
+        static void *worker(void *arg) {
+            long per = *(long *)arg;
+            for (long i = 0; i < per; i++) counter++;
+            return NULL;
+        }
+
+        long count_up(long per) {
+            counter = 0;
+            pthread_t th[4];
+            for (int t = 0; t < 4; t++) pthread_create(&th[t], NULL, worker, &per);
+            for (int t = 0; t < 4; t++) pthread_join(th[t], NULL);
+            return counter;
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "counter.h"
+        int main(void) { printf("%ld\n", count_up(1000000)); return 0; }
+        M
+      checks:
+        - name: the total is exactly four times the per-thread count, every time
+          run: |
+            cy-test /home/learner/lab/threads-and-synchronization/exam/counter <<'T'
+            #include <cy/assert.h>
+            #include "counter.h"
+            CY_TEST(deterministic) {
+                CY_ASSERT_EQ(count_up(1000000), 4000000);
+                CY_ASSERT_EQ(count_up(1000000), 4000000);
+                CY_ASSERT_EQ(count_up(1), 4);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/threads-and-synchronization/exam/counter
+        cat > counter.c <<'C'
+        #include <pthread.h>
+        #include "counter.h"
+
+        static long counter;
+        static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+
+        static void *worker(void *arg) {
+            long per = *(long *)arg;
+            for (long i = 0; i < per; i++) {
+                pthread_mutex_lock(&lock);
+                counter++;
+                pthread_mutex_unlock(&lock);
+            }
+            return NULL;
+        }
+
+        long count_up(long per) {
+            counter = 0;
+            pthread_t th[4];
+            for (int t = 0; t < 4; t++) pthread_create(&th[t], NULL, worker, &per);
+            for (int t = 0; t < 4; t++) pthread_join(th[t], NULL);
+            return counter;
+        }
+        C
+        cy-build .
+
+    - id: p-once
+      title: Initialize exactly once
+      goal: |
+        `~/lab/threads-and-synchronization/exam/init` has `get(i)` in `init.c`, returning
+        `i*10` from a table, and `inits()` reporting how many times the table was built. The
+        starter rebuilds the table on every call, so under many threads `inits()` is large.
+        Make the table build exactly once across all threads, so `inits()` is `1` and every
+        lookup is correct.
+      hints:
+        - "Add a `static pthread_once_t once = PTHREAD_ONCE_INIT;` and call `pthread_once(&once, build)` at the top of `get`, in place of the direct `build()` call."
+        - "The initializer runs for the first caller only; no mutex is needed."
+        - "Do not add a lock; pthread_once does the synchronization."
+      folder: /home/learner/lab/threads-and-synchronization/exam/init
+      setup: |
+        mkdir -p /home/learner/lab/threads-and-synchronization/exam/init
+        cd /home/learner/lab/threads-and-synchronization/exam/init
+        [ -f ldflags ] || printf -- '-lpthread\n' > ldflags
+        [ -f init.h ] || cat > init.h <<'H'
+        int get(int i);     /* returns i*10 from a table built on first use */
+        int inits(void);    /* how many times the table has been built */
+        H
+        [ -f init.c ] || cat > init.c <<'C'
+        #include "init.h"
+
+        static int table[128];
+        static int built;
+
+        static void build(void) {
+            for (int i = 0; i < 128; i++) table[i] = i * 10;
+            built++;
+        }
+
+        int get(int i) {
+            build();            /* BUG: rebuilds the table on every call */
+            return table[i];
+        }
+
+        int inits(void) { return built; }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "init.h"
+        int main(void) { int v = get(7); printf("%d %d\n", v, inits()); return 0; }
+        M
+      checks:
+        - name: the table is built once and every lookup is correct
+          run: |
+            cy-test /home/learner/lab/threads-and-synchronization/exam/init <<'T'
+            #include <cy/assert.h>
+            #include <pthread.h>
+            #include "init.h"
+            static void *w(void *a) { (void)a; long s = 0; for (int i = 0; i < 128; i++) s += get(i); return (void *)s; }
+            CY_TEST(once) {
+                pthread_t th[8];
+                for (int t = 0; t < 8; t++) pthread_create(&th[t], NULL, w, NULL);
+                for (int t = 0; t < 8; t++) pthread_join(th[t], NULL);
+                for (int i = 0; i < 128; i++) CY_ASSERT_EQ(get(i), i * 10);
+                CY_ASSERT_EQ(inits(), 1);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/threads-and-synchronization/exam/init
+        cat > init.c <<'C'
+        #include <pthread.h>
+        #include "init.h"
+
+        static int table[128];
+        static int built;
+        static pthread_once_t once = PTHREAD_ONCE_INIT;
+
+        static void build(void) {
+            for (int i = 0; i < 128; i++) table[i] = i * 10;
+            built++;
+        }
+
+        int get(int i) {
+            pthread_once(&once, build);
+            return table[i];
+        }
+
+        int inits(void) { return built; }
+        C
+        cy-build .
+
+    - id: p-deadlock
+      title: Order the locks
+      goal: |
+        `~/lab/threads-and-synchronization/exam/transfer` has `swap_stress()` in `swap.c`: two
+        threads run many transfers between two accounts in opposite directions, holding both
+        account locks at once. The starter locks the source account first, so the two
+        directions take the locks in opposite orders and the program deadlocks: the check
+        hangs. Lock the two accounts in one fixed order (by id) so it can never deadlock and
+        always returns the conserved total, 2000.
+      hints:
+        - "Choose `first` and `second` with `from->id < to->id ? ... : ...`, and lock `first` then `second`."
+        - "The transfer direction and the lock order must be independent."
+        - "Keep both locks held while you move the money, so the transfer stays atomic."
+      folder: /home/learner/lab/threads-and-synchronization/exam/transfer
+      setup: |
+        mkdir -p /home/learner/lab/threads-and-synchronization/exam/transfer
+        cd /home/learner/lab/threads-and-synchronization/exam/transfer
+        [ -f ldflags ] || printf -- '-lpthread\n' > ldflags
+        [ -f swap.h ] || cat > swap.h <<'H'
+        /* Two accounts of 1000 each; run `rounds` transfers of 1 unit each way, concurrently.
+           Returns the total balance, which must be 2000. */
+        long swap_stress(int rounds);
+        H
+        [ -f swap.c ] || cat > swap.c <<'C'
+        #include <pthread.h>
+        #include "swap.h"
+
+        struct acct { int id; pthread_mutex_t m; long bal; };
+        static struct acct a[2];
+
+        /* BUG: locks the source first, so the two directions take the locks in opposite
+           orders and can deadlock. */
+        static void xfer(struct acct *from, struct acct *to, long amt) {
+            struct acct *first = from, *second = to;
+            pthread_mutex_lock(&first->m);
+            pthread_mutex_lock(&second->m);
+            from->bal -= amt;
+            to->bal   += amt;
+            pthread_mutex_unlock(&second->m);
+            pthread_mutex_unlock(&first->m);
+        }
+
+        struct job { int from, to, rounds; };
+        static void *run(void *arg) {
+            struct job *j = arg;
+            for (int i = 0; i < j->rounds; i++) xfer(&a[j->from], &a[j->to], 1);
+            return NULL;
+        }
+
+        long swap_stress(int rounds) {
+            for (int i = 0; i < 2; i++) { a[i].id = i; a[i].bal = 1000; pthread_mutex_init(&a[i].m, NULL); }
+            pthread_t t1, t2;
+            struct job j1 = {0, 1, rounds}, j2 = {1, 0, rounds};
+            pthread_create(&t1, NULL, run, &j1);
+            pthread_create(&t2, NULL, run, &j2);
+            pthread_join(t1, NULL);
+            pthread_join(t2, NULL);
+            for (int i = 0; i < 2; i++) pthread_mutex_destroy(&a[i].m);
+            return a[0].bal + a[1].bal;
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "swap.h"
+        int main(void) { printf("%ld\n", swap_stress(100000)); return 0; }
+        M
+      checks:
+        - name: the stress run finishes and conserves the total
+          run: |
+            timeout 30 cy-test /home/learner/lab/threads-and-synchronization/exam/transfer <<'T'
+            #include <cy/assert.h>
+            #include "swap.h"
+            CY_TEST(no_deadlock) {
+                CY_ASSERT_EQ(swap_stress(100000), 2000);
+                CY_ASSERT_EQ(swap_stress(200000), 2000);
+            }
+            T
+          expect: ok
+          timeout: 40
+      solution: |
+        cd /home/learner/lab/threads-and-synchronization/exam/transfer
+        cat > swap.c <<'C'
+        #include <pthread.h>
+        #include "swap.h"
+
+        struct acct { int id; pthread_mutex_t m; long bal; };
+        static struct acct a[2];
+
+        static void xfer(struct acct *from, struct acct *to, long amt) {
+            struct acct *first  = from->id < to->id ? from : to;
+            struct acct *second = from->id < to->id ? to : from;
+            pthread_mutex_lock(&first->m);
+            pthread_mutex_lock(&second->m);
+            from->bal -= amt;
+            to->bal   += amt;
+            pthread_mutex_unlock(&second->m);
+            pthread_mutex_unlock(&first->m);
+        }
+
+        struct job { int from, to, rounds; };
+        static void *run(void *arg) {
+            struct job *j = arg;
+            for (int i = 0; i < j->rounds; i++) xfer(&a[j->from], &a[j->to], 1);
+            return NULL;
+        }
+
+        long swap_stress(int rounds) {
+            for (int i = 0; i < 2; i++) { a[i].id = i; a[i].bal = 1000; pthread_mutex_init(&a[i].m, NULL); }
+            pthread_t t1, t2;
+            struct job j1 = {0, 1, rounds}, j2 = {1, 0, rounds};
+            pthread_create(&t1, NULL, run, &j1);
+            pthread_create(&t2, NULL, run, &j2);
+            pthread_join(t1, NULL);
+            pthread_join(t2, NULL);
+            for (int i = 0; i < 2; i++) pthread_mutex_destroy(&a[i].m);
+            return a[0].bal + a[1].bal;
+        }
+        C
+        cy-build .

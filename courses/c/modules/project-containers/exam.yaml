@@ -1,0 +1,601 @@
+id: project-containers-exam
+title: "[[project-containers]] exam: Project: a container library"
+intro: |
+  The practical part asks you to add three small features to the container library you built:
+  pushing many elements into the vector at once, incrementing a counter in the map, and counting
+  the nodes on a list.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-amortized
+    question: "Why does the growable vector double its capacity when it fills, rather than growing by one element at a time?"
+    options:
+      - text: "So the total copying over n pushes stays proportional to n, giving each push amortized constant time."
+        correct: true
+      - "So the block never has to move in memory."
+      - "Because `realloc` only accepts power-of-two sizes."
+      - "Because a vector can hold at most twice its starting capacity."
+    explain: "Doubling re-copies each element only a few times across the whole sequence; growing by a constant re-copies order-n times, for order-n-squared total work."
+
+  - id: e-vec-at-bound
+    question: "`vec_at` must refuse an out-of-range index. Which bound makes an element address safe to return?"
+    options:
+      - text: "`i < v->len`, because only the first `len` elements have been written."
+        correct: true
+      - "`i < v->cap`, because the block holds `cap` elements."
+      - "`i <= v->len`, so the slot just past the end is included."
+      - "No bound is needed, since the block is allocated."
+    explain: "The block may have `cap` elements' worth of bytes, but only `len` of them are initialized. Returning an address at or past `len` hands back unwritten or unowned memory."
+
+  - id: e-sb-terminator
+    question: "Why does the string builder reserve `len + need + 1` bytes rather than `len + need`?"
+    options:
+      - text: "The buffer must hold the content bytes and the terminating `'\\0'` after them."
+        correct: true
+      - "C requires every allocation to be one byte larger than requested."
+      - "The `+ 1` rounds the capacity up to an even number."
+      - "It leaves room for a length prefix before the string."
+    explain: "A C string includes its terminator. Reserving only for the content lets the final `'\\0'` write one byte past the block."
+
+  - id: e-empty-stops
+    question: "In the hash map's `map_get`, why does reaching an empty slot mean the key is absent?"
+    options:
+      - text: "Insertion fills the first empty slot on a key's probe path, so a key would sit before any empty slot."
+        correct: true
+      - "Because keys are stored in sorted order."
+      - "Because the hash never produces an empty slot's index."
+      - "Because an empty slot resets the probe counter."
+    explain: "Open-addressing insertion stops at the first empty slot. If a lookup walking the same path hits an empty slot without a match, the key was never inserted."
+
+  - id: e-probe-wrap
+    question: "A key hashes to slot 15 of a 16-slot table, which is taken. Where does `i = (i + 1) & mask` look next?"
+    options:
+      - text: "Slot 0, because masking wraps the index around the power-of-two table."
+        correct: true
+      - "Slot 16, the next index past the end."
+      - "It gives up, since 15 is the last slot."
+      - "It rehashes the key to a new slot."
+    explain: "`& (cap - 1)` wraps the probe around the end of the table, so a probe from the last slot continues at slot 0 instead of reading off the block."
+
+  - id: e-tombstone
+    question: "Why does deletion mark a slot with a tombstone instead of setting its key back to `nullptr`?"
+    options:
+      - text: "An empty slot would stop lookups early, hiding keys that probed past the deleted one; a tombstone keeps the chain walkable."
+        correct: true
+      - "Writing `nullptr` would crash because the slot is still referenced."
+      - "Tombstones use less memory than empty slots."
+      - "The hash cannot produce a deleted slot's index."
+    explain: "Lookups halt at an empty slot. Emptying a slot in the middle of a probe chain truncates it; a tombstone says deleted but keep walking."
+
+  - id: e-load-tombs
+    question: "Why does the map's growth test count `len + tombs` rather than just `len`?"
+    options:
+      - text: "Tombstones take up probe-chain slots without holding a key, so a churned table could clog and never grow."
+        correct: true
+      - "Because `len` is not updated on insertion."
+      - "To grow exactly twice as often as needed."
+      - "Because deleted keys are still returned by `map_get`."
+    explain: "A tombstone fills a slot without being a live entry. Counting `len + tombs` triggers the rehash that clears tombstones before the chains clog."
+
+  - id: e-rehash-frees
+    question: "When the map grows and rehashes, what does `free(old)` release, and what does it leave alone?"
+    options:
+      - text: "It frees the old array of buckets, but not the keys, which were moved pointer-and-all into the new table."
+        correct: true
+      - "It frees the keys and the old array together."
+      - "It frees nothing; the old array leaks by design."
+      - "It frees the keys but keeps the old array for reuse."
+    explain: "Rehashing moves each bucket (key pointer included) into the new table, so the one `strdup` per key is still the only copy. Only the old bucket array is freed."
+
+  - id: e-arena-align
+    question: "Why does `arena_alloc` compute padding from `(uintptr_t)(b->data + b->used)` rather than from `b->used` alone?"
+    options:
+      - text: "Alignment constrains the returned address, and `b->data` need not start at a multiple of every alignment."
+        correct: true
+      - "Because `b->used` is not known until run time."
+      - "Because `uintptr_t` arithmetic is faster."
+      - "Because the offset can be negative."
+    explain: "The handed-out pointer's absolute address must meet the alignment. Padding from the offset alone is wrong whenever `data` is not already aligned to the request."
+
+  - id: e-arena-free-order
+    question: "In `arena_free`, why read `b->next` into a local before calling `free(b)`?"
+    options:
+      - text: "After `free(b)`, the block's memory is gone, so reading `b->next` would be a use-after-free."
+        correct: true
+      - "Because `free` sets `b->next` to `nullptr`."
+      - "To free the blocks oldest-first."
+      - "Because `b->next` might point back into `b`."
+    explain: "`next` lives inside the block being freed. Save it before the `free`, because afterward every byte of that block is released."
+
+  - id: e-flexible-array
+    question: "The arena block ends with `unsigned char data[];`. What does this flexible array member buy?"
+    options:
+      - text: "The header and its bytes are one allocation: `malloc(sizeof *b + cap)` gives the struct and `cap` bytes of `data` together."
+        correct: true
+      - "It makes `data` a separate heap allocation managed automatically."
+      - "It fixes `data` at a compile-time size."
+      - "It stores the block's length in `data[0]`."
+    explain: "A flexible array member has no size of its own; the storage comes from the surrounding allocation, so one `malloc` covers the header and the block's bytes."
+
+  - id: e-intrusive
+    question: "What does an intrusive list allocate when you push an element onto it?"
+    options:
+      - text: "Nothing: the link node lives inside the element, so pushing is a pointer splice."
+        correct: true
+      - "One node per element, freed automatically on pop."
+      - "A copy of the element, like the vector copies into its block."
+      - "A new sentinel each time the list grows."
+    explain: "An intrusive list threads a link that is already a member of the element. It owns no memory; a push splices links and a pop frees nothing."
+
+  - id: e-container-of
+    question: "`container_of(n, job, link)` where `offsetof(job, link)` is 16. How does it find the `job`?"
+    options:
+      - text: "It subtracts 16 bytes from `n`'s address, giving the start of the enclosing `job`."
+        correct: true
+      - "It adds 16 bytes to `n`'s address."
+      - "It reads a back-pointer stored just before `n`."
+      - "It searches the list for a `job` whose `link` equals `n`."
+    explain: "The member sits 16 bytes into the struct, so the struct begins 16 bytes before the member. `container_of` is that constant-time subtraction."
+
+  - id: e-static-shared
+    question: "What is the difference between linking a program against `libcontainers.a` and against `libcontainers.so`?"
+    options:
+      - text: "The archive's code is copied into the executable at link time; the shared object stays separate and is found by the loader at run time."
+        correct: true
+      - "The archive runs faster because it is more optimized."
+      - "The shared object ships source code and the archive ships machine code."
+      - "Only the shared object can be linked into a program."
+    explain: "A static archive joins the program when it is linked, so the program is self-contained. A shared object joins when it is loaded at run time."
+
+  - id: e-fpic
+    question: "Why are `libcontainers.so`'s objects compiled with `-fPIC`, while the archive's are not?"
+    options:
+      - text: "A shared object can be mapped at any address, so its code must be position-independent; archive objects land in a fixed-address executable."
+        correct: true
+      - "`-fPIC` makes the code smaller, which matters only for shared libraries."
+      - "Without `-fPIC` the archive would fail to build."
+      - "`-fPIC` is what enables the `-shared` flag."
+    explain: "A shared library has no fixed load address, so its machine code must work wherever the loader places it. A statically linked archive does not need that."
+
+  - id: e-loader-error
+    question: "A program links fine against `libcontainers.so`, but running it prints `error while loading shared libraries: libcontainers.so: cannot open shared object file`. What failed?"
+    options:
+      - text: "The loader could not find the `.so` at run time; it is located by the loader's search path, not the program's directory."
+        correct: true
+      - "The link step failed and produced no executable."
+      - "The library has an undefined symbol."
+      - "The `.so` was built without `-fPIC`."
+    explain: "This is the run-time loader, not the build. A shared library must be on the loader's search path (an rpath or `LD_LIBRARY_PATH`); a static archive avoids the problem by copying the code in."
+
+  - id: e-conflicting-types
+    question: "The header declares `const char *containers_version(void);` but `containers.c` defines `int containers_version(void)`. What happens?"
+    options:
+      - text: "A compile error: conflicting types for the same name; the definition must match the header."
+        correct: true
+      - "It builds, and the return value is converted automatically."
+      - "A linker error about a duplicate symbol."
+      - "It builds, but the program crashes when the function is called."
+    explain: "The header is the contract every caller compiled against. A definition that disagrees with it, even in the return type, is a conflicting type and the build stops."
+
+  - id: e-map-owns-keys
+    question: "Why does `map_put` store `strdup(key)` rather than the caller's `key` pointer directly?"
+    options:
+      - text: "The map owns its keys, so the caller's string can change or be freed and the map still holds its own copy."
+        correct: true
+      - "Because `strdup` is faster than keeping the pointer."
+      - "Because keys must be stored in a contiguous block."
+      - "Because the compiler forbids storing a `const char *`."
+    explain: "Keeping the caller's pointer would break the moment that string changed or was freed. The map duplicates the key so its correctness does not depend on the caller."
+
+  - id: e-compile-pic
+    kind: command
+    question: "Compile `vec.c` to a position-independent object file `vec.pic.o`, in C23, without linking."
+    accept:
+      - "gcc -std=c23 -fPIC -c vec.c -o vec.pic.o"
+      - "cc -std=c23 -fPIC -c vec.c -o vec.pic.o"
+    pattern: '^(gcc|cc|clang) -std=c23 -fPIC -c vec\.c -o vec\.pic\.o$'
+    explain: "`-fPIC` makes position-independent code, `-c` compiles without linking, `-o` names the object. These `.pic.o` files are what `-shared` links into the `.so`."
+
+  - id: e-ar-archive
+    kind: command
+    question: "Bundle every object file in the current directory into a static archive named `libcontainers.a`."
+    accept:
+      - "ar rcs libcontainers.a *.o"
+    pattern: '^ar rcs libcontainers\.a \*\.o$'
+    explain: "`ar rcs` replaces members, creates the archive quietly, and writes the symbol index the linker uses to find names inside it."
+
+  - id: e-build-shared
+    kind: command
+    question: "Link the position-independent objects `*.pic.o` into a shared library `libcontainers.so`."
+    accept:
+      - "gcc -shared -o libcontainers.so *.pic.o"
+      - "cc -shared -o libcontainers.so *.pic.o"
+    pattern: '^(gcc|cc|clang) -shared -o libcontainers\.so \*\.pic\.o$'
+    explain: "`-shared` produces a shared object from position-independent objects; the loader maps it into a program at run time."
+
+  - id: e-link-static
+    kind: command
+    question: "Build `demo` from `main.c`, linking it against the static archive `libcontainers.a`, in C23."
+    accept:
+      - "gcc -std=c23 main.c libcontainers.a -o demo"
+      - "cc -std=c23 main.c libcontainers.a -o demo"
+    pattern: '^(gcc|cc|clang) -std=c23 main\.c libcontainers\.a -o demo$'
+    explain: "Naming the archive on the link line copies the library's code into `demo`, so the program carries its own copy and needs no `.so` at run time."
+
+  - id: e-nm-symbols
+    kind: command
+    question: "List the dynamic symbols that `libcontainers.so` defines."
+    accept:
+      - "nm -D libcontainers.so"
+      - "nm --dynamic libcontainers.so"
+    pattern: '^nm (-D|--dynamic) libcontainers\.so$'
+    explain: "`nm -D` shows a shared object's dynamic symbol table, where every exported `vec_`, `sb_`, `map_`, `arena_` and `list_` function appears and no `static` helper does."
+
+  - id: e-file-type
+    kind: command
+    question: "Ask what kind of file `libcontainers.so` is."
+    accept:
+      - "file libcontainers.so"
+    pattern: '^file libcontainers\.so$'
+    explain: "`file` reads the header and names it: an ELF shared object, confirming `-shared` produced a shared library rather than an executable."
+
+  - id: e-valgrind-demo
+    kind: command
+    question: "Run `./demo` under valgrind with a full leak check."
+    accept:
+      - "valgrind --leak-check=full ./demo"
+    pattern: '^valgrind --leak-check=full \./demo$'
+    explain: "`--leak-check=full` reports each leak with the stack that allocated it, the final proof that every container frees what it allocates."
+
+practical:
+  intro: |
+    Each task adds one feature to the finished library in `~/lab/project-containers/exam/containers`.
+    The header already declares the new function; implement it in the right source file so the
+    hidden test passes.
+  tasks:
+    - id: p-vec-extend
+      title: Push many elements at once
+      goal: |
+        The header declares `bool vec_extend(vec *v, const void *elems, size_t n)`, and `vec.c`
+        has it as a stub returning `false`. Implement it: push the `n` elements starting at
+        `elems` onto the vector, in order, and return whether they all went in. Each element is
+        `v->elem_size` bytes.
+      hints:
+        - "Treat `elems` as `const unsigned char *`; element `i` starts at `elems + i * v->elem_size`."
+        - "Reuse `vec_push` in a loop; return `false` the moment one push fails."
+        - "The elements must end up in the same order they appear in `elems`."
+      folder: /home/learner/lab/project-containers/exam/containers
+      setup: |
+        @include shared/exam.sh
+        prepare_exam
+      checks:
+        - name: vec_extend pushes every element in order
+          run: |
+            cy-test /home/learner/lab/project-containers/exam/containers <<'T'
+            #include <cy/assert.h>
+            #include "containers.h"
+            CY_TEST(extend_in_order) {
+                vec v = vec_new(sizeof(int));
+                int first = 1;
+                CY_ASSERT(vec_push(&v, &first));
+                int more[] = { 2, 3, 4, 5, 6 };
+                CY_ASSERT(vec_extend(&v, more, 5));
+                CY_ASSERT_EQ(vec_len(&v), 6);
+                for (int i = 0; i < 6; i++) CY_ASSERT_EQ(*(int *)vec_at(&v, (size_t)i), i + 1);
+                CY_ASSERT(vec_extend(&v, more, 0));   /* zero elements is fine */
+                CY_ASSERT_EQ(vec_len(&v), 6);
+                vec_free(&v);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/project-containers/exam/containers
+        cat > vec.c <<'C'
+        #include <stdlib.h>
+        #include <string.h>
+        #include "containers.h"
+
+        vec vec_new(size_t elem_size) {
+            return (vec){ .data = nullptr, .len = 0, .cap = 0, .elem_size = elem_size };
+        }
+
+        static bool vec_grow(vec *v) {
+            size_t ncap = v->cap ? v->cap * 2 : 4;
+            unsigned char *nd = realloc(v->data, ncap * v->elem_size);
+            if (!nd) return false;
+            v->data = nd;
+            v->cap = ncap;
+            return true;
+        }
+
+        bool vec_push(vec *v, const void *elem) {
+            if (v->len == v->cap && !vec_grow(v)) return false;
+            memcpy(v->data + v->len * v->elem_size, elem, v->elem_size);
+            v->len++;
+            return true;
+        }
+
+        void *vec_at(const vec *v, size_t i) {
+            if (i >= v->len) return nullptr;
+            return v->data + i * v->elem_size;
+        }
+
+        bool vec_pop(vec *v, void *out) {
+            if (v->len == 0) return false;
+            v->len--;
+            if (out) memcpy(out, v->data + v->len * v->elem_size, v->elem_size);
+            return true;
+        }
+
+        size_t vec_len(const vec *v) { return v->len; }
+
+        void vec_free(vec *v) {
+            free(v->data);
+            v->data = nullptr;
+            v->len = v->cap = 0;
+        }
+
+        bool vec_extend(vec *v, const void *elems, size_t n) {
+            const unsigned char *src = elems;
+            for (size_t i = 0; i < n; i++)
+                if (!vec_push(v, src + i * v->elem_size)) return false;
+            return true;
+        }
+        C
+        cy-build .
+
+    - id: p-map-inc
+      title: Increment a counter in the map
+      goal: |
+        The header declares `bool map_inc(map *m, const char *key, long by)`, and `map.c` has it
+        as a stub. Implement it: add `by` to the value stored under `key`, treating an absent key
+        as 0 (so the first `map_inc` inserts it). Return whether the store succeeded.
+      hints:
+        - "Read the current value with `map_get` into a `long` that starts at 0."
+        - "A missing key leaves your `long` at 0, which is exactly the right starting count."
+        - "Write the sum back with `map_put`, which inserts or updates."
+      folder: /home/learner/lab/project-containers/exam/containers
+      setup: |
+        @include shared/exam.sh
+        prepare_exam
+      checks:
+        - name: map_inc counts from zero and accumulates
+          run: |
+            cy-test /home/learner/lab/project-containers/exam/containers <<'T'
+            #include <cy/assert.h>
+            #include "containers.h"
+            CY_TEST(inc_accumulates) {
+                map m = map_new();
+                CY_ASSERT(map_inc(&m, "GET", 1));   /* absent: starts at 0 */
+                map_inc(&m, "GET", 1);
+                map_inc(&m, "GET", 3);
+                long v = -1;
+                CY_ASSERT(map_get(&m, "GET", &v));
+                CY_ASSERT_EQ(v, 5);
+                CY_ASSERT(map_inc(&m, "POST", 10));
+                CY_ASSERT(map_get(&m, "POST", &v));
+                CY_ASSERT_EQ(v, 10);
+                CY_ASSERT_EQ(map_len(&m), 2);
+                map_free(&m);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/project-containers/exam/containers
+        cat > map.c <<'C'
+        #include <stdlib.h>
+        #include <string.h>
+        #include "containers.h"
+
+        typedef struct {
+            char *key;
+            long  value;
+        } map_bucket;
+
+        static char map_tomb_marker;
+        #define TOMB (&map_tomb_marker)
+
+        static size_t fnv1a(const char *s) {
+            size_t h = 1469598103934665603u;
+            for (; *s; s++) {
+                h ^= (unsigned char)*s;
+                h *= 1099511628211u;
+            }
+            return h;
+        }
+
+        map map_new(void) {
+            return (map){ .buckets = nullptr, .cap = 0, .len = 0, .tombs = 0 };
+        }
+
+        static bool map_resize(map *m, size_t ncap) {
+            map_bucket *nb = calloc(ncap, sizeof *nb);
+            if (!nb) return false;
+            map_bucket *old = m->buckets;
+            for (size_t i = 0; i < m->cap; i++) {
+                char *k = old[i].key;
+                if (k == nullptr || k == TOMB) continue;
+                size_t j = fnv1a(k) & (ncap - 1);
+                while (nb[j].key) j = (j + 1) & (ncap - 1);
+                nb[j] = old[i];
+            }
+            free(old);
+            m->buckets = nb;
+            m->cap = ncap;
+            m->tombs = 0;
+            return true;
+        }
+
+        bool map_put(map *m, const char *key, long value) {
+            if (m->cap == 0 || (m->len + m->tombs + 1) * 4 > m->cap * 3) {
+                size_t ncap = m->cap ? m->cap * 2 : 8;
+                if (!map_resize(m, ncap)) return false;
+            }
+            map_bucket *b = m->buckets;
+            size_t mask = m->cap - 1;
+            size_t i = fnv1a(key) & mask;
+            long reuse = -1;
+            for (;;) {
+                char *k = b[i].key;
+                if (k == nullptr) {
+                    size_t slot = reuse >= 0 ? (size_t)reuse : i;
+                    if (reuse >= 0) m->tombs--;
+                    b[slot].key = strdup(key);
+                    if (!b[slot].key) return false;
+                    b[slot].value = value;
+                    m->len++;
+                    return true;
+                }
+                if (k == TOMB) {
+                    if (reuse < 0) reuse = (long)i;
+                } else if (strcmp(k, key) == 0) {
+                    b[i].value = value;
+                    return true;
+                }
+                i = (i + 1) & mask;
+            }
+        }
+
+        bool map_get(const map *m, const char *key, long *out) {
+            if (m->cap == 0) return false;
+            map_bucket *b = m->buckets;
+            size_t mask = m->cap - 1;
+            size_t i = fnv1a(key) & mask;
+            for (;;) {
+                char *k = b[i].key;
+                if (k == nullptr) return false;
+                if (k != TOMB && strcmp(k, key) == 0) {
+                    if (out) *out = b[i].value;
+                    return true;
+                }
+                i = (i + 1) & mask;
+            }
+        }
+
+        bool map_del(map *m, const char *key) {
+            if (m->cap == 0) return false;
+            map_bucket *b = m->buckets;
+            size_t mask = m->cap - 1;
+            size_t i = fnv1a(key) & mask;
+            for (;;) {
+                char *k = b[i].key;
+                if (k == nullptr) return false;
+                if (k != TOMB && strcmp(k, key) == 0) {
+                    free(b[i].key);
+                    b[i].key = TOMB;
+                    m->len--;
+                    m->tombs++;
+                    return true;
+                }
+                i = (i + 1) & mask;
+            }
+        }
+
+        size_t map_len(const map *m) { return m->len; }
+
+        void map_free(map *m) {
+            map_bucket *b = m->buckets;
+            for (size_t i = 0; i < m->cap; i++)
+                if (b[i].key && b[i].key != TOMB) free(b[i].key);
+            free(b);
+            m->buckets = nullptr;
+            m->cap = m->len = m->tombs = 0;
+        }
+
+        bool map_inc(map *m, const char *key, long by) {
+            long cur = 0;
+            map_get(m, key, &cur);
+            return map_put(m, key, cur + by);
+        }
+        C
+        cy-build .
+
+    - id: p-list-len
+      title: Count the nodes on a list
+      goal: |
+        The header declares `size_t list_len(const list *l)`, and `list.c` has it as a stub
+        returning 0. Implement it: walk from the sentinel's `next` back to the sentinel, counting
+        the nodes in between. An empty list has length 0.
+      hints:
+        - "Start at `l->sentinel.next` and stop when you reach `&l->sentinel` again."
+        - "The list is circular, so the sentinel is both the start and the end of the walk."
+        - "Use a `const list_node *` cursor so the `const list *` parameter is respected."
+      folder: /home/learner/lab/project-containers/exam/containers
+      setup: |
+        @include shared/exam.sh
+        prepare_exam
+      checks:
+        - name: list_len counts nodes and tracks removal
+          run: |
+            cy-test /home/learner/lab/project-containers/exam/containers <<'T'
+            #include <cy/assert.h>
+            #include <stddef.h>
+            #include "containers.h"
+            typedef struct { int v; list_node link; } item;
+            CY_TEST(len_tracks_the_list) {
+                list l; list_init(&l);
+                CY_ASSERT_EQ(list_len(&l), 0);
+                item a = {0}, b = {0}, c = {0};
+                list_push_back(&l, &a.link);
+                list_push_back(&l, &b.link);
+                list_push_front(&l, &c.link);
+                CY_ASSERT_EQ(list_len(&l), 3);
+                list_remove(&b.link);
+                CY_ASSERT_EQ(list_len(&l), 2);
+                list_pop_front(&l);
+                CY_ASSERT_EQ(list_len(&l), 1);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/project-containers/exam/containers
+        cat > list.c <<'C'
+        #include "containers.h"
+
+        void list_init(list *l) {
+            l->sentinel.next = &l->sentinel;
+            l->sentinel.prev = &l->sentinel;
+        }
+
+        void list_push_back(list *l, list_node *n) {
+            list_node *tail = l->sentinel.prev;
+            n->prev = tail;
+            n->next = &l->sentinel;
+            tail->next = n;
+            l->sentinel.prev = n;
+        }
+
+        void list_push_front(list *l, list_node *n) {
+            list_node *head = l->sentinel.next;
+            n->prev = &l->sentinel;
+            n->next = head;
+            head->prev = n;
+            l->sentinel.next = n;
+        }
+
+        void list_remove(list_node *n) {
+            n->prev->next = n->next;
+            n->next->prev = n->prev;
+            n->prev = n->next = nullptr;
+        }
+
+        list_node *list_pop_front(list *l) {
+            if (list_empty(l)) return nullptr;
+            list_node *n = l->sentinel.next;
+            list_remove(n);
+            return n;
+        }
+
+        bool list_empty(const list *l) {
+            return l->sentinel.next == &l->sentinel;
+        }
+
+        size_t list_len(const list *l) {
+            size_t n = 0;
+            for (const list_node *p = l->sentinel.next; p != &l->sentinel; p = p->next) n++;
+            return n;
+        }
+        C
+        cy-build .

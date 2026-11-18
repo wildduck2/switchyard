@@ -1,0 +1,455 @@
+id: types-and-arithmetic-exam
+title: "[[types-and-arithmetic]] exam: Types and arithmetic"
+intro: |
+  Trace the integer promotions and conversions, tell defined unsigned wrap from
+  undefined signed overflow, read floating-point and C23 type features, and build
+  three small programs that pick the right type and catch the arithmetic that would
+  go wrong.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-int-minimum
+    question: What does the C standard guarantee about an `int`'s size?
+    options:
+      - text: 'It is at least 16 bits; the exact width is the platform''s choice.'
+        correct: true
+      - text: 'It is exactly 32 bits everywhere.'
+        why: 'That is common but platform-chosen; use `int32_t` for an exact width.'
+      - text: 'It matches the width of a pointer.'
+        why: 'No such rule; on x86-64 an `int` is 4 bytes and a pointer is 8.'
+      - text: 'It is always 4 bytes because C says so.'
+        why: 'The standard fixes a minimum range, not a fixed size.'
+    explain: 'Only minimum ranges are fixed. Name an exact width with a `<stdint.h>` type.'
+
+  - id: e-which-header
+    question: Which header defines `INT_MAX` and `UINT_MAX`?
+    options:
+      - text: '`<limits.h>`'
+        correct: true
+      - text: '`<stdint.h>`'
+        why: 'That holds the fixed-width types and macros like `INT32_MAX`.'
+      - text: '`<float.h>`'
+        why: 'That describes the floating types.'
+      - text: '`<stdio.h>`'
+        why: 'That is input and output.'
+    explain: '`<limits.h>` names the ranges of the built-in integer types.'
+
+  - id: e-uint8-wrap
+    question: '`uint8_t x = 250; x = x + 10;` then `printf("%d\n", (int)x);`. What prints?'
+    options:
+      - text: '4'
+        correct: true
+      - text: '260'
+        why: 'A `uint8_t` cannot hold 260; it tops out at 255.'
+      - text: 'It is undefined behaviour.'
+        why: 'Unsigned overflow is defined wraparound, not undefined.'
+      - text: '255'
+        why: 'It wraps, it does not saturate at the maximum.'
+    explain: 'Unsigned math is modulo 2^8. 260 mod 256 is 4.'
+
+  - id: e-char-promote
+    question: '`char a = 100, b = 100; int big = a + b;`. What is `big`?'
+    options:
+      - text: '200, because each `char` promotes to `int` before the addition.'
+        correct: true
+      - text: '-56, because `100 + 100` overflows a `char`.'
+        why: 'The addition happens in `int` after promotion, so nothing overflows.'
+      - text: 'It is undefined behaviour.'
+        why: 'The sum is computed in `int`, whose range covers 200.'
+      - text: '44, wrapping like an unsigned byte.'
+        why: 'There is no byte-width arithmetic; both operands widen to `int`.'
+    explain: 'Integer promotion lifts `char` and `short` to `int` before arithmetic.'
+
+  - id: e-sign-compare
+    question: '`int n = -1; unsigned u = 1; printf("%d\n", n < u);`. What prints?'
+    options:
+      - text: '0'
+        correct: true
+      - text: '1'
+        why: 'That assumes the comparison stays signed; `n` converts to a large unsigned value first.'
+      - text: '-1'
+        why: 'A comparison yields 0 or 1.'
+      - text: 'It is undefined behaviour.'
+        why: 'It is defined, just surprising: signed meets unsigned as unsigned.'
+    explain: 'At equal rank, the signed operand converts to unsigned. `-1` becomes `UINT_MAX`, so `n < u` is false.'
+
+  - id: e-common-type
+    question: 'In `some_int + some_long` (an `int` and a `long`), which operand is converted?'
+    options:
+      - text: 'The `int` is converted to `long`.'
+        correct: true
+      - text: 'The `long` is converted to `int`.'
+        why: 'Conversion goes up to the wider rank, not down.'
+      - text: 'Neither; each keeps its type.'
+        why: 'A binary operator needs one common operand type.'
+      - text: 'Both become `long long`.'
+        why: 'The common type is the higher actual rank, `long`.'
+    explain: 'The usual arithmetic conversions raise the lower rank to the higher, here `long`.'
+
+  - id: e-unsigned-underflow
+    question: '`unsigned x = 0; x = x - 1;`. What is `x`, and is it defined?'
+    options:
+      - text: '4294967295, and it is fully defined.'
+        correct: true
+      - text: '-1, printed as signed.'
+        why: 'An unsigned variable has no negative values; it wraps to the top.'
+      - text: 'It is undefined behaviour.'
+        why: 'Only signed overflow is undefined.'
+      - text: '0, because it cannot go below zero.'
+        why: 'It wraps rather than saturating.'
+    explain: 'Unsigned types are modular. `0 - 1` is `2^32 - 1`.'
+
+  - id: e-signed-overflow
+    question: '`int x = INT_MAX; int y = x + 1;` built without a sanitizer. What is guaranteed about `y`?'
+    options:
+      - text: 'Nothing: signed overflow is undefined behaviour.'
+        correct: true
+      - text: '`y` is INT_MIN, since the bits wrap.'
+        why: 'It may come out that way but it is not guaranteed; relying on it relies on undefined behaviour.'
+      - text: '`y` is INT_MAX, since it cannot grow.'
+        why: 'There is no saturation rule.'
+      - text: 'The program always crashes.'
+        why: 'Only a sanitizer makes it reliably trap.'
+    explain: 'Signed overflow is undefined; the optimizer may even assume it never happens.'
+
+  - id: e-ckd-return
+    question: 'What does `ckd_mul(&r, a, b)` return, and what is in `r`?'
+    options:
+      - text: '`true` when the product did not fit; `r` holds the wrapped result either way.'
+        correct: true
+      - text: 'The product, with `r` unused.'
+        why: 'It returns a `bool` flag; the product goes into `r`.'
+      - text: '`true` always.'
+        why: 'It returns `true` only when this multiplication overflowed.'
+      - text: '`false` and leaves `r` unchanged on overflow.'
+        why: 'It returns `true` on overflow and still stores the wrapped result.'
+    explain: 'The `ckd_*` macros store the wrapped result and return whether it overflowed the destination type.'
+
+  - id: e-float-equal
+    question: 'Why is `0.1 + 0.2 == 0.3` false?'
+    options:
+      - text: 'Each literal rounds to the nearest binary value, and the sum''s rounding differs from `0.3`''s.'
+        correct: true
+      - text: 'The sum is computed at lower precision than the literal.'
+        why: 'Both are `double`; the cause is binary rounding, not a precision gap.'
+      - text: '`==` always returns false for floating types.'
+        why: 'Exactly representable values can compare equal; it is the inexact ones that fail.'
+      - text: 'It is undefined behaviour.'
+        why: 'It is defined; the values simply differ.'
+    explain: 'Binary floating-point cannot store 0.1, 0.2 or 0.3 exactly. Compare with a tolerance.'
+
+  - id: e-nan
+    question: '`double x = 0.0 / 0.0; printf("%d %d\n", x == x, x != x);`. What prints?'
+    options:
+      - text: '0 1'
+        correct: true
+      - text: '1 0'
+        why: 'A NaN is not equal to itself, so the comparisons are the reverse of an ordinary number''s.'
+      - text: '1 1'
+        why: 'Exactly one of `==` and `!=` holds.'
+      - text: 'The program crashes on divide by zero.'
+        why: 'Floating division by zero gives NaN or infinity, not a crash.'
+    explain: 'A NaN compares unequal to everything, so `x != x` is the portable NaN test.'
+
+  - id: e-char-constant
+    question: 'What is the type of the character constant `''A''` in C?'
+    options:
+      - text: '`int`'
+        correct: true
+      - text: '`char`'
+        why: 'That is C++. In C it is an `int`, so `sizeof(''A'')` is 4.'
+      - text: '`unsigned char`'
+        why: 'Its value is 65 but its type is `int`.'
+      - text: 'It depends on the platform.'
+        why: 'The type is always `int`; only plain `char`''s signedness varies.'
+    explain: '`sizeof(''A'')` is 4 because `''A''` is an `int`.'
+
+  - id: e-char-200
+    question: 'On x86-64 Linux, `char c = 200; printf("%d\n", c);`. What prints?'
+    options:
+      - text: '-56'
+        correct: true
+      - text: '200'
+        why: 'That needs `unsigned char`; plain `char` is signed here.'
+      - text: 'It is undefined behaviour.'
+        why: 'The conversion is implementation-defined and gives -56.'
+      - text: '127'
+        why: 'It does not saturate; it wraps to -56.'
+    explain: 'Plain `char` is signed on this platform, so 200 wraps to -56.'
+
+  - id: e-bool-normalize
+    question: '`bool b = 42; printf("%d\n", b);`. What prints?'
+    options:
+      - text: '1'
+        correct: true
+      - text: '42'
+        why: 'A `bool` normalizes any nonzero value to 1.'
+      - text: 'It needs `<stdbool.h>` to compile.'
+        why: 'In C23 `bool`, `true` and `false` are keywords.'
+      - text: '0'
+        why: '42 is nonzero, so it becomes 1.'
+    explain: 'Converting any nonzero value to `bool` yields 1.'
+
+  - id: e-constexpr-overflow
+    question: '`constexpr unsigned char limit = 300;`. What happens?'
+    options:
+      - text: 'A compile-time error: 300 is not representable as an `unsigned char`.'
+        correct: true
+      - text: 'It builds and `limit` is 44.'
+        why: 'A plain assignment would wrap, but `constexpr` requires the value to fit.'
+      - text: 'It builds with a warning and `limit` is 255.'
+        why: 'There is no saturation; it is a hard error.'
+      - text: 'The overflow is caught when the program runs.'
+        why: 'A `constexpr` is evaluated at compile time.'
+    explain: '`constexpr` checks the value fits at compile time, so a bad one fails the build.'
+
+  - id: e-binary-literal
+    question: '`int x = 0b1010''0001; printf("%d\n", x);`. What prints?'
+    options:
+      - text: '161'
+        correct: true
+      - text: '10100001'
+        why: '`0b` reads the digits in base 2, not as a decimal.'
+      - text: 'It does not compile.'
+        why: 'In C23 `0b` literals and `''` separators are valid.'
+      - text: '101'
+        why: '10100001 in binary is 161.'
+    explain: '`0b` reads binary and the `''` is a visual separator, so the value is 161.'
+
+  - id: e-literal-type
+    question: 'Why is `0x80000000` an `unsigned int` while the decimal `2147483648` is a `long`?'
+    options:
+      - text: 'A hex literal may step to an unsigned type; a decimal literal steps only through signed types, so it widens to `long`.'
+        correct: true
+      - text: 'They are the same type.'
+        why: 'They are different types, which changes an expression''s signedness.'
+      - text: '`0x80000000` is negative.'
+        why: 'It is a positive value that does not fit a signed 32-bit `int`.'
+      - text: 'The `0x` prefix always forces unsigned.'
+        why: 'It allows unsigned only when the signed type is too small.'
+    explain: 'Hex and octal literals may pick unsigned; decimal literals widen through signed types only.'
+
+  - id: e-int-divide
+    question: '`double r = 7 / 2; printf("%g\n", r);`. What prints?'
+    options:
+      - text: '3'
+        correct: true
+      - text: '3.5'
+        why: 'That needs a floating operand, like `7 / 2.0`.'
+      - text: '4'
+        why: 'Integer division truncates toward zero.'
+      - text: '3.0'
+        why: 'The value is 3; the lost half is the point.'
+    explain: 'The division happens in `int` first. Make an operand floating to divide in `double`.'
+
+  - id: e-cast-truncate
+    question: 'What is `(int)-3.9`?'
+    options:
+      - text: '-3'
+        correct: true
+      - text: '-4'
+        why: 'That is flooring; a cast truncates toward zero.'
+      - text: '-3.9'
+        why: 'The result is an `int`.'
+      - text: '4'
+        why: 'The sign is kept; truncation gives -3.'
+    explain: 'A float-to-int cast truncates toward zero.'
+
+  - id: e-cmd-c23-warn
+    kind: command
+    question: 'Compile `main.c` into a program named `prog` with the C23 standard and `-Wall -Wextra`, using gcc.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-std=c23` selects the standard and `-Wall -Wextra` turns on the common warnings.'
+
+  - id: e-cmd-ubsan
+    kind: command
+    question: 'Compile `main.c` with gcc and C23 so a signed overflow is reported at run time.'
+    accept:
+      - gcc -std=c23 -fsanitize=undefined main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -fsanitize=undefined (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-fsanitize=undefined` is the undefined-behaviour sanitizer, which catches signed overflow.'
+
+  - id: e-cmd-wconversion
+    kind: command
+    question: 'Compile `main.c` (gcc, C23, with `-Wall -Wextra`) and also turn on the warning for implicit narrowing conversions.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra -Wconversion main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Wall -Wextra -Wconversion (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-Wconversion` flags implicit conversions that may change a value, such as narrowing to a smaller type.'
+
+  - id: e-cmd-abort-ub
+    kind: command
+    question: 'Compile `main.c` (gcc, C23) so UBSan aborts at the first undefined operation instead of continuing.'
+    accept:
+      - gcc -std=c23 -fsanitize=undefined -fno-sanitize-recover=all main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -fsanitize=undefined -fno-sanitize-recover=all (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-fno-sanitize-recover=all` turns a sanitizer report into an abort, so a test stops at the bug.'
+
+  - id: e-cmd-werror-sign
+    kind: command
+    question: 'Compile `main.c` (gcc, C23) so that a sign-compare warning is treated as a hard error.'
+    accept:
+      - gcc -std=c23 -Werror=sign-compare main.c -o prog
+    pattern: '^(gcc|cc|clang) -std=c23 -Werror=sign-compare (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-Werror=sign-compare` promotes just that one warning to an error.'
+
+  - id: e-cmd-stdversion
+    kind: command
+    question: 'Dump gcc''s predefined macros for `main.c` (C23) and filter for the line defining `__STDC_VERSION__`.'
+    accept:
+      - gcc -std=c23 -dM -E main.c | grep __STDC_VERSION__
+    pattern: '^(gcc|cc|clang) -std=c23 -dM -E main\.c \| grep __STDC_VERSION__$'
+    explain: '`-dM -E` prints every predefined macro; `grep` picks the one naming the standard (`202311L` for C23).'
+
+practical:
+  intro: |
+    Three small programs, each about choosing a type or catching the arithmetic that
+    would go wrong. Each folder starts from a visibly wrong version.
+  tasks:
+    - id: p-checked-add
+      title: Report a real overflow
+      goal: |
+        `~/lab/types-and-arithmetic/exam/add/main.c` adds two `int32_t` values and
+        always claims `overflow=0`. Use `ckd_add` from `<stdckdint.h>` so it reports
+        the true flag. It must print exactly:
+
+        ```
+        2000000000 + 500000000 overflow=1 sum=-1794967296
+        ```
+      hints:
+        - '`#include <stdckdint.h>` gives `ckd_add(&result, a, b)`, which returns `true` on overflow.'
+        - 'The first argument is the address of your result variable; the two addends follow.'
+      folder: /home/learner/lab/types-and-arithmetic/exam/add
+      setup: |
+        mkdir -p /home/learner/lab/types-and-arithmetic/exam/add
+        [ -f /home/learner/lab/types-and-arithmetic/exam/add/main.c ] && exit 0
+        cat > /home/learner/lab/types-and-arithmetic/exam/add/main.c <<'C'
+        #include <stdio.h>
+        #include <stdint.h>
+
+        int main(void) {
+            int32_t a = 2000000000, b = 500000000;
+            int32_t sum = a + b;
+            printf("%d + %d overflow=0 sum=%d\n", a, b, sum);
+            return 0;
+        }
+        C
+      checks:
+        - name: the program reports the real overflow flag
+          run: cy-run /home/learner/lab/types-and-arithmetic/exam/add
+          expect: "2000000000 + 500000000 overflow=1 sum=-1794967296"
+      solution: |
+        cd /home/learner/lab/types-and-arithmetic/exam/add
+        cat > main.c <<'C'
+        #include <stdio.h>
+        #include <stdint.h>
+        #include <stdckdint.h>
+
+        int main(void) {
+            int32_t a = 2000000000, b = 500000000, sum;
+            bool overflowed = ckd_add(&sum, a, b);
+            printf("%d + %d overflow=%d sum=%d\n", a, b, overflowed, sum);
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o prog
+        ./prog
+
+    - id: p-type-ranges
+      title: Read ranges from the header
+      goal: |
+        In `~/lab/types-and-arithmetic/exam/ranges`, fix `main.c` so it prints the
+        true ranges of `int16_t` and `uint16_t`, taken from the `<stdint.h>` macros
+        (`INT16_MIN`, `INT16_MAX`, `UINT16_MAX`), not typed-out numbers. It must print
+        exactly:
+
+        ```
+        int16_t: -32768 to 32767
+        uint16_t: 0 to 65535
+        ```
+      hints:
+        - '`<stdint.h>` defines `INT16_MIN`, `INT16_MAX` and `UINT16_MAX`.'
+        - 'Cast each to `int` or `unsigned` so `%d` and `%u` match the argument.'
+      folder: /home/learner/lab/types-and-arithmetic/exam/ranges
+      setup: |
+        mkdir -p /home/learner/lab/types-and-arithmetic/exam/ranges
+        [ -f /home/learner/lab/types-and-arithmetic/exam/ranges/main.c ] && exit 0
+        cat > /home/learner/lab/types-and-arithmetic/exam/ranges/main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            printf("int16_t: 0 to 0\n");
+            printf("uint16_t: 0 to 0\n");
+            return 0;
+        }
+        C
+      checks:
+        - name: the ranges match the header
+          run: cy-run /home/learner/lab/types-and-arithmetic/exam/ranges
+          expect: |-
+            int16_t: -32768 to 32767
+            uint16_t: 0 to 65535
+      solution: |
+        cd /home/learner/lab/types-and-arithmetic/exam/ranges
+        cat > main.c <<'C'
+        #include <stdio.h>
+        #include <stdint.h>
+
+        int main(void) {
+            printf("int16_t: %d to %d\n", (int)INT16_MIN, (int)INT16_MAX);
+            printf("uint16_t: 0 to %u\n", (unsigned)UINT16_MAX);
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o prog
+        ./prog
+
+    - id: p-scale
+      title: Keep the fraction in a scale
+      goal: |
+        `~/lab/types-and-arithmetic/exam/scale/main.c` turns a reading in tenths of a
+        degree (237) into degrees, but divides in integer arithmetic and prints `23`.
+        Divide in `double` so it keeps the fraction and prints exactly:
+
+        ```
+        23.7 degrees
+        ```
+      hints:
+        - 'Dividing two `int` values truncates before the result reaches a `double`.'
+        - 'A floating divisor, `10.0`, does the division in `double`.'
+      folder: /home/learner/lab/types-and-arithmetic/exam/scale
+      setup: |
+        mkdir -p /home/learner/lab/types-and-arithmetic/exam/scale
+        [ -f /home/learner/lab/types-and-arithmetic/exam/scale/main.c ] && exit 0
+        cat > /home/learner/lab/types-and-arithmetic/exam/scale/main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            int tenths = 237;
+            int degrees = tenths / 10;
+            printf("%d degrees\n", degrees);
+            return 0;
+        }
+        C
+      checks:
+        - name: the scaled value keeps its fractional part
+          run: cy-run /home/learner/lab/types-and-arithmetic/exam/scale
+          expect: "23.7 degrees"
+      solution: |
+        cd /home/learner/lab/types-and-arithmetic/exam/scale
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            int tenths = 237;
+            double degrees = tenths / 10.0;
+            printf("%g degrees\n", degrees);
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o prog
+        ./prog

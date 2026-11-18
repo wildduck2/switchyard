@@ -1,0 +1,470 @@
+id: undefined-behavior-and-the-optimizer-exam
+title: "[[undefined-behavior-and-the-optimizer]] exam: Undefined behavior and the optimizer"
+intro: |
+  Tell the three kinds of behavior apart, read how the optimizer uses undefined behavior,
+  and fix programs so they are correct at both -O0 and -O2. The practical part asks you to
+  repair real UB and prove it with the graders.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-observable
+    question: Under the as-if rule, what must a conforming C compiler preserve?
+    options:
+      - text: 'The program''s output, its file writes at termination, and its volatile accesses.'
+        correct: true
+        why: 'That is the standard''s definition of observable behavior; everything else may be transformed.'
+      - text: 'The exact machine instructions implied by the source.'
+        why: 'The compiler may emit any instructions as long as the observable behavior matches.'
+      - text: 'The number of times each loop runs.'
+        why: 'Iteration counts are not observable; a loop may be unrolled, vectorized or deleted.'
+      - text: 'The stack address of each local variable.'
+        why: 'Locals may live in registers or be eliminated; their addresses are not observable.'
+    explain: 'Observable behavior is output, file writes at exit and volatile accesses. The as-if rule lets the optimizer change everything else, which is why a loop can become one multiply.'
+  - id: e-fold-loop
+    question: 'A loop summing 0..n-1 compiles to a single multiply at -O2 and returns the same value as the -O0 loop. Why is that legal?'
+    options:
+      - text: 'The return value is the only observable effect, and both versions compute it.'
+        correct: true
+        why: 'With equal observable behavior, the closed form is a correct substitute for the loop.'
+      - text: 'Because the loop body has no function calls.'
+        why: 'The absence of calls is not the reason; the as-if rule permits it because the result is unchanged.'
+      - text: 'Because n is known at compile time.'
+        why: 'n is a runtime argument; the optimizer emitted the formula n*(n-1)/2, not a constant.'
+      - text: 'It is not legal; the compiler must run the loop.'
+        why: 'The as-if rule explicitly allows any code that reproduces the observable behavior.'
+    explain: 'The loop produces no observable behavior but its return value, so any code returning the same value is a correct translation.'
+  - id: e-three-dangerous
+    question: 'Of implementation-defined, unspecified and undefined behavior, which lets the compiler assume it never happens and optimize on that basis?'
+    options:
+      - text: 'Undefined behavior.'
+        correct: true
+        why: 'The standard imposes no requirements on UB, so the optimizer may assume it does not occur.'
+      - text: 'Implementation-defined behavior.'
+        why: 'That behavior is defined and documented; the compiler cannot assume it away.'
+      - text: 'Unspecified behavior.'
+        why: 'Unspecified behavior still has a defined set of outcomes; the program remains valid.'
+      - text: 'All three equally.'
+        why: 'Only UB removes all requirements; the other two keep a defined meaning.'
+    explain: 'Only undefined behavior removes every requirement, which is what lets the optimizer assume it cannot happen and delete code around it.'
+  - id: e-eval-order
+    question: 'Two function arguments each increment a shared counter, and gcc and clang print them in different orders. What kind of behavior is this?'
+    options:
+      - text: 'Unspecified behavior: both orders are allowed and the program is valid.'
+        correct: true
+        why: 'Argument evaluation order is unspecified; the standard permits either and documents neither.'
+      - text: 'Undefined behavior: the program may do anything.'
+        why: 'It is unspecified, not undefined; each run produces one of the allowed, valid results.'
+      - text: 'Implementation-defined behavior that the compiler must document.'
+        why: 'The compiler need not document or be consistent about argument order, which makes it unspecified.'
+      - text: 'A bug the compiler is required to reject.'
+        why: 'Both orders are legal, so nothing is diagnosed or rejected.'
+    explain: 'The order of argument evaluation is unspecified. The program is valid; depending on a particular order is just fragile.'
+  - id: e-impl-defined
+    question: 'Which of these is implementation-defined behavior?'
+    options:
+      - text: 'Whether `char` is signed or unsigned.'
+        correct: true
+        why: 'The standard leaves char''s signedness to the implementation and requires it to be documented.'
+      - text: 'Reading an uninitialized local variable.'
+        why: 'That is undefined behavior, not a documented choice.'
+      - text: 'Signed integer overflow.'
+        why: 'Signed overflow is undefined, not implementation-defined.'
+      - text: 'Dereferencing a null pointer.'
+        why: 'That is undefined behavior.'
+    explain: 'char signedness, the size of int and similar choices are implementation-defined: the compiler picks and documents them, and the program stays defined.'
+  - id: e-shift-ub
+    question: 'What can you rely on from `int x = 1 << 31;`?'
+    options:
+      - text: 'Nothing; it is undefined behavior.'
+        correct: true
+        why: 'Shifting into the sign bit of a signed int is undefined, so no result is guaranteed.'
+      - text: 'It reliably yields INT_MIN.'
+        why: 'The bit pattern is suggestive, but the behavior is undefined and nothing is promised.'
+      - text: 'It wraps like unsigned arithmetic.'
+        why: 'Only unsigned types are defined to wrap; use 1u << 31 for a defined high bit.'
+      - text: 'It is implementation-defined and documented.'
+        why: 'It is undefined, not implementation-defined; nothing is documented.'
+    explain: 'A signed left shift into the sign bit is undefined. Shift in an unsigned type to get a defined result.'
+  - id: e-aliasing-stale
+    question: 'A function writes a value through a `uint64_t *` and reads it back through a `uint32_t *` that aliases the same bytes, printing the stale value only at -O2. Why?'
+    options:
+      - text: 'Strict aliasing lets the optimizer assume the two incompatible-type pointers never overlap, so it skipped the reload.'
+        correct: true
+        why: 'The optimizer kept the earlier value in a register across a store it assumed could not matter.'
+      - text: 'The -O2 compiler has a register-allocation bug.'
+        why: 'It is not a bug; the code violates strict aliasing and -O2 is allowed to rely on the rule.'
+      - text: 'Writing the value overflowed the uint32_t.'
+        why: 'Unsigned arithmetic does not overflow; the stale read is an aliasing effect, not overflow.'
+      - text: 'The variable needed to be volatile.'
+        why: 'volatile forces the access but does not make an incompatible-type access defined.'
+    explain: 'The write and read go through incompatible types. Strict aliasing says they cannot overlap, so the optimizer did not reload the value.'
+  - id: e-aliasing-fix
+    question: 'What is the correct, portable way to reinterpret an object''s bytes as a different type?'
+    options:
+      - text: 'Copy the bytes with `memcpy`.'
+        correct: true
+        why: 'memcpy is defined for any bytes, respects aliasing, and compiles to a plain load at -O2.'
+      - text: 'Cast a pointer to the other type and dereference it.'
+        why: 'A type-punned pointer dereference breaks strict aliasing and can read a stale value.'
+      - text: 'Add const to the pointer.'
+        why: 'const does not affect aliasing; the read is still through an incompatible type.'
+      - text: 'Mark the object volatile.'
+        why: 'volatile forces the access but does not make the incompatible-type access defined.'
+    explain: 'memcpy reinterprets bytes without claiming an incompatible effective type, so the optimizer must honor it, and it is free at -O2.'
+  - id: e-char-alias
+    question: 'Which pointer type may legally alias an object of any type?'
+    options:
+      - text: '`char *` (and `unsigned char *`).'
+        correct: true
+        why: 'The standard makes character types the universal exception to strict aliasing.'
+      - text: '`void *`.'
+        why: 'void* cannot be dereferenced; it is not the aliasing exception. Character types are.'
+      - text: '`int *`.'
+        why: 'int* may alias only int-compatible objects, not any type.'
+      - text: '`float *`.'
+        why: 'float* may alias only float objects; it cannot alias an int.'
+    explain: 'Character types are the universal aliasing exception: you may inspect any object''s bytes through a char*.'
+  - id: e-overflow-deleted
+    question: 'Why does the optimizer compile `return x + 100 < x;` to `return 0;`?'
+    options:
+      - text: 'Signed overflow is undefined, so it assumes x + 100 is always greater than x.'
+        correct: true
+        why: 'Under the no-overflow assumption the comparison is provably false and folds to a constant.'
+      - text: 'It evaluates the expression at compile time.'
+        why: 'x is a runtime value; the fold comes from the no-overflow assumption, not constant evaluation.'
+      - text: 'Comparisons of a sum against a variable always return 0.'
+        why: 'No such rule exists; the fold follows specifically from signed overflow being undefined.'
+      - text: '-O2 removes all comparisons.'
+        why: 'It removes this one only because it can prove the result under the no-overflow assumption.'
+    explain: 'With signed overflow undefined, x + 100 > x is assumed to always hold, so the check is provably false and becomes 0.'
+  - id: e-unsigned-wrap
+    question: 'Which statement about integer overflow in C is correct?'
+    options:
+      - text: 'Unsigned overflow is defined to wrap modulo 2^N; signed overflow is undefined.'
+        correct: true
+        why: 'That is exactly the standard''s split, which is why hashes and counters use unsigned types.'
+      - text: 'Both signed and unsigned overflow are undefined.'
+        why: 'Unsigned arithmetic is defined to wrap; only signed overflow is undefined.'
+      - text: 'Both wrap predictably on two''s-complement hardware.'
+        why: 'The hardware wraps, but the signed case is still undefined in C, so the optimizer may assume it away.'
+      - text: 'Signed overflow wraps and unsigned overflow traps.'
+        why: 'It is the reverse: unsigned wraps by definition, signed is undefined.'
+    explain: 'Unsigned types wrap modulo 2^N by definition; signed overflow is undefined, so never rely on it wrapping.'
+  - id: e-ub-signature
+    question: 'The same source with the same input returns different values at -O0 and -O2. What does that most likely indicate?'
+    options:
+      - text: 'The program executes undefined behavior that the optimizer exploits.'
+        correct: true
+        why: 'A result that changes with the optimization level is the classic signature of UB.'
+      - text: 'A compiler bug at one of the two levels.'
+        why: 'Far more often the source is undefined, so both outputs are permitted.'
+      - text: 'The -O2 build is simply faster, changing rounding.'
+        why: 'Speed does not change integer results; a differing value points to UB.'
+      - text: 'The program is non-portable but fully defined.'
+        why: 'Defined programs give the same result at every level; differing results mean UB.'
+    explain: 'When optimization level changes the output for one input, suspect undefined behavior and name it with UBSan.'
+  - id: e-uninit-differs
+    question: 'A function returns a local that one path never assigns, printing 0 under gcc and 10 under clang at -O2. Why?'
+    options:
+      - text: 'Reading an uninitialized local is undefined, so each compiler may leave any value.'
+        correct: true
+        why: 'There is no value the program must produce, so the two compilers legitimately differ.'
+      - text: 'clang zero-initializes locals and gcc does not.'
+        why: 'Neither is required to; both leave an uninitialized local indeterminate.'
+      - text: 'The program has a syntax error clang tolerates.'
+        why: 'It compiles on both; the issue is the undefined read at runtime.'
+      - text: 'The input is out of range for int.'
+        why: 'The inputs are ordinary; the bug is the unassigned path.'
+    explain: 'An uninitialized read is undefined, so there is no value to preserve and compilers may differ.'
+  - id: e-tool-uninit
+    question: 'Which tool reliably reports an uninitialized-value read at runtime?'
+    options:
+      - text: 'valgrind, which tracks the definedness of every bit.'
+        correct: true
+        why: 'valgrind follows undefined bits and reports where they affect behavior.'
+      - text: 'AddressSanitizer, as a heap-buffer-overflow.'
+        why: 'ASan does not track reads of valid but uninitialized storage.'
+      - text: 'The linker.'
+        why: 'Definedness is a runtime property the linker cannot see.'
+      - text: 'Nothing can catch it.'
+        why: 'valgrind catches it at runtime and -Wmaybe-uninitialized catches some at compile time.'
+    explain: 'valgrind tracks definedness and reports the use of an uninitialized value; ASan does not, which is why the graders run both.'
+  - id: e-tool-ub
+    question: 'Which tool names signed overflow and bad shifts at runtime, with a file and line?'
+    options:
+      - text: 'UndefinedBehaviorSanitizer (`-fsanitize=undefined`).'
+        correct: true
+        why: 'UBSan instruments undefined operations and reports each with its location and operands.'
+      - text: 'AddressSanitizer (`-fsanitize=address`).'
+        why: 'ASan catches memory errors, not arithmetic UB like signed overflow.'
+      - text: 'The preprocessor.'
+        why: 'The preprocessor runs before compilation and cannot see runtime values.'
+      - text: 'The dynamic linker.'
+        why: 'The linker and loader have no view of arithmetic at runtime.'
+    explain: 'UBSan names arithmetic and other undefined behavior at runtime; build with -fsanitize=undefined.'
+  - id: e-volatile-means
+    question: 'What does qualifying an object `volatile` guarantee?'
+    options:
+      - text: 'Every access happens as written and the value is not assumed unchanged between accesses.'
+        correct: true
+        why: 'volatile accesses are observable, so the compiler must perform each one and may not fold them.'
+      - text: 'Access to it is atomic across threads.'
+        why: 'volatile is not atomic and gives no synchronization; use C11 atomics for that.'
+      - text: 'It is kept in a register for speed.'
+        why: 'volatile forces memory access, the opposite of register caching.'
+      - text: 'It is zero-initialized automatically.'
+        why: 'volatile says nothing about initialization.'
+    explain: 'volatile means each access is observable and must occur as written, with no assumption the value is stable. It is not atomicity.'
+  - id: e-restrict-risk
+    question: 'You mark two pointer parameters `restrict`, then call the function with pointers into the same array. What happens?'
+    options:
+      - text: 'Undefined behavior; restrict is an unchecked promise and breaking it can miscompile.'
+        correct: true
+        why: 'restrict asserts the object is reached only through that pointer; aliasing pointers violate it.'
+      - text: 'The compiler detects the overlap and uses safe code.'
+        why: 'restrict is not checked; the optimizer trusts it and assumes no overlap.'
+      - text: 'Nothing; restrict is only a hint.'
+        why: 'The optimizer relies on it to drop reloads and reorder, so a false promise changes behavior.'
+      - text: 'A link error.'
+        why: 'restrict does not affect linking; the result is a silent runtime miscompile.'
+    explain: 'restrict is a promise the optimizer trusts without checking. If the arguments alias, the program has undefined behavior.'
+  - id: e-fwrapv-effect
+    question: 'What does building with `-fwrapv` change?'
+    options:
+      - text: 'Signed integer overflow becomes defined to wrap, so overflow-based checks work again.'
+        correct: true
+        why: 'It turns off the no-overflow assumption, at the cost of optimizations that relied on it.'
+      - text: 'It makes all pointer casts safe.'
+        why: 'That is -fno-strict-aliasing''s territory; -fwrapv is about signed overflow.'
+      - text: 'It zero-initializes uninitialized variables.'
+        why: 'It has nothing to do with initialization.'
+      - text: 'It disables the optimizer entirely.'
+        why: 'It only changes the signed-overflow assumption, not optimization as a whole.'
+    explain: '-fwrapv makes signed overflow wrap like unsigned, re-enabling overflow-based checks, at the price of some loop and range analyses.'
+  - id: e-priority-trace
+    question: 'A function sets a local only for kind 1 and 2, then returns it. For kind 3 the result is...'
+    options:
+      - text: 'Undefined: the local was never assigned, so reading it is undefined behavior.'
+        correct: true
+        why: 'No path sets the local for kind 3, so the return reads an indeterminate value.'
+      - text: 'Guaranteed to be 0.'
+        why: 'Nothing zero-initializes a plain local; its value is indeterminate.'
+      - text: 'A compile error.'
+        why: 'It compiles, possibly with a warning; the fault is at runtime.'
+      - text: 'The value for kind 2.'
+        why: 'No branch runs for kind 3, so no value is assigned; the read is undefined.'
+    explain: 'With no branch assigning the local for kind 3, the return reads an uninitialized value, which is undefined.'
+  - id: e-ubsan-build
+    kind: command
+    question: 'Build `main.c` into `prog` with gcc so undefined behavior is reported at runtime and the program stops at the first violation.'
+    accept:
+      - 'gcc -fsanitize=undefined -fno-sanitize-recover=all main.c -o prog'
+    pattern: '^(gcc|cc)(?=.*\s-fsanitize=undefined\b)(?=.*\s-fno-sanitize-recover=all\b)(?=.*\smain\.c\b)(?=.*\s-o\s+prog\b).*$'
+    explain: '-fsanitize=undefined turns on UBSan; -fno-sanitize-recover=all makes it abort on the first undefined operation instead of continuing.'
+  - id: e-fwrapv-build
+    kind: command
+    question: 'Compile `main.c` into `prog` with gcc so signed integer overflow wraps instead of being undefined.'
+    accept:
+      - 'gcc -fwrapv main.c -o prog'
+    pattern: '^(gcc|cc)(?=.*\s-fwrapv\b)(?=.*\smain\.c\b)(?=.*\s-o\s+prog\b).*$'
+    explain: '-fwrapv defines signed overflow as two''s-complement wraparound, so overflow-based checks behave as written.'
+  - id: e-noalias-build
+    kind: command
+    question: 'Compile `main.c` into `prog` with gcc so it does not assume pointers of different types never alias.'
+    accept:
+      - 'gcc -fno-strict-aliasing main.c -o prog'
+    pattern: '^(gcc|cc)(?=.*\s-fno-strict-aliasing\b)(?=.*\smain\.c\b)(?=.*\s-o\s+prog\b).*$'
+    explain: '-fno-strict-aliasing tells the compiler incompatible-type pointers may alias, disabling the reordering that produces stale reads.'
+  - id: e-walias-build
+    kind: command
+    question: 'Compile `main.c` into `prog` with gcc, turning on the strict-aliasing warning at level 2.'
+    accept:
+      - 'gcc -Wstrict-aliasing=2 main.c -o prog'
+    pattern: '^(gcc|cc)(?=.*\s-Wstrict-aliasing=2\b)(?=.*\smain\.c\b)(?=.*\s-o\s+prog\b).*$'
+    explain: '-Wstrict-aliasing=2 warns about type-punned pointer dereferences that may break the aliasing rule.'
+  - id: e-cy-asm
+    kind: command
+    question: 'Print the x86-64 assembly for `ovf.c` with the course helper.'
+    accept:
+      - 'cy-asm ovf.c'
+    pattern: '^cy-asm\s+ovf\.c$'
+    explain: 'cy-asm shows the optimized (-O2) assembly, where you can see whether a check was deleted or an overflow assumed away.'
+  - id: e-cy-mem
+    kind: command
+    question: 'Run the project in the current directory under valgrind with the course helper.'
+    accept:
+      - 'cy-mem .'
+      - 'cy-mem'
+    pattern: '^cy-mem(\s+\.)?$'
+    explain: 'cy-mem builds with -g and runs the program under valgrind, reporting uninitialized reads and memory errors.'
+
+practical:
+  intro: |
+    Each task starts from a program that is undefined. Repair it so it is correct, and prove
+    it with the grader named in the task.
+  tasks:
+    - id: p-fix-overflow
+      title: Write an overflow check the optimizer keeps
+      goal: |
+        In `~/lab/undefined-behavior-and-the-optimizer/exam/add`, `chk.c` tests whether
+        `a + b` fits in an `int` (for `a`, `b` >= 0) with `return a + b >= 0;`, which
+        computes the overflowing sum and is undefined. `cy-test` builds under UBSan, so it
+        reports a signed-overflow error. Rewrite `safe_to_add` to return `1` when `a + b`
+        is representable and `0` otherwise, without computing the overflowing sum.
+      hints:
+        - 'Compare `a` against `INT_MAX - b` (from `<limits.h>`); that subtraction always fits.'
+        - 'Return whether `a <= INT_MAX - b`.'
+      folder: /home/learner/lab/undefined-behavior-and-the-optimizer/exam/add
+      setup: |
+        dir=/home/learner/lab/undefined-behavior-and-the-optimizer/exam/add
+        mkdir -p "$dir"
+        [ -f "$dir/chk.h" ] || printf 'int safe_to_add(int a, int b);\n' > "$dir/chk.h"
+        [ -f "$dir/main.c" ] || printf '#include "chk.h"\nint main(void){return 0;}\n' > "$dir/main.c"
+        [ -f "$dir/chk.c" ] || cat > "$dir/chk.c" <<'C'
+        #include "chk.h"
+        int safe_to_add(int a, int b) { return a + b >= 0; }
+        C
+      checks:
+        - name: the check is correct under UBSan
+          run: |
+            cy-test /home/learner/lab/undefined-behavior-and-the-optimizer/exam/add <<'C'
+            #include <cy/assert.h>
+            #include <limits.h>
+            #include "chk.h"
+            CY_TEST(ok){ CY_ASSERT_EQ(safe_to_add(5,5),1); CY_ASSERT_EQ(safe_to_add(INT_MAX,1),0); CY_ASSERT_EQ(safe_to_add(INT_MAX-5,5),1); }
+            C
+          expect: ok
+      solution: |
+        cd /home/learner/lab/undefined-behavior-and-the-optimizer/exam/add
+        cat > chk.c <<'C'
+        #include "chk.h"
+        #include <limits.h>
+        int safe_to_add(int a, int b) { return a <= INT_MAX - b; }
+        C
+        cy-test . <<'C'
+        #include <cy/assert.h>
+        #include <limits.h>
+        #include "chk.h"
+        CY_TEST(ok){ CY_ASSERT_EQ(safe_to_add(5,5),1); }
+        C
+    - id: p-fix-aliasing
+      title: Reinterpret with memcpy so -O2 is correct
+      goal: |
+        In `~/lab/undefined-behavior-and-the-optimizer/exam/pun`, `pun.c` reads a 64-bit
+        word''s low half through a `uint32_t *` that aliases it, a strict-aliasing
+        violation. The `cflags` file builds at `-O2`, so `cy-run` prints the stale value
+        `4294967295`. Rewrite `low_half` to read the low four bytes with `memcpy` from the
+        `uint64_t` object, so the program prints:
+
+        ```
+        3735928559
+        ```
+      hints:
+        - 'Include `<string.h>` and copy `sizeof v` bytes from the `uint64_t *` into a `uint32_t v`.'
+        - 'memcpy respects aliasing and compiles to a single load at -O2.'
+      folder: /home/learner/lab/undefined-behavior-and-the-optimizer/exam/pun
+      setup: |
+        dir=/home/learner/lab/undefined-behavior-and-the-optimizer/exam/pun
+        mkdir -p "$dir"
+        printf -- '-O2\n' > "$dir/cflags"
+        [ -f "$dir/pun.h" ] || printf '#include <stdint.h>\nuint32_t low_half(uint64_t *w, uint32_t *low);\n' > "$dir/pun.h"
+        [ -f "$dir/main.c" ] || cat > "$dir/main.c" <<'C'
+        #include <stdio.h>
+        #include "pun.h"
+
+        int main(void) {
+            uint64_t w = 0;
+            uint32_t *low = (uint32_t *)&w;
+            printf("%u\n", low_half(&w, low));
+            return 0;
+        }
+        C
+        [ -f "$dir/pun.c" ] || cat > "$dir/pun.c" <<'C'
+        #include "pun.h"
+
+        uint32_t low_half(uint64_t *w, uint32_t *low) {
+            *low = 0xffffffffu;
+            *w = 0xdeadbeefu;
+            return *low;                 /* strict-aliasing violation */
+        }
+        C
+      checks:
+        - name: the low half is read correctly at -O2
+          run: cy-run /home/learner/lab/undefined-behavior-and-the-optimizer/exam/pun
+          expect: "3735928559"
+      solution: |
+        cd /home/learner/lab/undefined-behavior-and-the-optimizer/exam/pun
+        cat > pun.c <<'C'
+        #include "pun.h"
+        #include <string.h>
+
+        uint32_t low_half(uint64_t *w, uint32_t *low) {
+            *low = 0xffffffffu;
+            *w = 0xdeadbeefu;
+            uint32_t v;
+            memcpy(&v, w, sizeof v);
+            return v;
+        }
+        C
+        cy-run .
+    - id: p-fix-uninit
+      title: Initialize until cy-mem is clean
+      goal: |
+        In `~/lab/undefined-behavior-and-the-optimizer/exam/route`, `main.c` has a `route`
+        function whose local `cost` is unassigned when `hops` is 0, an uninitialized read
+        that `cy-mem` reports. Fix it so every path produces a defined value, the program
+        prints:
+
+        ```
+        0
+        ```
+
+        for `route(0)`, and `cy-mem` reports `ok`.
+      hints:
+        - 'Give `cost` a defined starting value at its declaration.'
+        - '`int cost = 0;` makes the zero-hops path defined.'
+      folder: /home/learner/lab/undefined-behavior-and-the-optimizer/exam/route
+      setup: |
+        dir=/home/learner/lab/undefined-behavior-and-the-optimizer/exam/route
+        mkdir -p "$dir"
+        [ -f "$dir/main.c" ] && exit 0
+        cat > "$dir/main.c" <<'C'
+        #include <stdio.h>
+
+        int route(int hops) {
+            int cost;                   /* uninitialized */
+            if (hops > 0) cost = hops * 10;
+            return cost;
+        }
+
+        int main(void) {
+            printf("%d\n", route(0));
+            return 0;
+        }
+        C
+      checks:
+        - name: the program prints a defined value
+          run: cy-run /home/learner/lab/undefined-behavior-and-the-optimizer/exam/route
+          expect: "0"
+        - name: valgrind finds no uninitialized use
+          run: cy-mem /home/learner/lab/undefined-behavior-and-the-optimizer/exam/route
+          expect: ok
+      solution: |
+        cd /home/learner/lab/undefined-behavior-and-the-optimizer/exam/route
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        int route(int hops) {
+            int cost = 0;               /* defined starting value */
+            if (hops > 0) cost = hops * 10;
+            return cost;
+        }
+
+        int main(void) {
+            printf("%d\n", route(0));
+            return 0;
+        }
+        C
+        cy-run .

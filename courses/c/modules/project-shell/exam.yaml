@@ -1,0 +1,594 @@
+id: project-shell-exam
+title: "[[project-shell]] exam: Project: a job-control shell"
+intro: |
+  The practical part adds three features to the shell you built: the unset builtin, line
+  comments in the lexer, and tilde expansion. Each is one small change to one file of the
+  finished shell.
+passPercent: 80
+minutes: 20
+draw: 15
+questions:
+  - id: e-fork-twice
+    question: "After `pid = fork()` succeeds, how does the child tell itself apart from the parent?"
+    options:
+      - text: "`fork` returned 0 in the child and the child's pid in the parent, so the child sees 0."
+        correct: true
+        why: The one call returns different values in the two processes; 0 marks the child.
+      - text: "The child's `pid` is negative until it execs."
+        why: A negative return is fork's error in the parent, not a normal child value.
+      - text: "Both processes see the same pid and compare process names."
+        why: The return values differ; that difference is the whole mechanism.
+      - text: "The child sees the parent's pid and the parent sees 0."
+        why: "It is the other way around: the parent gets the child's pid, the child gets 0."
+    explain: "`fork` returns 0 in the child and the child's pid in the parent, so testing the return value is how each process knows which it is."
+  - id: e-exec-noreturn
+    question: "Why must the child call `_exit` right after `execvp` in the shell?"
+    options:
+      - text: "Because `execvp` returns only on failure; without `_exit` the child falls through and runs the shell's loop a second time."
+        correct: true
+        why: A failed exec leaves the child running the parent's code, duplicating the shell.
+      - text: "Because `execvp` always returns and the child must end cleanly."
+        why: On success execvp does not return at all; the issue is the failure path.
+      - text: "Because `_exit` flushes the child's buffers before leaving."
+        why: "`_exit` deliberately does not flush; it ends the child without duplicating the parent's buffered output."
+      - text: "Because the parent cannot `waitpid` otherwise."
+        why: waitpid works regardless; the `_exit` is about not continuing the loop in the child.
+    explain: "`execvp` returns only when it fails. Without `_exit`, the child keeps running the shell loop, so every later command runs twice."
+  - id: e-pipe-close
+    question: "A pipeline hangs forever with no output. Which mistake fits?"
+    options:
+      - text: "A write end of a pipe was left open in the shell, so the reader never sees end-of-input."
+        correct: true
+        why: A read end reports EOF only when every write end is closed; an unclosed one blocks the reader.
+      - text: "The commands were forked in the wrong order."
+        why: Order does not cause a hang; an unclosed pipe end does.
+      - text: "`dup2` was called instead of `dup`."
+        why: dup2 is correct here; the hang comes from an unclosed descriptor, not the choice of call.
+      - text: "The pipeline had too many stages for one pipe."
+        why: Each stage gets its own pipe; the hang is an unclosed end, not a count limit.
+    explain: "A read end gets EOF only once all write ends are closed. Leaving a write end open in the shell blocks the reader forever."
+  - id: e-dup2-order
+    question: "In a pipeline stage, the child dup2's its pipe ends onto fd 0 and 1, then applies an explicit `> file`. What is the effect on that stage's output?"
+    options:
+      - text: "It goes to the file: the later `dup2` from the redirection overrides the pipe on fd 1."
+        correct: true
+        why: Redirections are applied after the pipe wiring, so the last dup2 onto fd 1 wins.
+      - text: "It goes to the pipe, because the pipe was set up first."
+        why: The redirection runs after and overrides fd 1, so output goes to the file.
+      - text: "It is split between the pipe and the file."
+        why: fd 1 refers to one thing at a time; the redirection replaces the pipe on it.
+      - text: "It is an error to have both."
+        why: Both are allowed; the one applied last on fd 1 wins.
+    explain: "The child wires the pipe first, then applies redirections, so an explicit `> file` replaces the pipe on fd 1 and the output goes to the file."
+  - id: e-open-flags
+    question: "Which `open` flags does the shell use for `>` (truncating output redirection)?"
+    options:
+      - text: "`O_WRONLY | O_CREAT | O_TRUNC`"
+        correct: true
+        why: Write-only, create if absent, and empty an existing file so it is overwritten.
+      - text: "`O_RDONLY`"
+        why: That is for input redirection `<`, not output.
+      - text: "`O_WRONLY | O_CREAT | O_APPEND`"
+        why: That is `>>`, which appends instead of truncating.
+      - text: "`O_RDWR | O_TRUNC`"
+        why: Output redirection only writes; it opens write-only, not read-write.
+    explain: "`>` writes, creates the file if needed, and truncates an existing one: `O_WRONLY | O_CREAT | O_TRUNC`."
+  - id: e-cd-builtin
+    question: "Why can `cd` not be an external program?"
+    options:
+      - text: "The working directory is per-process; a child's `chdir` changes only the child, which then exits, leaving the shell where it was."
+        correct: true
+        why: Only the shell calling chdir itself can move the shell.
+      - text: "There is no system call to change directory."
+        why: "`chdir` exists; the problem is which process calls it."
+      - text: "`cd` needs to run faster than a fork allows."
+        why: "It is about correctness, not speed: a child cannot move the parent."
+      - text: "External programs cannot take a directory argument."
+        why: They can; the reason is the per-process working directory.
+    explain: "Each process has its own current directory. A forked child's `chdir` changes the child and the child exits, so `cd` must run in the shell."
+  - id: e-export-env
+    question: "After `export PORT=8080`, a program you then run sees `PORT`. Why?"
+    options:
+      - text: "`export` ran `setenv` in the shell, and each forked child inherits a copy of the shell's environment."
+        correct: true
+        why: The variable is in the shell's environment, which fork copies into every child.
+      - text: "`export` wrote PORT to a file the program reads."
+        why: There is no shared file; the environment is inherited across fork.
+      - text: "The program requested PORT from the shell over a pipe."
+        why: No such request happens; the environment is copied at fork time.
+      - text: "`export` set a variable inside the program's memory."
+        why: The shell cannot write another process's memory; it sets its own environment, which is inherited.
+    explain: "`export` calls `setenv` in the shell, so `PORT` is in the shell's environment, and every child forked afterward inherits a copy."
+  - id: e-single-quote
+    question: "The shell runs `echo '$HOME'`. What does `echo` print?"
+    options:
+      - text: "`$HOME`, literally, because single quotes suppress expansion."
+        correct: true
+        why: Single quotes keep everything literal, so the variable is not expanded.
+      - text: "The value of HOME, expanded."
+        why: Single quotes forbid expansion; only an unquoted or double-quoted `$HOME` expands.
+      - text: "An empty line, because `$HOME` is removed."
+        why: The text is kept literally; nothing is removed.
+      - text: "An error about an undefined variable."
+        why: No lookup happens inside single quotes; the text is literal.
+    explain: "Single quotes make the word literal, so `'$HOME'` prints as `$HOME` with no expansion."
+  - id: e-glob-nomatch
+    question: "`ls *.xyz` runs in a directory with no `.xyz` files. What arguments does `ls` receive?"
+    options:
+      - text: "The literal argument `*.xyz`, because an unmatched pattern is left as-is."
+        correct: true
+        why: With no matches, the shell passes the pattern through unchanged (its default).
+      - text: "No arguments, because the pattern matched nothing."
+        why: The default is to keep the literal pattern, not to drop it.
+      - text: "Every file in the directory."
+        why: "`*.xyz` matches only names ending in .xyz; with none, the pattern is passed literally."
+      - text: "An error, because the glob failed."
+        why: An unmatched glob is not an error; it is passed through as text.
+    explain: "When a glob matches nothing, the shell leaves the pattern literal, so `ls` is given the argument `*.xyz`."
+  - id: e-exit-status-var
+    question: "After a command fails, `echo $?` prints its exit status. Where does the shell keep that value?"
+    options:
+      - text: "In its own state (`sh->last_status`), updated after each command and substituted for `$?` during expansion."
+        correct: true
+        why: The shell records the last status and expands $? from it.
+      - text: "In an environment variable the child sets."
+        why: The child cannot write the shell's variables; the shell records the status from waitpid.
+      - text: "In the parsed tree for the next command."
+        why: The status lives in the shell's state, not the tree.
+      - text: "It is read from the terminal."
+        why: The terminal has nothing to do with exit status; the shell gets it from waitpid.
+    explain: "The shell stores the last command's status in its own state and substitutes it wherever `$?` appears during expansion."
+  - id: e-setpgid-both
+    question: "Why does the shell call `setpgid` for the new child in both the parent and the child?"
+    options:
+      - text: "To close a race: whichever of the two runs first, the group is established before it is needed."
+        correct: true
+        why: The parent needs the group before tcsetpgrp and the child before exec; setting it in both guarantees it.
+      - text: "Because a process needs two group ids."
+        why: A process has one group; the double call is about timing.
+      - text: "Because `setpgid` must always be called twice to take effect."
+        why: One call sets the group; the second handles the race.
+      - text: "To put the parent and child in different groups."
+        why: They are put in the same group; the redundancy is for timing.
+    explain: "There is a race between the parent giving the group the terminal and the child exec'ing. Setting the group in both means it is ready whoever runs first."
+  - id: e-wuntraced
+    question: "A foreground job is stopped with Ctrl-Z but the shell hangs instead of returning to the prompt. What is missing?"
+    options:
+      - text: "`WUNTRACED` on the `waitpid`: without it, the wait does not return for a stopped child."
+        correct: true
+        why: By default waitpid returns only on exit; WUNTRACED makes it return on a stop too.
+      - text: "A handler for SIGTSTP in the shell."
+        why: The shell ignores SIGTSTP; the fix is waiting with WUNTRACED, not handling the signal.
+      - text: "A call to tcsetpgrp after the stop."
+        why: The shell never learns about the stop without WUNTRACED, so it never reaches that code.
+      - text: "A second fork for the stopped job."
+        why: No extra fork is needed; the wait simply must report the stop.
+    explain: "`waitpid` reports a stopped child only with `WUNTRACED`. Without it the shell waits for an exit that will not come while the job is paused, so it hangs."
+  - id: e-sigcont
+    question: "What does `bg` do to a stopped job?"
+    options:
+      - text: "Sends it `SIGCONT` and leaves it running in the background."
+        correct: true
+        why: SIGCONT resumes the stopped group; bg does not give it the terminal.
+      - text: "Sends it `SIGINT` to restart it."
+        why: SIGINT would interrupt it; resuming uses SIGCONT.
+      - text: "Gives it the terminal and waits for it."
+        why: That is `fg`; bg leaves it in the background.
+      - text: "Removes it from the job table without resuming it."
+        why: bg resumes the job; it stays in the table, now running.
+    explain: "`bg` sends `SIGCONT` to resume the stopped job and leaves it running in the background, keeping the terminal for the shell."
+  - id: e-raw-restore
+    question: "The line editor enters raw mode to read a line. When does it restore the saved terminal settings?"
+    options:
+      - text: "Before returning the line, so the command that runs next sees a normal terminal."
+        correct: true
+        why: Raw mode is only for editing; the child program needs cooked mode.
+      - text: "Only when the shell exits."
+        why: Each command needs a normal terminal, so the editor restores before every command, not just at exit.
+      - text: "Never; the terminal stays in raw mode for the session."
+        why: Leaving it raw would break programs like an editor that expect cooked mode.
+      - text: "After the command finishes."
+        why: It must be restored before the command runs, not after.
+    explain: "Raw mode exists only for line editing. The editor restores the saved settings before the command runs, so the program sees a normal terminal."
+  - id: e-arrow-escape
+    question: "In raw mode, pressing the up arrow delivers which bytes to the shell?"
+    options:
+      - text: "An escape sequence beginning with ESC (27), such as ESC `[` `A`."
+        correct: true
+        why: Arrow keys are multi-byte escape sequences, not single codes.
+      - text: "A single byte meaning up."
+        why: There is no single up byte; it is an escape sequence.
+      - text: "The letters `up`."
+        why: The terminal sends control bytes, not that word.
+      - text: "Nothing until Enter is pressed."
+        why: In raw mode each key arrives at once, including the escape sequence.
+    explain: "Arrow keys arrive as an escape sequence (ESC, `[`, then a letter), which the editor parses into a cursor move or a history step."
+  - id: e-compile
+    kind: command
+    question: "Compile every C source in the current directory cleanly in C23 with all the usual warnings, into a program named shell."
+    accept:
+      - "gcc -std=c23 -Wall -Wextra *.c -o shell"
+      - "gcc -std=c23 -Wall -Wextra -o shell *.c"
+      - "cc -std=c23 -Wall -Wextra *.c -o shell"
+    pattern: '^(gcc|cc) -std=c23 -Wall -Wextra (\*\.c -o shell|-o shell \*\.c)$'
+    explain: "`-std=c23` selects the language the course uses, `-Wall -Wextra` turns on the warnings, `*.c` builds every source, and `-o shell` names the output."
+  - id: e-cmd-pipe
+    kind: command
+    question: "At your shell's prompt, send the output of `ls` into `wc -l`."
+    accept:
+      - "ls | wc -l"
+    pattern: '^ls \| wc -l$'
+    explain: "The pipe `|` connects `ls`'s standard output to `wc -l`'s standard input, which counts the lines."
+  - id: e-cmd-redirect
+    kind: command
+    question: "At your shell's prompt, run `echo ready` and send its output to the file status.txt, overwriting it."
+    accept:
+      - "echo ready > status.txt"
+    pattern: '^echo ready > ?status\.txt$'
+    explain: "`>` redirects standard output to the file, creating or truncating it."
+  - id: e-cmd-append
+    kind: command
+    question: "At your shell's prompt, append the output of `date` to the file log.txt."
+    accept:
+      - "date >> log.txt"
+    pattern: '^date >> ?log\.txt$'
+    explain: "`>>` redirects standard output to the file in append mode, keeping the existing contents."
+  - id: e-cmd-infile
+    kind: command
+    question: "At your shell's prompt, run `sort` taking its input from the file names.txt via redirection."
+    accept:
+      - "sort < names.txt"
+    pattern: '^sort < ?names\.txt$'
+    explain: "`<` redirects standard input to come from the file, so `sort` reads names.txt."
+  - id: e-cmd-background
+    kind: command
+    question: "At your shell's prompt, start the program `server` running in the background."
+    accept:
+      - "server &"
+    pattern: '^server ?&$'
+    explain: "A trailing `&` runs the command in the background and returns the prompt immediately."
+  - id: e-cmd-andor
+    kind: command
+    question: "At your shell's prompt, run `make` and, only if it succeeds, run `./app`."
+    accept:
+      - "make && ./app"
+    pattern: '^make && \./app$'
+    explain: "`&&` runs its right side only when the left side exits with status 0, so `./app` runs only if `make` succeeded."
+  - id: e-cmd-export
+    kind: command
+    question: "At your shell's prompt, set the environment variable `LOG` to `debug` so programs you run inherit it."
+    accept:
+      - "export LOG=debug"
+    pattern: '^export LOG=debug$'
+    explain: "`export NAME=VALUE` sets the variable in the shell's environment, which every child inherits."
+practical:
+  intro: |
+    Each task adds one feature to the finished shell in `~/lab/project-shell/exam/shell`. The whole
+    shell is there; change the one file named and rebuild.
+  tasks:
+    - id: p-unset
+      title: Add the unset builtin
+      goal: |
+        The shell has `export` but no way to remove a variable. Add an `unset` builtin to
+        `builtins.c`: recognize `unset` in `is_builtin`, and in `run_builtin` remove each named
+        variable from the environment with `unsetenv`, so a later command no longer sees it.
+      hints:
+        - "Add `unset` to the chain of names in `is_builtin`."
+        - "In `run_builtin`, loop over the arguments and call `unsetenv(argv[i])` for each."
+        - "`unset` must be a builtin: a child's `unsetenv` would not affect the shell's environment."
+      folder: /home/learner/lab/project-shell/exam/shell
+      setup: |
+        @include shared/exam.sh
+        prepare_exam
+      checks:
+        - name: unset removes a variable from the environment
+          run: |
+            printf 'export FOO=bar\nunset FOO\nenv | grep -c "^FOO="\n' | cy-run /home/learner/lab/project-shell/exam/shell 2>/dev/null
+          expect: "0"
+      solution: |
+        cd /home/learner/lab/project-shell/exam/shell
+        cat > builtins.c <<'C'
+        #define _GNU_SOURCE
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+        #include <unistd.h>
+        #include "shell.h"
+        
+        /* The builtins that must run in the shell process itself: cd changes the shell's own working
+         * directory, exit ends the shell, export sets a variable children inherit, pwd prints the
+         * directory. Running any of these in a forked child would change only the child and vanish. */
+        
+        int is_builtin(const char *name) {
+            return strcmp(name, "cd") == 0 || strcmp(name, "exit") == 0 ||
+                   strcmp(name, "export") == 0 || strcmp(name, "pwd") == 0 || strcmp(name, "unset") == 0 ||
+                   strcmp(name, "jobs") == 0 || strcmp(name, "fg") == 0 || strcmp(name, "bg") == 0;
+        }
+        
+        static int builtin_cd(char **argv, size_t argc) {
+            const char *dir = argc > 1 ? argv[1] : getenv("HOME");
+            if (!dir) dir = "/";
+            if (chdir(dir) != 0) {
+                fprintf(stderr, "cd: %s: no such directory\n", dir);
+                return 1;
+            }
+            return 0;
+        }
+        
+        static int builtin_export(char **argv, size_t argc) {
+            for (size_t i = 1; i < argc; i++) {
+                char *eq = strchr(argv[i], '=');
+                if (eq) {
+                    *eq = '\0';
+                    setenv(argv[i], eq + 1, 1);
+                    *eq = '=';
+                } else if (!getenv(argv[i])) {
+                    setenv(argv[i], "", 1);
+                }
+            }
+            return 0;
+        }
+        
+        static int builtin_pwd(void) {
+            char cwd[4096];
+            if (getcwd(cwd, sizeof cwd)) { printf("%s\n", cwd); return 0; }
+            perror("pwd");
+            return 1;
+        }
+        
+        int run_builtin(char **argv, size_t argc, shell *sh) {
+            const char *name = argv[0];
+            if (strcmp(name, "cd") == 0) return builtin_cd(argv, argc);
+            if (strcmp(name, "pwd") == 0) return builtin_pwd();
+            if (strcmp(name, "export") == 0) return builtin_export(argv, argc);
+            if (strcmp(name, "unset") == 0) {
+                for (size_t i = 1; i < argc; i++) unsetenv(argv[i]);
+                return 0;
+            }
+            if (strcmp(name, "exit") == 0) {
+                sh->should_exit = 1;
+                sh->exit_code = argc > 1 ? atoi(argv[1]) : sh->last_status;
+                return sh->exit_code;
+            }
+            int r = jobs_builtin(argv, argc, sh);
+            return r < 0 ? 0 : r;
+        }
+
+        C
+        cy-build .
+    - id: p-comments
+      title: Add line comments to the lexer
+      goal: |
+        A real shell ignores the rest of a line after an unquoted `#`. Add that to `lexer.c`: when
+        the lexer is at the start of a token and the next character is `#`, stop tokenizing the
+        line, so `echo hi # note` runs just `echo hi`.
+      hints:
+        - "In the main scan loop, after skipping spaces, check for `#` before the operators and words."
+        - "On `#`, `break` out of the loop so the rest of the line is ignored."
+        - "A `#` inside a quoted word is handled by the quote logic already, so only a `#` at a token boundary starts a comment."
+      folder: /home/learner/lab/project-shell/exam/shell
+      setup: |
+        @include shared/exam.sh
+        prepare_exam
+      checks:
+        - name: a comment after a command is ignored
+          run: |
+            printf 'echo hi # this is a comment\n' | cy-run /home/learner/lab/project-shell/exam/shell
+          expect: hi
+      solution: |
+        cd /home/learner/lab/project-shell/exam/shell
+        cat > lexer.c <<'C'
+        #include <stdlib.h>
+        #include <string.h>
+        #include "shell.h"
+        
+        /* A small growable byte buffer, so a word is built one character at a time. */
+        typedef struct { char *p; size_t len, cap; } buf;
+        
+        static void buf_putc(buf *b, char c) {
+            if (b->len + 1 >= b->cap) {
+                size_t cap = b->cap ? b->cap * 2 : 16;
+                b->p = realloc(b->p, cap);
+                b->cap = cap;
+            }
+            b->p[b->len++] = c;
+        }
+        
+        static void push(tok_list *t, token tok) {
+            if (t->len == t->cap) {
+                size_t cap = t->cap ? t->cap * 2 : 8;
+                t->items = realloc(t->items, cap * sizeof *t->items);
+                t->cap = cap;
+            }
+            t->items[t->len++] = tok;
+        }
+        
+        static void push_op(tok_list *t, tok_kind k) {
+            push(t, (token){ .kind = k, .text = nullptr, .had_squote = 0, .had_dquote = 0 });
+        }
+        
+        tok_list lex(const char *line) {
+            tok_list t = { 0 };
+            const char *s = line;
+            while (*s) {
+                if (*s == ' ' || *s == '\t') { s++; continue; }
+                if (*s == '#') break;   /* a comment runs to the end of the line */
+                /* operators */
+                if (*s == '|') { if (s[1] == '|') { push_op(&t, T_OR); s += 2; } else { push_op(&t, T_PIPE); s++; } continue; }
+                if (*s == '&') { if (s[1] == '&') { push_op(&t, T_AND); s += 2; } else { push_op(&t, T_AMP); s++; } continue; }
+                if (*s == ';') { push_op(&t, T_SEMI); s++; continue; }
+                if (*s == '<') { if (s[1] == '<') { push_op(&t, T_DLESS); s += 2; } else { push_op(&t, T_LESS); s++; } continue; }
+                if (*s == '>') { if (s[1] == '>') { push_op(&t, T_DGREAT); s += 2; } else { push_op(&t, T_GREAT); s++; } continue; }
+                /* a word, built up with its quotes removed */
+                buf w = { 0 };
+                int had_s = 0, had_d = 0;
+                while (*s && *s != ' ' && *s != '\t' && *s != '|' && *s != '&' &&
+                       *s != ';' && *s != '<' && *s != '>') {
+                    if (*s == '\'') {            /* single quotes: everything literal */
+                        had_s = 1; s++;
+                        while (*s && *s != '\'') buf_putc(&w, *s++);
+                        if (*s == '\'') s++;
+                    } else if (*s == '"') {      /* double quotes: backslash still escapes " \ $ ` */
+                        had_d = 1; s++;
+                        while (*s && *s != '"') {
+                            if (*s == '\\' && (s[1] == '"' || s[1] == '\\' || s[1] == '$' || s[1] == '`')) {
+                                s++; buf_putc(&w, *s++);
+                            } else {
+                                buf_putc(&w, *s++);
+                            }
+                        }
+                        if (*s == '"') s++;
+                    } else if (*s == '\\') {     /* a backslash escapes the next character */
+                        s++;
+                        if (*s) buf_putc(&w, *s++);
+                    } else {
+                        buf_putc(&w, *s++);
+                    }
+                }
+                buf_putc(&w, '\0');
+                push(&t, (token){ .kind = T_WORD, .text = w.p, .had_squote = had_s, .had_dquote = had_d });
+            }
+            push_op(&t, T_EOF);
+            return t;
+        }
+        
+        void tok_free(tok_list *t) {
+            for (size_t i = 0; i < t->len; i++) free(t->items[i].text);
+            free(t->items);
+            t->items = nullptr;
+            t->len = t->cap = 0;
+        }
+
+        C
+        cy-build .
+    - id: p-tilde
+      title: Add tilde expansion
+      goal: |
+        `~` should expand to the home directory. Add it to `expand.c`: for an unquoted word that is
+        `~` or begins with `~/`, replace the leading `~` with the value of `$HOME`, so `echo ~`
+        prints the home directory.
+      hints:
+        - "In `expand_words`, after expanding variables, check the word for a leading `~` that is unquoted."
+        - "Only expand when the `~` is the whole word or is followed by `/`; use `getenv(\"HOME\")`."
+        - "Build the new string as HOME followed by the rest of the word after the `~`, and free the old one."
+      folder: /home/learner/lab/project-shell/exam/shell
+      setup: |
+        @include shared/exam.sh
+        prepare_exam
+      checks:
+        - name: tilde expands to the home directory
+          run: |
+            printf 'echo ~\n' | cy-run /home/learner/lab/project-shell/exam/shell
+          expect: /home/learner
+      solution: |
+        cd /home/learner/lab/project-shell/exam/shell
+        cat > expand.c <<'C'
+        #define _GNU_SOURCE
+        #include <stdlib.h>
+        #include <string.h>
+        #include <stdio.h>
+        #include <glob.h>
+        #include "shell.h"
+        
+        typedef struct { char *p; size_t len, cap; } buf;
+        
+        static void buf_puts(buf *b, const char *s) {
+            size_t n = strlen(s);
+            if (b->len + n + 1 > b->cap) {
+                size_t cap = b->cap ? b->cap : 16;
+                while (b->len + n + 1 > cap) cap *= 2;
+                b->p = realloc(b->p, cap);
+                b->cap = cap;
+            }
+            memcpy(b->p + b->len, s, n);
+            b->len += n;
+            b->p[b->len] = '\0';
+        }
+        
+        static void buf_putc(buf *b, char c) { char s[2] = { c, 0 }; buf_puts(b, s); }
+        
+        /* Expand $NAME, ${NAME} and $? in one word's text. Single-quoted words are left untouched. */
+        static char *expand_vars(const token *w, const shell *sh) {
+            if (w->had_squote) return strdup(w->text);
+            buf out = { 0 };
+            const char *s = w->text;
+            while (*s) {
+                if (*s != '$') { buf_putc(&out, *s++); continue; }
+                s++;
+                if (*s == '?') {
+                    char num[16];
+                    snprintf(num, sizeof num, "%d", sh->last_status);
+                    buf_puts(&out, num);
+                    s++;
+                } else if (*s == '{') {
+                    s++;
+                    char name[128]; size_t n = 0;
+                    while (*s && *s != '}' && n < sizeof name - 1) name[n++] = *s++;
+                    name[n] = '\0';
+                    if (*s == '}') s++;
+                    const char *v = getenv(name);
+                    buf_puts(&out, v ? v : "");
+                } else if ((*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || *s == '_') {
+                    char name[128]; size_t n = 0;
+                    while (((*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') ||
+                            (*s >= '0' && *s <= '9') || *s == '_') && n < sizeof name - 1)
+                        name[n++] = *s++;
+                    name[n] = '\0';
+                    const char *v = getenv(name);
+                    buf_puts(&out, v ? v : "");
+                } else {
+                    buf_putc(&out, '$');
+                }
+            }
+            return out.p ? out.p : strdup("");
+        }
+        
+        static void push_arg(char ***argv, size_t *n, size_t *cap, char *s) {
+            if (*n == *cap) { *cap = *cap ? *cap * 2 : 8; *argv = realloc(*argv, *cap * sizeof **argv); }
+            (*argv)[(*n)++] = s;
+        }
+        
+        char **expand_words(const command *c, const shell *sh, size_t *out_n) {
+            char **argv = nullptr;
+            size_t n = 0, cap = 0;
+            for (size_t i = 0; i < c->nword; i++) {
+                char *word = expand_vars(&c->words[i], sh);
+                if (!c->words[i].had_squote && !c->words[i].had_dquote &&
+                    word[0] == '~' && (word[1] == '\0' || word[1] == '/')) {
+                    const char *home = getenv("HOME");
+                    if (home) {
+                        size_t hl = strlen(home), wl = strlen(word);
+                        char *t = malloc(hl + wl);           /* home + (word without the ~) + NUL */
+                        memcpy(t, home, hl);
+                        memcpy(t + hl, word + 1, wl);         /* includes the NUL */
+                        free(word);
+                        word = t;
+                    }
+                }
+                int globbable = !c->words[i].had_squote && !c->words[i].had_dquote &&
+                                strpbrk(word, "*?[") != nullptr;
+                if (globbable) {
+                    glob_t g;
+                    if (glob(word, 0, nullptr, &g) == 0 && g.gl_pathc > 0) {
+                        for (size_t m = 0; m < g.gl_pathc; m++) push_arg(&argv, &n, &cap, strdup(g.gl_pathv[m]));
+                        globfree(&g);
+                        free(word);
+                        continue;
+                    }
+                    globfree(&g);
+                }
+                push_arg(&argv, &n, &cap, word);
+            }
+            push_arg(&argv, &n, &cap, nullptr);   /* nullptr terminator, not counted */
+            *out_n = n - 1;
+            return argv;
+        }
+        
+        void free_argv(char **argv) {
+            if (!argv) return;
+            for (size_t i = 0; argv[i]; i++) free(argv[i]);
+            free(argv);
+        }
+
+        C
+        cy-build .

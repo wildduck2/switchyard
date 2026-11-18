@@ -1,0 +1,478 @@
+id: files-and-descriptors-exam
+title: "[[files-and-descriptors]] exam: Files and descriptors"
+intro: |
+  The practical part asks you to copy a file while handling short counts, list a directory
+  in sorted order, and count a file's lines through a memory mapping.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-fd-what
+    question: What is a file descriptor?
+    options:
+      - text: 'A small non-negative integer that indexes the kernel''s per-process table of open files.'
+        correct: true
+      - 'A pointer to a buffer holding the file''s bytes.'
+      - 'The file''s inode number on disk.'
+      - 'Another name for a `FILE *` stream.'
+    explain: 'The kernel returns this integer when it opens a file, and every file system call names the file by it. A stream wraps a descriptor and adds a buffer.'
+
+  - id: e-std-fds
+    question: 'Which file descriptor is standard output?'
+    options:
+      - text: '1 (`STDOUT_FILENO`)'
+        correct: true
+      - '0 (`STDIN_FILENO`)'
+      - '2 (`STDERR_FILENO`)'
+      - '3, the first one your program opens'
+    explain: 'Descriptors 0, 1 and 2 are standard input, output and error. They are open before main runs.'
+
+  - id: e-fileno
+    question: 'What does `fileno(stdout)` return?'
+    options:
+      - text: '1, the descriptor the stdout stream wraps.'
+        correct: true
+      - 'A pointer to the stream''s buffer.'
+      - '0, because stdout is the first stream.'
+      - 'A fresh descriptor each time it is called.'
+    explain: 'fileno reaches through a stream and returns the integer descriptor underneath; for stdout that is always 1.'
+
+  - id: e-raw-vs-stdio
+    question: 'A program runs `printf("A\n"); write(STDOUT_FILENO, "B\n", 2); printf("C\n");` as `./p | cat`. In what order do the lines appear?'
+    options:
+      - text: '`B`, `A`, `C`'
+        correct: true
+      - '`A`, `B`, `C`'
+      - '`C`, `B`, `A`'
+      - '`A`, `C`, `B`'
+    explain: 'Through a pipe stdout is fully buffered, so the printf lines wait until exit; the raw write goes straight to descriptor 1 at once, giving B, A, C.'
+
+  - id: e-open-fresh
+    question: 'Which flags open a file for writing, creating it if needed and clearing any existing contents?'
+    options:
+      - text: '`O_WRONLY | O_CREAT | O_TRUNC`'
+        correct: true
+      - '`O_RDONLY | O_CREAT`'
+      - '`O_WRONLY | O_APPEND`'
+      - '`O_RDWR | O_EXCL`'
+    explain: 'This is the raw equivalent of fopen(path, "w"): write-only, create if missing, truncate to length 0.'
+
+  - id: e-oexcl
+    question: 'What does `O_CREAT | O_EXCL` do when the file already exists?'
+    options:
+      - text: 'The `open` fails with `EEXIST` ("File exists").'
+        correct: true
+      - 'It truncates the file to length 0.'
+      - 'It opens the file and appends.'
+      - 'It silently succeeds and reuses the file.'
+    explain: 'O_EXCL with O_CREAT makes open fail if the file exists, which is how you create a file only when it is new.'
+
+  - id: e-read-return
+    question: '`read(fd, buf, 4096)` is called with 100 bytes left to read. What can it legally return?'
+    options:
+      - text: 'Any value from 1 to 100; you must use the count it returns, not assume 4096 or 100.'
+        correct: true
+      - 'Always 100.'
+      - 'Always 4096, zero-filling the rest.'
+      - '-1, because the request is larger than the data.'
+    explain: 'read transfers up to the requested amount and returns the real count. A short count is legal, so loop and use the return value.'
+
+  - id: e-short-trace
+    question: 'A 10-byte file is read in a loop with `char buf[4];` and `read(fd, buf, 4)`. What return values does the loop see before stopping?'
+    options:
+      - text: '4, 4, 2, 0'
+        correct: true
+      - '4, 4, 4, 0'
+      - '10, 0'
+      - '4, 4, 2'
+    explain: 'Two full reads move 8 bytes, the third returns the remaining 2 (a short count), and the fourth returns 0 for end of file.'
+
+  - id: e-lseek-end
+    question: 'What does `lseek(fd, 0, SEEK_END)` return?'
+    options:
+      - text: 'The size of the file in bytes.'
+        correct: true
+      - 'Always 0.'
+      - 'The number of bytes left from the current position.'
+      - '-1, because you must read before seeking.'
+    explain: 'Seeking 0 bytes from the end leaves the offset at the file''s length, and lseek returns that offset, which is the size.'
+
+  - id: e-dup2
+    question: 'A child does `dup2(fd, STDOUT_FILENO)` (where `fd` is an open file) and then `execvp("echo", argv)`. Where does echo''s output go?'
+    options:
+      - text: 'Into the file `fd` refers to, because descriptor 1 was redirected before exec.'
+        correct: true
+      - 'To the terminal, because echo always writes there.'
+      - 'Nowhere; exec discards the redirection.'
+      - 'Into `fd` but not descriptor 1, so echo prints nothing.'
+    explain: 'dup2 points descriptor 1 at the file, and exec preserves open descriptors, so the exec''d program''s standard output lands in the file.'
+
+  - id: e-pipe-eof
+    question: 'A parent forks a child that writes to a pipe, but the parent forgets to close its own copy of the write end. After the child writes and exits, the parent reads to end of input. What happens?'
+    options:
+      - text: 'The read blocks forever, because a write end (the parent''s copy) is still open.'
+        correct: true
+      - 'The read returns 0 as soon as the child exits.'
+      - 'The read returns -1 with an error.'
+      - 'The parent reads back its own buffered output.'
+    explain: 'A pipe read returns 0 only when every write end is closed. The parent must close its own copy, or the read waits forever.'
+
+  - id: e-sigpipe
+    question: 'A program writes to a pipe whose only read end has been closed. With default signal handling, what happens?'
+    options:
+      - text: 'The process is terminated by `SIGPIPE` (exit status 141).'
+        correct: true
+      - 'The `write` returns 0 and the program continues.'
+      - 'The data is buffered until a reader appears.'
+      - 'The `write` succeeds and the bytes are discarded quietly.'
+    explain: 'Writing to a pipe with no reader raises SIGPIPE, whose default action kills the process; the exit status is 128 + 13 = 141.'
+
+  - id: e-fifo
+    question: 'What does `mkfifo("chan", 0644)` create?'
+    options:
+      - text: 'A named pipe: a filesystem entry that two unrelated processes can open to pass bytes.'
+        correct: true
+      - 'A regular file named chan.'
+      - 'An anonymous pipe that vanishes at once.'
+      - 'A directory named chan.'
+    explain: 'A FIFO is a pipe with a name on disk, so processes that never shared a parent can meet on it. It persists until you unlink it.'
+
+  - id: e-stat-dir-size
+    question: '`stat` reports a directory''s `st_size` as 4096. What is that number?'
+    options:
+      - text: 'The size of the directory file itself, not a count or total of its contents.'
+        correct: true
+      - 'The combined size of all files in the directory.'
+      - 'The number of entries in the directory.'
+      - 'Always 4096 for every directory everywhere.'
+    explain: 'A directory is a file whose data is its list of names; its st_size measures that file and says nothing about the entries'' sizes.'
+
+  - id: e-readdir-order
+    question: 'What order does `readdir` return a directory''s entries in, and what does it include?'
+    options:
+      - text: 'An unspecified, filesystem-dependent order, including `.` and `..`.'
+        correct: true
+      - 'Alphabetical order, with `.` and `..` hidden.'
+      - 'Creation order, regular files only.'
+      - 'Reverse alphabetical order.'
+    explain: 'readdir makes no ordering promise and includes . and ... For sorted output you copy the names, skip . and .., and sort them.'
+
+  - id: e-mmap-shared
+    question: 'A file is mapped `PROT_READ | PROT_WRITE` with `MAP_SHARED`, and the program does `p[0] = 0xFF;`. What happens to the file?'
+    options:
+      - text: 'Its first byte becomes 0xFF, because a write to a shared mapping writes the file.'
+        correct: true
+      - 'Nothing; mappings never change the file.'
+      - 'The file grows by one byte.'
+      - 'It changes only after an explicit `write` call.'
+    explain: 'With MAP_SHARED and PROT_WRITE the assignment is the write. MAP_PRIVATE would instead keep the change private to the process.'
+
+  - id: e-mmap-failed
+    question: 'How do you check whether `mmap` failed?'
+    options:
+      - text: 'Compare the return against `MAP_FAILED`; it is `(void *)-1`, not null.'
+        correct: true
+      - 'Check `if (!p)`, since it returns null on failure.'
+      - 'Check `errno` without looking at the return.'
+      - 'mmap cannot fail once the file is open.'
+    explain: 'mmap signals failure with MAP_FAILED, which is (void *)-1, so an `if (!p)` null check misses it. Test `p == MAP_FAILED`.'
+
+  - id: e-advisory-lock
+    question: 'Process A holds an `fcntl` write lock on a file. Process B never calls `fcntl` and just `write`s to the file. What stops B?'
+    options:
+      - text: 'Nothing; fcntl locks are advisory and hold back only processes that also lock.'
+        correct: true
+      - 'The kernel blocks B''s write until A releases the lock.'
+      - 'B''s write fails with `EAGAIN`.'
+      - 'B''s open of the file fails.'
+    explain: 'fcntl locks are advisory: they coordinate only among processes that all use fcntl. A process that writes without locking is not stopped.'
+
+  - id: e-inotify-timing
+    question: 'A program wants an `IN_CREATE` event for a file a child will make, but it forks the child first and adds the watch afterward. What is the risk?'
+    options:
+      - text: 'The child may create the file before the watch exists, so the event is missed.'
+        correct: true
+      - 'None; inotify replays changes from before the watch.'
+      - 'The event is reported twice.'
+      - '`inotify_add_watch` fails because a child exists.'
+    explain: 'inotify reports only events after the watch is added. Set up the watch first, then cause the change, or the event is lost.'
+
+  - id: e-cmd-gcc
+    kind: command
+    question: Compile main.c into a program called prog with GCC, using C23 and the common warnings on.
+    accept:
+      - gcc -std=c23 -Wall -Wextra main.c -o prog
+    pattern: '^gcc -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-std=c23` selects the language, `-Wall -Wextra` turn on the warnings, and `-o prog` names the output.'
+
+  - id: e-cmd-asan
+    kind: command
+    question: Compile main.c to prog with GCC under the address and undefined-behaviour sanitizers, with debug info.
+    accept:
+      - gcc -std=c23 -g -fsanitize=address,undefined main.c -o prog
+    pattern: '^gcc -std=c23 -g -fsanitize=address,undefined (main\.c -o prog|-o prog main\.c)$'
+    explain: '`-fsanitize=address,undefined` instruments the program to catch over-reads and undefined behaviour at run time; `-g` gives line numbers.'
+
+  - id: e-cmd-mkfifo
+    kind: command
+    question: Create a named pipe (FIFO) called chan in the current directory.
+    accept:
+      - mkfifo chan
+    pattern: '^mkfifo chan$'
+    explain: 'mkfifo creates a FIFO, a pipe with a name on disk that two processes can open to pass bytes.'
+
+  - id: e-cmd-redirect
+    kind: command
+    question: Run the program ./prog, sending its standard output to the file out.txt.
+    accept:
+      - ./prog > out.txt
+    pattern: '^\./prog ?> ?out\.txt$'
+    explain: 'The `>` redirection points descriptor 1 at out.txt before the program runs, so everything it writes to standard output lands in the file.'
+
+  - id: e-cmd-stat
+    kind: command
+    question: Show the metadata (type, size, permissions) of the file data.txt with the stat command.
+    accept:
+      - stat data.txt
+    pattern: '^stat data\.txt$'
+    explain: 'The stat command prints a file''s metadata, the same fields the stat system call fills into a struct stat.'
+
+  - id: e-cmd-od
+    kind: command
+    question: Dump the file header.bin as individual bytes in hexadecimal, with no address column.
+    accept:
+      - od -An -tx1 header.bin
+    pattern: '^od (-An )?-t ?x1( -An)? header\.bin$'
+    explain: '`-An` drops the address column and `-tx1` formats one byte at a time in hex, showing the exact bytes on disk.'
+
+practical:
+  intro: |
+    Starting the practical resets the sandbox, which empties `~/lab`. Each task builds and
+    runs with the `cy-*` graders, as the lessons did.
+  tasks:
+    - id: p-copy
+      title: Copy a file, handling short counts
+      goal: |
+        In `~/lab/files-and-descriptors/exam/copy`, implement `long copy_file(const char
+        *src, const char *dst)` in `copy.c` (declared in `copy.h`). It opens `src` for
+        reading and `dst` for writing (create, truncate, mode 0644), copies every byte with
+        the raw `read` and `write` calls, handling a short read by looping to end of file
+        and a short write by looping until each block is fully written, and returns the
+        number of bytes copied. If `src` cannot be opened it returns -1.
+      hints:
+        - '`open(src, O_RDONLY)`; return -1 if it is negative.'
+        - 'Read a block, then write it with an inner loop that advances by each `write`''s return until the block is out; add the block size to a running total.'
+        - 'Close both descriptors and return the total (or -1 if a `read` failed).'
+      folder: /home/learner/lab/files-and-descriptors/exam/copy
+      setup: |
+        mkdir -p /home/learner/lab/files-and-descriptors/exam/copy
+        cd /home/learner/lab/files-and-descriptors/exam/copy
+        [ -f src.txt ] || printf 'cache: 42 misses\nhit ratio 0.9\n' > src.txt
+        [ -f copy.h ] || cat > copy.h <<'H'
+        #ifndef COPY_H
+        #define COPY_H
+        long copy_file(const char *src, const char *dst);   /* bytes copied, or -1 on error */
+        #endif
+        H
+        [ -f copy.c ] || cat > copy.c <<'C'
+        #include "copy.h"
+
+        long copy_file(const char *src, const char *dst) {
+            (void)src; (void)dst;
+            return 0;   /* TODO: open, copy with short-count loops, return bytes or -1 */
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include "copy.h"
+
+        int main(void) {
+            printf("%ld\n", copy_file("src.txt", "dst.txt"));
+            return 0;
+        }
+        C
+      checks:
+        - name: it copies the bytes and reports a missing source
+          run: |
+            cy-test /home/learner/lab/files-and-descriptors/exam/copy <<'T'
+            #include <cy/assert.h>
+            #include <stdio.h>
+            #include "copy.h"
+            CY_TEST(copies_bytes) {
+                long n = copy_file("src.txt", "dst.txt");
+                CY_ASSERT_EQ(n, 31);
+                FILE *f = fopen("dst.txt", "rb");
+                char buf[64] = {0};
+                size_t got = fread(buf, 1, sizeof buf - 1, f);
+                fclose(f);
+                CY_ASSERT_EQ(got, 31);
+                CY_ASSERT_STR(buf, "cache: 42 misses\nhit ratio 0.9\n");
+            }
+            CY_TEST(missing_src) {
+                CY_ASSERT_EQ(copy_file("nope.txt", "dst.txt"), -1);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/files-and-descriptors/exam/copy
+        cat > copy.c <<'C'
+        #include <fcntl.h>
+        #include <unistd.h>
+        #include "copy.h"
+
+        long copy_file(const char *src, const char *dst) {
+            int in = open(src, O_RDONLY);
+            if (in < 0) return -1;
+            int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (out < 0) { close(in); return -1; }
+            long total = 0;
+            char buf[4096];
+            ssize_t n;
+            while ((n = read(in, buf, sizeof buf)) > 0) {
+                ssize_t off = 0;
+                while (off < n) {
+                    ssize_t w = write(out, buf + off, (size_t)(n - off));
+                    if (w < 0) { close(in); close(out); return -1; }
+                    off += w;
+                }
+                total += n;
+            }
+            close(in);
+            close(out);
+            return n < 0 ? -1 : total;
+        }
+        C
+        cy-build .
+
+    - id: p-listdir
+      title: List a directory, sorted
+      goal: |
+        In `~/lab/files-and-descriptors/exam/listdir`, write `main.c` that lists the
+        entries of the directory named by its first argument, one per line, in sorted (byte)
+        order, skipping `.` and `..`. The setup makes a subdirectory `entries` holding
+        `Makefile`, `alpha.h`, `main.c` and `zeta.c`, so `cy-run ... entries` must print
+        them in that sorted order.
+      hints:
+        - '`opendir(argv[1])`, then `readdir` in a loop; skip names equal to `.` or `..`.'
+        - 'Copy each `d_name` with `strdup`, since the dirent is reused on the next readdir.'
+        - '`qsort` the array with a comparator that calls `strcmp`, then print each name.'
+      folder: /home/learner/lab/files-and-descriptors/exam/listdir
+      setup: |
+        mkdir -p /home/learner/lab/files-and-descriptors/exam/listdir/entries
+        cd /home/learner/lab/files-and-descriptors/exam/listdir
+        touch entries/Makefile entries/alpha.h entries/main.c entries/zeta.c
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(int argc, char **argv) {
+            (void)argc; (void)argv;
+            /* TODO: open argv[1], collect entries, sort, print one per line */
+            return 0;
+        }
+        C
+      checks:
+        - name: it lists the entries sorted
+          run: cy-run /home/learner/lab/files-and-descriptors/exam/listdir entries
+          expect: |-
+            Makefile
+            alpha.h
+            main.c
+            zeta.c
+      solution: |
+        cd /home/learner/lab/files-and-descriptors/exam/listdir
+        cat > main.c <<'C'
+        #include <dirent.h>
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+
+        static int by_name(const void *a, const void *b) {
+            return strcmp(*(const char *const *)a, *(const char *const *)b);
+        }
+
+        int main(int argc, char **argv) {
+            const char *path = argc > 1 ? argv[1] : ".";
+            DIR *d = opendir(path);
+            if (!d) { perror("opendir"); return 1; }
+            char *names[256];
+            int n = 0;
+            struct dirent *e;
+            while ((e = readdir(d)) != nullptr) {
+                if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+                names[n++] = strdup(e->d_name);
+            }
+            closedir(d);
+            qsort(names, (size_t)n, sizeof names[0], by_name);
+            for (int i = 0; i < n; i++) { puts(names[i]); free(names[i]); }
+            return 0;
+        }
+        C
+        cy-build .
+
+    - id: p-mmap
+      title: Count lines with mmap
+      goal: |
+        In `~/lab/files-and-descriptors/exam/mmap`, write `main.c` that maps the file named
+        by its first argument with `mmap` and prints the number of newline (`\n`) bytes in
+        it, on its own line. Size the mapping with `fstat`, scan it as a byte array, and
+        `munmap` it. For the fixture `input.txt` (holding `alpha\nbeta\ngamma\n`) it prints
+        `3`; an empty file prints `0` and must not call `mmap` on zero bytes.
+      hints:
+        - '`fstat(fd, &st)` gives `st.st_size`; map that many bytes with `PROT_READ, MAP_PRIVATE`.'
+        - 'If the size is 0, print 0 without calling `mmap`.'
+        - 'Count by walking `p[i]` and testing `p[i] == ''\n''`.'
+      folder: /home/learner/lab/files-and-descriptors/exam/mmap
+      setup: |
+        mkdir -p /home/learner/lab/files-and-descriptors/exam/mmap
+        cd /home/learner/lab/files-and-descriptors/exam/mmap
+        [ -f input.txt ] || printf 'alpha\nbeta\ngamma\n' > input.txt
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(int argc, char **argv) {
+            (void)argc; (void)argv;
+            /* TODO: mmap argv[1], count '\n' bytes, print the count */
+            return 0;
+        }
+        C
+      checks:
+        - name: it counts three lines
+          run: cy-run /home/learner/lab/files-and-descriptors/exam/mmap input.txt
+          expect: "3"
+        - name: an empty file counts zero
+          run: |
+            cd /home/learner/lab/files-and-descriptors/exam/mmap
+            printf '' > empty.txt
+            cy-run /home/learner/lab/files-and-descriptors/exam/mmap empty.txt
+          expect: "0"
+      solution: |
+        cd /home/learner/lab/files-and-descriptors/exam/mmap
+        cat > main.c <<'C'
+        #include <fcntl.h>
+        #include <stdio.h>
+        #include <sys/mman.h>
+        #include <sys/stat.h>
+        #include <unistd.h>
+
+        int main(int argc, char **argv) {
+            const char *path = argc > 1 ? argv[1] : "input.txt";
+            int fd = open(path, O_RDONLY);
+            if (fd < 0) { perror("open"); return 1; }
+            struct stat st;
+            fstat(fd, &st);
+            size_t len = (size_t)st.st_size;
+            long lines = 0;
+            if (len > 0) {
+                char *p = mmap(nullptr, len, PROT_READ, MAP_PRIVATE, fd, 0);
+                if (p == MAP_FAILED) { perror("mmap"); return 1; }
+                for (size_t i = 0; i < len; i++)
+                    if (p[i] == '\n') lines++;
+                munmap(p, len);
+            }
+            close(fd);
+            printf("%ld\n", lines);
+            return 0;
+        }
+        C
+        cy-build .

@@ -1,0 +1,580 @@
+id: fuzzing-exam
+title: "[[fuzzing]] exam: Fuzzing"
+intro: |
+  The practical part asks you to write a fuzz target and fix the parser it breaks, minimize a crashing input to the bytes that matter, and write a structure-aware harness that gets past a checksum.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-entry-return
+    question: 'What does a libFuzzer target, `LLVMFuzzerTestOneInput`, return after it has run the code under test?'
+    options:
+      - text: '`0`'
+        correct: true
+        why: 'Other values are reserved by the engine. A real bug is reported by a crash or a sanitizer, not by the return value.'
+      - text: '`1` if the input was valid and `0` if not'
+        why: 'The return value carries no result for the engine; it must be 0.'
+      - text: 'The number of bytes the parser consumed'
+        why: 'The engine ignores any meaning you put there, and other values are reserved.'
+      - text: 'Nothing: the function returns `void`'
+        why: 'The signature is fixed and returns `int`.'
+    explain: 'The target returns 0 every time. Failure is a crash or a sanitizer report from inside the call.'
+
+  - id: e-asan-needed
+    question: 'You build a fuzz target with `-fsanitize=fuzzer` only, run it for a minute, and it finds nothing. A one-byte out-of-bounds read exists in the parser. What explains it?'
+    options:
+      - text: 'Without AddressSanitizer the build cannot see the out-of-bounds read, so nothing stops the run'
+        correct: true
+        why: 'The same code crashed at once with `fuzzer,address`. A fuzzer finds only what the build can detect.'
+      - text: 'libFuzzer needs a corpus before it can find memory bugs'
+        why: 'An empty corpus is normal; the engine generates inputs from nothing.'
+      - text: 'A one-byte overrun is too small for any fuzzer'
+        why: 'Size does not matter to a sanitizer; it flags the first byte out of bounds.'
+      - text: 'A minute is always too short'
+        why: 'The bug was found in a fraction of a second with ASan on.'
+    explain: 'Coverage guidance finds the input and the sanitizer notices the bug. Remove the sanitizer and a bad read goes by silently.'
+
+  - id: e-fixed-trace
+    question: 'A fixed parser starts with `if (size < 1) return -1;`, reads `n = data[0]`, and returns `-1` when `n > size - 1`; otherwise it returns the byte sum of the `n` bytes after the first. What does it return for the three bytes `03 41 42`?'
+    options:
+      - text: '`-1`: the length byte says 3 but only 2 bytes follow'
+        correct: true
+        why: 'n is 3 and size - 1 is 2, so 3 > 2 and the check returns before any copy.'
+      - text: '`131`, the sum of `0x41` and `0x42`'
+        why: 'That would be the result if the length byte were 2.'
+      - text: '`198`, the sum of the three bytes'
+        why: 'The first byte is the length, not part of the payload.'
+      - text: 'Undefined behaviour'
+        why: 'The check runs before the copy, so nothing is read out of bounds.'
+    explain: 'The claimed length (3) exceeds the bytes present (2), so the frame is rejected without touching memory.'
+
+  - id: e-cov-guided
+    question: 'What makes libFuzzer coverage-guided?'
+    options:
+      - text: 'The compiler counts which branches each input reaches, and inputs that reach new code are kept and mutated further'
+        correct: true
+        why: 'That feedback loop is what lets it climb through a parser without knowing the format.'
+      - text: 'It reads the source code and writes inputs for each branch'
+        why: 'It never analyses the source; it only watches the counters at run time.'
+      - text: 'It sends random bytes and keeps the ones that crash'
+        why: 'Random bytes alone would stall at the first check; the coverage feedback is the point.'
+      - text: 'It asks the sanitizer which lines are risky'
+        why: 'The sanitizer reports bugs; coverage comes from the compiler instrumentation.'
+    explain: 'Coverage counters tell the engine which inputs found new code. Those become the corpus and the starting point for further mutation.'
+
+  - id: e-crash-file
+    question: 'A fuzz run ends with `Test unit written to ./crash-adc83b19`. What is in that file?'
+    options:
+      - text: 'The exact input that made the target crash, which you replay by passing the file to the fuzz binary'
+        correct: true
+        why: 'Run `./rec_fuzz crash-adc83b19` and the engine executes the target once on that input.'
+      - text: 'A core dump of the crashed process'
+        why: 'It is the input, not a core dump.'
+      - text: 'The sanitizer report'
+        why: 'The report went to standard error. The file holds the input.'
+      - text: 'The corpus the fuzzer built before the crash'
+        why: 'The corpus lives in the corpus directory, not in the crash file.'
+    explain: 'The crash file is the one input that crashed the target. Passing it to the fuzz binary replays that single run.'
+
+  - id: e-runs-seed
+    question: 'A CI job must give the same result on a slow and a fast machine. Which options make a fuzz run repeatable?'
+    options:
+      - text: '`-seed=1 -runs=200000`, which fixes the random choices and the amount of work'
+        correct: true
+        why: 'A run count with a seed does the same work every time, whatever the machine speed.'
+      - text: '`-max_total_time=30`, which fixes the time'
+        why: 'A fast machine runs more inputs in 30 seconds than a slow one, so the work differs.'
+      - text: '`-max_len=4096`'
+        why: 'That caps the input size and says nothing about repeatability.'
+      - text: '`-jobs=4`'
+        why: 'Parallel jobs make the run less predictable, not more.'
+    explain: 'A time limit measures the machine as much as the code. A seed and a run count fix both the choices and the work.'
+
+  - id: e-afl-at
+    question: 'In `afl-fuzz -i in -o out -- ./rec_afl @@`, what does `@@` stand for?'
+    options:
+      - text: 'The path of the file holding the current input, which AFL++ substitutes on each run'
+        correct: true
+        why: 'The target reads its input from a file named on the command line.'
+      - text: 'The seed directory'
+        why: 'That is `-i`.'
+      - text: 'A request to read the input from standard input'
+        why: 'Without `@@`, AFL++ would feed the input on standard input.'
+      - text: 'A flag that enables AddressSanitizer'
+        why: 'ASan is chosen when the target is built, with `AFL_USE_ASAN=1`.'
+    explain: '`@@` is a placeholder. AFL++ writes each input to a file and replaces it with that path.'
+
+  - id: e-afl-sig
+    question: 'A saved AFL++ crash is named `id:000000,sig:06,src:000000,time:65,execs:11,op:quick,pos:0`. What does `sig:06` mean?'
+    options:
+      - text: 'The target died of signal 6, SIGABRT, which is how AddressSanitizer stops a program'
+        correct: true
+        why: 'The field is the number of the signal that killed the process.'
+      - text: 'It is the sixth crash found'
+        why: 'The count is the `id:` field.'
+      - text: 'The input is 6 bytes long'
+        why: 'Nothing in the name records the length.'
+      - text: 'It was found in the sixth cycle'
+        why: 'Cycles are not recorded in the file name.'
+    explain: 'The file name records its own history. `sig` is the fatal signal and `src` is the queue entry it was mutated from.'
+
+  - id: e-dict-format
+    question: 'Which line is a valid libFuzzer dictionary entry for the keyword `PUT` followed by a space?'
+    options:
+      - text: '"PUT "'
+        correct: true
+        why: 'An entry is a double-quoted string, one per line.'
+      - text: 'PUT '
+        why: 'An unquoted line is rejected with `ParseDictionaryFile: error in line 1`.'
+      - text: '''PUT '''
+        why: 'Single quotes are not accepted; entries are double-quoted.'
+      - text: '[PUT ]'
+        why: 'Brackets are not part of the format.'
+    explain: 'A dictionary entry is a double-quoted string, optionally preceded by `name=`.'
+
+  - id: e-why-corpus
+    question: 'A parser switches on a hash of its first word, so a fuzzer with no help stalls at `cov: 10`. Which change helps most?'
+    options:
+      - text: 'Add a seed corpus whose files start with valid commands, or a dictionary of the words'
+        correct: true
+        why: 'Either puts the keyword in front of the parser without the fuzzer guessing it through a hash.'
+      - text: 'Run the same fuzzer for ten times as many inputs'
+        why: 'A hash comparison gives no signal, so more random inputs get the same nowhere.'
+      - text: 'Compile with `-O3`'
+        why: 'Speed does not make a keyword guessable.'
+      - text: 'Turn off AddressSanitizer'
+        why: 'ASan only makes bugs visible; it never blocks the fuzzer from reaching code.'
+    explain: 'Coverage guidance needs a signal, and a hash comparison gives none. A corpus or dictionary supplies the keyword.'
+
+  - id: e-min-why
+    question: 'Why minimize a crashing input before reporting the bug?'
+    options:
+      - text: 'The smallest input that still crashes shows what the bug needs and nothing else, and makes a better regression test'
+        correct: true
+        why: 'What the minimizer removed was noise. What remains is the cause.'
+      - text: 'A smaller input makes the fixed program run faster'
+        why: 'The fix is in the code; the input is only evidence.'
+      - text: 'The engine refuses to replay a crash file that has not been minimized'
+        why: 'Replay works on any file.'
+      - text: 'Minimizing proves the crash is a real bug'
+        why: 'A sanitizer report is real whatever the input size.'
+    explain: 'A minimized input removes the accidents of how the fuzzer found the bug, leaving the facts that cause it.'
+
+  - id: e-min-stop
+    question: 'The minimizer prints `failed to minimize beyond min.bin (21 bytes), exiting`. What does that tell you?'
+    options:
+      - text: 'A full round found no smaller input that still crashes; it is a local minimum, and more attempts might shave further'
+        correct: true
+        why: 'It stops when a round makes no progress. That is not a proof that nothing smaller exists.'
+      - text: 'The crash no longer reproduces'
+        why: 'The file was kept only because it still crashed.'
+      - text: '21 bytes is the proven smallest possible crash'
+        why: 'The minimizer is a search, not a proof.'
+      - text: 'The minimizer ran out of memory'
+        why: 'It reports that separately.'
+    explain: 'The minimizer deletes bytes while the crash survives and stops when it can shrink no more.'
+
+  - id: e-kv-trace
+    question: 'A parser copies the value after `SET ` into `char slot[16]` with `memcpy(slot, arg, n)` and no check on `n`. What happens under ASan for `SET ` followed by exactly 16 bytes, and for `SET ` followed by 17?'
+    options:
+      - text: '16 bytes fill the array and are fine; 17 bytes write one past the end and ASan reports a stack-buffer-overflow'
+        correct: true
+        why: 'The array holds exactly 16. The first byte past it is the first one the sanitizer flags.'
+      - text: 'Both overflow, because there is no room for a terminating NUL'
+        why: 'memcpy writes no terminator, so 16 bytes fit.'
+      - text: 'Neither is a problem under ASan'
+        why: 'The 17-byte copy writes outside `slot`, which ASan reports.'
+      - text: 'Both are undefined behaviour that ASan may miss'
+        why: 'The 16-byte copy is in bounds, and ASan reliably flags the 17th byte.'
+    explain: 'Sixteen bytes exactly fill the array. The seventeenth is out of bounds, which is the minimal crash a fuzzer converges on.'
+
+  - id: e-checksum
+    question: 'A frame format ends with a 4-byte checksum of the other bytes, and a plain byte-mutating fuzzer never gets past the parser''s first check. What is the usual fix?'
+    options:
+      - text: 'Build valid frames in the harness (or in a custom mutator) so every input already has a correct checksum'
+        correct: true
+        why: 'That is structure-aware fuzzing: the fuzzer chooses content and your code builds the container.'
+      - text: 'Run the fuzzer ten times longer'
+        why: 'A random mutation matches a 32-bit check with probability about one in four billion.'
+      - text: 'Remove AddressSanitizer so the run is faster'
+        why: 'Speed does not change the odds against a checksum.'
+      - text: 'Add the checksum to the dictionary'
+        why: 'The checksum depends on the other bytes, so no fixed token is right.'
+    explain: 'Coverage guidance cannot see past a check it cannot satisfy. The fix is to build inputs that already satisfy it.'
+
+  - id: e-wrap-replay
+    question: 'A wrapper harness turns the fuzzer''s bytes into a framed packet before calling the parser, and it saves `crash-9f3a`. You run the real program on that file and it prints `type -1`. What does that mean?'
+    options:
+      - text: 'The file is the harness''s input, not a frame, so the program rejects it; replay it with the fuzz binary instead'
+        correct: true
+        why: 'The wrapper added the length and checksum before parsing. The program receives the file raw.'
+      - text: 'The crash was a false positive'
+        why: 'The program was given a different input than the harness built. The bug is real.'
+      - text: 'The fuzzer wrote a corrupted file'
+        why: 'The file is exactly what the engine passed to the harness.'
+      - text: 'The parser has a second bug in its error path'
+        why: 'Returning -1 for a bad frame is correct behaviour.'
+    explain: 'A crash file records the input to `LLVMFuzzerTestOneInput`. With a wrapper harness that is not what the program parses.'
+
+  - id: e-custom-mutator
+    question: 'What must `LLVMFuzzerCustomMutator(data, size, max_size, seed)` return?'
+    options:
+      - text: 'The new size of the mutated input in `data`, which must not exceed `max_size`'
+        correct: true
+        why: 'The mutator edits `data` in place and reports how many bytes it now holds.'
+      - text: '`0` for success'
+        why: 'The return value is the new size, not a status.'
+      - text: 'The number of mutations it applied'
+        why: 'The engine uses the value as the new input length.'
+      - text: 'A pointer to a new buffer'
+        why: 'The function returns a size and edits the buffer it was given.'
+    explain: 'The engine calls the mutator with a buffer and expects the new length back, never more than `max_size`.'
+
+  - id: e-gcc-fuzzer
+    question: 'What does `gcc: error: unrecognized argument to ''-fsanitize='' option: ''fuzzer''` tell you?'
+    options:
+      - text: 'libFuzzer is part of LLVM, so the fuzz build needs `clang`; GCC does not know that sanitizer'
+        correct: true
+        why: 'GCC supports address and undefined, not fuzzer.'
+      - text: 'The harness file has a syntax error'
+        why: 'The message is about the command-line flag, not the source.'
+      - text: 'AddressSanitizer is not installed'
+        why: 'The unrecognized argument is `fuzzer`, not `address`.'
+      - text: 'The flag needs a `-g` before it'
+        why: 'Flag order is not the problem.'
+    explain: 'Use `clang` for libFuzzer builds. GCC remains the right compiler for the product itself.'
+
+  - id: e-padding
+    question: 'A struct is 56 bytes with a 32-byte array ending at byte 52. Writes to elements 32 through 35 of the array overflow it, yet ASan reports nothing until element 36. Why?'
+    options:
+      - text: 'Those writes land in padding inside the struct, which has no red zone; ASan flags the first byte outside the whole object'
+        correct: true
+        why: 'The padding is part of the object, so the shadow memory marks it addressable.'
+      - text: 'ASan skips the first few violations to avoid noise'
+        why: 'It checks every access.'
+      - text: 'The array is on the heap, where overflows are reported late'
+        why: 'The object is on the stack, and the report is exact about its edges.'
+      - text: 'The compiler removed the writes'
+        why: 'The writes happen; the sanitizer just cannot see them.'
+    explain: 'A sanitizer flags memory it has marked off limits. Padding inside an object is not marked, so an overflow into it goes unseen.'
+
+  - id: e-cmd-build
+    kind: command
+    question: 'Build the fuzz target `fuzz/fuzz.c` together with `rec.c` into `rec_fuzz` with Clang, debug info, and libFuzzer plus AddressSanitizer.'
+    accept:
+      - clang -g -fsanitize=fuzzer,address fuzz/fuzz.c rec.c -o rec_fuzz
+      - clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c rec.c -o rec_fuzz
+    pattern: '^clang( -std=c23| -g)* -fsanitize=(fuzzer,address|address,fuzzer)( -std=c23| -g)* fuzz/fuzz\.c rec\.c -o rec_fuzz$'
+    explain: '`fuzzer` links the engine and its `main`, `address` adds AddressSanitizer, and libFuzzer needs Clang.'
+
+  - id: e-cmd-bounded
+    kind: command
+    question: 'Run `./rec_fuzz` so it does exactly 100000 executions with the random seed 1.'
+    accept:
+      - ./rec_fuzz -seed=1 -runs=100000
+      - ./rec_fuzz -runs=100000 -seed=1
+    pattern: '^\./rec_fuzz (-seed=1 -runs=100000|-runs=100000 -seed=1)$'
+    explain: '`-runs` bounds the work and `-seed` fixes the random choices, so the run is repeatable.'
+
+  - id: e-cmd-replay
+    kind: command
+    question: 'Replay the saved input `crash-1` once with the fuzz binary `./rec_fuzz`.'
+    accept:
+      - ./rec_fuzz crash-1
+    pattern: '^\./rec_fuzz crash-1$'
+    explain: 'Given a file instead of options, the engine runs the target on that file once.'
+
+  - id: e-cmd-minimize
+    kind: command
+    question: 'Minimize the crashing input `crash.bin` into `min.bin` with `./kv_fuzz`, 5000 attempts per round.'
+    accept:
+      - ./kv_fuzz -minimize_crash=1 -runs=5000 -exact_artifact_path=min.bin crash.bin
+    pattern: '^\./kv_fuzz(?=.* -minimize_crash=1 )(?=.* -runs=5000 )(?=.* -exact_artifact_path=min\.bin )( -[a-z_]+=?[^ ]*){3} crash\.bin$'
+    explain: '`-minimize_crash=1` switches the engine to minimizing, `-runs` is the attempts per round, and `-exact_artifact_path` names the result.'
+
+  - id: e-cmd-dict
+    kind: command
+    question: 'Run `./kv_fuzz` with the dictionary `kv.dict` and the corpus directory `corpus`, 300000 runs, seed 1.'
+    accept:
+      - ./kv_fuzz -seed=1 -runs=300000 -dict=kv.dict corpus
+    pattern: '^\./kv_fuzz(?=.* -seed=1 )(?=.* -runs=300000 )(?=.* -dict=kv\.dict )( -[a-z_]+=[^ ]+){3} corpus$'
+    explain: '`-dict=` names the token file, and a bare directory argument is the seed corpus.'
+
+  - id: e-cmd-afl-build
+    kind: command
+    question: 'Build `main.c` and `rec.c` into `rec_afl` with AFL++ instrumentation and AddressSanitizer (AFL++ compiler, enable ASan through its environment variable).'
+    accept:
+      - AFL_USE_ASAN=1 afl-cc main.c rec.c -o rec_afl
+      - AFL_USE_ASAN=1 afl-cc -std=c23 -g main.c rec.c -o rec_afl
+    pattern: '^AFL_USE_ASAN=1 (afl-cc|afl-clang-fast)( -std=c23| -g)* main\.c rec\.c -o rec_afl$'
+    explain: '`afl-cc` adds the coverage counters and `AFL_USE_ASAN=1` also turns on AddressSanitizer.'
+
+  - id: e-cmd-afl-run
+    kind: command
+    question: 'Run `afl-fuzz` with seeds in `in`, output in `out`, for 20 seconds, on the target `./rec_afl` that reads its input from a file. Give only the afl-fuzz command.'
+    accept:
+      - afl-fuzz -i in -o out -V 20 -- ./rec_afl @@
+    pattern: '^afl-fuzz( -i in| -o out| -V 20){3} -- \./rec_afl @@$'
+    explain: '`-V 20` bounds the run, and `@@` is replaced by the path of the file holding the current input.'
+
+practical:
+  intro: |
+    Three folders. In the first the fuzz target is missing and the parser has a bug. In the second you shrink a crash. In the third the harness is too naive to get past a checksum. Each starts from a wrong or empty version.
+  tasks:
+    - id: p-harness-fix
+      title: Write the target, then fix what it finds
+      goal: |
+        In `~/lab/fuzzing/exam/rec` the parser `rec.c` has a bug and the harness `fuzz/fuzz.c` is
+        empty. Write the harness so it passes the engine's bytes to `rec_parse` and returns `0`.
+        Build it with `clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c rec.c -o rec_fuzz`
+        and run `./rec_fuzz -seed=1 -runs=200000` to see the report.
+
+        Then fix `rec_parse` so a frame whose length byte claims more bytes than the input holds,
+        or more than the 16 bytes of `name`, returns `-1`. A valid frame still returns the sum of
+        its payload. The run must come back clean.
+      hints:
+        - 'The signature is `int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)`; call `rec_parse(data, size)` and return 0.'
+        - 'The report names the `memcpy`. Check the length `n` against `size - 1` and against `sizeof name` before copying.'
+        - 'Keep the `if (size < 1) return -1;` guard: it is what stops `size - 1` from wrapping.'
+      folder: /home/learner/lab/fuzzing/exam/rec
+      setup: |
+        @include shared/rec.sh
+        mk_rec /home/learner/lab/fuzzing/exam/rec
+        mk_rec_stub /home/learner/lab/fuzzing/exam/rec
+      checks:
+        - name: the harness defines the fuzz entry point once
+          run: grep -c 'int LLVMFuzzerTestOneInput' /home/learner/lab/fuzzing/exam/rec/fuzz/fuzz.c
+          expect: '1'
+        - name: the target runs clean once the parser is fixed
+          run: |
+            cd /home/learner/lab/fuzzing/exam/rec || exit 1
+            clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c rec.c -o /tmp/exam-rec-check 2>/dev/null || { echo build failed; exit 1; }
+            /tmp/exam-rec-check -seed=1 -runs=200000 -artifact_prefix=/tmp/exam-rec- >/dev/null 2>&1 && echo clean
+          expect: clean
+          timeout: 25
+        - name: valid frames parse and malformed ones are rejected
+          run: |
+            cy-test /home/learner/lab/fuzzing/exam/rec <<'T'
+            #include <cy/assert.h>
+            #include <stdlib.h>
+            #include <string.h>
+            #include "rec.h"
+            static int parse(const uint8_t *bytes, size_t n) {
+                uint8_t *exact = malloc(n);
+                memcpy(exact, bytes, n);
+                int r = rec_parse(exact, n);
+                free(exact);
+                return r;
+            }
+            CY_TEST(valid) {
+                const uint8_t a[] = {3, 'a', 'b', 'c'};
+                CY_ASSERT_EQ(parse(a, sizeof a), 294);
+                const uint8_t z[] = {0};
+                CY_ASSERT_EQ(parse(z, sizeof z), 0);
+            }
+            CY_TEST(overrun) {
+                const uint8_t short_frame[] = {5, 1};
+                CY_ASSERT_EQ(parse(short_frame, sizeof short_frame), -1);
+                uint8_t big[1 + 17] = {17};
+                CY_ASSERT_EQ(parse(big, sizeof big), -1);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/fuzzing/exam/rec
+        cat > fuzz/fuzz.c <<'C'
+        #include <stddef.h>
+        #include <stdint.h>
+
+        #include "../rec.h"
+
+        int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+            rec_parse(data, size);
+            return 0;
+        }
+        C
+        cat > rec.c <<'C'
+        #include "rec.h"
+
+        #include <string.h>
+
+        int rec_parse(const uint8_t *data, size_t size) {
+            if (size < 1) return -1;
+            size_t n = data[0];
+            char name[16];
+            if (n > size - 1 || n > sizeof name) return -1;
+            memcpy(name, data + 1, n);
+            int sum = 0;
+            for (size_t i = 0; i < n; i++) sum += (unsigned char)name[i];
+            return sum;
+        }
+        C
+        clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c rec.c -o rec_fuzz
+        ./rec_fuzz -seed=1 -runs=200000 2>&1 | grep -E '^(#.*DONE|Done)'
+
+    - id: p-minimize
+      title: Shrink the crash
+      goal: |
+        In `~/lab/fuzzing/exam/minimize` the parser, its harness and a 106-byte crashing input
+        `crash.bin` are in place. Build the fuzzer with
+        `clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c kv.c -o kv_fuzz`, then minimize the
+        crash into `min.bin`. It must still crash the parser, still start with the verb `SET `,
+        and be at most 24 bytes.
+      hints:
+        - 'The minimizer is the fuzz binary run with different options: `-minimize_crash=1 -runs=5000 -exact_artifact_path=min.bin crash.bin`.'
+        - 'Look at the result with `od -An -c min.bin`: the bug needs the verb and a value of 17 bytes.'
+        - 'If the result is still large, run the minimizer again on `min.bin`.'
+      folder: /home/learner/lab/fuzzing/exam/minimize
+      setup: |
+        @include shared/kv.sh
+        mk_kv /home/learner/lab/fuzzing/exam/minimize
+        mk_kv_crash /home/learner/lab/fuzzing/exam/minimize
+      checks:
+        - name: min.bin still crashes the parser
+          run: |
+            cd /home/learner/lab/fuzzing/exam/minimize || exit 1
+            [ -f min.bin ] || exit 1
+            clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c kv.c -o /tmp/exam-min-check 2>/dev/null || { echo build failed; exit 1; }
+            /tmp/exam-min-check min.bin 2>&1 | grep -q 'in kv_exec' && echo min.bin crashes
+          expect: min.bin crashes
+        - name: it is at most 24 bytes
+          run: |
+            cd /home/learner/lab/fuzzing/exam/minimize || exit 1
+            [ -f min.bin ] || exit 1
+            s=$(wc -c < min.bin)
+            [ "$s" -ge 1 ] && [ "$s" -le 24 ] && echo small
+          expect: small
+        - name: it still starts with the verb SET
+          run: |
+            cd /home/learner/lab/fuzzing/exam/minimize || exit 1
+            [ -f min.bin ] || exit 1
+            [ "$(head -c 4 min.bin)" = "SET " ] && echo verb kept
+          expect: verb kept
+      solution: |
+        cd /home/learner/lab/fuzzing/exam/minimize
+        clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c kv.c -o kv_fuzz
+        ./kv_fuzz -minimize_crash=1 -runs=5000 -exact_artifact_path=min.bin crash.bin > /dev/null 2>&1
+        wc -c min.bin
+
+    - id: p-structure
+      title: Get past the checksum, then fix the overflow
+      goal: |
+        In `~/lab/fuzzing/exam/pkt` the framed-packet parser `pkt.c` has an overflow in its type-3
+        branch, and the harness `fuzz/fuzz.c` sends raw bytes, so it never gets past the checksum.
+
+        1. Rewrite the harness so an input shorter than one byte returns `0`, the first byte is the
+           packet type and the rest is the payload, and the harness builds a valid frame with
+           `pkt_encode` before calling `pkt_parse`.
+        2. Run it with `clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c pkt.c -o pkt_fuzz`
+           and `./pkt_fuzz -seed=1 -runs=500000` to see the overflow.
+        3. Fix `pkt_parse` so a type-3 frame with a payload longer than the 8-byte `name` is rejected
+           (return `-1`). Valid frames still parse.
+
+        The final run must come back clean.
+      hints:
+        - 'The frame buffer is `uint8_t frame[PKT_MAX];` and `pkt_encode(data[0], data + 1, size - 1, frame)` returns its length.'
+        - 'Guard `size < 1` first, or `size - 1` wraps around on an empty input.'
+        - 'In the type-3 case, add `if (n > sizeof name) return -1;` before the `memcpy`.'
+      folder: /home/learner/lab/fuzzing/exam/pkt
+      setup: |
+        @include shared/pkt.sh
+        mk_pkt /home/learner/lab/fuzzing/exam/pkt
+      checks:
+        - name: the harness builds frames with pkt_encode
+          run: grep -q 'pkt_encode' /home/learner/lab/fuzzing/exam/pkt/fuzz/fuzz.c && echo uses the encoder
+          expect: uses the encoder
+        - name: a long type-3 payload is rejected without overflowing
+          run: |
+            cy-test /home/learner/lab/fuzzing/exam/pkt <<'T'
+            #include <cy/assert.h>
+            #include <string.h>
+            #include "pkt.h"
+            CY_TEST(long_name) {
+                uint8_t payload[20];
+                memset(payload, 'x', sizeof payload);
+                uint8_t frame[PKT_MAX];
+                size_t n = pkt_encode(3, payload, sizeof payload, frame);
+                CY_ASSERT_EQ(pkt_parse(frame, n), -1);
+            }
+            CY_TEST(short_name) {
+                uint8_t payload[4] = {'a', 'b', 'c', 'd'};
+                uint8_t frame[PKT_MAX];
+                size_t n = pkt_encode(3, payload, sizeof payload, frame);
+                CY_ASSERT_EQ(pkt_parse(frame, n), 3);
+            }
+            T
+          expect: ok
+        - name: the structure-aware harness runs clean on the fixed parser
+          run: |
+            cd /home/learner/lab/fuzzing/exam/pkt || exit 1
+            grep -q 'pkt_encode' fuzz/fuzz.c || exit 1
+            clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c pkt.c -o /tmp/exam-pkt-check 2>/dev/null || { echo build failed; exit 1; }
+            /tmp/exam-pkt-check -seed=1 -runs=500000 -artifact_prefix=/tmp/exam-pkt- >/dev/null 2>&1 && echo clean
+          expect: clean
+          timeout: 25
+      solution: |
+        cd /home/learner/lab/fuzzing/exam/pkt
+        cat > fuzz/fuzz.c <<'C'
+        #include <stddef.h>
+        #include <stdint.h>
+
+        #include "../pkt.h"
+
+        int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+            if (size < 1) return 0;
+            uint8_t frame[PKT_MAX];
+            size_t n = pkt_encode(data[0], data + 1, size - 1, frame);
+            pkt_parse(frame, n);
+            return 0;
+        }
+        C
+        cat > pkt.c <<'C'
+        #include "pkt.h"
+
+        #include <string.h>
+
+        static uint32_t check(const uint8_t *p, size_t n) {
+            uint32_t h = 2166136261u;
+            for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+            return h;
+        }
+
+        size_t pkt_encode(uint8_t type, const uint8_t *payload, size_t n, uint8_t *out) {
+            if (n > 255) n = 255;
+            out[0] = type;
+            out[1] = (uint8_t)n;
+            memcpy(out + 2, payload, n);
+            uint32_t c = check(out, n + 2);
+            for (int i = 0; i < 4; i++) out[n + 2 + i] = (uint8_t)(c >> (24 - 8 * i));
+            return n + PKT_OVERHEAD;
+        }
+
+        int pkt_parse(const uint8_t *data, size_t size) {
+            if (size < PKT_OVERHEAD) return -1;
+            size_t n = data[1];
+            if (size != n + PKT_OVERHEAD) return -1;
+            uint32_t want = 0;
+            for (int i = 0; i < 4; i++) want = (want << 8) | data[n + 2 + i];
+            if (check(data, n + 2) != want) return -1;
+            switch (data[0]) {
+            case 1:
+                return 1;
+            case 2: {
+                int sum = 0;
+                for (size_t i = 0; i < n; i++) sum += data[2 + i];
+                return sum >= 0 ? 2 : -1;
+            }
+            case 3: {
+                char name[8];
+                if (n > sizeof name) return -1;
+                memcpy(name, data + 2, n);
+                return name[0] ? 3 : -1;
+            }
+            default:
+                return -1;
+            }
+        }
+        C
+        clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c pkt.c -o pkt_fuzz
+        ./pkt_fuzz -seed=1 -runs=500000 2>&1 | grep -E '^(#.*DONE|Done)'

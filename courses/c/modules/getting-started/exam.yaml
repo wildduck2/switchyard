@@ -1,0 +1,476 @@
+id: getting-started-exam
+title: "[[getting-started]] exam: Getting started"
+intro: |
+  Show that you can build and run C with GCC and Clang, stop the build at each stage,
+  read a diagnostic, work across several files, and find a function's contract in its
+  manual page. The practical part asks you to fix a program, split one into a header
+  and a source, and use a function read from its man page.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-produces
+    question: "After `gcc hello.c -o hello` succeeds, what is `hello`?"
+    options:
+      - text: A native executable of machine instructions the CPU runs directly.
+        correct: true
+      - text: A text file of C the computer reads each time it runs.
+        why: The source was the input; the output is compiled machine code.
+      - text: Bytecode for a virtual machine.
+        why: C compiles to native code, with no virtual machine between the program and the CPU.
+      - text: A shell script.
+        why: "`file hello` shows an ELF executable, not a script."
+    explain: "C is compiled to a native ELF executable; `file` confirms it."
+
+  - id: e-two-compilers
+    question: Why does this course build with both GCC and Clang?
+    options:
+      - text: They compile the same language but word their diagnostics differently, so reading both sharpens your eye.
+        correct: true
+      - text: A program must be compiled by both to run.
+        why: Either one alone produces a working program.
+      - text: GCC compiles and Clang only checks style.
+        why: Both are full C23 compilers.
+      - text: Clang runs on Linux and GCC does not.
+        why: Both run on Linux and are in the sandbox.
+    explain: "Two C23 compilers, two wordings for the same mistake; seeing both makes you better at reading either."
+
+  - id: e-stage-macros
+    question: "Which flag stops `gcc` after the preprocessor, so you can see your macros expanded?"
+    options:
+      - text: "`-E`"
+        correct: true
+      - text: "`-S`"
+        why: "`-S` goes further, stopping after the compiler with assembly."
+      - text: "`-c`"
+        why: "`-c` stops after the assembler with an object file."
+      - text: "`-o`"
+        why: "`-o` only names the output file; it does not stop at a stage."
+    explain: "`gcc -E` runs only the preprocessor and prints the result, with every macro already substituted."
+
+  - id: e-c-flag
+    question: "What does `gcc -c rect.c` produce?"
+    options:
+      - text: An object file, `rect.o`, with machine code but not yet linked into a program.
+        correct: true
+      - text: An executable you can run.
+        why: "`-c` stops before linking, so the result is not runnable on its own."
+      - text: An assembly file, `rect.s`.
+        why: That is `-S`; `-c` goes one stage further to an object file.
+      - text: The preprocessed source.
+        why: That is `-E`; `-c` assembles to an object file.
+    explain: "`-c` runs the preprocessor, compiler and assembler, then stops. The linker joins objects into a program later."
+
+  - id: e-nm-u
+    question: "`nm main.o` prints `U rect_area`. What does the `U` mean?"
+    options:
+      - text: This object uses `rect_area` but does not define it; the linker must resolve it.
+        correct: true
+      - text: "`rect_area` is unused."
+        why: U is undefined, not unused; the code calls it, it just does not contain it.
+      - text: "`rect_area` failed to compile."
+        why: The object compiled; the name is simply defined elsewhere.
+      - text: The symbol is universal and needs no linking.
+        why: U is undefined; linking is exactly what resolves it.
+    explain: "An undefined symbol is a name the object borrows. The linker turns each U into a real address."
+
+  - id: e-linker-error
+    question: "`undefined reference to 'checksum'` comes from which tool?"
+    options:
+      - text: The linker, which joins objects and could not find a definition for the name.
+        correct: true
+      - text: The preprocessor.
+        why: The preprocessor handles `#` lines; it does not resolve function names.
+      - text: The compiler.
+        why: The compiler was satisfied by the declaration; the linker is what cannot find the body.
+      - text: The program, at run time.
+        why: The program never built, so it never ran; this is a build-time linker error.
+    explain: "No line, no caret, just a name: the linker speaks in symbols, because by then the source lines are gone."
+
+  - id: e-wall
+    question: "What do `-Wall -Wextra` do?"
+    options:
+      - text: Turn on warnings so the compiler reports likely mistakes it otherwise stays silent about.
+        correct: true
+      - text: Treat every warning as an error that stops the build.
+        why: That is `-Werror`; `-Wall -Wextra` report warnings without stopping the build.
+      - text: Select the language standard.
+        why: That is `-std`; these flags control warnings.
+      - text: Optimize the program.
+        why: Optimization is `-O`; these control diagnostics.
+    explain: "A warning is the cheapest bug report: found before the program runs, pointing at the line."
+
+  - id: e-sign-compare
+    question: "`int pending = -1;`, `unsigned int jobs = 3;`. Does `pending < jobs` evaluate to true?"
+    options:
+      - text: "No: `pending` converts to unsigned, becoming a large positive value that is not less than 3."
+        correct: true
+      - text: "Yes, since -1 is less than 3."
+        why: With an unsigned operand the signed side is converted first, which changes the result.
+      - text: It is a compile error.
+        why: It compiles, with a `-Wsign-compare` warning, and the comparison is false.
+      - text: It depends on the optimization level.
+        why: The conversion rule is the same at every optimization level.
+    explain: "`-Wsign-compare` warns because the conversion makes the comparison mean something other than it reads."
+
+  - id: e-pedantic
+    question: "What does `-pedantic` warn about?"
+    options:
+      - text: Code that relies on a compiler extension rather than standard C, which may not build elsewhere.
+        correct: true
+      - text: Any unused variable.
+        why: That is `-Wunused-variable`, under `-Wall`.
+      - text: Slow code.
+        why: It is about standard conformance, not performance.
+      - text: Missing semicolons.
+        why: A missing semicolon is a hard error with or without `-pedantic`.
+    explain: "`-pedantic` keeps code honest to the standard, such as flagging a stray `;` at file scope that GCC allows as an extension."
+
+  - id: e-no-silence
+    question: "You make a `-Wsign-compare` warning go away with `-Wno-sign-compare`. What have you done?"
+    options:
+      - text: Hidden the warning without changing the code, so the bug it pointed at is still there.
+        correct: true
+      - text: Fixed the comparison.
+        why: The flag only stops the report; the code is unchanged.
+      - text: Turned the warning into an error.
+        why: That is `-Werror`; `-Wno-` suppresses the warning instead.
+      - text: Changed the language standard.
+        why: It only disables one warning.
+    explain: "Silence the warning and you keep the bug. Fix the code; a clean build should come from the program, not from telling the compiler to look away."
+
+  - id: e-semicolon-next
+    question: "A semicolon is missing at the end of line 5. Where is the error most likely reported?"
+    options:
+      - text: "At the next token, often line 6, where the compiler noticed the gap."
+        correct: true
+      - text: Exactly at the end of line 5.
+        why: The compiler reports where it tripped, which is the token after the missing separator.
+      - text: At line 1, the top of the file.
+        why: It points near the gap, at the following token, not the file start.
+      - text: Nowhere; a missing semicolon is a warning.
+        why: It is a hard error, reported at the next token.
+    explain: "When a message makes no sense on the line it names, read the line above."
+
+  - id: e-first-error
+    question: "One mistake produced five error messages. What is the best next step?"
+    options:
+      - text: Fix the first error and rebuild; the later ones are often knock-on effects that clear with it.
+        correct: true
+      - text: Fix all five before rebuilding.
+        why: The later errors are usually caused by the first and vanish once it is fixed.
+      - text: Start from the last error.
+        why: The first is the real one; the rest are the compiler recovering badly.
+      - text: Rewrite the file from scratch.
+        why: Reading and fixing the first error is far faster.
+    explain: "After a real error the compiler loses its place, so cascading messages are common and usually go together."
+
+  - id: e-undeclared-fn
+    question: "The compiler says `call to undeclared library function 'printf'`. What is wrong?"
+    options:
+      - text: "The file never included `<stdio.h>`, where `printf` is declared."
+        correct: true
+      - text: "`printf` does not exist."
+        why: It exists in the standard library; the file just has no declaration for it.
+      - text: "`printf` was called with the wrong number of arguments."
+        why: The message is that it is undeclared, which means a missing header.
+      - text: The linker could not find `printf`.
+        why: This is a compile-time error about a missing declaration, reported with a line and caret.
+    explain: "An undeclared standard function means you forgot its `#include`; the note names the header to add."
+
+  - id: e-clangd
+    question: "Why do clangd's inline errors in the editor usually match what a build reports?"
+    options:
+      - text: clangd is built from the same Clang, so it runs the same analysis.
+        correct: true
+      - text: clangd fetches the errors from a server.
+        why: It analyzes locally with Clang.
+      - text: clangd only checks style.
+        why: It reports the compiler's own errors and warnings.
+      - text: clangd guesses from patterns in the text.
+        why: It compiles the code rather than pattern-matching it.
+    explain: "clangd is the compiler watching your file; the one thing it guesses is the build flags."
+
+  - id: e-format
+    question: "What does running clang-format on a file change?"
+    options:
+      - text: Its layout only, spacing, indentation and braces, never what the program does.
+        correct: true
+      - text: It fixes warnings by editing the logic.
+        why: It does not touch logic.
+      - text: It renames variables.
+        why: It changes layout, not names.
+      - text: It removes unused code.
+        why: It reformats; it does not add or delete statements.
+    explain: "Formatting gives a project one consistent style so diffs show real changes, not spacing."
+
+  - id: e-header-decl
+    question: "What belongs in a header like `rect.h`?"
+    options:
+      - text: Declarations, such as function prototypes, that other files include to know how to call the code.
+        correct: true
+      - text: The function bodies.
+        why: Bodies (definitions) go in a `.c` file; the header declares.
+      - text: The `main` function.
+        why: "`main` is a definition and belongs in a source file."
+      - text: Nothing; headers are optional comments.
+        why: A header carries the declarations the compiler needs to check calls.
+    explain: "Declare in the header, define in the source. Compiling needs the first, linking the second."
+
+  - id: e-forgot-source
+    question: "You build with `gcc main.c -o rect` but `main.c` calls functions defined in `rect.c`. What happens?"
+    options:
+      - text: "The linker fails with `undefined reference`, because `rect.c` was not in the build."
+        correct: true
+      - text: It builds, and the functions return 0.
+        why: C supplies no empty bodies; a missing definition is a link error.
+      - text: The compiler errors on the call lines.
+        why: Compiling succeeds against the prototypes; the linker is what fails.
+      - text: It builds with a warning.
+        why: It is a hard linker error.
+    explain: "Every definition you use must be in the build. The fix is `gcc main.c rect.c -o rect`."
+
+  - id: e-synopsis-header
+    question: "Which part of `man 3 abs` tells you the header to include?"
+    options:
+      - text: The SYNOPSIS, whose first line is `#include <stdlib.h>`.
+        correct: true
+      - text: The NAME section.
+        why: NAME is a one-line summary, not the header.
+      - text: The RETURN VALUE section.
+        why: That tells you what the function returns.
+      - text: The LIBRARY section.
+        why: LIBRARY names the library to link; the header is in the SYNOPSIS.
+    explain: "The SYNOPSIS's `#include` line is the header an undeclared-function error is missing."
+
+  - id: e-return-value
+    question: "What does a man page's RETURN VALUE section tell you?"
+    options:
+      - text: What the function gives back, including any special value it returns on failure.
+        correct: true
+      - text: Which header to include.
+        why: That is the SYNOPSIS.
+      - text: How fast the function runs.
+        why: Manual pages describe the contract, not performance.
+      - text: The function's source code.
+        why: It describes the return value, not the implementation.
+    explain: "Reading RETURN VALUE before using a function is the habit that separates code that checks errors from code that ignores them."
+
+  - id: e-cmd-compile
+    kind: command
+    question: "Compile `hello.c` into an executable named `hello` with GCC."
+    accept:
+      - gcc hello.c -o hello
+      - gcc -o hello hello.c
+    pattern: '^gcc (hello\.c -o hello|-o hello hello\.c)$'
+    explain: "`-o` names the output. Without it, GCC would write `a.out`."
+
+  - id: e-cmd-preprocess
+    kind: command
+    question: "Run only the preprocessor on `stages.c` and print the result."
+    accept:
+      - gcc -E stages.c
+      - clang -E stages.c
+    pattern: '^(gcc|clang) -E stages\.c$'
+    explain: "`-E` stops after the preprocessor, showing your macros and includes expanded."
+
+  - id: e-cmd-object
+    kind: command
+    question: "Compile `rect.c` to an object file without linking."
+    accept:
+      - gcc -c rect.c
+      - clang -c rect.c
+    pattern: '^(gcc|clang) -c rect\.c$'
+    explain: "`-c` stops at `rect.o`, machine code that the linker joins into a program later."
+
+  - id: e-cmd-man
+    kind: command
+    question: "Open the section 3 manual page for `abs`."
+    accept:
+      - man 3 abs
+    pattern: '^man 3 abs$'
+    explain: "Section 3 is library functions; the number picks it over any same-named command in section 1."
+
+  - id: e-cmd-run
+    kind: command
+    question: "Run the executable `hello` in the current directory."
+    accept:
+      - ./hello
+    pattern: '^\./hello$'
+    explain: "The shell searches its path, not the current directory, so you name the directory with `./`."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Build with the course flags, as
+    the lessons did, and read any diagnostic with `gcc` directly.
+  tasks:
+    - id: p-fix
+      title: Make it build and run clean
+      goal: |
+        `~/lab/getting-started/exam/square` has a `main.c` that does not build and also
+        has a warning to clear. Fix it so that it builds with no warnings and prints
+        exactly:
+
+        ```
+        64
+        ```
+
+        Change the code; do not switch any warning off. The checks use `cy-build`
+        (which prints `ok` only on a clean build) and `cy-run`.
+      hints:
+        - "A missing semicolon is reported at the next line; look one line up."
+        - "Delete the variable that is declared and never used."
+      folder: /home/learner/lab/getting-started/exam/square
+      setup: |
+        mkdir -p /home/learner/lab/getting-started/exam/square
+        if [ ! -f /home/learner/lab/getting-started/exam/square/main.c ]; then
+          cat > /home/learner/lab/getting-started/exam/square/main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            int width = 8
+            int spare = 3;
+            printf("%d\n", width * width);
+            return 0;
+        }
+        C
+        fi
+      checks:
+        - name: the build is clean under -Wall -Wextra
+          run: cy-build /home/learner/lab/getting-started/exam/square
+          expect: ok
+        - name: the program prints 64
+          run: cy-run /home/learner/lab/getting-started/exam/square
+          expect: "64"
+      solution: |
+        cd /home/learner/lab/getting-started/exam/square
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        int main(void) {
+            int width = 8;
+            printf("%d\n", width * width);
+            return 0;
+        }
+        C
+        cy-build .
+
+    - id: p-split
+      title: Split a program into a header and a source
+      goal: |
+        In `~/lab/getting-started/exam/limit`, build a small library in three files:
+
+        - `clamp.h` declares `int clamp(int value, int low, int high);`
+        - `clamp.c` defines it: return `low` when `value` is below `low`, `high` when it
+          is above `high`, and `value` otherwise.
+        - `main.c` includes `<stdio.h>` and `"clamp.h"` and prints `clamp(15, 0, 10)`
+          then `clamp(-3, 0, 10)`, each on its own line:
+
+          ```
+          10
+          0
+          ```
+
+        Build with `gcc main.c clamp.c -o limit`. One check runs the program with
+        `cy-run`; the other links `clamp.c` against a hidden test with `cy-test`.
+      hints:
+        - "`clamp.c` should `#include \"clamp.h\"` so its definition is checked against the prototype."
+        - "Name every source in the build: `gcc main.c clamp.c -o limit`."
+      folder: /home/learner/lab/getting-started/exam/limit
+      setup: |
+        mkdir -p /home/learner/lab/getting-started/exam/limit
+      checks:
+        - name: the program prints the clamped values
+          run: cy-run /home/learner/lab/getting-started/exam/limit
+          expect: |-
+            10
+            0
+        - name: clamp is correct for other inputs
+          run: |
+            cy-test /home/learner/lab/getting-started/exam/limit <<'C'
+            #include <cy/assert.h>
+            #include "clamp.h"
+
+            CY_TEST(clamps) {
+                CY_ASSERT_EQ(clamp(15, 0, 10), 10);
+                CY_ASSERT_EQ(clamp(-3, 0, 10), 0);
+                CY_ASSERT_EQ(clamp(5, 0, 10), 5);
+                CY_ASSERT_EQ(clamp(0, 0, 10), 0);
+                CY_ASSERT_EQ(clamp(10, 0, 10), 10);
+            }
+            C
+          expect: ok
+      solution: |
+        mkdir -p /home/learner/lab/getting-started/exam/limit
+        cd /home/learner/lab/getting-started/exam/limit
+        cat > clamp.h <<'C'
+        int clamp(int value, int low, int high);
+        C
+        cat > clamp.c <<'C'
+        #include "clamp.h"
+
+        int clamp(int value, int low, int high) {
+            if (value < low) {
+                return low;
+            }
+            if (value > high) {
+                return high;
+            }
+            return value;
+        }
+        C
+        cat > main.c <<'C'
+        #include <stdio.h>
+        #include "clamp.h"
+
+        int main(void) {
+            printf("%d\n", clamp(15, 0, 10));
+            printf("%d\n", clamp(-3, 0, 10));
+            return 0;
+        }
+        C
+        gcc main.c clamp.c -o limit
+        ./limit
+
+    - id: p-manual
+      title: Use a function from its manual page
+      goal: |
+        In `~/lab/getting-started/exam/absval`, write `main.c` that uses `abs`, read
+        from `man 3 abs`. Include the header its SYNOPSIS names, and print the absolute
+        value of `-256` and of `99`, each on its own line:
+
+        ```
+        256
+        99
+        ```
+
+        Build with `gcc -std=c23 -Wall -Wextra main.c -o absval`. The check uses
+        `cy-run`.
+      hints:
+        - "`man 3 abs` shows `#include <stdlib.h>` in its SYNOPSIS; include it as well as `<stdio.h>`."
+        - "`abs(-256)` is one integer; print it with `%d`."
+      folder: /home/learner/lab/getting-started/exam/absval
+      setup: |
+        mkdir -p /home/learner/lab/getting-started/exam/absval
+      checks:
+        - name: the program prints the absolute values
+          run: cy-run /home/learner/lab/getting-started/exam/absval
+          expect: |-
+            256
+            99
+      solution: |
+        mkdir -p /home/learner/lab/getting-started/exam/absval
+        cd /home/learner/lab/getting-started/exam/absval
+        cat > main.c <<'C'
+        #include <stdio.h>
+        #include <stdlib.h>
+
+        int main(void) {
+            printf("%d\n", abs(-256));
+            printf("%d\n", abs(99));
+            return 0;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra main.c -o absval
+        ./absval

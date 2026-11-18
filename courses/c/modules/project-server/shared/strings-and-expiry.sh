@@ -1,0 +1,1876 @@
+# shared/strings-and-expiry.sh: the project-server checkpoint for the 'strings-and-expiry' lesson.
+# prepare_strings_and_expiry writes the whole server as this lesson starts (prior lessons done,
+# this lesson's piece stubbed). solve_strings_and_expiry writes the files this lesson completes.
+# Both write unconditionally, so a setup is a reset and the module verifies in sequence.
+
+prepare_strings_and_expiry() {
+  mkdir -p /home/learner/lab/project-server/server
+  cat > /home/learner/lab/project-server/server/server.h <<'SRV_EOF'
+#ifndef SERVER_H
+#define SERVER_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* server.h: the public interface of the Redis-compatible server, built across this project.
+ * The parser (resp.c), the keyspace (db.c) and the skip list (skiplist.c) are a library the
+ * unit tests link against; main.c is only the epoll loop that drives them on a socket. */
+
+/* ---- a growable byte buffer: client input, reply output, the snapshot writer ---- */
+typedef struct {
+    char  *data;
+    size_t len;
+    size_t cap;
+} buffer;
+
+bool  buf_reserve(buffer *b, size_t need);
+bool  buf_append(buffer *b, const char *p, size_t n);
+void  buf_consume(buffer *b, size_t n);   /* drop the first n bytes, keep the rest */
+void  buf_free(buffer *b);
+
+/* ---- RESP2: parse one client frame, write replies ---- */
+/* A parsed command is an array of bulk strings, each with its own length (binary-safe). */
+typedef struct {
+    char  **argv;   /* argc owned, NUL-terminated byte strings */
+    size_t *argl;   /* the length of each, not counting the NUL */
+    int     argc;
+} command;
+
+/* Parse one inline or array frame from the front of buf[0..len).
+ * Returns the number of bytes consumed and fills *cmd, 0 if the frame is incomplete,
+ * or -1 on a protocol error. The caller frees a filled command with command_free. */
+long resp_parse(const char *buf, size_t len, command *cmd);
+void command_free(command *cmd);
+
+/* Reply writers append RESP2 to a buffer. */
+void reply_simple(buffer *b, const char *s);               /* +s\r\n     */
+void reply_error(buffer *b, const char *s);                /* -s\r\n     */
+void reply_int(buffer *b, long long v);                    /* :v\r\n     */
+void reply_bulk(buffer *b, const char *s, size_t n);       /* $n\r\n s \r\n */
+void reply_nil(buffer *b);                                 /* $-1\r\n    */
+void reply_array(buffer *b, long n);                       /* *n\r\n or *-1\r\n for n<0 */
+
+/* ---- dict: an open-addressing hash from a sized byte key to a value ---- */
+/* One table serves the keyspace (value is a robj*), a hash object (value is a sized string),
+ * a set (the key is the member), and a sorted set's member->score (value is a double). */
+typedef union {
+    void  *p;
+    double d;
+} dictval;
+
+typedef struct {
+    char   *key;    /* a private copy of the key bytes, NUL-terminated for convenience */
+    size_t  klen;   /* the key length, so keys with an embedded NUL still work */
+    dictval val;
+    uint8_t state;  /* EMPTY, LIVE or TOMB */
+} dictentry;
+
+typedef struct {
+    dictentry *tab;
+    size_t     cap;    /* a power of two */
+    size_t     len;    /* live entries */
+    size_t     tombs;  /* deleted slots awaiting reuse */
+} dict;
+
+dict    *dict_new(void);
+void     dict_free(dict *d, void (*free_val)(dictval));
+bool     dict_set(dict *d, const char *key, size_t klen, dictval v);
+bool     dict_get(const dict *d, const char *key, size_t klen, dictval *out);
+bool     dict_del(dict *d, const char *key, size_t klen, dictval *removed);
+size_t   dict_len(const dict *d);
+/* Iterate: start cursor at 0; returns true and fills key/klen/val while entries remain. */
+bool     dict_next(const dict *d, size_t *cursor, const char **key, size_t *klen, dictval *val);
+
+/* ---- objects held in the keyspace ---- */
+typedef enum { OBJ_STRING, OBJ_LIST, OBJ_HASH, OBJ_SET, OBJ_ZSET } objtype;
+
+/* a list node: a sized byte string, doubly linked */
+typedef struct litem {
+    struct litem *prev, *next;
+    size_t len;
+    char   buf[];   /* len bytes then a NUL */
+} litem;
+
+typedef struct {
+    litem *head, *tail;
+    size_t len;
+} list;
+
+typedef struct zset zset;   /* skip list + member->score dict; defined in db.c */
+
+typedef struct robj {
+    objtype type;
+    union {
+        struct { char *buf; size_t len; } str;   /* OBJ_STRING */
+        list *l;                                  /* OBJ_LIST   */
+        dict *h;                                  /* OBJ_HASH: field -> sized string (val.p) */
+        dict *set;                                /* OBJ_SET: member -> nullptr marker */
+        zset *zs;                                 /* OBJ_ZSET   */
+    };
+} robj;
+
+/* ---- the keyspace: keys to objects, with per-key expiry ---- */
+typedef struct {
+    dict *keys;      /* key -> robj* */
+    dict *expires;   /* key -> expire time in ms since the epoch (val.d), only for keys with a TTL */
+} db;
+
+db   *db_new(void);
+void  db_free(db *d);
+robj *db_lookup(db *d, const char *key, size_t klen);   /* nullptr if absent or expired (lazy) */
+void  db_set_obj(db *d, const char *key, size_t klen, robj *o);
+bool  db_delete(db *d, const char *key, size_t klen);
+void  db_set_expire(db *d, const char *key, size_t klen, long long at_ms);
+void  db_clear_expire(db *d, const char *key, size_t klen);     /* PERSIST: drop the TTL, keep the key */
+long long db_get_expire(db *d, const char *key, size_t klen);   /* -1 if none */
+int   db_active_expire(db *d, long long now_ms, int max_scan);   /* sweep some keys, return how many expired */
+long long now_ms(void);
+
+/* object constructors and the universal destructor */
+robj *obj_string(const char *s, size_t n);
+robj *obj_list(void);
+robj *obj_hash(void);
+robj *obj_set(void);
+robj *obj_zset(void);
+void  obj_free(robj *o);
+
+/* list helpers */
+litem *litem_new(const char *s, size_t n);
+void   list_push_head(list *l, litem *it);
+void   list_push_tail(list *l, litem *it);
+litem *list_pop_head(list *l);
+litem *list_pop_tail(list *l);
+
+/* ---- zset: a skip list ordered by (score, member) with a member->score dict ---- */
+#define SKIP_MAXLEVEL 16
+
+typedef struct skipnode {
+    char   *member;
+    size_t  mlen;
+    double  score;
+    struct skipnode *backward;
+    struct skipnode *level[];   /* forward pointers, one per level */
+} skipnode;
+
+typedef struct skiplist {
+    skipnode *head;      /* a sentinel with SKIP_MAXLEVEL forward pointers */
+    skipnode *tail;
+    size_t    len;
+    int       level;     /* the highest level in use */
+} skiplist;
+
+struct zset {
+    skiplist *sl;
+    dict     *bymember;   /* member -> score (val.d), so a score lookup is O(1) */
+};
+
+skiplist *skiplist_new(void);
+void      skiplist_free(skiplist *sl);
+/* insert (score, member); the caller guarantees the member is not already present */
+skipnode *skiplist_insert(skiplist *sl, double score, const char *member, size_t mlen);
+bool      skiplist_delete(skiplist *sl, double score, const char *member, size_t mlen);
+/* the 0-based rank of (score, member), or -1 if absent */
+long      skiplist_rank(const skiplist *sl, double score, const char *member, size_t mlen);
+/* the node at a 0-based rank, or nullptr */
+skipnode *skiplist_at(const skiplist *sl, long rank);
+
+/* ---- persistence ---- */
+bool db_save_snapshot(db *d, const char *path);   /* serialise the dataset to a file */
+bool db_load_snapshot(db *d, const char *path);   /* replace the dataset from a file; false if absent */
+
+/* ---- the append-only file ---- */
+typedef struct {
+    int   fd;        /* -1 when AOF is off */
+    char *path;
+} aof;
+
+bool aof_open(aof *a, const char *path);          /* open for append, create if missing */
+void aof_close(aof *a);
+bool aof_feed(aof *a, command *cmd);              /* append one write command in RESP */
+long aof_replay(db *d, const char *path, void (*apply)(db *, command *));   /* returns commands applied, -1 if absent */
+
+/* ---- clients and the event loop ---- */
+/* One connection: its fd, the bytes read but not yet parsed, the reply bytes not yet written, and
+ * the channels it has subscribed to. The loop owns these; a command reaches them through the hub. */
+typedef struct client {
+    int    fd;
+    buffer in;          /* received, awaiting a complete frame */
+    buffer out;         /* replies and pushed messages, awaiting the socket */
+    dict  *channels;    /* subscribed channel names (member -> marker); nullptr until SUBSCRIBE */
+    bool   want_write;  /* the loop arms EPOLLOUT when out has unsent bytes */
+    bool   closing;     /* set on error or QUIT; the loop drops it after flushing */
+} client;
+
+/* The registry of live connections, indexed by fd, so PUBLISH can reach every subscriber. */
+typedef struct hub {
+    client **by_fd;
+    int      cap;
+} hub;
+
+client *hub_get(hub *h, int fd);
+void    hub_put(hub *h, client *c);
+void    hub_remove(hub *h, int fd);
+
+/* ---- command dispatch ---- */
+/* Everything a command needs: the parsed command, the client it came from (for its reply buffer and
+ * subscriptions), the hub (for PUBLISH), the db, and the AOF hook. dirty rises on every change. */
+typedef struct {
+    command *cmd;
+    client  *self;      /* the connection that sent the command; reply goes to self->out */
+    hub     *hub;       /* all connections, for delivering published messages */
+    db      *d;
+    aof     *a;
+    long long *dirty;   /* changes since the last save, for SAVE heuristics and tests */
+    bool      is_write; /* set by a write command so the loop feeds the AOF */
+} client_ctx;
+
+void command_dispatch(client_ctx *c);
+bool command_is_write(const char *name, size_t n);   /* for AOF replay and feeding */
+const char *server_rdb_path(void);                    /* where SAVE writes; set by main */
+void        server_set_rdb_path(const char *p);
+
+#endif
+SRV_EOF
+  cat > /home/learner/lab/project-server/server/resp.c <<'SRV_EOF'
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include "server.h"
+
+/* ---- the growable byte buffer ---- */
+
+bool buf_reserve(buffer *b, size_t need) {
+    if (b->len + need <= b->cap) return true;
+    size_t ncap = b->cap ? b->cap : 64;
+    while (b->len + need > ncap) ncap *= 2;
+    char *nd = realloc(b->data, ncap);
+    if (!nd) return false;
+    b->data = nd;
+    b->cap = ncap;
+    return true;
+}
+
+bool buf_append(buffer *b, const char *p, size_t n) {
+    if (!buf_reserve(b, n)) return false;
+    memcpy(b->data + b->len, p, n);
+    b->len += n;
+    return true;
+}
+
+void buf_consume(buffer *b, size_t n) {
+    if (n >= b->len) { b->len = 0; return; }
+    memmove(b->data, b->data + n, b->len - n);
+    b->len -= n;
+}
+
+void buf_free(buffer *b) {
+    free(b->data);
+    b->data = nullptr;
+    b->len = b->cap = 0;
+}
+
+/* ---- parsing ----
+ * A real client sends an array of bulk strings: *3\r\n$3\r\nSET\r\n$1\r\nk\r\n$1\r\nv\r\n.
+ * The interactive redis-cli and tools like redis-benchmark also send inline commands
+ * (a bare line of space-separated words), so the parser accepts both. */
+
+/* parse a CRLF-terminated line of digits after a type byte; sets *val and the index past CRLF */
+[[maybe_unused]] static long parse_len(const char *buf, size_t len, size_t i, long *val) {
+    long n = 0;
+    bool neg = false, any = false;
+    if (i < len && buf[i] == '-') { neg = true; i++; }
+    while (i < len && buf[i] >= '0' && buf[i] <= '9') {
+        n = n * 10 + (buf[i] - '0');
+        any = true;
+        i++;
+    }
+    if (i + 1 >= len) return 0;            /* need the CRLF */
+    if (buf[i] != '\r' || buf[i + 1] != '\n') return -1;
+    if (!any) return -1;
+    *val = neg ? -n : n;
+    return (long)(i + 2);
+}
+
+[[maybe_unused]] static long parse_inline(const char *buf, size_t len, command *cmd) {
+    size_t eol = 0;
+    while (eol < len && buf[eol] != '\n') eol++;
+    if (eol == len) return 0;                        /* no newline yet */
+    size_t line = eol;
+    if (line > 0 && buf[line - 1] == '\r') line--;   /* drop a trailing CR */
+
+    /* split the line on runs of spaces */
+    int cap = 8, argc = 0;
+    char **argv = malloc((size_t)cap * sizeof *argv);
+    size_t *argl = malloc((size_t)cap * sizeof *argl);
+    if (!argv || !argl) { free(argv); free(argl); return -1; }
+    size_t i = 0;
+    while (i < line) {
+        while (i < line && buf[i] == ' ') i++;
+        if (i >= line) break;
+        size_t start = i;
+        while (i < line && buf[i] != ' ') i++;
+        size_t wlen = i - start;
+        if (argc == cap) {
+            cap *= 2;
+            char **na = realloc(argv, (size_t)cap * sizeof *argv);
+            size_t *nl = realloc(argl, (size_t)cap * sizeof *argl);
+            if (!na || !nl) { free(na ? na : argv); free(nl ? nl : argl); return -1; }
+            argv = na; argl = nl;
+        }
+        char *w = malloc(wlen + 1);
+        if (!w) return -1;
+        memcpy(w, buf + start, wlen);
+        w[wlen] = '\0';
+        argv[argc] = w;
+        argl[argc] = wlen;
+        argc++;
+    }
+    cmd->argv = argv;
+    cmd->argl = argl;
+    cmd->argc = argc;
+    return (long)(eol + 1);
+}
+
+long resp_parse(const char *buf, size_t len, command *cmd) {
+    cmd->argv = nullptr;
+    cmd->argl = nullptr;
+    cmd->argc = 0;
+    if (len == 0) return 0;
+    if (buf[0] != '*') return parse_inline(buf, len, cmd);
+
+    long argc = 0;
+    long i = parse_len(buf, len, 1, &argc);
+    if (i <= 0) return i;                 /* 0 incomplete, -1 malformed */
+    if (argc < 0) return -1;
+    if (argc == 0) { cmd->argc = 0; return i; }
+
+    char **argv = calloc((size_t)argc, sizeof *argv);
+    size_t *argl = calloc((size_t)argc, sizeof *argl);
+    if (!argv || !argl) { free(argv); free(argl); return -1; }
+
+    for (long a = 0; a < argc; a++) {
+        if ((size_t)i >= len || buf[i] != '$') { goto incomplete_or_bad; }
+        long blen = 0;
+        long j = parse_len(buf, len, (size_t)i + 1, &blen);
+        if (j == 0) goto incomplete;
+        if (j < 0 || blen < 0) goto bad;
+        if ((size_t)j + (size_t)blen + 2 > len) goto incomplete;   /* body + CRLF */
+        if (buf[j + blen] != '\r' || buf[j + blen + 1] != '\n') goto bad;
+        char *w = malloc((size_t)blen + 1);
+        if (!w) goto bad;
+        memcpy(w, buf + j, (size_t)blen);
+        w[blen] = '\0';
+        argv[a] = w;
+        argl[a] = (size_t)blen;
+        i = j + blen + 2;
+    }
+    cmd->argv = argv;
+    cmd->argl = argl;
+    cmd->argc = (int)argc;
+    return i;
+
+incomplete_or_bad:
+    if ((size_t)i >= len) goto incomplete;
+    goto bad;
+incomplete:
+    for (long a = 0; a < argc; a++) free(argv[a]);
+    free(argv); free(argl);
+    return 0;
+bad:
+    for (long a = 0; a < argc; a++) free(argv[a]);
+    free(argv); free(argl);
+    return -1;
+}
+
+void command_free(command *cmd) {
+    if (!cmd->argv) { free(cmd->argl); cmd->argl = nullptr; cmd->argc = 0; return; }
+    for (int a = 0; a < cmd->argc; a++) free(cmd->argv[a]);
+    free(cmd->argv);
+    free(cmd->argl);
+    cmd->argv = nullptr;
+    cmd->argl = nullptr;
+    cmd->argc = 0;
+}
+
+/* ---- reply writers ---- */
+
+void reply_simple(buffer *b, const char *s) {
+    buf_append(b, "+", 1);
+    buf_append(b, s, strlen(s));
+    buf_append(b, "\r\n", 2);
+}
+
+void reply_error(buffer *b, const char *s) {
+    buf_append(b, "-", 1);
+    buf_append(b, s, strlen(s));
+    buf_append(b, "\r\n", 2);
+}
+
+void reply_int(buffer *b, long long v) {
+    char tmp[32];
+    int n = snprintf(tmp, sizeof tmp, ":%lld\r\n", v);
+    buf_append(b, tmp, (size_t)n);
+}
+
+void reply_bulk(buffer *b, const char *s, size_t n) {
+    char hdr[32];
+    int h = snprintf(hdr, sizeof hdr, "$%zu\r\n", n);
+    buf_append(b, hdr, (size_t)h);
+    buf_append(b, s, n);
+    buf_append(b, "\r\n", 2);
+}
+
+void reply_nil(buffer *b) {
+    buf_append(b, "$-1\r\n", 5);
+}
+
+void reply_array(buffer *b, long n) {
+    char hdr[32];
+    int h = snprintf(hdr, sizeof hdr, "*%ld\r\n", n);
+    buf_append(b, hdr, (size_t)h);
+}
+SRV_EOF
+  cat > /home/learner/lab/project-server/server/db.c <<'SRV_EOF'
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include <time.h>
+#include "server.h"
+
+/* db.c: the dict (open addressing), the objects a key can hold, the keyspace with lazy and active
+ * expiry, and persistence (a forked snapshot's file format and the append-only file). */
+
+enum { SLOT_EMPTY = 0, SLOT_LIVE = 1, SLOT_TOMB = 2 };
+
+static size_t fnv1a(const char *s, size_t n) {
+    size_t h = 1469598103934665603u;
+    for (size_t i = 0; i < n; i++) {
+        h ^= (unsigned char)s[i];
+        h *= 1099511628211u;
+    }
+    return h;
+}
+
+dict *dict_new(void) {
+    dict *d = malloc(sizeof *d);
+    if (!d) return nullptr;
+    d->cap = 8;
+    d->len = 0;
+    d->tombs = 0;
+    d->tab = calloc(d->cap, sizeof *d->tab);
+    if (!d->tab) { free(d); return nullptr; }
+    return d;
+}
+
+static bool key_eq(const dictentry *e, const char *key, size_t klen) {
+    return e->klen == klen && memcmp(e->key, key, klen) == 0;
+}
+
+/* find the slot for key: the live slot holding it, or the first slot to insert into */
+static dictentry *dict_slot(const dict *d, const char *key, size_t klen, bool for_insert) {
+    size_t mask = d->cap - 1;
+    size_t i = fnv1a(key, klen) & mask;
+    dictentry *first_tomb = nullptr;
+    for (size_t probes = 0; probes < d->cap; probes++) {
+        dictentry *e = &d->tab[i];
+        if (e->state == SLOT_EMPTY) return (for_insert && first_tomb) ? first_tomb : e;
+        if (e->state == SLOT_TOMB) { if (for_insert && !first_tomb) first_tomb = e; }
+        else if (key_eq(e, key, klen)) return e;
+        i = (i + 1) & mask;
+    }
+    return first_tomb;   /* table full of tombs: reuse one */
+}
+
+static bool dict_grow(dict *d) {
+    size_t ncap = d->cap * 2;
+    dictentry *nt = calloc(ncap, sizeof *nt);
+    if (!nt) return false;
+    dict nd = { .tab = nt, .cap = ncap, .len = 0, .tombs = 0 };
+    for (size_t i = 0; i < d->cap; i++) {
+        dictentry *e = &d->tab[i];
+        if (e->state != SLOT_LIVE) continue;
+        dictentry *s = dict_slot(&nd, e->key, e->klen, true);
+        *s = *e;
+        s->state = SLOT_LIVE;
+        nd.len++;
+    }
+    free(d->tab);
+    d->tab = nt;
+    d->cap = ncap;
+    d->tombs = 0;
+    return true;
+}
+
+bool dict_set(dict *d, const char *key, size_t klen, dictval v) {
+    if ((d->len + d->tombs + 1) * 10 >= d->cap * 7 && !dict_grow(d)) return false;
+    dictentry *e = dict_slot(d, key, klen, true);
+    if (!e) return false;
+    if (e->state == SLOT_LIVE) { e->val = v; return true; }   /* update */
+    char *k = malloc(klen + 1);
+    if (!k) return false;
+    memcpy(k, key, klen);
+    k[klen] = '\0';
+    if (e->state == SLOT_TOMB) d->tombs--;
+    e->key = k;
+    e->klen = klen;
+    e->val = v;
+    e->state = SLOT_LIVE;
+    d->len++;
+    return true;
+}
+
+bool dict_get(const dict *d, const char *key, size_t klen, dictval *out) {
+    dictentry *e = dict_slot(d, key, klen, false);
+    if (!e || e->state != SLOT_LIVE) return false;
+    if (out) *out = e->val;
+    return true;
+}
+
+bool dict_del(dict *d, const char *key, size_t klen, dictval *removed) {
+    dictentry *e = dict_slot(d, key, klen, false);
+    if (!e || e->state != SLOT_LIVE) return false;
+    if (removed) *removed = e->val;
+    free(e->key);
+    e->key = nullptr;
+    e->state = SLOT_TOMB;
+    d->len--;
+    d->tombs++;
+    return true;
+}
+
+size_t dict_len(const dict *d) { return d->len; }
+
+bool dict_next(const dict *d, size_t *cursor, const char **key, size_t *klen, dictval *val) {
+    for (size_t i = *cursor; i < d->cap; i++) {
+        dictentry *e = &d->tab[i];
+        if (e->state == SLOT_LIVE) {
+            if (key) *key = e->key;
+            if (klen) *klen = e->klen;
+            if (val) *val = e->val;
+            *cursor = i + 1;
+            return true;
+        }
+    }
+    *cursor = d->cap;
+    return false;
+}
+
+void dict_free(dict *d, void (*free_val)(dictval)) {
+    if (!d) return;
+    for (size_t i = 0; i < d->cap; i++) {
+        dictentry *e = &d->tab[i];
+        if (e->state == SLOT_LIVE) {
+            free(e->key);
+            if (free_val) free_val(e->val);
+        }
+    }
+    free(d->tab);
+    free(d);
+}
+
+/* ---- objects ---- */
+
+robj *obj_string(const char *s, size_t n) {
+    robj *o = malloc(sizeof *o);
+    if (!o) return nullptr;
+    o->type = OBJ_STRING;
+    o->str.buf = malloc(n + 1);
+    if (!o->str.buf) { free(o); return nullptr; }
+    memcpy(o->str.buf, s, n);
+    o->str.buf[n] = '\0';
+    o->str.len = n;
+    return o;
+}
+
+robj *obj_list(void) {
+    robj *o = malloc(sizeof *o);
+    if (!o) return nullptr;
+    o->type = OBJ_LIST;
+    o->l = calloc(1, sizeof *o->l);
+    if (!o->l) { free(o); return nullptr; }
+    return o;
+}
+
+robj *obj_hash(void) {
+    robj *o = malloc(sizeof *o);
+    if (!o) return nullptr;
+    o->type = OBJ_HASH;
+    o->h = dict_new();
+    if (!o->h) { free(o); return nullptr; }
+    return o;
+}
+
+robj *obj_set(void) {
+    robj *o = malloc(sizeof *o);
+    if (!o) return nullptr;
+    o->type = OBJ_SET;
+    o->set = dict_new();
+    if (!o->set) { free(o); return nullptr; }
+    return o;
+}
+
+robj *obj_zset(void) {
+    robj *o = malloc(sizeof *o);
+    if (!o) return nullptr;
+    o->type = OBJ_ZSET;
+    o->zs = malloc(sizeof *o->zs);
+    if (!o->zs) { free(o); return nullptr; }
+    o->zs->sl = skiplist_new();
+    o->zs->bymember = dict_new();
+    if (!o->zs->sl || !o->zs->bymember) {
+        if (o->zs->sl) skiplist_free(o->zs->sl);
+        if (o->zs->bymember) dict_free(o->zs->bymember, nullptr);
+        free(o->zs); free(o);
+        return nullptr;
+    }
+    return o;
+}
+
+static void free_strptr(dictval v) { free(v.p); }
+
+void obj_free(robj *o) {
+    if (!o) return;
+    switch (o->type) {
+    case OBJ_STRING:
+        free(o->str.buf);
+        break;
+    case OBJ_LIST: {
+        litem *it = o->l->head;
+        while (it) { litem *n = it->next; free(it); it = n; }
+        free(o->l);
+        break;
+    }
+    case OBJ_HASH:
+        dict_free(o->h, free_strptr);   /* each field's value is a malloc'd sized string */
+        break;
+    case OBJ_SET:
+        dict_free(o->set, nullptr);     /* members are the keys; no separate value to free */
+        break;
+    case OBJ_ZSET:
+        skiplist_free(o->zs->sl);
+        dict_free(o->zs->bymember, nullptr);
+        free(o->zs);
+        break;
+    }
+    free(o);
+}
+
+/* ---- list helpers ---- */
+
+litem *litem_new(const char *s, size_t n) {
+    litem *it = malloc(sizeof *it + n + 1);
+    if (!it) return nullptr;
+    it->prev = it->next = nullptr;
+    it->len = n;
+    memcpy(it->buf, s, n);
+    it->buf[n] = '\0';
+    return it;
+}
+
+void list_push_head(list *l, litem *it) {
+    it->prev = nullptr;
+    it->next = l->head;
+    if (l->head) l->head->prev = it; else l->tail = it;
+    l->head = it;
+    l->len++;
+}
+
+void list_push_tail(list *l, litem *it) {
+    it->next = nullptr;
+    it->prev = l->tail;
+    if (l->tail) l->tail->next = it; else l->head = it;
+    l->tail = it;
+    l->len++;
+}
+
+litem *list_pop_head(list *l) {
+    litem *it = l->head;
+    if (!it) return nullptr;
+    l->head = it->next;
+    if (l->head) l->head->prev = nullptr; else l->tail = nullptr;
+    l->len--;
+    return it;
+}
+
+litem *list_pop_tail(list *l) {
+    litem *it = l->tail;
+    if (!it) return nullptr;
+    l->tail = it->prev;
+    if (l->tail) l->tail->next = nullptr; else l->head = nullptr;
+    l->len--;
+    return it;
+}
+
+/* ---- the keyspace ---- */
+
+long long now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+db *db_new(void) {
+    db *d = malloc(sizeof *d);
+    if (!d) return nullptr;
+    d->keys = dict_new();
+    d->expires = dict_new();
+    if (!d->keys || !d->expires) {
+        if (d->keys) dict_free(d->keys, nullptr);
+        if (d->expires) dict_free(d->expires, nullptr);
+        free(d);
+        return nullptr;
+    }
+    return d;
+}
+
+static void free_robj(dictval v) { obj_free(v.p); }
+
+void db_free(db *d) {
+    if (!d) return;
+    dict_free(d->keys, free_robj);
+    dict_free(d->expires, nullptr);
+    free(d);
+}
+
+/* drop a key and any expire entry; frees the object */
+bool db_delete(db *d, const char *key, size_t klen) {
+    dictval removed;
+    if (!dict_del(d->keys, key, klen, &removed)) return false;
+    obj_free(removed.p);
+    dict_del(d->expires, key, klen, nullptr);
+    return true;
+}
+
+robj *db_lookup(db *d, const char *key, size_t klen) {
+    dictval ev;
+    if (dict_get(d->expires, key, klen, &ev)) {
+        if (now_ms() >= (long long)ev.d) {   /* lazy expiry: gone the moment it is touched */
+            db_delete(d, key, klen);
+            return nullptr;
+        }
+    }
+    dictval v;
+    if (!dict_get(d->keys, key, klen, &v)) return nullptr;
+    return v.p;
+}
+
+void db_set_obj(db *d, const char *key, size_t klen, robj *o) {
+    dictval old;
+    if (dict_get(d->keys, key, klen, &old)) obj_free(old.p);   /* overwrite frees the old object */
+    dict_del(d->expires, key, klen, nullptr);                  /* SET clears any TTL */
+    dict_set(d->keys, key, klen, (dictval){ .p = o });
+}
+
+void db_set_expire(db *d, const char *key, size_t klen, long long at_ms) {
+    dict_set(d->expires, key, klen, (dictval){ .d = (double)at_ms });
+}
+
+void db_clear_expire(db *d, const char *key, size_t klen) {
+    dict_del(d->expires, key, klen, nullptr);
+}
+
+long long db_get_expire(db *d, const char *key, size_t klen) {
+    dictval ev;
+    if (dict_get(d->expires, key, klen, &ev)) return (long long)ev.d;
+    return -1;
+}
+
+/* active expiry: walk a bounded slice of the expires table and drop what is due */
+int db_active_expire(db *d, long long now, int max_scan) {
+    size_t cursor = 0;
+    const char *key;
+    size_t klen;
+    dictval ev;
+    int expired = 0, scanned = 0;
+    /* collect due keys first, since deleting mutates the table we iterate */
+    char   *due[256];
+    size_t  duel[256];
+    int     ndue = 0;
+    while (scanned < max_scan && ndue < 256 &&
+           dict_next(d->expires, &cursor, &key, &klen, &ev)) {
+        scanned++;
+        if (now >= (long long)ev.d) {
+            char *copy = malloc(klen);
+            if (!copy) break;
+            memcpy(copy, key, klen);
+            due[ndue] = copy;
+            duel[ndue] = klen;
+            ndue++;
+        }
+    }
+    for (int i = 0; i < ndue; i++) {
+        if (db_delete(d, due[i], duel[i])) expired++;
+        free(due[i]);
+    }
+    return expired;
+}
+
+/* ---- snapshot persistence (built in the persistence lesson) ---- */
+
+bool db_save_snapshot(db *d, const char *path) {
+    (void)d; (void)path;
+    return false;   /* not built yet */
+}
+
+bool db_load_snapshot(db *d, const char *path) {
+    (void)d; (void)path;
+    return false;   /* not built yet */
+}
+SRV_EOF
+  cat > /home/learner/lab/project-server/server/skiplist.c <<'SRV_EOF'
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include "server.h"
+
+/* skiplist.c: a stub. The sorted-sets lesson builds the real skip list here. Until then these
+ * do nothing, which is fine: no command reaches them yet. */
+
+skiplist *skiplist_new(void) { return nullptr; }
+void      skiplist_free(skiplist *sl) { (void)sl; }
+skipnode *skiplist_insert(skiplist *sl, double score, const char *member, size_t mlen) {
+    (void)sl; (void)score; (void)member; (void)mlen; return nullptr;
+}
+bool skiplist_delete(skiplist *sl, double score, const char *member, size_t mlen) {
+    (void)sl; (void)score; (void)member; (void)mlen; return false;
+}
+long skiplist_rank(const skiplist *sl, double score, const char *member, size_t mlen) {
+    (void)sl; (void)score; (void)member; (void)mlen; return -1;
+}
+skipnode *skiplist_at(const skiplist *sl, long rank) { (void)sl; (void)rank; return nullptr; }
+SRV_EOF
+  cat > /home/learner/lab/project-server/server/commands.c <<'SRV_EOF'
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include <strings.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "server.h"
+
+/* commands.c: the command table and every command's behaviour. A handler reads the parsed command
+ * from the context, works on the keyspace, and writes a RESP reply into the sending client's output
+ * buffer. One table maps a name to a handler, its arity, and whether it is a write (so the loop can
+ * feed the AOF). This is where GET, LPUSH, ZADD and the rest actually live. */
+
+#define OUT(c) (&(c)->self->out)
+
+/* where SAVE and BGSAVE write; set by main from the --rdb argument. Kept here, in the library, so
+ * the unit tests link commands.c without needing main.c. */
+static const char *g_rdb_path = nullptr;
+const char *server_rdb_path(void) { return g_rdb_path; }
+void server_set_rdb_path(const char *p) { g_rdb_path = p; }
+
+[[maybe_unused]] static bool eqi(const char *a, size_t al, const char *b) {
+    return al == strlen(b) && strncasecmp(a, b, al) == 0;
+}
+
+[[maybe_unused]] static bool arg_is(client_ctx *c, int i, const char *name) {
+    return eqi(c->cmd->argv[i], c->cmd->argl[i], name);
+}
+
+[[maybe_unused]] static void wrongargs(client_ctx *c, const char *name) {
+    char msg[128];
+    snprintf(msg, sizeof msg, "ERR wrong number of arguments for '%s' command", name);
+    reply_error(OUT(c), msg);
+}
+
+/* ---- connection ---- */
+
+[[maybe_unused]] static void cmd_ping(client_ctx *c) {
+    if (c->cmd->argc == 1) reply_simple(OUT(c), "PONG");
+    else reply_bulk(OUT(c), c->cmd->argv[1], c->cmd->argl[1]);
+}
+
+[[maybe_unused]] static void cmd_echo(client_ctx *c) {
+    if (c->cmd->argc != 2) { wrongargs(c, "echo"); return; }
+    reply_bulk(OUT(c), c->cmd->argv[1], c->cmd->argl[1]);
+}
+
+[[maybe_unused]] static void cmd_quit(client_ctx *c) {
+    reply_simple(OUT(c), "OK");
+    c->self->closing = true;
+}
+
+/* ---- strings and expiry ---- */
+
+static robj *typed(client_ctx *c, objtype type) {   /* lookup with a type check; writes an error if wrong */
+    robj *o = db_lookup(c->d, c->cmd->argv[1], c->cmd->argl[1]);
+    if (o && o->type != type) {
+        reply_error(OUT(c), "WRONGTYPE Operation against a key holding the wrong kind of value");
+        return (robj *)-1;   /* sentinel: a type error was already answered */
+    }
+    return o;
+}
+
+[[maybe_unused]] static void cmd_set(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_get(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* set and read several keys in one round trip: the benchmarking lesson's motivation */
+[[maybe_unused]] static void cmd_mset(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_mget(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_del(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_exists(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_incrby(client_ctx *c, long long by) {
+    robj *o = typed(c, OBJ_STRING);
+    if (o == (robj *)-1) return;
+    long long v = 0;
+    if (o) {
+        char *end;
+        v = strtoll(o->str.buf, &end, 10);
+        if (*end != '\0' || o->str.len == 0) {
+            reply_error(OUT(c), "ERR value is not an integer or out of range");
+            return;
+        }
+    }
+    v += by;
+    char tmp[32];
+    int n = snprintf(tmp, sizeof tmp, "%lld", v);
+    long long keep = db_get_expire(c->d, c->cmd->argv[1], c->cmd->argl[1]);
+    db_set_obj(c->d, c->cmd->argv[1], c->cmd->argl[1], obj_string(tmp, (size_t)n));
+    if (keep >= 0) db_set_expire(c->d, c->cmd->argv[1], c->cmd->argl[1], keep);
+    (*c->dirty)++;
+    c->is_write = true;
+    reply_int(OUT(c), v);
+}
+
+[[maybe_unused]] static void cmd_incr(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_decr(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_expire(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_persist(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_ttl(client_ctx *c, bool ms) {
+    if (c->cmd->argc != 2) { wrongargs(c, ms ? "pttl" : "ttl"); return; }
+    if (!db_lookup(c->d, c->cmd->argv[1], c->cmd->argl[1])) { reply_int(OUT(c), -2); return; }
+    long long ex = db_get_expire(c->d, c->cmd->argv[1], c->cmd->argl[1]);
+    if (ex < 0) { reply_int(OUT(c), -1); return; }
+    long long left = ex - now_ms();
+    if (left < 0) left = 0;
+    reply_int(OUT(c), ms ? left : (left + 999) / 1000);
+}
+
+static void cmd_ttl_s(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+static void cmd_pttl(client_ctx *c)  {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- lists ---- */
+
+[[maybe_unused]] static void cmd_push(client_ctx *c, bool head) {
+    if (c->cmd->argc < 3) { wrongargs(c, head ? "lpush" : "rpush"); return; }
+    robj *o = typed(c, OBJ_LIST);
+    if (o == (robj *)-1) return;
+    if (!o) { o = obj_list(); db_set_obj(c->d, c->cmd->argv[1], c->cmd->argl[1], o); }
+    for (int i = 2; i < c->cmd->argc; i++) {
+        litem *it = litem_new(c->cmd->argv[i], c->cmd->argl[i]);
+        if (head) list_push_head(o->l, it); else list_push_tail(o->l, it);
+    }
+    (*c->dirty)++;
+    c->is_write = true;
+    reply_int(OUT(c), (long long)o->l->len);
+}
+
+static void cmd_lpush(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+static void cmd_rpush(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_llen(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_pop(client_ctx *c, bool head) {
+    if (c->cmd->argc != 2) { wrongargs(c, head ? "lpop" : "rpop"); return; }
+    robj *o = typed(c, OBJ_LIST);
+    if (o == (robj *)-1) return;
+    if (!o || o->l->len == 0) { reply_nil(OUT(c)); return; }
+    litem *it = head ? list_pop_head(o->l) : list_pop_tail(o->l);
+    reply_bulk(OUT(c), it->buf, it->len);
+    free(it);
+    if (o->l->len == 0) db_delete(c->d, c->cmd->argv[1], c->cmd->argl[1]);   /* empty key disappears */
+    (*c->dirty)++;
+    c->is_write = true;
+}
+
+static void cmd_lpop(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+static void cmd_rpop(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_lrange(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- hashes ---- */
+
+[[maybe_unused]] static void cmd_hset(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_hget(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_hdel(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_hlen(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_hgetall(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- sets ---- */
+
+[[maybe_unused]] static void cmd_sadd(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_srem(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_sismember(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_scard(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_smembers(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- sorted sets ---- */
+
+[[maybe_unused]] static void zset_fmt_score(buffer *b, double score) {
+    char tmp[64];
+    int n;
+    if (score == (long long)score) n = snprintf(tmp, sizeof tmp, "%lld", (long long)score);
+    else n = snprintf(tmp, sizeof tmp, "%.17g", score);
+    reply_bulk(b, tmp, (size_t)n);
+}
+
+[[maybe_unused]] static void cmd_zadd(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zcard(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zscore(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zrank(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zrem(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zrange(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- pub/sub ---- */
+
+[[maybe_unused]] static void cmd_subscribe(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_unsubscribe(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_publish(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- keyspace admin and persistence ---- */
+
+[[maybe_unused]] static void cmd_dbsize(client_ctx *c) {
+    reply_int(OUT(c), (long long)dict_len(c->d->keys));
+}
+
+[[maybe_unused]] static void cmd_flushall(client_ctx *c) {
+    size_t cur = 0; const char *k; size_t kl;
+    char *names[4096]; size_t nl[4096]; int n = 0;
+    while (n < 4096 && dict_next(c->d->keys, &cur, &k, &kl, nullptr)) {
+        names[n] = malloc(kl); memcpy(names[n], k, kl); nl[n] = kl; n++;
+    }
+    for (int i = 0; i < n; i++) { db_delete(c->d, names[i], nl[i]); free(names[i]); }
+    (*c->dirty)++;
+    c->is_write = true;
+    reply_simple(OUT(c), "OK");
+}
+
+[[maybe_unused]] static void cmd_save(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_bgsave(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+static void cmd_config(client_ctx *c) {   /* a stub so redis-cli/redis-benchmark probes do not fail */
+    reply_array(OUT(c), 0);
+}
+
+[[maybe_unused]] static void cmd_command(client_ctx *c) {
+    reply_array(OUT(c), 0);
+}
+
+/* ---- the table ---- */
+
+typedef void (*handler)(client_ctx *);
+typedef struct { const char *name; handler fn; bool write; } entry;
+
+static const entry table[] = {
+    { "ping", cmd_ping, false }, { "echo", cmd_echo, false }, { "quit", cmd_quit, false },
+    { "set", cmd_set, true }, { "get", cmd_get, false }, { "del", cmd_del, true },
+    { "mset", cmd_mset, true }, { "mget", cmd_mget, false },
+    { "exists", cmd_exists, false }, { "incr", cmd_incr, true }, { "decr", cmd_decr, true },
+    { "expire", cmd_expire, true }, { "persist", cmd_persist, true },
+    { "ttl", cmd_ttl_s, false }, { "pttl", cmd_pttl, false },
+    { "lpush", cmd_lpush, true }, { "rpush", cmd_rpush, true },
+    { "lpop", cmd_lpop, true }, { "rpop", cmd_rpop, true },
+    { "llen", cmd_llen, false }, { "lrange", cmd_lrange, false },
+    { "hset", cmd_hset, true }, { "hget", cmd_hget, false }, { "hdel", cmd_hdel, true },
+    { "hlen", cmd_hlen, false }, { "hgetall", cmd_hgetall, false },
+    { "sadd", cmd_sadd, true }, { "srem", cmd_srem, true }, { "sismember", cmd_sismember, false },
+    { "scard", cmd_scard, false }, { "smembers", cmd_smembers, false },
+    { "zadd", cmd_zadd, true }, { "zcard", cmd_zcard, false }, { "zscore", cmd_zscore, false },
+    { "zrank", cmd_zrank, false }, { "zrem", cmd_zrem, true }, { "zrange", cmd_zrange, false },
+    { "subscribe", cmd_subscribe, false }, { "unsubscribe", cmd_unsubscribe, false },
+    { "publish", cmd_publish, false },
+    { "dbsize", cmd_dbsize, false }, { "flushall", cmd_flushall, true },
+    { "save", cmd_save, false }, { "bgsave", cmd_bgsave, false },
+    { "config", cmd_config, false }, { "command", cmd_command, false },
+};
+
+bool command_is_write(const char *name, size_t n) {
+    for (size_t i = 0; i < sizeof table / sizeof *table; i++)
+        if (eqi(name, n, table[i].name)) return table[i].write;
+    return false;
+}
+
+void command_dispatch(client_ctx *c) {
+    c->is_write = false;
+    if (c->cmd->argc == 0) return;
+    const char *name = c->cmd->argv[0];
+    size_t nlen = c->cmd->argl[0];
+    for (size_t i = 0; i < sizeof table / sizeof *table; i++) {
+        if (eqi(name, nlen, table[i].name)) { table[i].fn(c); return; }
+    }
+    char msg[160];
+    snprintf(msg, sizeof msg, "ERR unknown command '%.*s'", (int)nlen, name);
+    reply_error(OUT(c), msg);
+}
+SRV_EOF
+  cat > /home/learner/lab/project-server/server/main.c <<'SRV_EOF'
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <errno.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/epoll.h>
+#include "server.h"
+
+/* main.c: the event loop. One thread, one epoll instance, every socket nonblocking. A client's
+ * bytes are buffered until a whole RESP frame is present, each frame is dispatched, and the reply
+ * is buffered back and written when the socket is ready. This is the reactor the data types and
+ * the commands hang off; it is the only file the unit tests do not link. */
+
+static hub  g_hub;
+static db  *g_db;
+static long long g_dirty = 0;
+
+client *hub_get(hub *h, int fd) {
+    return (fd >= 0 && fd < h->cap) ? h->by_fd[fd] : nullptr;
+}
+
+void hub_put(hub *h, client *c) {
+    if (c->fd >= h->cap) {
+        int ncap = h->cap ? h->cap : 16;
+        while (c->fd >= ncap) ncap *= 2;
+        client **nb = realloc(h->by_fd, (size_t)ncap * sizeof *nb);
+        for (int i = h->cap; i < ncap; i++) nb[i] = nullptr;
+        h->by_fd = nb;
+        h->cap = ncap;
+    }
+    h->by_fd[c->fd] = c;
+}
+
+void hub_remove(hub *h, int fd) {
+    if (fd >= 0 && fd < h->cap) h->by_fd[fd] = nullptr;
+}
+
+static void set_nonblock(int fd) {
+    int fl = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+}
+
+static int listen_on(int port) {
+    int lfd = socket(AF_INET, SOCK_STREAM, 0);
+    if (lfd < 0) return -1;
+    int yes = 1;
+    setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);   /* rebind without TIME_WAIT waits */
+    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons((uint16_t)port) };
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (bind(lfd, (struct sockaddr *)&addr, sizeof addr) < 0) { close(lfd); return -1; }
+    if (listen(lfd, 128) < 0) { close(lfd); return -1; }
+    set_nonblock(lfd);
+    return lfd;
+}
+
+static void client_close(int epfd, client *c) {
+    epoll_ctl(epfd, EPOLL_CTL_DEL, c->fd, nullptr);
+    close(c->fd);
+    hub_remove(&g_hub, c->fd);
+    buf_free(&c->in);
+    buf_free(&c->out);
+    if (c->channels) dict_free(c->channels, nullptr);
+    free(c);
+}
+
+/* arm or disarm EPOLLOUT depending on whether the client has bytes to send */
+static void update_events(int epfd, client *c) {
+    struct epoll_event ev = { .data.fd = c->fd };
+    ev.events = EPOLLIN | (c->out.len ? EPOLLOUT : 0);
+    epoll_ctl(epfd, EPOLL_CTL_MOD, c->fd, &ev);
+}
+
+
+/* parse and run every complete frame now buffered on the client */
+static void process_input(client *c) {
+    size_t off = 0;
+    while (off < c->in.len) {
+        command cmd;
+        long used = resp_parse(c->in.data + off, c->in.len - off, &cmd);
+        if (used == 0) break;                 /* a partial frame: wait for more bytes */
+        if (used < 0) { c->closing = true; command_free(&cmd); break; }
+        if (cmd.argc > 0) {
+            client_ctx ctx = { .cmd = &cmd, .self = c, .hub = &g_hub,
+                               .d = g_db, .dirty = &g_dirty };
+            command_dispatch(&ctx);
+        }
+        command_free(&cmd);
+        off += (size_t)used;
+    }
+    buf_consume(&c->in, off);
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) { fprintf(stderr, "usage: %s PORT \n", argv[0]); return 1; }
+    int port = atoi(argv[1]);
+    
+    signal(SIGPIPE, SIG_IGN);   /* a write to a hung-up client returns EPIPE, never a signal */
+    signal(SIGCHLD, SIG_IGN);   /* a finished BGSAVE child is reaped automatically, no zombie */
+
+    g_db = db_new();
+
+    int lfd = listen_on(port);
+    if (lfd < 0) { fprintf(stderr, "cannot listen on %d: %s\n", port, strerror(errno)); return 1; }
+
+    int epfd = epoll_create1(0);
+    struct epoll_event ev = { .events = EPOLLIN, .data.fd = lfd };
+    epoll_ctl(epfd, EPOLL_CTL_ADD, lfd, &ev);
+
+    printf("listening on 127.0.0.1:%d\n", port);
+    fflush(stdout);
+
+    struct epoll_event events[64];
+    long long last_sweep = now_ms();
+    for (;;) {
+        int n = epoll_wait(epfd, events, 64, 100);
+        if (n < 0 && errno == EINTR) continue;
+        for (int i = 0; i < n; i++) {
+            int fd = events[i].data.fd;
+            if (fd == lfd) {
+                for (;;) {
+                    int cfd = accept(lfd, nullptr, nullptr);
+                    if (cfd < 0) break;                 /* EAGAIN: no more pending connections */
+                    set_nonblock(cfd);
+                    client *c = calloc(1, sizeof *c);
+                    c->fd = cfd;
+                    hub_put(&g_hub, c);
+                    struct epoll_event cev = { .events = EPOLLIN, .data.fd = cfd };
+                    epoll_ctl(epfd, EPOLL_CTL_ADD, cfd, &cev);
+                }
+                continue;
+            }
+            client *c = hub_get(&g_hub, fd);
+            if (!c) continue;
+            if (events[i].events & (EPOLLHUP | EPOLLERR)) { client_close(epfd, c); continue; }
+            if (events[i].events & EPOLLIN) {
+                char tmp[16384];
+                bool closed = false;
+                for (;;) {
+                    ssize_t r = read(fd, tmp, sizeof tmp);
+                    if (r > 0) buf_append(&c->in, tmp, (size_t)r);
+                    else if (r == 0) { closed = true; break; }
+                    else break;                         /* EAGAIN: drained for now */
+                }
+                process_input(c);
+                if (closed) { client_close(epfd, c); continue; }
+            }
+            if (events[i].events & EPOLLOUT) {
+                while (c->out.len) {
+                    ssize_t w = write(fd, c->out.data, c->out.len);
+                    if (w > 0) buf_consume(&c->out, (size_t)w);
+                    else break;
+                }
+            }
+            if (c->closing && c->out.len == 0) { client_close(epfd, c); continue; }
+            update_events(epfd, c);
+        }
+
+        /* flush clients that a PUBLISH wrote to, and clients still mid-reply */
+        for (int fd = 0; fd < g_hub.cap; fd++) {
+            client *c = g_hub.by_fd[fd];
+            if (!c) continue;
+            if (c->want_write) {
+                while (c->out.len) {
+                    ssize_t w = write(fd, c->out.data, c->out.len);
+                    if (w > 0) buf_consume(&c->out, (size_t)w);
+                    else break;
+                }
+                c->want_write = false;
+                update_events(epfd, c);
+            }
+        }
+
+        long long t = now_ms();
+        if (t - last_sweep >= 100) {                    /* active expiry, a bounded slice each tick */
+            db_active_expire(g_db, t, 20);
+            last_sweep = t;
+        }
+    }
+}
+SRV_EOF
+}
+
+solve_strings_and_expiry() {
+  mkdir -p /home/learner/lab/project-server/server
+  cat > /home/learner/lab/project-server/server/commands.c <<'SRV_EOF'
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include <strings.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "server.h"
+
+/* commands.c: the command table and every command's behaviour. A handler reads the parsed command
+ * from the context, works on the keyspace, and writes a RESP reply into the sending client's output
+ * buffer. One table maps a name to a handler, its arity, and whether it is a write (so the loop can
+ * feed the AOF). This is where GET, LPUSH, ZADD and the rest actually live. */
+
+#define OUT(c) (&(c)->self->out)
+
+/* where SAVE and BGSAVE write; set by main from the --rdb argument. Kept here, in the library, so
+ * the unit tests link commands.c without needing main.c. */
+static const char *g_rdb_path = nullptr;
+const char *server_rdb_path(void) { return g_rdb_path; }
+void server_set_rdb_path(const char *p) { g_rdb_path = p; }
+
+[[maybe_unused]] static bool eqi(const char *a, size_t al, const char *b) {
+    return al == strlen(b) && strncasecmp(a, b, al) == 0;
+}
+
+[[maybe_unused]] static bool arg_is(client_ctx *c, int i, const char *name) {
+    return eqi(c->cmd->argv[i], c->cmd->argl[i], name);
+}
+
+[[maybe_unused]] static void wrongargs(client_ctx *c, const char *name) {
+    char msg[128];
+    snprintf(msg, sizeof msg, "ERR wrong number of arguments for '%s' command", name);
+    reply_error(OUT(c), msg);
+}
+
+/* ---- connection ---- */
+
+[[maybe_unused]] static void cmd_ping(client_ctx *c) {
+    if (c->cmd->argc == 1) reply_simple(OUT(c), "PONG");
+    else reply_bulk(OUT(c), c->cmd->argv[1], c->cmd->argl[1]);
+}
+
+[[maybe_unused]] static void cmd_echo(client_ctx *c) {
+    if (c->cmd->argc != 2) { wrongargs(c, "echo"); return; }
+    reply_bulk(OUT(c), c->cmd->argv[1], c->cmd->argl[1]);
+}
+
+[[maybe_unused]] static void cmd_quit(client_ctx *c) {
+    reply_simple(OUT(c), "OK");
+    c->self->closing = true;
+}
+
+/* ---- strings and expiry ---- */
+
+static robj *typed(client_ctx *c, objtype type) {   /* lookup with a type check; writes an error if wrong */
+    robj *o = db_lookup(c->d, c->cmd->argv[1], c->cmd->argl[1]);
+    if (o && o->type != type) {
+        reply_error(OUT(c), "WRONGTYPE Operation against a key holding the wrong kind of value");
+        return (robj *)-1;   /* sentinel: a type error was already answered */
+    }
+    return o;
+}
+
+[[maybe_unused]] static void cmd_set(client_ctx *c) {
+    if (c->cmd->argc < 3) { wrongargs(c, "set"); return; }
+    long long ttl_ms = -1;
+    for (int i = 3; i + 1 < c->cmd->argc; i += 2) {
+        if (arg_is(c, i, "EX")) ttl_ms = strtoll(c->cmd->argv[i + 1], nullptr, 10) * 1000;
+        else if (arg_is(c, i, "PX")) ttl_ms = strtoll(c->cmd->argv[i + 1], nullptr, 10);
+        else { reply_error(OUT(c), "ERR syntax error"); return; }
+    }
+    robj *o = obj_string(c->cmd->argv[2], c->cmd->argl[2]);
+    db_set_obj(c->d, c->cmd->argv[1], c->cmd->argl[1], o);
+    if (ttl_ms >= 0) db_set_expire(c->d, c->cmd->argv[1], c->cmd->argl[1], now_ms() + ttl_ms);
+    (*c->dirty)++;
+    c->is_write = true;
+    reply_simple(OUT(c), "OK");
+}
+
+[[maybe_unused]] static void cmd_get(client_ctx *c) {
+    if (c->cmd->argc != 2) { wrongargs(c, "get"); return; }
+    robj *o = typed(c, OBJ_STRING);
+    if (o == (robj *)-1) return;
+    if (!o) { reply_nil(OUT(c)); return; }
+    reply_bulk(OUT(c), o->str.buf, o->str.len);
+}
+
+/* set and read several keys in one round trip: the benchmarking lesson's motivation */
+[[maybe_unused]] static void cmd_mset(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_mget(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_del(client_ctx *c) {
+    if (c->cmd->argc < 2) { wrongargs(c, "del"); return; }
+    long long n = 0;
+    for (int i = 1; i < c->cmd->argc; i++)
+        if (db_delete(c->d, c->cmd->argv[i], c->cmd->argl[i])) n++;
+    if (n) { (*c->dirty)++; c->is_write = true; }
+    reply_int(OUT(c), n);
+}
+
+[[maybe_unused]] static void cmd_exists(client_ctx *c) {
+    if (c->cmd->argc < 2) { wrongargs(c, "exists"); return; }
+    long long n = 0;
+    for (int i = 1; i < c->cmd->argc; i++)
+        if (db_lookup(c->d, c->cmd->argv[i], c->cmd->argl[i])) n++;
+    reply_int(OUT(c), n);
+}
+
+[[maybe_unused]] static void cmd_incrby(client_ctx *c, long long by) {
+    robj *o = typed(c, OBJ_STRING);
+    if (o == (robj *)-1) return;
+    long long v = 0;
+    if (o) {
+        char *end;
+        v = strtoll(o->str.buf, &end, 10);
+        if (*end != '\0' || o->str.len == 0) {
+            reply_error(OUT(c), "ERR value is not an integer or out of range");
+            return;
+        }
+    }
+    v += by;
+    char tmp[32];
+    int n = snprintf(tmp, sizeof tmp, "%lld", v);
+    long long keep = db_get_expire(c->d, c->cmd->argv[1], c->cmd->argl[1]);
+    db_set_obj(c->d, c->cmd->argv[1], c->cmd->argl[1], obj_string(tmp, (size_t)n));
+    if (keep >= 0) db_set_expire(c->d, c->cmd->argv[1], c->cmd->argl[1], keep);
+    (*c->dirty)++;
+    c->is_write = true;
+    reply_int(OUT(c), v);
+}
+
+[[maybe_unused]] static void cmd_incr(client_ctx *c) {
+    if (c->cmd->argc != 2) { wrongargs(c, "incr"); return; }
+    cmd_incrby(c, 1);
+}
+
+[[maybe_unused]] static void cmd_decr(client_ctx *c) {
+    if (c->cmd->argc != 2) { wrongargs(c, "decr"); return; }
+    cmd_incrby(c, -1);
+}
+
+[[maybe_unused]] static void cmd_expire(client_ctx *c) {
+    if (c->cmd->argc != 3) { wrongargs(c, "expire"); return; }
+    if (!db_lookup(c->d, c->cmd->argv[1], c->cmd->argl[1])) { reply_int(OUT(c), 0); return; }
+    long long secs = strtoll(c->cmd->argv[2], nullptr, 10);
+    db_set_expire(c->d, c->cmd->argv[1], c->cmd->argl[1], now_ms() + secs * 1000);
+    (*c->dirty)++;
+    c->is_write = true;
+    reply_int(OUT(c), 1);
+}
+
+[[maybe_unused]] static void cmd_persist(client_ctx *c) {
+    if (c->cmd->argc != 2) { wrongargs(c, "persist"); return; }
+    if (!db_lookup(c->d, c->cmd->argv[1], c->cmd->argl[1])) { reply_int(OUT(c), 0); return; }
+    if (db_get_expire(c->d, c->cmd->argv[1], c->cmd->argl[1]) < 0) { reply_int(OUT(c), 0); return; }
+    db_clear_expire(c->d, c->cmd->argv[1], c->cmd->argl[1]);
+    (*c->dirty)++;
+    c->is_write = true;
+    reply_int(OUT(c), 1);
+}
+
+[[maybe_unused]] static void cmd_ttl(client_ctx *c, bool ms) {
+    if (c->cmd->argc != 2) { wrongargs(c, ms ? "pttl" : "ttl"); return; }
+    if (!db_lookup(c->d, c->cmd->argv[1], c->cmd->argl[1])) { reply_int(OUT(c), -2); return; }
+    long long ex = db_get_expire(c->d, c->cmd->argv[1], c->cmd->argl[1]);
+    if (ex < 0) { reply_int(OUT(c), -1); return; }
+    long long left = ex - now_ms();
+    if (left < 0) left = 0;
+    reply_int(OUT(c), ms ? left : (left + 999) / 1000);
+}
+
+static void cmd_ttl_s(client_ctx *c) { cmd_ttl(c, false); }
+static void cmd_pttl(client_ctx *c)  { cmd_ttl(c, true); }
+
+/* ---- lists ---- */
+
+[[maybe_unused]] static void cmd_push(client_ctx *c, bool head) {
+    if (c->cmd->argc < 3) { wrongargs(c, head ? "lpush" : "rpush"); return; }
+    robj *o = typed(c, OBJ_LIST);
+    if (o == (robj *)-1) return;
+    if (!o) { o = obj_list(); db_set_obj(c->d, c->cmd->argv[1], c->cmd->argl[1], o); }
+    for (int i = 2; i < c->cmd->argc; i++) {
+        litem *it = litem_new(c->cmd->argv[i], c->cmd->argl[i]);
+        if (head) list_push_head(o->l, it); else list_push_tail(o->l, it);
+    }
+    (*c->dirty)++;
+    c->is_write = true;
+    reply_int(OUT(c), (long long)o->l->len);
+}
+
+static void cmd_lpush(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+static void cmd_rpush(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_llen(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_pop(client_ctx *c, bool head) {
+    if (c->cmd->argc != 2) { wrongargs(c, head ? "lpop" : "rpop"); return; }
+    robj *o = typed(c, OBJ_LIST);
+    if (o == (robj *)-1) return;
+    if (!o || o->l->len == 0) { reply_nil(OUT(c)); return; }
+    litem *it = head ? list_pop_head(o->l) : list_pop_tail(o->l);
+    reply_bulk(OUT(c), it->buf, it->len);
+    free(it);
+    if (o->l->len == 0) db_delete(c->d, c->cmd->argv[1], c->cmd->argl[1]);   /* empty key disappears */
+    (*c->dirty)++;
+    c->is_write = true;
+}
+
+static void cmd_lpop(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+static void cmd_rpop(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_lrange(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- hashes ---- */
+
+[[maybe_unused]] static void cmd_hset(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_hget(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_hdel(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_hlen(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_hgetall(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- sets ---- */
+
+[[maybe_unused]] static void cmd_sadd(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_srem(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_sismember(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_scard(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_smembers(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- sorted sets ---- */
+
+[[maybe_unused]] static void zset_fmt_score(buffer *b, double score) {
+    char tmp[64];
+    int n;
+    if (score == (long long)score) n = snprintf(tmp, sizeof tmp, "%lld", (long long)score);
+    else n = snprintf(tmp, sizeof tmp, "%.17g", score);
+    reply_bulk(b, tmp, (size_t)n);
+}
+
+[[maybe_unused]] static void cmd_zadd(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zcard(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zscore(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zrank(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zrem(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_zrange(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- pub/sub ---- */
+
+[[maybe_unused]] static void cmd_subscribe(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_unsubscribe(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_publish(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+/* ---- keyspace admin and persistence ---- */
+
+[[maybe_unused]] static void cmd_dbsize(client_ctx *c) {
+    reply_int(OUT(c), (long long)dict_len(c->d->keys));
+}
+
+[[maybe_unused]] static void cmd_flushall(client_ctx *c) {
+    size_t cur = 0; const char *k; size_t kl;
+    char *names[4096]; size_t nl[4096]; int n = 0;
+    while (n < 4096 && dict_next(c->d->keys, &cur, &k, &kl, nullptr)) {
+        names[n] = malloc(kl); memcpy(names[n], k, kl); nl[n] = kl; n++;
+    }
+    for (int i = 0; i < n; i++) { db_delete(c->d, names[i], nl[i]); free(names[i]); }
+    (*c->dirty)++;
+    c->is_write = true;
+    reply_simple(OUT(c), "OK");
+}
+
+[[maybe_unused]] static void cmd_save(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+[[maybe_unused]] static void cmd_bgsave(client_ctx *c) {
+    (void)c;
+    reply_error(OUT(c), "ERR this command is not built yet in this lesson");
+}
+
+static void cmd_config(client_ctx *c) {   /* a stub so redis-cli/redis-benchmark probes do not fail */
+    reply_array(OUT(c), 0);
+}
+
+[[maybe_unused]] static void cmd_command(client_ctx *c) {
+    reply_array(OUT(c), 0);
+}
+
+/* ---- the table ---- */
+
+typedef void (*handler)(client_ctx *);
+typedef struct { const char *name; handler fn; bool write; } entry;
+
+static const entry table[] = {
+    { "ping", cmd_ping, false }, { "echo", cmd_echo, false }, { "quit", cmd_quit, false },
+    { "set", cmd_set, true }, { "get", cmd_get, false }, { "del", cmd_del, true },
+    { "mset", cmd_mset, true }, { "mget", cmd_mget, false },
+    { "exists", cmd_exists, false }, { "incr", cmd_incr, true }, { "decr", cmd_decr, true },
+    { "expire", cmd_expire, true }, { "persist", cmd_persist, true },
+    { "ttl", cmd_ttl_s, false }, { "pttl", cmd_pttl, false },
+    { "lpush", cmd_lpush, true }, { "rpush", cmd_rpush, true },
+    { "lpop", cmd_lpop, true }, { "rpop", cmd_rpop, true },
+    { "llen", cmd_llen, false }, { "lrange", cmd_lrange, false },
+    { "hset", cmd_hset, true }, { "hget", cmd_hget, false }, { "hdel", cmd_hdel, true },
+    { "hlen", cmd_hlen, false }, { "hgetall", cmd_hgetall, false },
+    { "sadd", cmd_sadd, true }, { "srem", cmd_srem, true }, { "sismember", cmd_sismember, false },
+    { "scard", cmd_scard, false }, { "smembers", cmd_smembers, false },
+    { "zadd", cmd_zadd, true }, { "zcard", cmd_zcard, false }, { "zscore", cmd_zscore, false },
+    { "zrank", cmd_zrank, false }, { "zrem", cmd_zrem, true }, { "zrange", cmd_zrange, false },
+    { "subscribe", cmd_subscribe, false }, { "unsubscribe", cmd_unsubscribe, false },
+    { "publish", cmd_publish, false },
+    { "dbsize", cmd_dbsize, false }, { "flushall", cmd_flushall, true },
+    { "save", cmd_save, false }, { "bgsave", cmd_bgsave, false },
+    { "config", cmd_config, false }, { "command", cmd_command, false },
+};
+
+bool command_is_write(const char *name, size_t n) {
+    for (size_t i = 0; i < sizeof table / sizeof *table; i++)
+        if (eqi(name, n, table[i].name)) return table[i].write;
+    return false;
+}
+
+void command_dispatch(client_ctx *c) {
+    c->is_write = false;
+    if (c->cmd->argc == 0) return;
+    const char *name = c->cmd->argv[0];
+    size_t nlen = c->cmd->argl[0];
+    for (size_t i = 0; i < sizeof table / sizeof *table; i++) {
+        if (eqi(name, nlen, table[i].name)) { table[i].fn(c); return; }
+    }
+    char msg[160];
+    snprintf(msg, sizeof msg, "ERR unknown command '%.*s'", (int)nlen, name);
+    reply_error(OUT(c), msg);
+}
+SRV_EOF
+}
