@@ -1,0 +1,521 @@
+id: cap-and-pacelc-exam
+title: "[[cap-and-pacelc]] exam: CAP and PACELC"
+intro: |
+  This module gives CAP its precise definitions, replaces "pick two" with the one real fork of
+  consistency versus availability during a partition, and adds PACELC's Else branch -- latency versus
+  consistency when the network is healthy -- then places Postgres, a Dynamo-style store and a consensus
+  store on both. The practical part rebuilds the module's labs: one partitioned register answering
+  stale-but-available and consistent-but-refused, a shaped WAN link measuring the latency of
+  consistency, and a quorum write that commits on the majority and refuses on the isolated minority.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-pick-two
+    question: 'Why is "consistency, availability, partition tolerance -- pick two" a caricature of CAP?'
+    options:
+      - text: 'P is not a choice -- the real network loses and delays messages regardless of your design -- so there is no CA system, and the only real choice is C versus A, made per request and only while a partition is in progress'
+        correct: true
+      - 'Because you can have all three at once if you use a fast enough network'
+      - 'Because the theorem is about three independent dials you can set anywhere, not a binary pick'
+      - 'Because consistency and availability are the same property under different names'
+    explain: 'Partition tolerance is a property of the world: a long enough delay is indistinguishable from a cut, and your code runs on that network. Once P is a given, CAP collapses to a per-request fork of C versus A, present only during a partition.'
+
+  - id: e-c-meaning
+    question: 'What does the C in CAP mean precisely, as Gilbert and Lynch defined it?'
+    options:
+      - text: 'Linearizability: the system behaves as if there is one copy of the data, and once a write completes, every later read from any node returns that write or a newer one'
+        correct: true
+      - 'The C of ACID: every transaction preserves the database''s declared invariants'
+      - 'Eventual consistency: all replicas converge to the same value if you stop writing'
+      - 'That every node holds a byte-for-byte identical copy at all times'
+    explain: 'CAP''s C is linearizability, the strongest single-object guarantee: one apparent copy, each operation at a single instant, no read going backward. It is a different idea from ACID consistency and much stronger than eventual consistency.'
+
+  - id: e-a-meaning
+    question: 'What does Availability mean in the strict CAP sense?'
+    options:
+      - text: 'Total availability: every request that reaches a non-failed node must eventually return a non-error response -- never a "try again later", never a timeout-by-design'
+        correct: true
+      - 'That the system answers within its service-level agreement'
+      - 'That the system is up more than some high percentage of the time'
+      - 'That at least one node is reachable at all times'
+    explain: 'CAP availability is deliberately extreme: every request to a live node gets a real answer. That is why few real systems are CAP-available in the strict sense even when they are highly available in the everyday sense.'
+
+  - id: e-p-meaning
+    question: 'What does Partition tolerance mean, and why is it a requirement rather than a choice?'
+    options:
+      - text: 'The system keeps running when the network loses arbitrarily many messages between nodes; you do not get to decline it because the real network already behaves this way and your code runs on it'
+        correct: true
+      - 'The system prevents partitions from ever occurring by design'
+      - 'The system keeps running well, within its latency budget, during a partition'
+      - 'The system tolerates one partition per year but no more'
+    explain: 'Partition tolerance means a dropped-message storm does not take the whole system off the table. You cannot opt out because partitions happen to you -- a long enough delay is a cut -- so P is a given, not a dial.'
+
+  - id: e-ca-system
+    question: 'A team builds a single-leader database, never configures failover, and calls it "CA because our network never partitions." What happens the first time the leader becomes unreachable?'
+    options:
+      - text: 'The partition occurs anyway, and the system reveals it was CP or AP all along -- it either stops accepting writes (chose consistency) or lets another node take over and diverge (chose availability); "CA" was never an operating point'
+        correct: true
+      - 'Nothing changes, because declining partition tolerance at design time prevents partitions'
+      - 'The system keeps all three properties, proving CA systems are real on reliable networks'
+      - 'The database automatically becomes eventually consistent and loses no data'
+    explain: 'Calling a system CA does not stop partitions; it means nobody decided what to do when one arrives. When the leader is cut off, the system is forced onto one side of the fork -- block writes or promote a second leader and risk divergence.'
+
+  - id: e-fork-during-partition
+    question: 'When is the CAP tension between consistency and availability actually present?'
+    options:
+      - text: 'Only while a partition is in progress; with the network whole -- almost all the time -- a correct system serves consistent and available answers at once, with nothing to trade'
+        correct: true
+      - 'On every request, whether or not a partition is happening'
+      - 'Only during the few seconds after a partition heals'
+      - 'Only on writes, never on reads'
+    explain: 'The trade lives inside the "partition in progress" branch. When there is no partition, a correct system gives both C and A with no tension, which is why the fork is a small theorem about one bad moment.'
+
+  - id: e-per-operation
+    question: 'In what sense is CAP''s choice made per operation rather than once for the whole system?'
+    options:
+      - text: 'The same store can answer one request with a linearizable read that risks unavailability under partition and the next with a fast local read that risks staleness; mature systems expose exactly that knob'
+        correct: true
+      - 'The choice is made once at design time and never changes'
+      - 'The choice is made per node, so each node is permanently CP or AP'
+      - 'The choice is made per partition event, the same way for every request during it'
+    explain: 'CAP''s fork is resolved per request. A store can offer a linearizable read on one call and a fast local read on the next, choosing a side of the fork for each operation rather than for the whole system.'
+
+  - id: e-cp-read-sacrifices
+    question: 'In the experiment the consistency-first (CP) read errored while the partition held. Which CAP property did that sacrifice, and why?'
+    options:
+      - text: 'Availability -- total availability requires every request to a live node to return a non-error response, and refusing to answer rather than risk a stale value breaks exactly that, in exchange for keeping consistency'
+        correct: true
+      - 'Partition tolerance, because a CP system cannot survive partitions at all'
+      - 'Consistency, because an error is itself an inconsistent answer'
+      - 'None -- an error does not count as unavailability under CAP'
+    explain: 'The CP read returned no value and exited non-zero precisely to avoid returning the stale value, trading availability for consistency. That is the consistency-first side of the one real CAP fork.'
+
+  - id: e-ap-read-stale
+    question: 'The availability-first (AP) read returned `1` after `2` had been written. What does that illustrate?'
+    options:
+      - text: 'It stayed available but returned a stale value, which is exactly a non-linearizable history -- a read that does not reflect an already-completed write'
+        correct: true
+      - 'It was a bug in the replica that should be fixed'
+      - 'It proves the AP read is actually consistent, just slow'
+      - 'It shows the write never really completed'
+    explain: 'The AP read answered from its reachable replica, which had not heard the write, so it returned the old value -- available but stale. Returning 1 after 2 was written is a linearizability violation, the price of staying available.'
+
+  - id: e-pacelc-adds
+    question: 'What does PACELC add over CAP?'
+    options:
+      - text: 'The Else branch: even with no partition, a system still chooses between Latency and Consistency, the tradeoff that governs its behavior almost all of the time'
+        correct: true
+      - 'A fourth guarantee, durability, that CAP omitted'
+      - 'A way to achieve all of C, A and P at once when the network is healthy'
+      - 'A proof that partitions never happen in a single datacenter'
+    explain: 'CAP speaks only to the rare partition. PACELC keeps that fork (if P then A or C) and adds the common case: Else, choose L or C. That else-branch tradeoff is present on every request while the network is healthy.'
+
+  - id: e-no-a-in-else
+    question: 'Why is there no "A" (availability) option in PACELC''s Else branch -- only L or C?'
+    options:
+      - text: 'CAP-availability is about surviving a partition; with no partition every live node is reachable, so the question is not whether to answer but how long to make the client wait for a correct answer versus how fresh to make a fast one'
+        correct: true
+      - 'Because availability and latency are unrelated and latency simply matters more'
+      - 'Because a healthy network guarantees both availability and consistency with no tradeoff'
+      - 'Because Abadi left it out by oversight'
+    explain: 'Availability in the CAP sense is about answering during a partition. With no partition every node is reachable, so what is at stake is the cost of making the answer correct -- wait for the replica (higher latency, current) or ack locally (low latency, possibly stale).'
+
+  - id: e-sync-cost
+    question: 'With the network healthy, a synchronous write took hundreds of milliseconds while an asynchronous write returned in a few. What caused the difference?'
+    options:
+      - text: 'The synchronous write was not acknowledged until the replica pulled the new value across the slow link, so it paid a round trip; the asynchronous write acked after the local write alone and let replication happen later, trading a stale window for speed'
+        correct: true
+      - 'The synchronous write triggered a partition the asynchronous write avoided'
+      - 'The asynchronous write skipped writing to disk, which is why it was faster'
+      - 'Random sandbox load; with no partition the two should take the same time'
+    explain: 'The link was slow, not cut. The synchronous (else-consistency) write waited a round trip for the replica to have the value and left it current; the asynchronous (else-latency) write returned after the local write and opened a stale window.'
+
+  - id: e-pacelc-labels
+    question: 'What do the two-part PACELC labels PA/EL, PC/EC and PC/EL describe?'
+    options:
+      - text: 'A system''s partition behavior and its else behavior: PA/EL favors availability under partition and latency otherwise, PC/EC chooses consistency in both cases, and PC/EL is consistent under partition but fast when it can be'
+        correct: true
+      - 'Three independent latency settings a tuner adjusts'
+      - 'The number of partitions each system can survive'
+      - 'The replication factor on the partition and else paths'
+    explain: 'Each label names the partition choice (PA or PC) and the healthy-network choice (EL or EC). PC/EL -- consistent when it must be, fast when it can be -- is the common, subtle one.'
+
+  - id: e-else-dominates
+    question: 'Why does PACELC say the Else branch shapes most systems more than the partition branch?'
+    options:
+      - text: 'The partition branch is reached rarely -- partitions are events per year in a datacenter -- while the else branch is reached on every single request the rest of the time, so the else choice is what users actually feel'
+        correct: true
+      - 'The else branch is harder to implement, so it gets more engineering attention'
+      - 'The partition branch only applies to reads, the else branch to both'
+      - 'The else branch is the only one that affects durability'
+    explain: 'A healthy system spends essentially all its life in the else branch, so the latency-versus-consistency choice governs its behavior. The partition branch is the dramatic, rare one; the else branch is the quiet, constant one.'
+
+  - id: e-two-identical-cap
+    question: 'Two systems are both CP under CAP yet behave completely differently in production. How does PACELC explain that?'
+    options:
+      - text: 'They differ in the else branch: one is EC (waits for the replica, slow but always current) and the other is EL (acks locally, fast but occasionally stale); CAP cannot tell them apart, PACELC can'
+        correct: true
+      - 'They differ in how many partitions they have survived'
+      - 'They differ only in marketing, not in behavior'
+      - 'One is actually AP; CAP mislabeled it'
+    explain: 'Two CP systems can refuse identically under a partition yet feel entirely different day to day because one is EC and the other EL. The else-branch difference is the one users experience, and only PACELC names it.'
+
+  - id: e-place-postgres
+    question: 'How should a single-leader Postgres deployment be placed on CAP and PACELC?'
+    options:
+      - text: 'CP, and PC/EC or PC/EL depending on replication mode: one leader keeps writes linearizable and the minority loses write availability under a partition, while synchronous replication pays a round trip to keep replicas current (EC) and asynchronous replication commits locally and lets replica reads lag (EL)'
+        correct: true
+      - 'CA, because a single datacenter deployment never partitions'
+      - 'AP, because replicas keep serving reads during a partition'
+      - 'PA/EL, because Postgres favors availability and latency over consistency'
+    explain: 'A single leader gives a linearizable write order and refuses a second authority, so the far side of a partition loses write availability -- CP. The else branch is a knob: synchronous_commit is EC, default async replication is EL.'
+
+  - id: e-place-postgres-failover
+    question: 'The lesson says Postgres''s CP-ness is "only as strong as what happens when the leader fails." Why?'
+    options:
+      - text: 'Core Postgres has no built-in election, so a failover tool decides the new leader, and to avoid promoting two leaders during a partition that tool leans on a consensus store''s majority quorum -- so the C under a leader failure is borrowed from the consensus archetype'
+        correct: true
+      - 'Postgres elects a new leader itself using wall-clock timestamps'
+      - 'A leader failure makes Postgres eventually consistent automatically'
+      - 'The C is unaffected by leader failure, so the statement is wrong'
+    explain: 'Without a consensus-backed failover tool, hand-rolled failover is the classic way an allegedly-CP system becomes accidentally AP, with two leaders and a divergent history. The C under leader failure comes from the consensus store.'
+
+  - id: e-place-dynamo
+    question: 'Cassandra defaults are placed at PA/EL, yet the same cluster can serve a read that sees any write that reached a majority. How is that not a contradiction?'
+    options:
+      - text: 'Placement is per-operation: PA/EL describes the low-consistency-level defaults, but a query can request QUORUM reads and writes, whose majorities overlap, giving a much stronger guarantee on that request -- still not linearizable without a sync phase, but far past "eventual"'
+        correct: true
+      - 'It is a contradiction; Cassandra is mislabeled and should be CP'
+      - 'QUORUM reads turn the whole cluster into a consensus store permanently'
+      - 'The read only sees the write because partitions never happen in Cassandra'
+    explain: 'A Dynamo-style store is built to be always writeable, so its defaults sit at PA/EL. But consistency level is chosen per query, and QUORUM on reads and writes forces their majorities to overlap, which spans a range of PACELC points the application selects per request.'
+
+  - id: e-place-consensus
+    question: 'A quorum write via the isolated node was refused while a quorum write via a node that could still reach a peer committed. What placement does this demonstrate?'
+    options:
+      - text: 'CP (and PC/EC): the minority cannot assemble a majority quorum so it refuses rather than accept a write two sides might disagree on, which is the defining consistency-first behavior a consensus store is chosen for'
+        correct: true
+      - 'AP, because the reachable node stayed available'
+      - 'CA, because part of the cluster kept working'
+      - 'PA/EL, because the write eventually succeeded somewhere'
+    explain: 'A consensus store commits only with a majority quorum, so at most one side of a partition makes progress and the minority refuses. That refusal is how it guarantees it never returns two conflicting answers.'
+
+  - id: e-place-spanner
+    question: 'Brewer calls Spanner "formally CP yet in practice delivering both C and A." How can both be true?'
+    options:
+      - text: 'Spanner chooses consistency on the rare partition, so it is formally CP, but Google''s network partitions so seldom that the availability lost to that choice is nearly nil, so the lived experience is close to CA'
+        correct: true
+      - 'Spanner uses TrueTime to prevent partitions entirely, so it never has to choose'
+      - 'Spanner is CA on reliable networks and CP only on unreliable ones'
+      - 'The two statements contradict each other, and Brewer was mistaken'
+    explain: 'The label is CP because on a partition Spanner picks consistency; the gap between CP and the near-CA lived experience is entirely about how rarely the partition branch is reached. Spanner also pays an else-branch cost waiting out TrueTime uncertainty.'
+
+  - id: e-place-etcd-serializable
+    question: 'etcd is placed at PC/EC, yet it offers a "serializable" read. What is that read, and what does it show?'
+    options:
+      - text: 'A serializable read skips the quorum and answers from the local node, fast and possibly slightly stale -- an EL read option bolted onto a PC/EC store, chosen per request, showing even a consistency-first store ships a latency knob'
+        correct: true
+      - 'A serializable read is the only read etcd offers, so the PC/EC label is wrong'
+      - 'A serializable read waits for every node, making it slower than a quorum read'
+      - 'A serializable read turns etcd into an AP store'
+    explain: 'The serializable read answers locally without the quorum round trip, trading a little staleness for speed. It is an EL escape hatch on a PC/EC store, selected per request, so even here the single label leaks.'
+
+  - id: e-place-caveat
+    question: 'Why is "is system X CP or AP" usually the wrong question?'
+    options:
+      - text: 'A real system''s placement is per-configuration and per-operation -- Postgres''s synchronous_commit, Cassandra''s consistency level, etcd''s serializable reads all move it on the chart -- so the useful question is which side of the fork a specific operation takes under a specific configuration'
+        correct: true
+      - 'CAP and PACELC are obsolete and no longer describe real systems'
+      - 'Every modern system is actually CA once partitions are ruled out'
+      - 'The labels are marketing terms with no technical meaning'
+    explain: 'Every archetype carried a qualifier. Placement is a property of a configuration and an operation, not a product name, so the actionable question is about the request in front of you and whether the latency it pays fits what it needs.'
+
+  - id: e-assert-floor
+    question: 'The latency task captures `paid=yes` when the measured time is at least 150 ms and asserts on that boolean, not on an exact time. Why?'
+    options:
+      - text: 'The exact millisecond varies with sandbox load, so it is not a stable invariant; the floor the injection guarantees -- a cross-link round trip exceeds 150 ms under a 200 ms delay -- is stable, so the boolean is what you assert'
+        correct: true
+      - 'assert-evidence cannot read numbers, so everything must be a string'
+      - '150 ms is the exact round-trip time, so the boolean and the raw value are equivalent'
+      - 'Capturing a boolean makes the write faster'
+    explain: 'A measurement check must assert what the setup guarantees, not a value that drifts with load. The 200 ms delay guarantees a round trip well above 150 ms, so paid=yes is an invariant; the precise time is not.'
+
+  - id: e-capture-why
+    question: 'Why capture each read with cap and assert with assert-evidence rather than reading the live partition inside the checks?'
+    options:
+      - text: 'Whether the client''s read fails right now depends on the exact instant it runs relative to the partition, so a live check would race the network and grade at random; capturing each outcome makes a stable record to assert the invariant against'
+        correct: true
+      - 'assert-evidence is the only command allowed to run during a partition'
+      - 'cap heals the partition, which the checks require'
+      - 'Reading the live cluster would commit extra writes and change the result'
+    explain: 'Whether a read fails or returns stale depends on timing relative to the partition and heal, so observing it live grades on luck. The evidence contract captures each transient outcome, then asserts stable invariants over the record.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `capnet` that the primary, the replica and the client share.'
+    accept:
+      - docker network create capnet
+    pattern: '^docker network create capnet$'
+    explain: 'The CAP lab puts n1, n2 and the client on one network so the client can read either node over HTTP while netsim cuts the links between them.'
+
+  - id: e-cmd-partition-n1-n2
+    kind: command
+    question: 'Cut the primary `n1` away from the replica `n2` to start the partition.'
+    accept:
+      - netsim partition n1 n2
+    pattern: '^netsim partition n1 n2$'
+    explain: 'Partitioning n1 from n2 and from the client isolates the side that takes the write, so the new value on n1 cannot reach the side the client reads from.'
+
+  - id: e-cmd-partition-n1-client
+    kind: command
+    question: 'Cut the primary `n1` away from the `client` as well, so the client cannot reach the node that took the write.'
+    accept:
+      - netsim partition n1 client
+    pattern: '^netsim partition n1 client$'
+    explain: 'With n1 cut from both n2 and the client, the consistency-first read that must confirm the latest value on n1 cannot reach it and refuses.'
+
+  - id: e-cmd-write-n1
+    kind: command
+    question: 'With the partition in place, write the new value `2` into the primary `n1`''s register at `/www/val`.'
+    accept:
+      - 'docker exec n1 sh -c ''echo 2 > /www/val'''
+    pattern: '^docker exec n1 sh -c ''echo 2 > /www/val''$'
+    explain: 'The write lands only on n1 because it is partitioned from n2, which stays on the old value -- the setup for one register answering two ways.'
+
+  - id: e-cmd-read-n2
+    kind: command
+    question: 'Perform the availability-first (AP) read: read the replica `n2`''s register file directly from inside the container.'
+    accept:
+      - docker exec n2 cat /www/val
+    pattern: '^docker exec n2 cat /www/val$'
+    explain: 'Reading n2 stays available and returns its value, which is the stale `1` while the partition holds -- available but not linearizable.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for the client to fetch `n1`''s register over HTTP, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec client curl -fsS http://n1/val'
+      - 'wait-for "docker exec client curl -fsS http://n1/val" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec client curl -fsS http://n1/val|"docker exec client curl -fsS http://n1/val" --timeout 30)$'
+    explain: 'A fixed sleep bets on how fast the HTTP server starts; wait-for polls until n1 answers and fails loudly if it never does.'
+
+  - id: e-cmd-link-delay
+    kind: command
+    question: 'In the PACELC lab, make the link between `n1` and `n2` slow by injecting a 200 ms one-way delay, without cutting it.'
+    accept:
+      - netsim link n1 n2 --delay 200
+    pattern: '^netsim link n1 n2 --delay 200$'
+    explain: 'netsim link adds latency to a link that stays fully connected, which is the healthy-network "Else" condition PACELC is about -- every packet arrives, just late.'
+
+  - id: e-cmd-show
+    kind: command
+    question: 'Print the current netsim shaping on the links so you can confirm the delay was applied.'
+    accept:
+      - netsim show
+    pattern: '^netsim show$'
+    explain: 'netsim show lists the qdisc on each shaped container, confirming the netem delay of 200ms is in place before you measure.'
+
+  - id: e-cmd-pull-replicate
+    kind: command
+    question: 'Replicate synchronously across the slow link: have `n2` pull the current value from `n1` over HTTP and save it to its own register, with a 10 second cap.'
+    accept:
+      - docker exec n2 curl -fsS --max-time 10 http://n1/val -o /www/val
+    pattern: '^docker exec n2 curl -fsS --max-time 10 http://n1/val -o /www/val$'
+    explain: 'This cross-link pull is the operation whose time you measure: the synchronous write is not done until n2 has the value, so it pays the round trip the delay forces.'
+
+  - id: e-cmd-reset
+    kind: command
+    question: 'Remove all netsim shaping and partitions to make the network whole again.'
+    accept:
+      - netsim reset
+    pattern: '^netsim reset$'
+    explain: 'netsim reset clears every partition and link delay in one step, which the lessons use to heal before reading the converged value.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's labs with `nicolaka/netshoot` containers and the `netsim`
+    helper. One partitions a register and reads it two ways, one shapes a slow link with no partition
+    and measures the latency of consistency, and one shows a quorum write commit on the majority and
+    refuse on the minority. Each transient read is captured with `cap` so the checks assert an
+    invariant, never the live race.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-cap-fork
+      title: "One partition, two answers"
+      goal: |
+        The setup has built a network `capnet` with a primary `n1`, a replica `n2`, and a `client`,
+        all reachable, with the register holding `1` everywhere.
+
+        Reproduce the CAP fork and capture each read.
+
+        1. Cut `n1` away from `n2` and from `client` with `netsim partition`.
+        2. Write the new value `2` into `n1`'s register (`/www/val`) so only `n1` has it.
+        3. Do the AP read: from `client`, read `http://n2/val`. It returns the stale `1`. Capture it as
+           event `ap_read` with `available=1`, and `stale=1` if the value is not `2` (else `stale=0`).
+        4. Do the CP read: from `client`, request `http://n1/val` with a short timeout. It fails.
+           Capture it as event `cp_read` with `available=0` on failure (`available=1` if it succeeds).
+        5. Heal everything with `netsim reset` and let `n2` pull the current value from `n1`.
+
+        Each read is transient, so capture it with `cap` rather than leaving the checks to race the
+        network.
+      hints:
+        - "`netsim partition n1 n2` then `netsim partition n1 client` isolates n1 from the side the client reads."
+        - "Read the replica into a variable: `v=$(docker exec client curl -fsS --max-time 3 http://n2/val)` then `cap ap_read available=1 stale=$([ \"$v\" = 2 ] && echo 0 || echo 1)`."
+        - "For the CP read: `docker exec client curl -fsS -o /dev/null --max-time 3 http://n1/val && cap cp_read available=1 || cap cp_read available=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 client >/dev/null 2>&1 || true
+        docker network rm capnet >/dev/null 2>&1 || true
+        docker network create capnet >/dev/null
+        docker run -d --name n1 --network capnet --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo 1 > val && python3 -m http.server 80' >/dev/null
+        docker run -d --name n2 --network capnet --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo 1 > val && python3 -m http.server 80' >/dev/null
+        docker run -d --name client --network capnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for --timeout 30 -- docker exec client curl -fsS http://n1/val
+        wait-for --timeout 30 -- docker exec client curl -fsS http://n2/val
+      checks:
+        - name: "the availability-first read stayed available"
+          run: assert-evidence ap_read --where available=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the availability-first read returned a stale value"
+          run: assert-evidence ap_read --where stale=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the consistency-first read refused rather than serve stale"
+          run: assert-evidence cp_read --where available=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the fresh write was real -- n1 holds 2 once healed"
+          run: docker exec client curl -fsS --max-time 3 http://n1/val
+          expect: "2"
+          within: 15
+      solution: |
+        netsim partition n1 n2
+        netsim partition n1 client
+        docker exec n1 sh -c 'echo 2 > /www/val'
+        v=$(docker exec client curl -fsS --max-time 3 http://n2/val)
+        cap ap_read available=1 stale=$([ "$v" = 2 ] && echo 0 || echo 1)
+        docker exec client curl -fsS -o /dev/null --max-time 3 http://n1/val && cap cp_read available=1 || cap cp_read available=0
+        netsim reset
+        docker exec n2 curl -fsS --max-time 3 http://n1/val -o /www/val
+
+    - id: p-else-branch
+      title: "Latency versus consistency with no partition"
+      goal: |
+        The setup has built a network `wan` with a primary `n1` and a replica `n2`, both serving the
+        register at `1`, and has applied a 200 ms delay on the link between them with `netsim link`.
+        There is no partition -- the link is slow, not cut.
+
+        Measure both else-branch choices and capture the invariants.
+
+        1. Synchronous write: set `n1`'s register to `2`, then make `n2` pull the value from `n1`
+           across the slow link while you time it. If the measured milliseconds are at least 150,
+           `cap sync paid=yes`, else `cap sync paid=no`. Then confirm the replica is current and
+           `cap sync fresh=yes` if `n2` reads `2` (else `fresh=no`).
+        2. Asynchronous write: time only a local write of `3` to `n1` (no pull). If the measured
+           milliseconds are under 150, `cap async fast=yes`, else `cap async fast=no`.
+        3. Immediately read `n2` (before replicating). If it does not yet read `3`, `cap async
+           stale=yes`, else `cap async stale=no`.
+        4. Let `n2` pull from `n1` so it converges, then clear the shaping with `netsim reset`.
+
+        The exact milliseconds vary, so capture a boolean against the 150 ms floor, not the raw time.
+      hints:
+        - "Measure with nanoseconds: `t0=$(date +%s%N); <op>; t1=$(date +%s%N); ms=$(( (t1 - t0) / 1000000 ))`."
+        - "The synchronous op whose time you measure is the cross-link pull: `docker exec n2 curl -fsS --max-time 10 http://n1/val -o /www/val`."
+        - "Floor check as a boolean: `if awk \"BEGIN{exit !($ms >= 150)}\"; then cap sync paid=yes; else cap sync paid=no; fi`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 >/dev/null 2>&1 || true
+        docker network rm wan >/dev/null 2>&1 || true
+        docker network create wan >/dev/null
+        docker run -d --name n1 --network wan --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo 1 > val && python3 -m http.server 80' >/dev/null
+        docker run -d --name n2 --network wan --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo 1 > val && python3 -m http.server 80' >/dev/null
+        wait-for --timeout 30 -- docker exec n2 curl -fsS http://n1/val
+        wait-for --timeout 30 -- docker exec n1 curl -fsS http://n2/val
+        netsim link n1 n2 --delay 200
+      checks:
+        - name: "the synchronous write paid the round-trip latency the slow link forces"
+          run: assert-evidence sync --where paid=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the synchronous write left the replica current"
+          run: assert-evidence sync --where fresh=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the asynchronous write returned fast, under the floor"
+          run: assert-evidence async --where fast=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the asynchronous write left a stale read on the replica"
+          run: assert-evidence async --where stale=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec n1 sh -c 'echo 2 > /www/val'
+        t0=$(date +%s%N)
+        docker exec n2 curl -fsS --max-time 10 http://n1/val -o /www/val
+        t1=$(date +%s%N)
+        sms=$(( (t1 - t0) / 1000000 ))
+        if awk "BEGIN{exit !($sms >= 150)}"; then cap sync paid=yes; else cap sync paid=no; fi
+        v=$(docker exec n2 cat /www/val)
+        cap sync fresh=$([ "$v" = 2 ] && echo yes || echo no)
+        ams=$(docker exec n1 sh -c 't0=$(date +%s%N); echo 3 > /www/val; t1=$(date +%s%N); echo $(( (t1 - t0) / 1000000 ))')
+        if awk "BEGIN{exit !($ams < 150)}"; then cap async fast=yes; else cap async fast=no; fi
+        w=$(docker exec n2 cat /www/val)
+        cap async stale=$([ "$w" = 3 ] && echo no || echo yes)
+        docker exec n2 curl -fsS --max-time 10 http://n1/val -o /www/val
+        netsim reset
+
+    - id: p-consensus-cp
+      title: "A consensus store refuses the minority and commits the majority"
+      goal: |
+        The setup has built a network `cons` with three nodes `n1`, `n2`, `n3`, each serving its
+        register at `1`. Model a consensus store's quorum write and show its CP behavior under a
+        partition.
+
+        1. Isolate `n1` from both `n2` and `n3` with `netsim partition`, leaving `n2` and `n3` able to
+           reach each other.
+        2. Quorum write via `n1`: count acks as 1 (itself) plus each of `n2`, `n3` it can reach with a
+           short timeout. If acks are at least 2, commit and `cap qwrite side=minority committed=1`;
+           otherwise write nothing and `cap qwrite side=minority committed=0`.
+        3. Quorum write of the value `9` via `n2`: count acks as 1 plus each of `n1`, `n3` it can
+           reach. If at least 2, write `9` to `n2`, have the reachable peer `n3` pull it, and
+           `cap qwrite side=majority committed=1`; otherwise `cap qwrite side=majority committed=0`.
+        4. Heal with `netsim reset`.
+
+        Each probe is transient, so capture the outcome with `cap` rather than racing the live
+        partition.
+      hints:
+        - "`netsim partition n1 n2` then `netsim partition n1 n3` makes n1 a minority of one and leaves n2+n3 a majority."
+        - "Count acks in a loop: `acks=1; for p in n2 n3; do docker exec n1 curl -fsS --max-time 3 -o /dev/null http://$p/val && acks=$((acks+1)); done`."
+        - "Commit only on a majority: `if [ \"$acks\" -ge 2 ]; then ...commit...; cap qwrite side=minority committed=1; else cap qwrite side=minority committed=0; fi`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm cons >/dev/null 2>&1 || true
+        docker network create cons >/dev/null
+        for n in n1 n2 n3; do
+          docker run -d --name $n --network cons --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+            sh -c 'echo 1 > val && python3 -m http.server 80' >/dev/null
+        done
+        for n in n1 n2 n3; do wait-for --timeout 30 -- docker exec $n curl -fsS http://localhost/val; done
+      checks:
+        - name: "the isolated minority refused the write"
+          run: assert-evidence qwrite --where side=minority >/dev/null && assert-evidence qwrite --where committed=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the majority side committed the write"
+          run: assert-evidence qwrite --where side=majority >/dev/null && assert-evidence qwrite --where committed=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the majority holds the new value once healed"
+          run: docker exec n3 cat /www/val
+          expect: "9"
+          within: 15
+      solution: |
+        netsim partition n1 n2
+        netsim partition n1 n3
+        acks=1
+        for peer in n2 n3; do docker exec n1 curl -fsS --max-time 3 -o /dev/null http://$peer/val && acks=$((acks+1)); done
+        if [ "$acks" -ge 2 ]; then docker exec n1 sh -c 'echo 9 > /www/val'; cap qwrite side=minority committed=1; else cap qwrite side=minority committed=0; fi
+        acks=1
+        for peer in n1 n3; do docker exec n2 curl -fsS --max-time 3 -o /dev/null http://$peer/val && acks=$((acks+1)); done
+        if [ "$acks" -ge 2 ]; then docker exec n2 sh -c 'echo 9 > /www/val'; docker exec n3 curl -fsS --max-time 3 http://n2/val -o /www/val; cap qwrite side=majority committed=1; else cap qwrite side=majority committed=0; fi
+        netsim reset

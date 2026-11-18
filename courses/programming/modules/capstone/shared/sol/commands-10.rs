@@ -1,0 +1,127 @@
+use crate::entry::{Category, Date, Entry};
+use crate::money::{format_amount, parse_amount};
+
+/// What the person asked the tracker to do.
+#[derive(Debug, PartialEq)]
+pub enum Command {
+    Add(Entry),
+    List,
+    Remove(usize),
+}
+
+/// The command that `args`, the words typed after the program's name, ask for, or what is wrong
+/// with them.
+pub fn parse_args(args: &[String]) -> Result<Command, String> {
+    if args.len() == 0 {
+        return Err("no command given".to_string());
+    }
+    match args[0].as_str() {
+        "add" => {
+            if args.len() < 4 {
+                return Err("add needs a date, a category and an amount".to_string());
+            }
+            let date = Date::parse(&args[1])?;
+            let category = Category::parse(&args[2])?;
+            let amount = parse_amount(&args[3])?;
+            let note = args[4..].join(" ");
+            Ok(Command::Add(Entry {
+                date,
+                category,
+                amount,
+                note,
+            }))
+        }
+        "list" => {
+            if args.len() > 1 {
+                return Err("list takes nothing after it".to_string());
+            }
+            Ok(Command::List)
+        }
+        "remove" => {
+            if args.len() != 2 {
+                return Err("remove needs one entry number".to_string());
+            }
+            match args[1].parse::<usize>() {
+                Ok(number) if number >= 1 => Ok(Command::Remove(number)),
+                _ => Err(format!(
+                    "entry number `{}` should be a whole number from 1",
+                    args[1]
+                )),
+            }
+        }
+        other => Err(format!("unknown command `{other}`")),
+    }
+}
+
+/// The numbered table of `entries` that `list` prints, or a note that there are none.
+pub fn list(entries: &[Entry]) -> String {
+    if entries.len() == 0 {
+        return "no entries yet\n".to_string();
+    }
+    let mut text = String::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let line = format!(
+            "{:>3}  {}  {:<9}  {:>9}  {}",
+            index + 1,
+            entry.date.to_text(),
+            entry.category.name(),
+            format_amount(entry.amount),
+            entry.note
+        );
+        text.push_str(line.trim_end());
+        text.push('\n');
+    }
+    text
+}
+
+/// Takes entry `number`, counting from 1 as `list` does, out of `entries`, and returns it.
+pub fn remove(entries: &mut Vec<Entry>, number: usize) -> Result<Entry, String> {
+    if number < 1 || number > entries.len() {
+        return Err(format!(
+            "there is no entry {number}; the list has {}",
+            entries.len()
+        ));
+    }
+    Ok(entries.remove(number - 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The words of `text`, split at each space, the way the shell hands them to the program.
+    fn words(text: &str) -> Vec<String> {
+        text.split(' ').map(|word| word.to_string()).collect()
+    }
+
+    #[test]
+    fn add_joins_the_note() {
+        let command = parse_args(&words("add 2026-11-03 food 12.50 Lunch with Sam")).unwrap();
+        let Command::Add(entry) = command else {
+            panic!("not an add: {command:?}");
+        };
+        assert_eq!(entry.amount, 1250);
+        assert_eq!(entry.note, "Lunch with Sam");
+    }
+
+    #[test]
+    fn bad_commands_say_why() {
+        assert_eq!(parse_args(&[]), Err("no command given".to_string()));
+        assert_eq!(
+            parse_args(&words("remove two")),
+            Err("entry number `two` should be a whole number from 1".to_string())
+        );
+        assert!(parse_args(&words("add 2026-11-03 food")).is_err());
+        assert!(parse_args(&words("lst")).is_err());
+    }
+
+    #[test]
+    fn remove_counts_from_one() {
+        let text = "2026-11-01,rent,650.00,\n2026-11-03,food,12.50,Lunch\n";
+        let mut entries = crate::store::parse_file(text).unwrap();
+        let removed = remove(&mut entries, 1).unwrap();
+        assert_eq!(removed.category, Category::Rent);
+        assert_eq!(entries.len(), 1);
+        assert!(remove(&mut entries, 2).is_err());
+    }
+}

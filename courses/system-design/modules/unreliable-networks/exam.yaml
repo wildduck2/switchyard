@@ -1,0 +1,504 @@
+id: unreliable-networks-exam
+title: "[[unreliable-networks]] exam: Unreliable networks"
+intro: |
+  This module names the three faults a packet network inflicts -- drop, delay and reorder -- reproduces
+  each with netsim, and then turns them on a node: a dead node and a slow node produce the same silence,
+  so a timeout is a tunable guess with no right value. The practical part rebuilds those labs -- produce
+  each fault and prove which it was, show one timeout cannot tell dead from slow, and tune a timeout
+  against a measured link.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-three-faults
+    question: 'Which set correctly names the three faults an asynchronous packet network can inflict on a message?'
+    options:
+      - text: 'Drop (never arrives), delay (arrives late), and reorder (arrives in a different order than sent)'
+        correct: true
+      - 'Drop, duplication, and corruption, since those are the only three a switch can cause'
+      - 'Latency, bandwidth, and jitter, which are the three dials netsim exposes'
+      - 'Partition, crash, and clock skew, which are the three failures of a distributed system'
+    explain: 'The raw channel gives you drop, delay, and reorder, and no warning which one happened. Duplication is retransmission in disguise, handled with retries later. Corruption is caught by checksums below this layer. Partition, crash and clock skew are failures of nodes and paths built on top of these message faults.'
+
+  - id: e-delay-vs-drop
+    question: 'Why is a delayed message often harder to design against than a dropped one?'
+    options:
+      - text: 'A delayed message is a correct message that arrives after the sender gave up, so it can be acted on twice or out of context, while a drop at least forces a clean resend'
+        correct: true
+      - 'A delayed message corrupts the payload, while a dropped message leaves it intact'
+      - 'A delay is permanent, while a drop is always temporary'
+      - 'There is no difference; the network reports both the same way'
+    explain: 'A reply that arrives one millisecond after a 3-second timeout is, to the sender, identical to one that never came -- the sender has already resent or failed over. The late reply then lands in a world that moved on, which is how a card gets charged twice or a stale value overwrites a fresh one. A drop is cleaner because nothing arrives: you resend and move on.'
+
+  - id: e-duplication-not-fourth
+    question: 'People sometimes name duplication -- the same message delivered twice -- as a fourth fault. Why does this module treat it with retries instead?'
+    options:
+      - text: 'Duplication is retransmission in disguise -- a response to a drop, delay or reorder -- not a fault of the raw channel, so it belongs with the retry logic that causes it'
+        correct: true
+      - 'Duplication cannot happen on a real network, so it is not worth naming'
+      - 'Duplication is the same thing as reorder, just under another name'
+      - 'Duplication is caught by checksums, like corruption, so it never reaches the application'
+    explain: 'The raw asynchronous channel gives you drop, delay and reorder. A duplicate is what a retry produces when a message or its acknowledgement was lost or delayed, so it is a consequence of the first three plus a resend. That is why the part handles it where retransmission lives, not as a property of a single message on the wire.'
+
+  - id: e-drop-silent
+    question: 'When netsim drops every packet with --loss 100 and the sender pings, what does the sender learn about the failure?'
+    options:
+      - text: 'Nothing beyond 100% packet loss: no error, no rejection, no host-unreachable -- the packets evaporate silently, exactly as a dropped message does in the wild'
+        correct: true
+      - 'That the destination refused the connection, since a drop returns an error'
+      - 'That the link is slow, since dropped packets arrive eventually'
+      - 'That the destination host is unreachable, reported by the kernel'
+    explain: 'The packets left the interface and netem threw every one away on egress, so the peer never saw them and had nothing to reply to. There is no apology from a full switch buffer; the sender just sees silence, which is the whole point of why a drop is indistinguishable at the moment it happens.'
+
+  - id: e-partial-loss-worse
+    question: 'Why can a few percent of packet loss be worse to live with than total loss?'
+    options:
+      - text: 'It is dishonest: most requests work, so the link looks fine, and the occasional failure looks like bad luck rather than a broken path'
+        correct: true
+      - 'Partial loss corrupts the packets that do arrive, while total loss does not'
+      - 'Partial loss is permanent, while total loss heals on its own'
+      - 'Partial loss doubles the latency of every surviving packet'
+    explain: 'Total loss is obvious -- nothing works, so you act on it. Partial loss hides: the link mostly works, so monitoring looks healthy and the rare failure is written off as noise, while in truth the path is degraded. That is why a congested link at a few percent loss is a classic source of hard-to-diagnose trouble.'
+
+  - id: e-delay-twice
+    question: 'You run `netsim link na nb --delay 40` and ping nb from na. Roughly how much does the round-trip average grow, and why?'
+    options:
+      - text: 'About 80 ms, because netsim applies the delay toward the peer on each side, so a round trip pays it twice'
+        correct: true
+      - 'About 40 ms, because the delay is applied once to the link'
+      - 'About 20 ms, because the 40 ms is split across the two directions'
+      - 'Nothing measurable, because delay affects bandwidth, not round-trip time'
+    explain: 'netsim installs the netem rule on each container toward the other, so a packet is delayed going out and the reply is delayed coming back. The round trip grows by about twice what you dialled, which is why a check asserts a floor near twice the one-way delay, never the exact figure.'
+
+  - id: e-reorder-mechanism
+    question: 'The reorder rule is `netem delay 50ms reorder 25% 50%`. How does that break the order of messages?'
+    options:
+      - text: 'It holds most packets for 50 ms but sends 25% of them immediately, so the ones sent immediately leap ahead of the ones still waiting and order is broken on egress'
+        correct: true
+      - 'It delays every packet by a random amount so none keep their order'
+      - 'It duplicates 25% of packets, and the copies arrive before the originals'
+      - 'It drops 50% of packets, so the survivors appear out of order'
+    explain: 'Most packets are held 50 ms; a quarter are released at once and overtake the held ones. To see it you send pings close together so one can overtake another, and the icmp_seq values no longer climb monotonically -- a higher sequence number prints before a lower one, because the peer received the overtaker first.'
+
+  - id: e-reorder-consequence
+    question: 'A reader that trusts arrival order sees a higher sequence number arrive before a lower one. What does the lesson draw from this?'
+    options:
+      - text: 'The wire does not promise order, so systems that need ordering carry a sequence number or logical clock in every message rather than trusting arrival order'
+        correct: true
+      - 'Reordering is harmless because TCP always restores the original order for free'
+      - 'The reader should simply raise its timeout until the slow packets catch up'
+      - 'Reordering only happens on UDP, so switching to TCP removes the need for sequence numbers'
+    explain: 'If arrival order can differ from send order, a reader that trusts the wire believes event 7 happened before event 5. That is why a message queue promising ordering has to work for it, and why so many systems stamp each message with a sequence number or logical clock -- the wire breaks the promise, as the experiment showed.'
+
+  - id: e-assert-invariant
+    question: 'After injecting 40 ms of one-way delay you measure an average round trip of 81.3 ms. What should the lab''s check assert?'
+    options:
+      - text: 'That the round trip is above 40 ms, because the injection can only add latency and the exact value depends on the box''s load'
+        correct: true
+      - 'That the round trip equals 80 ms, the dialled value doubled, since the arithmetic is exact'
+      - 'That the round trip equals 81.3 ms, the measured value, so the check is precise'
+      - 'Nothing -- latency cannot be asserted because it varies'
+    explain: 'The injection guarantees a floor, not a figure: the box adds its own scheduling and bridge overhead on top of the delay, so the round trip is always above the injected amount on any hardware. Asserting the doubled value would flake when the box is busy; assert the invariant the fault guarantees and the check is correct everywhere.'
+
+  - id: e-dead-slow-same
+    question: 'A client probes a node with a 2-second timeout and gets silence. Which statement is true?'
+    options:
+      - text: 'The silence is equally consistent with the node being dead and with it being alive but slow, and no timeout value can separate the two'
+        correct: true
+      - 'A longer timeout would eventually reveal whether the node is dead or slow'
+      - 'A faster network would make the distinction observable'
+      - 'The node is dead, because a live node always answers within a reasonable timeout'
+    explain: 'Dead and slow produce the same signal -- the absence of one -- so the distinction is not present in what the client receives. A longer timeout only shifts where you draw the line between calling a slow node dead and noticing a dead node late. A faster network still has a slowest packet, and a GC pause still produces seconds of silence from a living node.'
+
+  - id: e-easy-case-rst
+    question: 'Why is a process that crashes on a machine that stays up the easy case for failure detection?'
+    options:
+      - text: 'Its port is closed, so the machine''s kernel sends a TCP reset and the client''s connection is refused immediately -- an honest, fast signal, not silence'
+        correct: true
+      - 'A crashed process restarts itself, so the client never notices'
+      - 'A crashed process keeps answering health checks from a cached response'
+      - 'There is no easy case; all failures produce identical silence'
+    explain: 'When the process is gone but the machine lives, the kernel is still there to refuse the connection with a reset, so the client gets an immediate error. The hard case is when the whole machine is gone or partitioned away: nobody sends the reset, the packets vanish, and that silence is identical to a living node that is merely slow.'
+
+  - id: e-hard-case-void
+    question: 'Why is a node modelled as dead with a partition, rather than by stopping its container, in this lab?'
+    options:
+      - text: 'A partition gives the silence of a whole machine that is gone -- packets vanish, no reset -- which is the hard case; a stopped container would refuse the connection instantly, which is the easy case'
+        correct: true
+      - 'A stopped container cannot be healed again, so a partition is more convenient'
+      - 'A partition is faster to apply than stopping a container'
+      - 'Stopping the container would also stop the client, so no probe could run'
+    explain: 'The honest model of a dead node is not a crashed process -- that leaves a closed port that refuses instantly and is easy to detect. The hard case is a node whose whole machine is gone: no process, no kernel, no RST, just silence. A partition reproduces exactly that, which is why it is the right way to model death here.'
+
+  - id: e-easy-case-lulls
+    question: 'Many real outages are a process crashing while its machine stays up, which is detected instantly. Why is that a trap?'
+    options:
+      - text: 'Those clean, self-announcing failures lull you into thinking detection is a solved problem, so the cases with no fast honest signal -- a gone machine or a GC-paused node -- catch you unprepared'
+        correct: true
+      - 'Instant detection is actually too fast, so it evicts healthy nodes'
+      - 'A crashed process always restarts, so the detection was wasted work'
+      - 'The TCP reset it sends corrupts the client''s connection state'
+    explain: 'A process that dies on a live machine leaves a closed port, so the kernel refuses the connection at once -- a clean, fast failure that is trivial to handle. Because many outages look like this, people conclude detection is easy. The field is defined by the other kind: a whole machine gone or a node paused for seconds, which produce silence no fast signal can resolve.'
+
+  - id: e-detector-guess
+    question: 'Given that dead and slow are indistinguishable, what is the best a system can build to decide a node is dead?'
+    options:
+      - text: 'A failure detector that guesses -- a tunable mechanism (a heartbeat with a timeout, or phi-accrual) that is eventually mostly right but never instantly certain'
+        correct: true
+      - 'A sensor that measures node health directly over the network'
+      - 'A protocol that makes a dead node announce its own death reliably'
+      - 'A longer timeout, which removes the uncertainty once it is long enough'
+    explain: 'Chandra and Toueg framed it: a real network gives only an unreliable failure detector, one that is eventually mostly right. Practical detectors -- a heartbeat with a timeout, or the phi-accrual detector that outputs a rising suspicion level -- are all tunable guesses. The knob trades false positives against detection latency, and you will be wrong sometimes in whichever direction you leaned.'
+
+  - id: e-idempotent-or-fenced
+    question: 'Because a failure detector can declare a live node dead, what must be true of work that gets failed over to another node?'
+    options:
+      - text: 'It must be idempotent or fenced, because the "dead" node may wake up and complete the same work, so doing it twice must be safe or the late worker must be refused'
+        correct: true
+      - 'Nothing special; the detector guarantees the first node is truly dead before failover'
+      - 'It must be faster than the timeout so it finishes before being declared dead'
+      - 'It must run on a third node that both others can see'
+    explain: 'The detector is a guess and can be wrong, so a node declared dead might be alive and still finishing its work while the replacement starts the same work. If both can run, the operation must be safe to perform twice (idempotent) or the resource must refuse the stale worker (fencing). This is why retries, idempotency keys and fencing tokens appear throughout the part.'
+
+  - id: e-majority-decides
+    question: 'What does the equivalence of dead and slow force about who decides a node is dead in a cluster?'
+    options:
+      - text: 'A majority, not a timeout, decides truth: since no single node can know another is dead, a cluster requires a quorum to agree a node is gone before acting on it'
+        correct: true
+      - 'The fastest node decides, since it notices the silence first'
+      - 'The node itself decides and announces its own death to the cluster'
+      - 'Any single node''s timeout is authoritative, to keep detection fast'
+    explain: 'One node''s suspicion is an opinion, not a fact, because no node can observe another''s death from a distance. A cluster therefore does not let one node make the call; it requires a majority to agree, which is as close to truth as a distributed system gets, and is most of what the consensus part is about.'
+
+  - id: e-probe-proves-alive
+    question: 'The second client `probe`, on a clean path, still gets `svc alive` throughout both experiments. What does that establish?'
+    options:
+      - text: 'The service never died -- the deadness the first client detected was a property of its own patience against a path it could not see into, not of the service'
+        correct: true
+      - 'The service restarted on the clean path, which is why probe could reach it'
+      - 'The probe cached the response from before the fault, so it is not evidence'
+      - 'The service was dead but answered probe from a replica'
+    explain: 'probe was never shaped, so its request reached the healthy server and got an answer both times. The first client''s timeout said nothing about the service; it said the client''s deadline ran out against a path it could not inspect. The client in production cannot read the server''s log to learn this -- it has only the silence.'
+
+  - id: e-too-short
+    question: 'You set a request timeout of 200 ms. A healthy replica''s real round-trip latency, under load, is 600 ms. What happens, and what is the systemic risk?'
+    options:
+      - text: 'The healthy replica is declared dead (a false positive); its work fails over needlessly, and the extra load can slow other nodes into missing the same timeout, cascading'
+        correct: true
+      - 'Nothing bad; a 200 ms timeout simply retries until the 600 ms reply arrives'
+      - 'The replica is correctly identified as overloaded and given more time automatically'
+      - 'The timeout adapts upward to 600 ms on its own after the first failure'
+    explain: '200 ms is below the node''s real 600 ms latency, so the probe always times out and the node is guessed dead though it is alive. Its work moves elsewhere needlessly, and the failover adds load that can push other nodes over the same too-short line, failing them over too. A fixed timeout does not adapt or retry its way out of this.'
+
+  - id: e-too-long
+    question: 'A node is genuinely dead and your timeout is 30 seconds. The verdict is correct, so why is 30 seconds still a problem?'
+    options:
+      - text: 'Detection is slow: for 30 seconds every request routed to the dead node hangs and is swallowed before the system can react, so availability suffers even though the verdict is right'
+        correct: true
+      - 'A 30-second timeout corrupts the dead node''s state when it fires'
+      - 'It is not a problem; a correct verdict at any speed is equally good'
+      - 'The dead node will recover within 30 seconds, so the timeout wastes a recovery'
+    explain: 'Handling a dead node means handling it quickly: the sooner you detect it, the sooner you route around it. A long timeout gets the verdict right but pays in latency -- every client that touches the dead node waits the full timeout, and every request to it is swallowed meanwhile. That is the cost that pulls against the false-positive cost.'
+
+  - id: e-measure-first
+    question: 'Why does the lesson measure a link''s real round-trip latency before choosing any timeout?'
+    options:
+      - text: 'A timeout picked without a measurement is a second guess stacked on the first; you set the timeout above the latency the link actually has, with just enough margin, which you cannot do without measuring it'
+        correct: true
+      - 'ping refuses to run against an unshaped link until it is measured'
+      - 'The measurement resets netem to a known state before shaping'
+      - 'The baseline is what netsim subtracts internally to compute the delay'
+    explain: 'The band of acceptable timeouts sits just above the link''s real latency. On a quiet bridge almost any value works, which is the trap -- you ship it, then the link becomes a real one. Measuring the latency it actually has is the only way to set the timeout above it with the right margin instead of guessing twice.'
+
+  - id: e-tuned-margin
+    question: 'With a measured round trip of about 600 ms, why is a 3-second timeout a reasonable tuning rather than, say, 30 seconds?'
+    options:
+      - text: 'It clears the 600 ms with wide margin to absorb a GC pause or jitter, yet still catches a dead node in 3 seconds -- every extra second of margin is detection latency given away'
+        correct: true
+      - '3 seconds is exactly five times the round trip, which is a required ratio'
+      - 'A 30-second timeout would call the healthy node dead, while 3 seconds would not'
+      - 'The timeout must always equal the round trip plus one second'
+    explain: 'The band sits comfortably above the measured latency so the healthy slow node answers in time, and no higher than it needs to be so a dead node is caught quickly. 3 seconds absorbs normal variation above 600 ms while catching a dead node far faster than a 10- or 30-second timeout would. Margin you do not need is detection you have thrown away.'
+
+  - id: e-adaptive
+    question: 'Why do systems increasingly prefer an adaptive detector like phi-accrual over a single fixed timeout?'
+    options:
+      - text: 'Real latency drifts with load and time, so a fixed number is wrong at some hours; phi-accrual learns the latency distribution and outputs a suspicion level, adjusting the effective wait as the network changes'
+        correct: true
+      - 'Phi-accrual eliminates false positives entirely, removing the trade-off'
+      - 'A fixed timeout cannot be used over TCP, only phi-accrual can'
+      - 'Phi-accrual makes dead nodes answer, so detection is no longer needed'
+    explain: 'A fixed timeout assumes a static latency, but latency moves with load and time of day, so a value tuned at 3am is too short at peak. Phi-accrual tracks the recent response-time distribution and raises a suspicion level scaled by how surprising the current silence is. It does not remove the trade between false positives and detection latency -- nothing can -- it just makes it continuously against measured behaviour.'
+
+  - id: e-floor-guaranteed
+    question: 'Why is the false positive from a 200 ms timeout against a 600 ms link guaranteed on any machine, not just luck?'
+    options:
+      - text: 'The injected 600 ms is a floor the box can only add to, never subtract from, so the round trip is always above 200 ms and the healthy node always times out'
+        correct: true
+      - 'The box happens to be busy during the test, which is why it times out'
+      - 'ping rounds its measurement up, so it always exceeds 200 ms'
+      - 'curl adds a fixed 400 ms overhead that pushes it over the line'
+    explain: 'The injection sets a minimum the hardware can only raise -- scheduling and bridge overhead add to the 600 ms, they never cut it. So 200 ms is below the real round trip on any machine under any load, and the probe times out a healthy node every time, which is what makes the false positive an invariant you can assert.'
+
+  - id: e-trade-fundamental
+    question: 'What is the fundamental nature of the timeout trade the lesson settles on?'
+    options:
+      - text: 'There is no correct value, only a value wrong in one direction or the other: shorten it and you risk executing healthy nodes, lengthen it and you tolerate dead ones longer'
+        correct: true
+      - 'There is a single correct timeout for every system, found by measuring once'
+      - 'The trade disappears once the network is fast enough'
+      - 'The trade is only about CPU cost, not about correctness'
+    explain: 'Because the thing the timeout guesses about -- dead versus slow -- is genuinely unknowable, no value is right. Too short produces false positives and cascades; too long leaves dead nodes swallowing traffic. The honest move is to measure the link and leave exactly as much margin as its variation demands, knowing you are still choosing which way to be wrong.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker bridge network `faultnet` that the two containers will share.'
+    accept:
+      - docker network create faultnet
+    pattern: '^docker network create faultnet$'
+    explain: 'The two netshoot containers share one user-defined bridge so netsim can shape the link between them by name.'
+
+  - id: e-cmd-run-na
+    kind: command
+    question: 'Start a `nicolaka/netshoot:v0.13` container named `na` on `faultnet`, with the NET_ADMIN capability, running `sleep infinity` so it stays alive.'
+    accept:
+      - docker run -d --name na --network faultnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name na --network faultnet --cap-add NET_ADMIN nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'netshoot carries ping, tc and iptables, and --cap-add NET_ADMIN lets netsim install the shaping rule inside the container; sleep infinity keeps it running.'
+
+  - id: e-cmd-wait-ping
+    kind: command
+    question: 'Wait up to 30 seconds for `nb` to answer a single ping from `na`, polling rather than sleeping a fixed time.'
+    accept:
+      - wait-for --timeout 30 -- docker exec na ping -c1 -W1 nb
+      - wait-for --timeout 30 -- docker exec na ping -c 1 -W 1 nb
+    pattern: '^wait-for --timeout 30 -- docker exec na ping -c ?1 -W ?1 nb$'
+    explain: 'wait-for runs the ping until it exits zero, so you proceed the instant nb answers instead of betting a fixed sleep on how fast it came up. Never shape a link you have not measured.'
+
+  - id: e-cmd-loss-100
+    kind: command
+    question: 'Dial total loss between `na` and `nb` with netsim, so every packet is dropped.'
+    accept:
+      - netsim link na nb --loss 100
+    pattern: '^netsim link na nb --loss 100$'
+    explain: 'At 100% loss every echo request is thrown away on egress and nothing comes back, which is the cleanest way to see a drop: a request that simply vanishes with no error.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Remove all shaping between `na` and `nb` so the next measurement starts from a clean link.'
+    accept:
+      - netsim heal na nb
+    pattern: '^netsim heal na nb$'
+    explain: 'netsim heal flushes the netem and iptables rules on both ends of the pair, returning the link to its near-perfect baseline so you measure one fault at a time.'
+
+  - id: e-cmd-delay-40
+    kind: command
+    question: 'Add 40 ms of latency each way between `na` and `nb` with netsim.'
+    accept:
+      - netsim link na nb --delay 40
+    pattern: '^netsim link na nb --delay 40$'
+    explain: 'The delay is a bare number of milliseconds, applied toward the peer on each side, so a round trip pays it twice and grows by about 80 ms.'
+
+  - id: e-cmd-reset
+    kind: command
+    question: 'Clear netsim''s own rules so your next `tc qdisc replace` owns the root qdisc cleanly.'
+    accept:
+      - netsim reset
+    pattern: '^netsim reset$'
+    explain: 'Reorder has no netsim dial, so you reach past it to netem; netsim reset first leaves the container''s root queueing discipline clean so your rule is the only one on it.'
+
+  - id: e-cmd-reorder
+    kind: command
+    question: 'Inside `na`, install the netem rule that reorders packets -- 50 ms base delay, sending 25% immediately with 50% correlation -- on the root qdisc of eth0.'
+    accept:
+      - docker exec na tc qdisc replace dev eth0 root netem delay 50ms reorder 25% 50%
+    pattern: '^docker exec na tc qdisc replace dev eth0 root netem delay 50ms reorder 25% 50%$'
+    explain: 'The rule holds most packets 50 ms but releases 25% at once, so those leap ahead of the ones still waiting and arrive out of order -- reorder reached directly through netem, which netsim has no knob for.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut a clean, symmetric partition between the containers `client` and `svc` to model a dead node.'
+    accept:
+      - netsim partition client svc
+    pattern: '^netsim partition client svc$'
+    explain: 'netsim partition installs a DROP rule in each container toward the other, dropping every packet in both directions -- the silence of a whole machine that is gone, not a refused connection.'
+
+  - id: e-cmd-curl-deadline
+    kind: command
+    question: 'From `client`, probe `http://svc/` with a 2-second deadline, discarding the body and failing on error.'
+    accept:
+      - docker exec client curl -fsS -o /dev/null --max-time 2 http://svc/
+    pattern: '^docker exec client curl -fsS -o /dev/null --max-time 2 http://svc/$'
+    explain: 'During a partition or a 5-second delay this request times out at the 2-second deadline with exit 28; --max-time is the client deciding when to stop waiting, which is the whole failure-detection question in one flag.'
+
+practical:
+  intro: |
+    Each task rebuilds a fault from this module on the one sandbox node with netsim and netshoot
+    containers, captures the transient outcome with `cap`, and lets the checks assert the invariant the
+    injection guarantees rather than the raw milliseconds. Each setup truncates the evidence file, so the
+    assertions fail until your solution captures the evidence.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-name-each-fault
+      title: "Produce each fault and prove which one it was"
+      goal: |
+        The setup has created a bridge network `fnet` and two `nicolaka/netshoot:v0.13` containers `fa`
+        and `fb`, both launched with `--cap-add NET_ADMIN`, and waited for `fb` to answer a ping from
+        `fa`.
+
+        Produce each of the three faults in turn against the link from `fa` to `fb`, prove which fault
+        you produced, and capture it. Each `cap` must be guarded by the fact that proves the fault
+        happened, so a record is written only when the invariant held.
+
+        1. Drop: `netsim link fa fb --loss 100`, ping `fb` from `fa` a few times, and if the summary
+           shows 100% packet loss, `cap fault kind=drop`. Heal the link.
+        2. Delay: `netsim link fa fb --delay 40`, ping `fb` from `fa`, and if the average round trip is
+           above 40 ms, `cap fault kind=delay`. Heal the link.
+        3. Reorder: `netsim reset`, install
+           `tc qdisc replace dev eth0 root netem delay 50ms reorder 25% 50%` inside `fa`, send 30 pings
+           10 ms apart, and if any reply arrived with a sequence number lower than one already seen,
+           `cap fault kind=reorder`. Remove the tc rule afterwards.
+      hints:
+        - "The loss percentage is the number before '% packet loss' in the ping summary; pull it with sed and compare to 100."
+        - "The average round trip is the second field of the rtt min/avg/max/mdev line; awk 'BEGIN{exit !(x>40)}' turns a float comparison into an exit status."
+        - "To detect a reorder, pull the icmp_seq values in arrival order and check whether any value is smaller than the previous one with awk."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f fa fb >/dev/null 2>&1 || true
+        docker network rm fnet >/dev/null 2>&1 || true
+        docker network create fnet >/dev/null
+        docker run -d --name fa --network fnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name fb --network fnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for --timeout 30 -- docker exec fa ping -c1 -W1 fb
+      checks:
+        - name: "a dropped message was produced and recorded"
+          run: assert-evidence fault --where kind=drop >/dev/null && echo OK
+          expect: "OK"
+        - name: "a delayed message was produced and recorded"
+          run: assert-evidence fault --where kind=delay >/dev/null && echo OK
+          expect: "OK"
+        - name: "a reordered message was produced and recorded"
+          run: assert-evidence fault --where kind=reorder >/dev/null && echo OK
+          expect: "OK"
+      solution: |
+        netsim link fa fb --loss 100
+        L=$(docker exec fa ping -c 5 -W1 -q fb | sed -n 's/.*received, \([0-9]*\)% packet loss.*/\1/p')
+        [ "$L" = 100 ] && cap fault kind=drop
+        netsim heal fa fb
+        netsim link fa fb --delay 40
+        AVG=$(docker exec fa ping -c 10 -q fb | sed -n 's|.* = [0-9.]*/\([0-9.]*\)/.*|\1|p')
+        awk "BEGIN{exit !($AVG>40)}" && cap fault kind=delay
+        netsim heal fa fb
+        netsim reset
+        docker exec fa tc qdisc replace dev eth0 root netem delay 50ms reorder 25% 50%
+        docker exec fa sh -c 'ping -c 30 -i 0.01 -W1 fb | sed -n "s/.*icmp_seq=\([0-9]*\).*/\1/p" > /tmp/seq.txt'
+        docker exec fa awk 'NR>1 && $1<p {bad=1} {p=$1} END{exit !bad}' /tmp/seq.txt && cap fault kind=reorder
+        docker exec fa tc qdisc del dev eth0 root
+
+    - id: p-two-silences
+      title: "One timeout, two silences"
+      goal: |
+        The setup has created a bridge network `dnet`, an HTTP service `dsvc` serving a page on port 80,
+        a client `dclient`, and a second client `dprobe` on a clean path, all launched with
+        `--cap-add NET_ADMIN`.
+
+        Show that a dead node and a slow node are indistinguishable to one timeout, and that the service
+        was never actually dead. Capture each probe's outcome, guarded by the probe's real exit status.
+
+        1. Dead case: `netsim partition dclient dsvc`, then from `dclient` request `http://dsvc/` with a
+           2-second timeout. On success `cap probe scenario=dead obs=answer`, on failure
+           `cap probe scenario=dead obs=timeout`. Heal.
+        2. Slow case: `netsim link dclient dsvc --delay 5000`, then make the same 2-second request from
+           `dclient`. On success `cap probe scenario=slow obs=answer`, on failure
+           `cap probe scenario=slow obs=timeout`. Heal.
+        3. Leave `dsvc` reachable from `dprobe` so the final check can confirm it was alive the whole
+           time.
+      hints:
+        - "The dead node is modelled by a partition, not by stopping the container, because a partition gives the silence of a gone machine rather than a refused connection."
+        - "docker exec dclient curl -fsS -o /dev/null --max-time 2 http://dsvc/ && cap probe scenario=dead obs=answer || cap probe scenario=dead obs=timeout records whichever happened."
+        - "Both scenarios should end in obs=timeout -- that identical result is the whole point."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f dsvc dclient dprobe >/dev/null 2>&1 || true
+        docker network rm dnet >/dev/null 2>&1 || true
+        docker network create dnet >/dev/null
+        docker run -d --name dsvc --network dnet --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo "dsvc alive" > index.html && python3 -m http.server 80' >/dev/null
+        docker run -d --name dclient --network dnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name dprobe --network dnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for --timeout 30 -- docker exec dprobe curl -fsS http://dsvc/
+      checks:
+        - name: "the unreachable node timed out"
+          run: assert-evidence probe --where scenario=dead >/dev/null && echo OK
+          expect: "OK"
+        - name: "the merely slow node timed out the same way"
+          run: assert-evidence probe --where scenario=slow >/dev/null && echo OK
+          expect: "OK"
+        - name: "both silences were a timeout, and one timeout cannot tell them apart"
+          run: assert-evidence probe --where obs=timeout --min 2 >/dev/null && echo OK
+          expect: "OK"
+        - name: "the service was alive throughout -- it still serves"
+          run: docker exec dprobe curl -fsS http://dsvc/
+          expect: "dsvc alive"
+          within: 15
+      solution: |
+        netsim partition dclient dsvc
+        docker exec dclient curl -fsS -o /dev/null --max-time 2 http://dsvc/ && cap probe scenario=dead obs=answer || cap probe scenario=dead obs=timeout
+        netsim heal dclient dsvc
+        netsim link dclient dsvc --delay 5000
+        docker exec dclient curl -fsS -o /dev/null --max-time 2 http://dsvc/ && cap probe scenario=slow obs=answer || cap probe scenario=slow obs=timeout
+        netsim heal dclient dsvc
+
+    - id: p-tune-timeout
+      title: "Tune a timeout against a measured link"
+      goal: |
+        The setup has created a bridge network `tnet`, an HTTP service `tsvc` on port 80, and a client
+        `tclient`, all launched with `--cap-add NET_ADMIN`.
+
+        Show the three outcomes that define the timeout trade, each captured as a verdict guarded by the
+        probe's real exit status.
+
+        1. Put a realistic 300 ms one-way delay on the link with `netsim link tclient tsvc --delay 300`,
+           so the healthy service has a round trip of about 600 ms.
+        2. Too short: probe `http://tsvc/` from `tclient` with `--max-time 0.2`. It will time out though
+           the node is healthy. On failure `cap tune case=short_healthy result=dead_wrongly`; on success
+           `cap tune case=short_healthy result=alive`.
+        3. Tuned, healthy: probe again with `--max-time 3`. It will answer. On success
+           `cap tune case=tuned_healthy result=alive`; on failure
+           `cap tune case=tuned_healthy result=dead_wrongly`.
+        4. Tuned, dead: heal the delay, then partition `tclient` from `tsvc`, and probe once more with
+           `--max-time 3`. It will time out, correctly. On failure `cap tune case=tuned_dead result=dead`;
+           on success `cap tune case=tuned_dead result=alive_wrongly`.
+        5. Heal the link at the end.
+      hints:
+        - "A 0.2 s timeout is below the injected 600 ms round trip, so it always times out a node that is actually healthy -- that is the false positive."
+        - "docker exec tclient curl -fsS -o /dev/null --max-time 0.2 http://tsvc/ && cap ... result=alive || cap ... result=dead_wrongly records whichever happened."
+        - "Switch from slow-but-alive to dead by healing the delay and then partitioning: netsim heal tclient tsvc then netsim partition tclient tsvc."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f tsvc tclient >/dev/null 2>&1 || true
+        docker network rm tnet >/dev/null 2>&1 || true
+        docker network create tnet >/dev/null
+        docker run -d --name tsvc --network tnet --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo "tsvc alive" > index.html && python3 -m http.server 80' >/dev/null
+        docker run -d --name tclient --network tnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for --timeout 30 -- docker exec tclient curl -fsS http://tsvc/
+      checks:
+        - name: "the too-short timeout declared a healthy node dead"
+          run: assert-evidence tune --where result=dead_wrongly >/dev/null && echo OK
+          expect: "OK"
+        - name: "the tuned timeout let the healthy slow node answer"
+          run: assert-evidence tune --where case=tuned_healthy >/dev/null && assert-evidence tune --where result=alive >/dev/null && echo OK
+          expect: "OK"
+        - name: "the tuned timeout caught the genuinely dead node"
+          run: assert-evidence tune --where case=tuned_dead >/dev/null && assert-evidence tune --where result=dead >/dev/null && echo OK
+          expect: "OK"
+      solution: |
+        netsim link tclient tsvc --delay 300
+        docker exec tclient curl -fsS -o /dev/null --max-time 0.2 http://tsvc/ && cap tune case=short_healthy result=alive || cap tune case=short_healthy result=dead_wrongly
+        docker exec tclient curl -fsS -o /dev/null --max-time 3 http://tsvc/ && cap tune case=tuned_healthy result=alive || cap tune case=tuned_healthy result=dead_wrongly
+        netsim heal tclient tsvc
+        netsim partition tclient tsvc
+        docker exec tclient curl -fsS -o /dev/null --max-time 3 http://tsvc/ && cap tune case=tuned_dead result=alive_wrongly || cap tune case=tuned_dead result=dead
+        netsim heal tclient tsvc

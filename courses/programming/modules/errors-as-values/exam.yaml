@@ -1,0 +1,515 @@
+id: errors-as-values-exam
+title: "[[errors-as-values]] exam: Errors as values"
+intro: |
+  The questions ask you to read `Result`s, trace programs that use `?`, `unwrap_or` and `expect`, spot hostile input and choose between a panic and a `Result`. The practical part asks you to make a heating schedule skip its bad lines, passing errors up with `?`, and to write a PIN check that says which rule a PIN broke.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-predict-u8
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          println!("{:?}", "12".parse::<u8>());
+          println!("{:?}", "-3".parse::<u8>());
+      }
+      ```
+    options:
+      - text: "`Ok(12)`, then `Err(ParseIntError { kind: InvalidDigit })`"
+        correct: true
+      - "`Ok(12)`, then `Ok(-3)`"
+      - "`12`, then `-3`"
+      - "`Ok(12)`, then a panic"
+    explain: "A `u8` cannot be negative, so the `-` is not a digit it accepts, and `parse` gives back an `Err`. Nothing panics."
+
+  - id: e-predict-match
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          for text in ["4", "four"] {
+              match text.parse::<u32>() {
+                  Ok(n) => println!("{} doubled is {}", n, n * 2),
+                  Err(e) => println!("{text:?}: {e}"),
+              }
+          }
+      }
+      ```
+    options:
+      - text: "`4 doubled is 8`, then `\"four\": invalid digit found in string`"
+        correct: true
+      - "`4 doubled is 8`, then `\"four\": ParseIntError { kind: InvalidDigit }`"
+      - "`4 doubled is 8`, then `four doubled is 0`"
+      - "`4 doubled is 8`, and then the program stops"
+    explain: "`{e}` prints the error's message for people; `{:?}` would print the struct. The loop goes on after the `Err` arm."
+
+  - id: e-float-type
+    question: "What is the type of `\"21.5\".parse::<f64>()`?"
+    options:
+      - text: "`Result<f64, ParseFloatError>`"
+        correct: true
+      - "`f64`"
+      - "`Option<f64>`"
+      - "`Result<f64, String>`"
+    explain: "`parse` gives back a `Result`: the number you asked for in an `Ok`, or the standard library's error for decimals in an `Err`."
+
+  - id: e-result-as-number
+    question: "`let seats: u32 = \"40\".parse::<u32>();` What does rustc say?"
+    options:
+      - text: "E0308, mismatched types: expected `u32`, found `Result<u32, ParseIntError>`"
+        correct: true
+      - Nothing; the text is a number, so it builds
+      - "E0277: `?` is missing"
+      - It builds, and panics when the program runs if the text is not a number
+    explain: "The compiler only looks at types, and `parse` can fail. Take the number out of the `Result` first, with a `match`."
+
+  - id: e-ignored-result
+    question: "A line calls `withdraw(100, 130);`, a function that returns a `Result`, and nothing looks at what it gives back. What happens?"
+    options:
+      - text: "The program builds with the warning \"unused `Result` that must be used\", and the failure goes unnoticed"
+        correct: true
+      - The program does not build
+      - The program panics, because the withdrawal fails
+      - Rust prints the error by itself when the program runs
+    explain: "A `Result` is marked must use, so ignoring one is a warning. Handle it instead."
+
+  - id: e-predict-unwrap-or
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let mut total = 0;
+          for text in ["3", "", "4"] {
+              total += text.parse::<u32>().unwrap_or(1);
+          }
+          println!("{total}");
+      }
+      ```
+    options:
+      - text: "`8`"
+        correct: true
+      - "`7`"
+      - "`34`"
+      - "A panic on the empty text"
+    explain: "The empty text is an `Err`, so `unwrap_or` gives the default, 1: 3 + 1 + 4 is 8."
+
+  - id: e-predict-expect
+    question: |
+      What does the panic of this program say, after the line that names `src/main.rs`?
+
+      ```rust
+      fn main() {
+          let count = "x".parse::<u32>().expect("the count should be a number");
+          println!("{count}");
+      }
+      ```
+    options:
+      - text: "`the count should be a number: ParseIntError { kind: InvalidDigit }`"
+        correct: true
+      - "``called `Result::unwrap()` on an `Err` value: ParseIntError { kind: InvalidDigit }``"
+      - "`the count should be a number`, and nothing more"
+      - "`invalid digit found in string`"
+    explain: "`expect` puts your message, a colon and the error printed with `{:?}` together. The `println!` never runs."
+
+  - id: e-let-else
+    question: "`let Ok(degrees) = text.parse::<i32>() else { println!(\"skipping\"); };` inside a `for` loop does not build. What is the fix?"
+    options:
+      - text: "End the `else` block with `continue;`, so that it leaves before `degrees` is needed"
+        correct: true
+      - "Add a semicolon after `println!(\"skipping\")`"
+      - "Write `let Ok(degrees): i32` to give the type"
+      - "Put `?` after `parse::<i32>()`"
+    explain: "E0308, \"`else` clause of `let...else` does not diverge\": the `else` block must leave, with `continue`, `break` or `return`."
+
+  - id: e-hidden-failure
+    question: "A thermometer program uses `text.parse::<i32>().unwrap_or(0)` on every reading. What is wrong with that?"
+    options:
+      - text: A reading that is not a number becomes 0 degrees, which looks like real data and changes the results without any sign
+        correct: true
+      - It panics on the first reading that is not a number
+      - It does not build, because 0 is not a `Result`
+      - Nothing; 0 is always a safe default
+    explain: "A default is right only when it really is the answer for a missing value. Here, skip the reading with `let else` and say so."
+
+  - id: e-question-mark-err
+    question: "What does `?` do when the `Result` before it is an `Err`?"
+    options:
+      - text: It returns from the function it is in at once, handing the `Err` to the caller
+        correct: true
+      - It panics with the error
+      - It replaces the error with a default value
+      - It skips the line and goes on to the next one
+    explain: "On an `Ok`, `?` gives the value and the function goes on; on an `Err`, the function returns that `Err`."
+
+  - id: e-predict-question-mark
+    question: |
+      What does this program print?
+
+      ```rust
+      use std::num::ParseIntError;
+
+      fn area(width: &str, height: &str) -> Result<u32, ParseIntError> {
+          println!("width");
+          let w = width.parse::<u32>()?;
+          println!("height");
+          let h = height.parse::<u32>()?;
+          println!("multiply");
+          Ok(w * h)
+      }
+
+      fn main() {
+          println!("{:?}", area("x", "4"));
+      }
+      ```
+    options:
+      - text: "`width`, then `Err(ParseIntError { kind: InvalidDigit })`"
+        correct: true
+      - "`width`, `height`, `multiply`, then `Ok(0)`"
+      - "`width`, `height`, then `Err(ParseIntError { kind: InvalidDigit })`"
+      - "`width`, then a panic"
+    explain: "The first `?` meets the `Err` for `\"x\"` and returns it at once, before `height` prints."
+
+  - id: e-question-mark-in-main
+    question: "`fn main() { let n = \"5\".parse::<u32>()?; println!(\"{n}\"); }` What does rustc say?"
+    options:
+      - text: "E0277: the `?` operator can only be used in a function that returns `Result` or `Option`"
+        correct: true
+      - "Nothing; it builds and prints 5"
+      - "E0308: mismatched types, expected `u32`"
+      - "E0004: the `Err` is not covered"
+    explain: "`?` may return an error, and this `main` returns `()`, which cannot hold one. Handle it with a `match`, or let `main` return a `Result`."
+
+  - id: e-couldnt-convert
+    question: "A function `fn price(text: &str) -> Result<u32, String>` does `let cents = text.parse::<u32>()?;` and gets \"`?` couldn't convert the error to `String`\". Which change fixes it?"
+    options:
+      - text: "`let Ok(cents) = text.parse::<u32>() else { return Err(format!(\"{text:?} is not a price\")); };`"
+        correct: true
+      - "Put a second `?` after the first"
+      - "Write `parse::<String>()` instead of `parse::<u32>()`"
+      - "Add `.unwrap_or(0)` after the `?`"
+    explain: "`?` hands the error up unchanged, and a `ParseIntError` is not a `String`. Turn it into a `String` yourself, or make the function return `Result<u32, ParseIntError>`."
+
+  - id: e-predict-main-result
+    question: |
+      What does this program print?
+
+      ```rust
+      use std::num::ParseIntError;
+
+      fn main() -> Result<(), ParseIntError> {
+          let seats = "40".parse::<u32>()?;
+          println!("{seats} seats");
+          let rows = "4o".parse::<u32>()?;
+          println!("{rows} rows");
+          Ok(())
+      }
+      ```
+    options:
+      - text: "`40 seats`, then `Error: ParseIntError { kind: InvalidDigit }`"
+        correct: true
+      - "`40 seats`, then `4 rows`"
+      - "`Error: ParseIntError { kind: InvalidDigit }` only"
+      - "`40 seats`, and nothing else"
+    explain: "`\"4o\"` has a letter o. The `?` returns the `Err` from `main`, and Rust prints `Error:` and the error with `{:?}`."
+
+  - id: e-predict-option
+    question: |
+      What does this program print?
+
+      ```rust
+      fn last_word_length(words: &[&str]) -> Option<usize> {
+          let word = words.last()?;
+          Some(word.len())
+      }
+
+      fn main() {
+          println!("{:?}", last_word_length(&["apple", "pear"]));
+          println!("{:?}", last_word_length(&[]));
+      }
+      ```
+    options:
+      - text: "`Some(4)`, then `None`"
+        correct: true
+      - "`Some(5)`, then `None`"
+      - "`Some(4)`, then a panic"
+      - "`4`, then `0`"
+    explain: "`last()` is `\"pear\"`, 4 letters, and `None` for an empty slice; on a `None`, `?` returns `None` from the function."
+
+  - id: e-predict-plus
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          for text in ["+5", "5+", "05"] {
+              println!("{:?}", text.parse::<u32>());
+          }
+      }
+      ```
+    options:
+      - text: "`Ok(5)`, `Err(ParseIntError { kind: InvalidDigit })`, `Ok(5)`"
+        correct: true
+      - "`Err(...)`, `Err(...)`, `Ok(5)`"
+      - "`Ok(5)`, `Ok(5)`, `Ok(5)`"
+      - "`Err(...)`, `Err(...)`, `Err(...)`"
+    explain: "`parse` accepts a sign in front and leading zeros, and nothing after the digits. If `+5` is wrong for your program, that is a rule you check yourself."
+
+  - id: e-allowlist
+    question: "A username may use only `a` to `z`, `0` to `9` and `_`. Why check that every character is one of those, instead of refusing spaces and a few signs?"
+    options:
+      - text: "Checking what is allowed refuses everything else, including characters nobody thought of, such as capitals or a zero-width space"
+        correct: true
+      - It makes the program build faster
+      - "A list of forbidden characters cannot be written in Rust"
+      - It lets more usernames through
+    explain: "That is an allowlist. A blocklist only refuses what its writer thought of."
+
+  - id: e-hostile
+    question: "A theatre multiplies a typed number of tickets by the price. Which typed text is the hostile input that a `u32` refuses by itself, but an `i32` accepts?"
+    options:
+      - text: "`-1`, which would turn the order into a refund"
+        correct: true
+      - "`2`"
+      - "`+2`"
+      - "`20`"
+    explain: "A `u32` cannot be negative, so `parse` refuses the `-`. Choosing the type is the first check."
+
+  - id: e-predict-zero-width
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let name = "bob\u{200b}";
+          println!("{name:?}");
+          println!("{}", name.chars().count());
+      }
+      ```
+    options:
+      - text: "`\"bob\\u{200b}\"`, then `4`"
+        correct: true
+      - "`\"bob\"`, then `3`"
+      - "`bob`, then `4`"
+      - "`\"bob\\u{200b}\"`, then `3`"
+    explain: "The zero-width space is a real character that takes no room. `{:?}` writes it as an escape, and `chars().count()` counts it."
+
+  - id: e-why-enum
+    question: "Why give a function an error enum, with one variant for each way it can fail, instead of a `String` error?"
+    options:
+      - text: The caller can match on the kind and react to each one differently, and the compiler checks that none is forgotten
+        correct: true
+      - "A `String` cannot be put in an `Err`"
+      - An enum error makes the program faster
+      - "An enum error can be printed with `{}` without any more code"
+    explain: "Text is for people, a kind is for code. A `message` method on the enum gives the people their words."
+
+  - id: e-new-variant
+    question: "An error enum gets a new variant. Its `message` method has a `match self` with one arm for each old variant, and no `_` arm. What happens at the next build?"
+    options:
+      - text: "E0004: the `match` does not cover the new variant"
+        correct: true
+      - It builds, and `message` gives an empty `String` for the new variant
+      - It builds, and the program panics when the new error is printed
+      - "E0369: the variant cannot be compared"
+    explain: "Every `match` that lacks the new variant fails to build, which is how you find them all. A `_` arm would hide it."
+
+  - id: e-partialeq
+    question: "`if withdraw(300, 0) == Err(WithdrawError::ZeroAmount)` is E0369, \"binary operation `==` cannot be applied\". What fixes it?"
+    options:
+      - text: "`#[derive(Debug, PartialEq)]` on `WithdrawError`"
+        correct: true
+      - "`#[derive(Debug)]` on `WithdrawError`"
+      - "Writing `=` instead of `==`"
+      - "Putting `?` after `withdraw(300, 0)`"
+    explain: "`==` needs `PartialEq`, and deriving it compares two errors kind by kind and field by field."
+
+  - id: e-choose-result
+    question: "A passenger types a zone that does not exist into a ticket machine. What should the function that looks up the price do?"
+    options:
+      - text: "Return an `Err` that says there is no such zone, so the machine can ask again"
+        correct: true
+      - "`panic!`, because the zone does not exist"
+      - Return the price of zone 1
+      - "`unwrap` the lookup"
+    explain: "Who can fix it? The passenger. That makes it an expected failure: a `Result`."
+
+  - id: e-choose-panic
+    question: "A list of journeys written in the program's own code has a zone the program's price table does not know. What fits best?"
+    options:
+      - text: "A panic with a message: the program's own data is wrong, and only a programmer can fix it"
+        correct: true
+      - "A `Result`, so that the caller can pick another zone"
+      - Use 0 as the price and carry on
+      - Skip that zone without a word
+    explain: "A broken promise inside the program is a bug. Stop before a wrong fare looks like a right one."
+
+  - id: e-explain-command
+    question: "Print the error index's explanation of E0277, the error `?` gives in a function that cannot return an error, in the terminal."
+    accept:
+      - rustc --explain E0277
+    pattern: '^rustc --explain E0277$'
+    explain: "`rustc --explain` prints the same text as the error's page in the online error index."
+
+practical:
+  intro: The checks build your packages without a network, as the lessons' checks did. Your projects are in `~/lab/errors-as-values/exam`.
+  tasks:
+    - id: p-schedule
+      title: A schedule that skips its bad lines
+      goal: |
+        `~/lab/errors-as-values/exam/schedule` prints a heating schedule that someone typed in, and panics on its first bad line. Make `parse_entry` pass its errors up with `?`, and make `main` print `skipped a bad line:` and the error's message for each line that does not parse, and carry on. No `unwrap` may be left. It must print these five lines, with no warnings:
+
+        ```text
+        from 6:00 heat to 21
+        skipped a bad line: invalid digit found in string
+        from 17:00 heat to 20
+        skipped a bad line: cannot parse integer from empty string
+        from 22:00 heat to 16
+        ```
+      hints:
+        - "In `parse_entry`, replace each `.unwrap()` with `?`."
+        - "In `main`, `match parse_entry(hour, degrees)` with the arms `Ok((hour, degrees)) =>` and `Err(error) =>`."
+      folder: /home/learner/lab/errors-as-values/exam/schedule
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the three good lines and skips the two bad ones
+          run: sy-run /home/learner/lab/errors-as-values/exam/schedule
+          expect: |-
+            from 6:00 heat to 21
+            skipped a bad line: invalid digit found in string
+            from 17:00 heat to 20
+            skipped a bad line: cannot parse integer from empty string
+            from 22:00 heat to 16
+        - name: src/main.rs has no unwrap left
+          run: grep -c 'unwrap' /home/learner/lab/errors-as-values/exam/schedule/src/main.rs
+          expect: "0"
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/errors-as-values/exam/schedule
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/errors-as-values/exam/schedule
+        cat > src/main.rs <<'RS'
+        use std::num::ParseIntError;
+
+        // one line of a heating schedule: the hour it starts at and the temperature to heat to, as text
+        fn parse_entry(hour: &str, degrees: &str) -> Result<(u32, i32), ParseIntError> {
+            let hour = hour.parse::<u32>()?;
+            let degrees = degrees.parse::<i32>()?;
+            Ok((hour, degrees))
+        }
+
+        fn main() {
+            // the schedule as someone typed it in; two of its lines are wrong
+            let schedule = [("6", "21"), ("9", "warm"), ("17", "20"), ("", "16"), ("22", "16")];
+
+            for (hour, degrees) in schedule {
+                match parse_entry(hour, degrees) {
+                    Ok((hour, degrees)) => println!("from {hour}:00 heat to {degrees}"),
+                    Err(error) => println!("skipped a bad line: {error}"),
+                }
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-pins
+      title: Say which rule a PIN broke
+      goal: |
+        `~/lab/errors-as-values/exam/pins` is a library for a bank. It has an error enum, `PinError`, with a `message` method. Write `check_pin` in `src/lib.rs`. It takes a PIN exactly as the customer typed it, with no trimming, and checks three rules in this order, giving back the first one it breaks:
+
+        - a PIN has exactly 4 characters, else `Err(PinError::WrongLength(n))`, where `n` is how many characters it has;
+        - each character is a digit 0 to 9, else `Err(PinError::NotADigit(c))`, with the first character that is not;
+        - it is not `"0000"`, `"1111"` or `"1234"`, else `Err(PinError::TooCommon)`.
+
+        A PIN that keeps every rule gives `Ok(())`. The checks compare what it gives back with `==`.
+      hints:
+        - "Count characters with `pin.chars().count()`: `\"12é4\"` has 4 characters but 5 bytes."
+        - "For the last rule, loop over `[\"0000\", \"1111\", \"1234\"]` and compare each with `pin`."
+      folder: /home/learner/lab/errors-as-values/exam/pins
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Good PINs give Ok(())
+          run: |
+            sy-test /home/learner/lab/errors-as-values/exam/pins <<'RS'
+            use pins::check_pin;
+            #[test]
+            fn good() { assert_eq!(check_pin("4821"), Ok(())); assert_eq!(check_pin("0007"), Ok(())); assert_eq!(check_pin("9999"), Ok(())); }
+            RS
+          expect: ok
+        - name: A PIN without exactly 4 characters gives WrongLength with the count
+          run: |
+            sy-test /home/learner/lab/errors-as-values/exam/pins <<'RS'
+            use pins::{check_pin, PinError};
+            #[test]
+            fn length() { assert_eq!(check_pin("12"), Err(PinError::WrongLength(2))); assert_eq!(check_pin(""), Err(PinError::WrongLength(0))); assert_eq!(check_pin("123456"), Err(PinError::WrongLength(6))); assert_eq!(check_pin("12345"), Err(PinError::WrongLength(5))); }
+            RS
+          expect: ok
+        - name: The first character that is not a digit gives NotADigit
+          run: |
+            sy-test /home/learner/lab/errors-as-values/exam/pins <<'RS'
+            use pins::{check_pin, PinError};
+            #[test]
+            fn digits() { assert_eq!(check_pin("12a4"), Err(PinError::NotADigit('a'))); assert_eq!(check_pin(" 123"), Err(PinError::NotADigit(' '))); assert_eq!(check_pin("12é4"), Err(PinError::NotADigit('é'))); assert_eq!(check_pin("-1x2"), Err(PinError::NotADigit('-'))); }
+            RS
+          expect: ok
+        - name: The three common PINs give TooCommon
+          run: |
+            sy-test /home/learner/lab/errors-as-values/exam/pins <<'RS'
+            use pins::{check_pin, PinError};
+            #[test]
+            fn common() { assert_eq!(check_pin("1234"), Err(PinError::TooCommon)); assert_eq!(check_pin("0000"), Err(PinError::TooCommon)); assert_eq!(check_pin("1111"), Err(PinError::TooCommon)); }
+            RS
+          expect: ok
+      solution: |
+        cd /home/learner/lab/errors-as-values/exam/pins
+        cat > src/lib.rs <<'RS'
+        // every way a new PIN can break the bank's rules
+        #[derive(Debug, PartialEq)]
+        pub enum PinError {
+            // the PIN does not have exactly 4 characters; this is how many it has
+            WrongLength(usize),
+            // a character that is not one of the digits 0 to 9
+            NotADigit(char),
+            // one of the PINs everybody tries first
+            TooCommon,
+        }
+
+        impl PinError {
+            // the error in words a customer understands
+            pub fn message(&self) -> String {
+                match self {
+                    PinError::WrongLength(count) => format!("a PIN has 4 digits, not {count}"),
+                    PinError::NotADigit(c) => format!("use only the digits 0 to 9, not {c:?}"),
+                    PinError::TooCommon => String::from("that PIN is too easy to guess"),
+                }
+            }
+        }
+
+        // checks a PIN a customer chose, exactly as they typed it
+        pub fn check_pin(pin: &str) -> Result<(), PinError> {
+            let count = pin.chars().count();
+            if count != 4 {
+                return Err(PinError::WrongLength(count));
+            }
+            for c in pin.chars() {
+                if !c.is_ascii_digit() {
+                    return Err(PinError::NotADigit(c));
+                }
+            }
+            for common in ["0000", "1111", "1234"] {
+                if pin == common {
+                    return Err(PinError::TooCommon);
+                }
+            }
+            Ok(())
+        }
+        RS
+        cargo build

@@ -1,0 +1,603 @@
+id: change-data-capture-and-materialized-views-exam
+title: "[[change-data-capture-and-materialized-views]] exam: CDC, materialized views and event sourcing"
+intro: |
+  This module's lessons capture a real change stream out of PostgreSQL's write-ahead log, fold a change
+  log into a materialized view that stays current and can be rebuilt from scratch, and turn the idea all
+  the way around into an event-sourced account with a CQRS read model. The practical part rebuilds those
+  labs: a captured INSERT/UPDATE/DELETE stream proven complete and ordered, a view folded and rebuilt
+  from its log, and a command validated against a fold with a read model you watch lag and converge.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-dual-write
+    question: 'An application writes a row to its database and then separately publishes a "product updated" event to a message bus. Why is this unreliable?'
+    options:
+      - text: 'The two writes are not atomic, so a crash or network failure between them leaves the database and the bus disagreeing, and concurrent requests can even apply in different orders on each side -- with nothing to signal the divergence'
+        correct: true
+      - 'Message buses are slower than databases, so the event always arrives after the row'
+      - 'It is reliable as long as both the database and the bus are themselves durable'
+      - 'The only risk is duplicate events, which are harmless because consumers are idempotent'
+    explain: 'There is no transaction spanning the two systems. The process can die after the commit and before the publish, a timeout forces a choice between failing a committed request and leaving the bus stale, and two concurrent requests can commit in one order and arrive in the other. Each leaves two systems holding different truths with no alarm.'
+
+  - id: e-cdc-definition
+    question: 'What is change data capture, and how does it dissolve the dual-write problem?'
+    options:
+      - text: 'It extracts the database''s own ordered commit log and makes it the one change stream, so the application writes only to the database and every derived system -- cache, index, warehouse -- is a consumer of that log rather than a second place to write'
+        correct: true
+      - 'It makes the two writes atomic with a distributed transaction across the database and the bus'
+      - 'It retries the event publish until it succeeds, so the bus eventually catches up'
+      - 'It polls the table on a timer and republishes any row that changed'
+    explain: 'CDC stops the application writing twice. Instead of fanning writes out to N systems, the application writes only to the database, and the database''s own ordered log becomes the single stream every derived system folds. The dual-write problem disappears because there is no second write.'
+
+  - id: e-log-authoritative
+    question: 'Why is the write-ahead log (or binlog) the authoritative capture source, compared with polling a table for rows with a recent updated_at?'
+    options:
+      - text: 'The log records every committed change in commit order, including deletes and every intermediate value, and nothing committed is missing from it; polling misses deletes, collapses intermediate states between polls, and trusts every writer to set the timestamp'
+        correct: true
+      - 'The log is stored in memory, so reading it is faster than querying a table'
+      - 'Polling is authoritative but slower; the log returns the same rows sooner'
+      - 'The log contains the SQL text of each statement, which is easier to parse than rows'
+    explain: 'The WAL is the same record the database trusts for crash recovery, so it holds exactly the committed changes, in order, with deletes and every intermediate value. Polling reconstructs changes indirectly from a timestamp: it cannot see a deleted row, it collapses two updates between polls, and it depends on every code path setting updated_at.'
+
+  - id: e-triggers
+    question: 'Trigger-based capture fires a stored procedure on every insert, update and delete. What does it catch that polling misses, and what does it cost?'
+    options:
+      - text: 'It catches deletes and every intermediate state, but the trigger runs inside the write transaction, so it adds latency to every write and competes for the same locks, and the capture logic lives in the database as procedural code to maintain'
+        correct: true
+      - 'It catches nothing polling misses; it is only a faster form of polling'
+      - 'It imposes no load on writers because triggers run asynchronously after commit'
+      - 'It reads the WAL directly, so it is identical to log-based capture'
+    explain: 'A trigger sees every committed change including deletes and intermediate values, which polling cannot. But it runs inside the writer''s transaction, adding latency and lock contention to every write, and the capture becomes procedural code in the database -- which is why serious CDC reads the log instead, as a reader rather than a second writer.'
+
+  - id: e-slot-before-writes
+    question: 'The lab creates the logical replication slot before the writes it wants to see. Why does the order matter?'
+    options:
+      - text: 'A logical slot only captures changes committed after it exists, so a write made before the slot is created never appears in the stream -- the slot has to be in place first to tap the writes you care about'
+        correct: true
+      - 'The slot must be created after the table but the writes can come in any order relative to it'
+      - 'Creating the slot locks the table, so writes must wait until it exists anyway'
+      - 'The order is irrelevant; the slot replays the entire history from the first write'
+    explain: 'The slot starts retaining WAL from the moment it is created, so anything committed earlier is already past and will not be decoded. In the lab a seed row inserted before the slot does not show up in the drain, which is correct behaviour, not a loss.'
+
+  - id: e-delete-by-key
+    question: 'In the captured stream, the DELETE line reads `table public.products: DELETE: id[integer]:2`. What does that tell you about how deletes are recorded?'
+    options:
+      - text: 'The decoded delete identifies the removed row by its primary key, so a downstream consumer knows exactly which key to drop from its view'
+        correct: true
+      - 'The delete carries the full old row, so the consumer can restore it if needed'
+      - 'The delete is recorded only as a count, so the consumer must re-query the table'
+      - 'The delete names the new value, since the row still exists after the operation'
+    explain: 'test_decoding writes the delete as the operation plus the key of the row removed. That key is what a fold needs to drop the entry from a key-value view, which is exactly how the downstream consumer in the lesson removes product 2 by replaying the log.'
+
+  - id: e-bootstrap
+    question: 'You add a brand-new search index and want to populate it from a CDC stream, but the WAL only goes back a few days while the table has years of history. How does a CDC tool give the consumer a complete picture?'
+    options:
+      - text: 'Take a consistent point-in-time snapshot of the table now, load it into the consumer, then stream the change log starting from exactly the position the snapshot was taken -- snapshot plus tail'
+        correct: true
+      - 'Reconfigure the database to retain WAL forever, then replay from the first write'
+      - 'Replay whatever WAL still exists; a few days is always enough'
+      - 'Query the table repeatedly until the consumer''s row count matches'
+    explain: 'The WAL is recycled, so the deep history is gone. The bootstrap is a snapshot of current state plus streaming from precisely the log position matching that snapshot. The hard part is the handoff -- starting the stream at the right position so no change is missed or doubled -- which is most of what makes CDC tooling non-trivial.'
+
+  - id: e-compaction
+    question: 'Log compaction keeps a change log bounded for long-term CDC. What does it keep, and what does it trade away?'
+    options:
+      - text: 'It keeps the latest change per key and discards the superseded ones, so the log is bounded by the number of distinct keys and still rebuilds current state; it trades away the full history, so you can no longer see every past value'
+        correct: true
+      - 'It keeps every change but compresses them, so no history is lost'
+      - 'It keeps only the oldest change per key, so new consumers see the original values'
+      - 'It deletes the whole log once a view exists, since the view is the source of truth'
+    explain: 'A compacted log holds the newest record per key, which is still enough to reconstruct the current state of every key and is bounded by the key count rather than the write count. The cost is history: past values of a key are gone, so a brand-new consumer can rebuild the present but not replay the full past.'
+
+  - id: e-slot-pins-wal
+    question: 'What is the operational hazard of leaving a CDC replication slot in place after its consumer is gone?'
+    options:
+      - text: 'A logical slot pins WAL at the position the consumer last read, so a dead or stuck consumer holds WAL on the source and can fill its disk; drop the slot when the consumer is retired and monitor slot retention'
+        correct: true
+      - 'A dangling slot replays old changes to new consumers, corrupting their views'
+      - 'A dangling slot is harmless; the database reclaims it automatically on restart'
+      - 'A dangling slot slows writes because every commit waits for it to acknowledge'
+    explain: 'The slot exists so the source keeps WAL the consumer has not read yet. If the consumer dies, the slot never advances, so the source retains WAL indefinitely and the disk fills. A retired consumer''s slot must be dropped, and slot lag watched like a replica''s.'
+
+  - id: e-get-consumes
+    question: 'The lab drains the slot with `pg_logical_slot_get_changes`. What does using `get` (rather than peek) do to the slot?'
+    options:
+      - text: 'It consumes the changes it returns and advances the slot past them, so a second drain returns only changes committed since the first'
+        correct: true
+      - 'It leaves the changes in place so every drain returns the full history again'
+      - 'It deletes the slot after returning the changes, so the consumer must recreate it'
+      - 'It rewinds the slot to the beginning so the next drain re-reads everything'
+    explain: 'get_changes returns the pending changes and moves the slot''s position forward past them, which is how a consumer makes incremental progress. The slot then retains only WAL the consumer has not yet read, which is also why a stuck get-based consumer pins WAL.'
+
+  - id: e-mv-vs-view
+    question: 'What distinguishes a materialized view from an ordinary (non-materialized) database view?'
+    options:
+      - text: 'A materialized view stores the precomputed result so reads are cheap, at the cost of keeping it up to date; an ordinary view re-runs its query on every read, so it is always current but pays the query cost each time'
+        correct: true
+      - 'A materialized view is always faster and always current, with no downside'
+      - 'An ordinary view can be indexed; a materialized view cannot'
+      - 'A materialized view holds only the most recent row, an ordinary view all history'
+    explain: 'An ordinary view is a saved query re-run on every select: current but potentially expensive. A materialized view stores the answer in a read-optimised shape, making reads cheap and moving the cost to keeping it up to date -- which is exactly what the fold-over-a-log approach handles.'
+
+  - id: e-mv-fold
+    question: 'Why can a materialized view be described as a "fold over a log of changes", and what practical property follows?'
+    options:
+      - text: 'The view is the result of starting empty and applying each change in order, so it is purely a function of the log; therefore you can delete it and rebuild it by replaying the log and get the identical result'
+        correct: true
+      - 'The log is a function of the view, so you can regenerate the log from the view'
+      - 'Folding compresses the log, so the log can be discarded once the view exists'
+      - 'It only applies to numeric views such as sums, not key-value views'
+    explain: 'A left fold applies each change to an accumulator in turn, and the accumulator at the end is the view. Because the view depends only on the log, it is disposable: deleting it loses nothing, since replaying the log rebuilds it exactly. The value lives in the log; the view is a derived, reconstructible shape of it.'
+
+  - id: e-mv-offset
+    question: 'The projector records an offset -- the highest sequence number it has folded -- and skips events at or below it on the next run. What does tracking the offset buy?'
+    options:
+      - text: 'Incremental, idempotent maintenance: a re-run applies only events newer than the offset, so each change is folded exactly once even across crashes and restarts, and a run with no new events changes nothing'
+        correct: true
+      - 'It compresses the log by deleting events below the offset'
+      - 'It lets the view answer queries about past states at that offset'
+      - 'Nothing functional; it is only for monitoring how far behind the view is'
+    explain: 'Without an offset, keeping the view current means refolding the whole log every time. The offset lets the projector apply only unseen events, making maintenance incremental and application idempotent: a run with nothing new applies zero, and a crashed consumer resumes from its persisted offset without double-applying.'
+
+  - id: e-mv-many-views
+    question: 'One change log can feed many materialized views. What makes that safe?'
+    options:
+      - text: 'The log is the source of truth and the projector is just one reader; the log does not know or care how many folds read it, so each view is an independent, rebuildable function of the same ordered facts'
+        correct: true
+      - 'The views share a lock so only one fold runs at a time'
+      - 'Each view must write back to the log to coordinate with the others'
+      - 'It is not safe; a second view corrupts the first unless they are kept in sync'
+    explain: 'Because the log is authoritative and immutable, a second fold over it -- say a per-key change count instead of a price view -- is built without touching the first. Views are cheap to add, each is independent, and none is privileged, which is the database-inside-out idea.'
+
+  - id: e-mv-order
+    question: 'Why does the order in which the projector applies events matter?'
+    options:
+      - text: 'A materialized view is a left fold, so order is the whole point: a key''s later price must overwrite its earlier one and a delete must come after the set it cancels -- which is why the log must be totally ordered (per key at least) and why commit-ordered CDC is the right source'
+        correct: true
+      - 'Order does not matter; the final view is the same for any ordering'
+      - 'Order only matters for numeric sums, not for key-value overwrites'
+      - 'Order matters only because out-of-order events are slower to apply'
+    explain: 'Fold order is load-bearing: widget''s 450 must land after its 500, and the delete of gadget must come after its insert, or the view is wrong. That is why the log preserves commit order and why CDC from the WAL -- which is in commit order by construction -- is the correct source.'
+
+  - id: e-mv-rebuild
+    question: 'In the lab you delete the view and its offset, then run the same projector. What happens, and what does it prove?'
+    options:
+      - text: 'With no view and offset 0 it folds the whole log from the start and reconstructs the byte-for-byte identical view, proving the view is a pure function of the log and nothing of value lived in it'
+        correct: true
+      - 'It errors out, because the projector needs the previous view to continue'
+      - 'It produces a different view, because the deleted offset lost information'
+      - 'It rebuilds only the keys changed since the last run, leaving the view incomplete'
+    explain: 'A full rebuild and an incremental update are the same code; the only difference is whether there was an offset to start from. Deleting the view loses nothing because the value is in the log, so replaying it reconstructs the exact same view -- which is what makes the view disposable.'
+
+  - id: e-refresh-full
+    question: 'PostgreSQL''s `REFRESH MATERIALIZED VIEW` recomputes the whole view. Why is that often too slow, and what does the fold replace it with?'
+    options:
+      - text: 'A full refresh re-runs the heavy query to pick up a handful of new rows, and while it runs the view is locked or serving stale data; modelling the view as a fold over a change log applies only the new events, tracked by an offset'
+        correct: true
+      - 'A full refresh is fast but always returns stale data; the fold fixes staleness only'
+      - 'A full refresh cannot be indexed; the fold adds an index'
+      - 'There is no difference; REFRESH already applies only the new rows'
+    explain: 'Recomputing everything to catch a few changes is wasteful, and the view is unusable or stale while the refresh runs. The fold-over-a-log approach turns refresh and apply-the-next-change into one mechanism: apply only events past the offset, so maintenance is incremental and the view stays available.'
+
+  - id: e-es-vs-cdc
+    question: 'How does event sourcing differ from change data capture, beyond both involving a log of changes?'
+    options:
+      - text: 'In CDC a mutable current-state database is the source of truth and events are a byproduct of row changes; in event sourcing the immutable event log is the source of truth and current state is the byproduct, and the events are domain-meaningful facts rather than row diffs'
+        correct: true
+      - 'They are the same thing; event sourcing is the name used when the database is PostgreSQL'
+      - 'CDC stores events forever while event sourcing discards them after projecting'
+      - 'Event sourcing requires a message bus while CDC does not'
+    explain: 'The distinction is which store is primary. CDC sits on a normal database that holds current state and extracts its WAL as derived row-level diffs. Event sourcing has no current-state table: the append-only log of domain events (Withdrew, OrderShipped) is the system of record and current state is a fold of it.'
+
+  - id: e-es-command-fold
+    question: 'In the event-sourced account, how does the write side reject an overdraft, given that it never stores the current balance?'
+    options:
+      - text: 'It folds the current balance out of the event log, validates the command against that folded value, and appends a new event only if the command is valid -- so no event is written for the rejected overdraft'
+        correct: true
+      - 'It reads a balance column kept alongside the log and updated on every command'
+      - 'It appends the withdrawal event first, then deletes it when validation fails'
+      - 'It cannot reject overdrafts; event-sourced systems accept every command'
+    explain: 'Current state is not stored, so the command handler reconstructs it by folding the log, checks the command against it, and appends the resulting event only when valid. The rejected overdraft leaves no trace because nothing was appended -- the log contains facts that happened, and the overdraft did not.'
+
+  - id: e-es-cqrs-lag
+    question: 'A user makes a deposit (an accepted command) and immediately queries the CQRS read model, which still shows the old balance. What is going on?'
+    options:
+      - text: 'The command side appended the event, but the read-side projection has not yet consumed it, so the two sides are eventually consistent and the read model is briefly stale -- expected behaviour, not a bug'
+        correct: true
+      - 'The deposit command failed silently and must be retried'
+      - 'The read model is corrupted and must be rebuilt from the log'
+      - 'CQRS guarantees the read model updates inside the command, so this cannot happen'
+    explain: 'CQRS separates the write side (append events) from the read side (serve projections), and the projector consumes events asynchronously. Between an accepted command and the projection catching up, a query can return a stale answer. Systems handle this read-your-own-writes gap by routing those reads to the write side or waiting for the projection.'
+
+  - id: e-es-time-travel
+    question: 'Event sourcing can reconstruct the balance "as of sequence 2" even though it is now 280. How, and why can an ordinary UPDATE-based system not?'
+    options:
+      - text: 'The log holds every fact in order, so folding only the events up to seq 2 reproduces the state at that point (150); an UPDATE-based system overwrote the old balance and threw it away, so it has nothing to fold'
+        correct: true
+      - 'It stores a separate snapshot for every past moment, which an UPDATE system lacks'
+      - 'It queries a history table the UPDATE system chose not to create'
+      - 'It cannot; past-state reconstruction is a cost of event sourcing, not a benefit'
+    explain: 'Because the log never overwrites, a past state is just a fold up to a chosen point. Debugging, audit, retroactive correction and building a new read model from old events are all the same operation -- fold the events -- with a different endpoint. An UPDATE-based store discarded the old values, so it cannot answer the question.'
+
+  - id: e-es-costs
+    question: 'Which is a genuine, inherent cost of event sourcing that you must design for?'
+    options:
+      - text: 'Events are immutable and kept forever, so schema evolution is permanent (old event versions must still be readable, often via upcasting), deletion is hard (compensating events or crypto-shredding), and long replays need periodic snapshots'
+        correct: true
+      - 'You can never reconstruct a past state, because only the latest event is kept'
+      - 'Current state cannot be queried quickly, because it must always be folded from the full log'
+      - 'Event-sourced systems cannot have an audit trail, since events are overwritten'
+    explain: 'The costs are the flip side of never overwriting. Old events live forever, so folding code must read every historical shape, corrections are compensating events, legal deletion is typically crypto-shredding, and replay is kept fast with snapshots. Past-state reconstruction and the audit trail are benefits, not costs.'
+
+  - id: e-es-snapshot
+    question: 'Real event-sourced systems take periodic snapshots. What is a snapshot, and what is its status relative to the log?'
+    options:
+      - text: 'A stored fold as of some offset, so current state is rebuilt by loading the latest snapshot and replaying only the events after it; the snapshot is a disposable optimization derived from the log, not a second source of truth'
+        correct: true
+      - 'A second authoritative copy of the current state that replaces the log'
+      - 'A backup of the log taken before it is compacted'
+      - 'A frozen read model that can never be rebuilt once taken'
+    explain: 'Folding years of events on every read does not scale, so a snapshot stores the fold up to an offset and replay resumes after it. Because the snapshot is purely derived from the log, a bad snapshot is fixed by rebuilding it from the events -- it is an optimization over "fold everything", never a competing truth.'
+
+  - id: e-es-correction
+    question: 'A fact was recorded wrong in an event-sourced system. How is it corrected, given the log is immutable?'
+    options:
+      - text: 'By appending a compensating event (for example, a wrong `Withdrew 70` is offset by a `Deposited 70` with a correcting note); you cannot edit or delete the original fact'
+        correct: true
+      - 'By editing the incorrect event in place and re-folding the log'
+      - 'By deleting the incorrect event so the fold skips it'
+      - 'By rewriting the whole log with the corrected value'
+    explain: 'The log is append-only and the old events are the data, so there is no edit or delete. A mistake is fixed forward with a compensating event that cancels or adjusts the wrong one, preserving the full history of both the error and its correction.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network named `cdc` that the Postgres server runs on.'
+    accept:
+      - docker network create cdc
+    pattern: '^docker network create cdc$'
+    explain: 'The lab puts Postgres on a user-defined network so later labs could attach consumers by name; the capture itself runs inside the db container.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Wait up to 60 seconds for Postgres in container `db` to accept connections, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 60 -- docker exec db pg_isready -U postgres -q'
+      - 'wait-for "docker exec db pg_isready -U postgres -q" --timeout 60'
+    pattern: '^wait-for (--timeout 60 -- docker exec db pg_isready -U postgres -q|"docker exec db pg_isready -U postgres -q" --timeout 60)$'
+    explain: 'pg_isready polls the server''s readiness; wait-for retries it and fails loudly if the database never comes up, instead of betting on a fixed startup time.'
+
+  - id: e-cmd-create-slot
+    kind: command
+    question: 'Create a logical replication slot named `cdc` using the readable `test_decoding` plugin, querying as user `postgres` with tuples-only unaligned output.'
+    accept:
+      - 'docker exec db psql -U postgres -tAc "SELECT pg_create_logical_replication_slot(''cdc'', ''test_decoding'')"'
+    pattern: '^docker exec db psql -U postgres -tAc "SELECT pg_create_logical_replication_slot\(''cdc'', ''test_decoding''\)"$'
+    explain: 'The slot is the tap on the WAL; creating it with test_decoding gives human-readable BEGIN/INSERT/COMMIT lines, and it must exist before the writes you want to capture.'
+
+  - id: e-cmd-drain-slot
+    kind: command
+    question: 'Drain the slot, returning each committed change as one decoded record, consuming them so the slot advances.'
+    accept:
+      - 'docker exec db psql -U postgres -tAc "SELECT data FROM pg_logical_slot_get_changes(''cdc'', NULL, NULL)"'
+    pattern: '^docker exec db psql -U postgres -tAc "SELECT data FROM pg_logical_slot_get_changes\(''cdc'', NULL, NULL\)"$'
+    explain: 'get_changes returns the pending changes in commit order and moves the slot past them, so the next drain returns only what committed since.'
+
+  - id: e-cmd-grep-count
+    kind: command
+    question: 'Count the row-level operations captured in `/home/learner/lab/changes.log` -- the INSERT, UPDATE and DELETE lines.'
+    accept:
+      - 'grep -cE ''INSERT|UPDATE|DELETE'' /home/learner/lab/changes.log'
+    pattern: '^grep -cE ''INSERT\|UPDATE\|DELETE'' /home/learner/lab/changes\.log$'
+    explain: 'Each decoded row-level operation is one fact the application produced; counting them against the writes you made confirms the stream is complete.'
+
+  - id: e-cmd-insert
+    kind: command
+    question: 'Behave like the application: insert product `(1, ''widget'', 500)` into the products table through `psql` in container `db`.'
+    accept:
+      - 'docker exec db psql -U postgres -c "INSERT INTO products VALUES (1, ''widget'', 500)"'
+    pattern: '^docker exec db psql -U postgres -c "INSERT INTO products VALUES \(1, ''widget'', 500\)"$'
+    explain: 'The write knows nothing about being captured -- that is the point of CDC; the slot records the committed insert for the consumer to fold.'
+
+  - id: e-cmd-drop-slot
+    kind: command
+    question: 'Tear down the capture cleanly by dropping the replication slot named `cdc`.'
+    accept:
+      - 'docker exec db psql -U postgres -tAc "SELECT pg_drop_replication_slot(''cdc'')"'
+    pattern: '^docker exec db psql -U postgres -tAc "SELECT pg_drop_replication_slot\(''cdc''\)"$'
+    explain: 'A slot left in place pins WAL at the consumer''s last position and can fill the source''s disk, so a retired consumer''s slot must be dropped.'
+
+  - id: e-cmd-rm-db
+    kind: command
+    question: 'Remove the Postgres container `db`, stopping it if it is running.'
+    accept:
+      - docker rm -f db
+    pattern: '^docker rm -f db$'
+    explain: 'docker rm -f stops and removes the container in one step, tearing down the capture lab.'
+
+  - id: e-cmd-project
+    kind: command
+    question: 'In the materialized-view lab, run the projector that folds the change log into the view.'
+    accept:
+      - python3 project.py
+    pattern: '^python3 project\.py$'
+    explain: 'The projector reads events newer than its offset, applies them to the stored view, and advances the offset, so re-running it is incremental and idempotent.'
+
+  - id: e-cmd-withdraw
+    kind: command
+    question: 'In the event-sourced account lab, issue the command to withdraw 70.'
+    accept:
+      - python3 cmd.py withdraw 70
+    pattern: '^python3 cmd\.py withdraw 70$'
+    explain: 'The command handler folds the balance from the log, validates the withdrawal against it, and appends a withdrew event only if the balance covers it.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's labs -- a captured change stream out of PostgreSQL, a view
+    folded from a change log and rebuilt from scratch, and an event-sourced account with a lagging read
+    model -- and captures the transient facts with `cap` so the checks assert an invariant.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-capture-stream
+      title: "Capture a change stream and prove it is complete and ordered"
+      goal: |
+        The setup has built a Docker network `cdc`, a PostgreSQL server `db` running with `wal_level=logical`,
+        a table `accounts (id int primary key, owner text, balance int)` seeded with `(1, 'ana', 100)`, and a
+        logical replication slot `cdc` using the `test_decoding` plugin, created after the seed row. It has
+        also truncated `/tmp/evidence.jsonl` and created `/home/learner/lab/exam-cdc`.
+
+        Behave like an application and then capture what the database recorded.
+
+        1. On `db`, run four writes in this order: update account 1's balance to 150; insert `(2, 'ben', 80)`;
+           update account 2's balance to 60; delete account 1.
+        2. Drain the slot with `pg_logical_slot_get_changes('cdc', NULL, NULL)` into a file, one decoded
+           record per line.
+        3. Capture `cap captured inserts=<N>` where N is the number of decoded `INSERT` records, and likewise
+           `cap captured updates=<N>` and `cap captured deletes=<N>`.
+        4. The delete must identify account 1 by its key. Capture `cap captured delete_named_key=<true|false>`,
+           true when the decoded `DELETE` line contains `id[integer]:1`.
+
+        The slot only holds changes committed after it was created, and the seed insert happened before it,
+        so it will not appear -- that is correct.
+      folder: /home/learner/lab/exam-cdc
+      hints:
+        - "Run writes with `docker exec db psql -U postgres -c \"...\"` and drain with `docker exec db psql -U postgres -tAc \"SELECT data FROM pg_logical_slot_get_changes('cdc', NULL, NULL)\" > changes.log`."
+        - "Count a kind with `grep -c 'INSERT:' changes.log`; test_decoding writes the operation as `INSERT:`, `UPDATE:`, `DELETE:` on the data line."
+        - "`grep -q 'DELETE:.*id\\[integer\\]:1' changes.log && cap captured delete_named_key=true || cap captured delete_named_key=false`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-cdc
+        docker rm -f db >/dev/null 2>&1 || true
+        docker network rm cdc >/dev/null 2>&1 || true
+        docker network create cdc >/dev/null
+        docker run -d --name db --network cdc \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres \
+          postgres:17 -c wal_level=logical -c max_replication_slots=10 -c max_wal_senders=10 >/dev/null
+        wait-for --timeout 60 -- docker exec db pg_isready -U postgres -q
+        docker exec db psql -U postgres -c "CREATE TABLE accounts (id int PRIMARY KEY, owner text, balance int)" >/dev/null
+        docker exec db psql -U postgres -c "INSERT INTO accounts VALUES (1, 'ana', 100)" >/dev/null
+        docker exec db psql -U postgres -tAc "SELECT pg_create_logical_replication_slot('cdc', 'test_decoding')" >/dev/null
+      checks:
+        - name: "exactly one INSERT was captured (account 2; the seed predates the slot)"
+          run: assert-evidence captured --where inserts=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "two UPDATE records were captured, in order"
+          run: assert-evidence captured --where updates=2 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "one DELETE record was captured"
+          run: assert-evidence captured --where deletes=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the DELETE identified the row by its primary key"
+          run: assert-evidence captured --where delete_named_key=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-cdc
+        docker exec db psql -U postgres -c "UPDATE accounts SET balance = 150 WHERE id = 1"
+        docker exec db psql -U postgres -c "INSERT INTO accounts VALUES (2, 'ben', 80)"
+        docker exec db psql -U postgres -c "UPDATE accounts SET balance = 60 WHERE id = 2"
+        docker exec db psql -U postgres -c "DELETE FROM accounts WHERE id = 1"
+        docker exec db psql -U postgres -tAc "SELECT data FROM pg_logical_slot_get_changes('cdc', NULL, NULL)" > changes.log
+        cap captured inserts=$(grep -c 'INSERT:' changes.log)
+        cap captured updates=$(grep -c 'UPDATE:' changes.log)
+        cap captured deletes=$(grep -c 'DELETE:' changes.log)
+        grep -q 'DELETE:.*id\[integer\]:1' changes.log && cap captured delete_named_key=true || cap captured delete_named_key=false
+
+    - id: p-fold-and-rebuild
+      title: "Fold a log into a view, keep it current, then rebuild it"
+      goal: |
+        The setup has created `/home/learner/lab/exam-mv` with an `events.log` holding four events (seq 1..4)
+        and a projector `project.py` that folds the log into `stock.json`, tracking its position in `offset`.
+        Each event is a JSON line with `seq`, `op` (`set` or `del`), `key`, and for a `set` a `qty`. The
+        setup has also truncated `/tmp/evidence.jsonl`.
+
+        1. Run `python3 project.py` to fold the initial four events, then capture
+           `cap view keys_after_initial=<N>` where N is the number of keys in `stock.json`.
+        2. Append two more events to `events.log`: `{"seq": 5, "op": "set", "key": "bolt", "qty": 12}` and
+           `{"seq": 6, "op": "set", "key": "nut", "qty": 99}`. Run the projector again and capture
+           `cap view offset_after_append=<the number in the offset file>`.
+        3. Record the current `stock.json` as the expected result: capture its `nut` quantity with
+           `cap view nut_qty=<N>`.
+        4. Delete `stock.json` and `offset`, then run the projector once more to rebuild from scratch.
+           Capture `cap rebuild nut_qty=<N>` from the rebuilt `stock.json`. It must equal the value from
+           step 3 -- the view is a pure function of the log.
+
+        Use the projector as given; do not edit it.
+      folder: /home/learner/lab/exam-mv
+      hints:
+        - "The projector reads and writes relative paths, so run it from inside `/home/learner/lab/exam-mv`."
+        - "Read a quantity out of the JSON view: `python3 -c 'import json;print(json.load(open(\"stock.json\"))[\"nut\"])'`."
+        - "Append with a heredoc: `cat >> events.log <<'LOG'` ... `LOG`, then `python3 project.py`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        rm -rf /home/learner/lab/exam-mv
+        mkdir -p /home/learner/lab/exam-mv
+        cat > /home/learner/lab/exam-mv/events.log <<'LOG'
+        {"seq": 1, "op": "set", "key": "bolt", "qty": 5}
+        {"seq": 2, "op": "set", "key": "washer", "qty": 40}
+        {"seq": 3, "op": "set", "key": "bolt", "qty": 8}
+        {"seq": 4, "op": "del", "key": "washer"}
+        LOG
+        cat > /home/learner/lab/exam-mv/project.py <<'PY'
+        import json, os
+        LOG, VIEW, OFF = "events.log", "stock.json", "offset"
+        view = json.load(open(VIEW)) if os.path.exists(VIEW) else {}
+        off = int(open(OFF).read()) if os.path.exists(OFF) else 0
+        applied, last = 0, off
+        for line in open(LOG):
+            line = line.strip()
+            if not line:
+                continue
+            e = json.loads(line)
+            if e["seq"] <= off:
+                continue
+            if e["op"] == "set":
+                view[e["key"]] = e["qty"]
+            elif e["op"] == "del":
+                view.pop(e["key"], None)
+            last = e["seq"]
+            applied += 1
+        json.dump(view, open(VIEW, "w"), sort_keys=True)
+        open(OFF, "w").write(str(last))
+        print(f"applied {applied}, offset {last}, keys {len(view)}")
+        PY
+      checks:
+        - name: "after the initial fold the view has one key (bolt; washer was deleted)"
+          run: assert-evidence view --where keys_after_initial=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "after appending two events the offset advanced to 6"
+          run: assert-evidence view --where offset_after_append=6 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the kept-current view has nut at quantity 99"
+          run: assert-evidence view --where nut_qty=99 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "rebuilding from the log reproduces the same nut quantity"
+          run: assert-evidence rebuild --where nut_qty=99 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-mv
+        python3 project.py
+        cap view keys_after_initial=$(python3 -c 'import json;print(len(json.load(open("stock.json"))))')
+        cat >> events.log <<'LOG'
+        {"seq": 5, "op": "set", "key": "bolt", "qty": 12}
+        {"seq": 6, "op": "set", "key": "nut", "qty": 99}
+        LOG
+        python3 project.py
+        cap view offset_after_append=$(cat offset)
+        cap view nut_qty=$(python3 -c 'import json;print(json.load(open("stock.json"))["nut"])')
+        rm -f stock.json offset
+        python3 project.py
+        cap rebuild nut_qty=$(python3 -c 'import json;print(json.load(open("stock.json"))["nut"])')
+
+    - id: p-command-and-read-model
+      title: "Validate a command, feel the read-model lag, and reconstruct the past"
+      goal: |
+        The setup has created `/home/learner/lab/exam-es` with `account.py` (an event store that folds
+        `events.log` into a balance and can fold up to any `seq`), `cmd.py` (a command handler:
+        `python3 cmd.py deposit N` / `python3 cmd.py withdraw N`, which validates a withdrawal against the
+        folded balance and only appends an event if it is valid), and `project.py` (refreshes a read model
+        `balance_view.json` holding `{"balance": B, "offset": O}`). The log already holds two deposits --
+        `100` then `50` (seq 1 and 2) -- and the read model has been refreshed to balance `150` at offset `2`.
+        The setup also truncated `/tmp/evidence.jsonl`.
+
+        1. Try to withdraw `999`. It must be rejected and append nothing. Capture the number of events in the
+           log afterwards as `cap write events_after_overdraft=<N>` (count the lines of `events.log`).
+        2. Withdraw `70` (valid). Capture the true balance folded from the log as `cap write true_balance=<N>`,
+           and the balance the read model *still* shows (do not refresh it yet) as `cap read stale_balance=<N>`.
+           They must differ -- that is the CQRS lag.
+        3. Run `python3 project.py`, then capture the read model's balance as `cap read converged_balance=<N>`.
+           It must now equal the true balance.
+        4. Fold the log up to seq 2 and capture the historical balance as `cap history balance_as_of_2=<N>`.
+
+        Use the scripts as given; do not edit them.
+      folder: /home/learner/lab/exam-es
+      hints:
+        - "Run everything from inside `/home/learner/lab/exam-es`; the scripts use relative paths."
+        - "Count events with `wc -l < events.log`; read the view's balance with `python3 -c 'import json;print(json.load(open(\"balance_view.json\"))[\"balance\"])'`."
+        - "The true (write-side) balance is `python3 -c 'import account;print(account.balance())'`; a past balance is `account.balance(upto=2)`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        rm -rf /home/learner/lab/exam-es
+        mkdir -p /home/learner/lab/exam-es
+        cat > /home/learner/lab/exam-es/account.py <<'PY'
+        import json, os
+        LOG = "events.log"
+
+        def events(upto=None):
+            out = []
+            if os.path.exists(LOG):
+                for line in open(LOG):
+                    line = line.strip()
+                    if not line:
+                        continue
+                    e = json.loads(line)
+                    if upto is not None and e["seq"] > upto:
+                        continue
+                    out.append(e)
+            return out
+
+        def balance(upto=None):
+            b = 0
+            for e in events(upto):
+                if e["type"] == "deposited":
+                    b += e["amount"]
+                elif e["type"] == "withdrew":
+                    b -= e["amount"]
+            return b
+
+        def append(ev):
+            ev["seq"] = (events()[-1]["seq"] + 1) if events() else 1
+            with open(LOG, "a") as f:
+                f.write(json.dumps(ev) + "\n")
+            return ev
+        PY
+        cat > /home/learner/lab/exam-es/cmd.py <<'PY'
+        import sys, account
+        op, amount = sys.argv[1], int(sys.argv[2])
+        if op == "deposit":
+            e = account.append({"type": "deposited", "amount": amount})
+            print(f"seq {e['seq']}: deposited {amount}; balance now {account.balance()}")
+        elif op == "withdraw":
+            if account.balance() >= amount:
+                e = account.append({"type": "withdrew", "amount": amount})
+                print(f"seq {e['seq']}: withdrew {amount}; balance now {account.balance()}")
+            else:
+                print(f"REJECTED: withdraw {amount} exceeds balance {account.balance()}")
+        PY
+        cat > /home/learner/lab/exam-es/project.py <<'PY'
+        import json, account
+        evs = account.events()
+        off = evs[-1]["seq"] if evs else 0
+        json.dump({"balance": account.balance(), "offset": off}, open("balance_view.json", "w"))
+        print(f"read model refreshed: balance {account.balance()} at offset {off}")
+        PY
+        cd /home/learner/lab/exam-es
+        python3 cmd.py deposit 100 >/dev/null
+        python3 cmd.py deposit 50 >/dev/null
+        python3 project.py >/dev/null
+      checks:
+        - name: "the overdraft was rejected and appended nothing (two events remain)"
+          run: assert-evidence write --where events_after_overdraft=2 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "after the valid withdrawal the write side folds to 80"
+          run: assert-evidence write --where true_balance=80 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the un-refreshed read model still showed the stale 150"
+          run: assert-evidence read --where stale_balance=150 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "after projecting, the read model converged to 80"
+          run: assert-evidence read --where converged_balance=80 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "folding up to seq 2 reconstructs the historical balance 150"
+          run: assert-evidence history --where balance_as_of_2=150 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-es
+        python3 cmd.py withdraw 999
+        cap write events_after_overdraft=$(wc -l < events.log | tr -d ' ')
+        python3 cmd.py withdraw 70
+        cap write true_balance=$(python3 -c 'import account;print(account.balance())')
+        cap read stale_balance=$(python3 -c 'import json;print(json.load(open("balance_view.json"))["balance"])')
+        python3 project.py
+        cap read converged_balance=$(python3 -c 'import json;print(json.load(open("balance_view.json"))["balance"])')
+        cap history balance_as_of_2=$(python3 -c 'import account;print(account.balance(upto=2))')

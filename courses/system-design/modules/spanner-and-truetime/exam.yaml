@@ -1,0 +1,514 @@
+id: spanner-and-truetime-exam
+title: "[[spanner-and-truetime]] exam: Spanner and TrueTime"
+intro: |
+  TrueTime makes a clock's lie explicit: it returns an interval guaranteed to contain the true time,
+  and Spanner spends that honesty, through commit-wait, to order transactions across a planet with no
+  coordinator. The practical part drives a shell model of the TrueTime daemon to show the two cases
+  that define interval time, to reproduce commit-wait preserving real-time order, and to measure that
+  a looser clock costs strictly more to commit.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-tt-interval
+    question: 'What does TT.now() return, and what does TrueTime guarantee about it?'
+    options:
+      - text: 'An interval [earliest, latest] guaranteed to contain the true absolute time; the half-width is epsilon, the uncertainty TrueTime stands behind'
+        correct: true
+      - 'A single timestamp that is exact, because GPS and atomic clocks remove all error'
+      - 'A single timestamp plus a confidence percentage, which may still be wrong'
+      - 'The local kernel clock reading, identical to what gettimeofday would return'
+    explain: 'The defining move of TrueTime is to return an interval rather than an instant and to promise the true time lies inside it. The clocks are no better than anyone''s -- they drift -- but the daemon computes a bound epsilon on its own error and exposes it, so a timestamp becomes [estimate - epsilon, estimate + epsilon].'
+
+  - id: e-tt-epsilon-source
+    question: 'Why does Spanner use both GPS receivers and atomic clocks as time masters, rather than just the more accurate GPS?'
+    options:
+      - text: 'GPS gives absolute time but all receivers share failure modes (antenna, spoofing, firmware); atomic clocks fail independently, so together they keep epsilon small and trustworthy even when one source lies'
+        correct: true
+      - 'Atomic clocks are more accurate than GPS, so GPS is only a cheap backup'
+      - 'GPS only works outdoors, so atomic clocks cover machines inside the datacenter'
+      - 'Using two sources halves epsilon by averaging the two readings'
+    explain: 'The value of a second source is uncorrelated failure, not extra precision. GPS receivers can all go wrong at once, and if TrueTime trusted GPS alone, such a fault would widen the real error past epsilon while epsilon stayed small. Atomic clocks do not share that failure mode, so the daemon''s Marzullo filter catches a lying GPS.'
+
+  - id: e-tt-epsilon-grows
+    question: 'Where does epsilon come from, and why does it grow between syncs?'
+    options:
+      - text: 'The daemon polls several time masters (roughly every 30 seconds) and keeps an estimate plus a bound; between polls the local oscillator drifts and the daemon cannot know the true time any better, so epsilon grows -- a sawtooth that drops back at each poll'
+        correct: true
+      - 'Epsilon is a fixed constant set once at boot and never changes'
+      - 'Epsilon grows because the keyspace grows, so more data means more uncertainty'
+      - 'Epsilon shrinks between polls as the clock settles, and jumps up only on a fault'
+    explain: 'A TrueTime daemon polls masters about every 30 seconds and keeps a tight estimate and a bound on its error. Between polls the oscillator drifts and nothing corrects it, so the bound widens until the next poll pulls it back -- a sawtooth that in Spanner''s fleet mostly stayed under a few milliseconds and averaged around 4.'
+
+  - id: e-tt-marzullo
+    question: 'A TrueTime daemon polls several masters and some of them disagree. What does it do with the disagreeing ones?'
+    options:
+      - text: 'It discards the masters that disagree using Marzullo''s algorithm and keeps a tight estimate from the ones that agree, which is how a lying source is caught'
+        correct: true
+      - 'It averages all the readings, including the outliers, to smooth them out'
+      - 'It trusts whichever master responded first and ignores the rest'
+      - 'It widens epsilon to span every reading, trusting them all equally'
+    explain: 'The daemon polls multiple masters and runs Marzullo''s algorithm to throw out the ones that disagree, keeping an estimate and a bound from the consistent majority. That filtering across independent sources is what lets it keep epsilon small and still believe it even when one source lies.'
+
+  - id: e-tt-after
+    question: 'TT.after(t) returns true only when earliest > t, not when the estimate is past t. Why the stricter test?'
+    options:
+      - text: 'So the answer is certain: if every point of the interval is past t, then the true time is past t no matter where in the interval it actually lies'
+        correct: true
+      - 'Because earliest is the most accurate field, so comparisons should always use it'
+      - 'To make TT.after pessimistic enough that it never returns true, which is safe'
+      - 'Because the estimate is only updated every 30 seconds while earliest updates continuously'
+    explain: 'TT.after(t) is a certainty test, not a best guess. The true time could be anywhere in [earliest, latest], so the only way to be sure it has passed t is for the whole interval to be past t, which is exactly earliest > t. Acting only on the part of the interval you are sure of is how a definite answer comes out of an uncertain clock.'
+
+  - id: e-tt-before
+    question: 'When does TT.before(t) return true?'
+    options:
+      - text: 'Only when latest < t -- when t is certainly in the future, because even the latest edge of the interval has not reached it'
+        correct: true
+      - 'When the estimate is below t, regardless of the interval width'
+      - 'When earliest < t, mirroring TT.after'
+      - 'Whenever t is greater than zero, since the future is always ahead'
+    explain: 'TT.before(t) is the symmetric certainty test: it returns true only when the entire interval is below t, that is latest < t, so t is certainly in the future. Like TT.after, it answers only on the part of the interval it is sure of.'
+
+  - id: e-tt-overlap
+    question: 'Two events A and B each get a TrueTime interval, and the intervals overlap. What can you conclude about their order?'
+    options:
+      - text: 'Nothing -- there is a valid assignment of true times inside the intervals that puts A first and another that puts B first, so neither order is forced'
+        correct: true
+      - 'A happened before B, because its interval started first'
+      - 'They happened at exactly the same instant'
+      - 'B happened before A, because overlapping intervals always resolve to the later reading'
+    explain: 'Overlap is precisely the condition under which order is undecidable: each event''s true time could be anywhere in its interval, so an overlap means there are consistent true times with A before B and others with B before A. Comparing the estimates would invent an order the clock cannot justify.'
+
+  - id: e-tt-disjoint
+    question: 'Two TrueTime intervals are disjoint -- every point of A''s interval is earlier than every point of B''s. What does that let you say?'
+    options:
+      - text: 'A definitely happened before B, because no possible true time inside the intervals contradicts it'
+        correct: true
+      - 'Still nothing, since intervals never determine order'
+      - 'Only that they are close together in time'
+      - 'That B happened first, since its interval is the later one and later readings win'
+    explain: 'Disjoint intervals are the one case that forces an order: if every point of A is earlier than every point of B, then whatever the true times are, A''s is below B''s. That is why Spanner, to guarantee ordering, makes intervals disjoint by waiting rather than by comparing estimates.'
+
+  - id: e-tt-model
+    question: 'The lab models TrueTime with a tt.sh helper. How is it a model, and what does it keep faithful?'
+    options:
+      - text: 'The real daemon derives epsilon from GPS and atomic masters, while the helper just declares a fixed EPS_MS and reads the kernel clock; the interval arithmetic -- earliest, latest, after -- matches Spanner''s exactly'
+        correct: true
+      - 'It is a bit-for-bit reimplementation of the real TrueTime daemon'
+      - 'It derives epsilon from GPS, so it needs a satellite receiver to run'
+      - 'It changes the arithmetic to make the lab easier, so its conclusions do not transfer'
+    explain: 'The helper reads the one kernel clock the sandbox has and attaches a fixed uncertainty you declare with EPS_MS, rather than deriving epsilon from real hardware. What it keeps exact is the interval arithmetic -- earliest, latest and the after/before certainty tests -- so the ordering decisions it produces are Spanner''s, on one machine.'
+
+  - id: e-cw-rule
+    question: 'What are the two steps a Spanner transaction takes at commit, in order?'
+    options:
+      - text: 'Assign commit timestamp s = TT.now().latest, then hold the locks and wait until TT.after(s) is true before releasing and returning'
+        correct: true
+      - 'Wait one epsilon, then assign s = TT.now().earliest and return immediately'
+      - 'Assign s = TT.now().earliest, then broadcast s to every other datacenter and wait for acknowledgements'
+      - 'Set the local clock to s, then release locks as soon as the write is durable'
+    explain: 'The commit timestamp is taken at latest, the largest the true time could be, so it is at least the true time at commit. Then commit-wait holds the locks until TT.after(s) -- until earliest has climbed past s -- which means the true time is certainly past s everywhere before the commit is reported done. No messages are sent and no clock is set.'
+
+  - id: e-cw-latest-safe
+    question: 'Why is the commit timestamp taken at TT.now().latest rather than the estimate or earliest?'
+    options:
+      - text: 'latest is at least the true time at commit, so s is guaranteed to sit at or above anything that committed earlier -- it is safely after the past'
+        correct: true
+      - 'latest is the smallest value, so it minimizes the wait'
+      - 'The estimate is forbidden, so latest is the only field that can be read'
+      - 'latest is a random choice; earliest would work exactly as well'
+    explain: 'Setting s = latest makes s at least the true time at the instant of commit, because latest is the largest the true clock could be. So nothing that committed before this transaction could have a larger timestamp, and s is safely after the past. The wait then makes it safely before the future.'
+
+  - id: e-cw-why-safe
+    question: 'Why does waiting until TT.after(s) before returning guarantee that a later transaction gets a larger timestamp?'
+    options:
+      - text: 'When the wait ends, the true time is certainly past s everywhere, so any transaction that starts afterward reads a TrueTime interval entirely above s and its own latest exceeds s'
+        correct: true
+      - 'Because TT.after(s) resets every other node''s clock to s, forcing later timestamps to be larger'
+      - 'Because the wait sends s to the next transaction, which adds one to it'
+      - 'It does not guarantee that; later transactions can still pick a smaller timestamp if their clock is behind'
+    explain: 'The guarantee is purely about true time. s = latest makes s at least the true time at commit; waiting until earliest > s makes the true time certainly past s before the locks release. A transaction that starts after the commit returned reads an interval entirely above s, so the latest it picks exceeds s. No clocks are set and no messages flow.'
+
+  - id: e-cw-external-consistency
+    question: 'What is external consistency (strict serializability), the guarantee commit-wait provides?'
+    options:
+      - text: 'If transaction T1 finished before transaction T2 started in real wall-clock time, then T1''s commit timestamp is smaller than T2''s, so the database''s order matches the order the outside world saw'
+        correct: true
+      - 'Every replica eventually converges to the same value, given enough time'
+      - 'Reads always return the most recently written value on the same machine'
+      - 'Transactions are ordered by the order they were submitted to a single central leader'
+    explain: 'External consistency means the timestamp order matches real-time order across machines that never agreed on a clock: T1 finishing before T2 starts forces s_T1 < s_T2. Commit-wait is the hinge that makes it hold with no coordinator, which is the guarantee no eventually-consistent store and no plain quorum store gives.'
+
+  - id: e-cw-two-epsilon
+    question: 'Commit-wait lasts about 2 * epsilon. What does that imply for Spanner?'
+    options:
+      - text: 'Write latency and lock-hold time are proportional to clock uncertainty, so keeping epsilon small (single-digit milliseconds) is what makes external-consistency writes affordable'
+        correct: true
+      - 'Writes always take exactly 2 ms regardless of the clocks'
+      - 'The wait is dominated by network round trips, so epsilon barely matters'
+      - 'Reducing epsilon has no effect on latency; it only improves read consistency'
+    explain: 'You add epsilon to reach latest and burn another epsilon waiting for earliest to pass it, so the wait is about 2 * epsilon, with locks held the whole time. That makes the commit cost of external consistency directly proportional to clock uncertainty, which is why Spanner invested in GPS and atomic masters to pin epsilon into the low milliseconds.'
+
+  - id: e-cw-locks-held
+    question: 'Commit-wait holds the transaction''s locks for the whole wait. What is the consequence beyond latency?'
+    options:
+      - text: 'The contention those locks cause is stretched by about 2 * epsilon, so a looser clock does not just slow one write, it worsens contention across competing transactions'
+        correct: true
+      - 'The locks are released during the wait, so there is no contention cost'
+      - 'Holding locks during the wait makes reads inconsistent'
+      - 'The wait replaces locking entirely, so two-phase locking is not used'
+    explain: 'A read-write transaction holds two-phase locks while it runs, and commit-wait keeps holding them through the wait. So every other transaction contending for those locks waits longer too, and the contention is stretched by the same 2 * epsilon -- which is another reason a tight epsilon matters.'
+
+  - id: e-cw-no-coordination
+    question: 'What does commit-wait NOT cost?'
+    options:
+      - text: 'No extra round trips, no coordinator chatter and no clock being written -- it is latency a node spends sitting still, and can often overlap with the two-phase-commit messaging already happening'
+        correct: true
+      - 'It costs a round trip to every other datacenter to agree on the timestamp'
+      - 'It costs a write to a central clock that all nodes read'
+      - 'It costs a consensus round per transaction to order the commit'
+    explain: 'Commit-wait sends no messages and sets no clock; it is purely latency a node spends waiting. Because it happens while the transaction holds locks anyway, it can often overlap with the two-phase-commit messaging in flight, so the marginal cost is smaller than 2 * epsilon in practice -- but the guarantee needs the wait to be at least that long.'
+
+  - id: e-cw-no-wait
+    question: 'Suppose a transaction skipped commit-wait and returned the instant it picked s = latest. What could go wrong?'
+    options:
+      - text: 'A transaction starting on a remote machine whose true clock had not yet reached s could pick a smaller timestamp, inverting the real-time order and breaking external consistency'
+        correct: true
+      - 'Nothing -- s was taken at latest, so it is already safe without waiting'
+      - 'The write would be lost, because locks were released too early'
+      - 'Reads would deadlock, because no timestamp is ever certainly in the past'
+    explain: 'Taking s = latest makes s at least the true time at commit, but returning immediately leaves a window up to 2 * epsilon wide during which some machine''s true time is still below s. A transaction that starts in that window can pick a timestamp below s even though it started after the first finished -- a direct inversion. Commit-wait closes exactly that window.'
+
+  - id: e-wt-cost-not-correctness
+    question: 'How does the size of epsilon affect Spanner''s guarantees?'
+    options:
+      - text: 'It does not change correctness -- commit-wait is correct for any epsilon -- it changes cost: a smaller epsilon makes the guarantees cheap enough to use, a larger one makes the same protocol unusably slow'
+        correct: true
+      - 'A larger epsilon makes Spanner eventually consistent instead of externally consistent'
+      - 'A smaller epsilon is required for correctness; with a large epsilon the intervals no longer contain the true time'
+      - 'Epsilon only affects reads; writes cost the same regardless'
+    explain: 'The interval always contains the true time and commit-wait always produces a correct order, whatever epsilon is. What epsilon controls is the length of commit-wait, about 2 * epsilon, and so the latency and lock-hold time of every commit. Spanner drove uncertainty down with hardware until the price was a few milliseconds; a loose epsilon leaves the protocol correct but too slow to run.'
+
+  - id: e-wt-readonly
+    question: 'Why can a Spanner read-only transaction skip both locks and commit-wait?'
+    options:
+      - text: 'It reads versions as of a chosen timestamp from any caught-up replica, so it establishes no new point in the order and only needs the data to exist as of that timestamp -- there is nothing to wait out'
+        correct: true
+      - 'Read-only transactions are not externally consistent, so they need no guarantees'
+      - 'They run only on the leader, which already holds every lock'
+      - 'Commit-wait applies only to the first read of a session'
+    explain: 'Commit-wait exists to place a new write into the global order; a read observes the order, it does not add to it. A read-only transaction picks a read timestamp and reads the multi-version data as of it at any caught-up replica, taking no locks and blocking no writer. It may briefly wait for a replica to reach its read timestamp, but that is not the 2 * epsilon commit-wait.'
+
+  - id: e-wt-multiversion
+    question: 'What mechanism lets Spanner serve lock-free, strongly-consistent reads?'
+    options:
+      - text: 'Multi-version storage plus a trustworthy timestamp: every committed value carries a commit timestamp from the externally-consistent order, so a read picks a timestamp and reads the version as of it'
+        correct: true
+      - 'A read cache on every node that is invalidated on each write'
+      - 'A single reader lock that serializes all reads through the leader'
+      - 'Discarding old versions so there is only ever one value to read'
+    explain: 'The reads are lock-free because every value is stored as a version stamped with its commit timestamp, drawn from the order commit-wait established for the writes. A read chooses a timestamp and reads the version as of it from any caught-up replica, inheriting the writes'' order without paying the writes'' cost.'
+
+  - id: e-wt-snapshot
+    question: 'Why can Spanner take a globally consistent snapshot -- "read everything as of time s" -- across datacenters that share no leader?'
+    options:
+      - text: 'Every committed value carries a commit timestamp from the same externally-consistent order, so "as of s" means the same thing on every shard; a system without a trustworthy global time cannot even define it across shards without heavy coordination'
+        correct: true
+      - 'It stops all writes worldwide while the snapshot is taken'
+      - 'It copies every shard to one machine first and reads there'
+      - 'It takes a separate snapshot per shard and hopes they line up'
+    explain: 'Because every value is stamped with a commit timestamp from one global order, "read everything as of s" selects a coherent cut across shards with no global lock and no stopping writes. A store without trustworthy global time cannot define a single s that means the same instant on each machine, so it cannot offer this as a cheap read.'
+
+  - id: e-wt-no-coordinator
+    question: 'What does TrueTime let Spanner avoid that other globally-ordered systems need?'
+    options:
+      - text: 'A shared coordinator for ordering -- a single leader, a consensus round per operation, or a central timestamp oracle -- because each node independently picks latest and waits, trusting the same bound against the same true time'
+        correct: true
+      - 'Replication -- TrueTime removes the need to copy data between datacenters'
+      - 'Durability -- commit-wait makes a write-ahead log unnecessary'
+      - 'Locks -- read-write transactions no longer need two-phase locking'
+    explain: 'The expensive part of a global order is usually the coordination: a sequencer is a bottleneck, a consensus round per write is chatty across continents, an oracle is one more thing to scale. TrueTime replaces that with local arithmetic two datacenters can do without exchanging a message. Spanner still replicates, still logs, and still locks for read-write transactions; what it sheds is the ordering coordinator.'
+
+  - id: e-wt-loose-unusable
+    question: 'What happens to commit-wait if epsilon is loose -- say an NTP-scale 250 ms -- and why is the protocol still correct?'
+    options:
+      - text: 'Commit-wait becomes about half a second of lock-holding per write, so throughput collapses and tail latency explodes; the intervals still contain the true time, so it stays correct, just unusable'
+        correct: true
+      - 'The intervals stop containing the true time, so it becomes incorrect'
+      - 'Commit-wait gets shorter, because a larger epsilon means a shorter wait'
+      - 'It silently switches to eventual consistency to stay fast'
+    explain: 'Commit-wait is about 2 * epsilon, so a 250 ms bound means roughly half a second of lock-holding per write. The guarantee still holds -- the intervals still contain the true time -- but no one would run it: locks held that long collapse throughput and explode tail latency. That is the precise sense in which a tight epsilon is load-bearing.'
+
+  - id: e-wt-loose-bound
+    question: 'A Spanner-style system uses only NTP (epsilon of hundreds of milliseconds, assumed not measured) instead of buying atomic clocks. What changes?'
+    options:
+      - text: 'Commit-wait on that bound would be half a second per write, so such systems avoid the steady wait and instead restart transactions that touch the uncertainty window, trading hardware and commit-wait for retries and an assumed bound'
+        correct: true
+      - 'It cannot offer any consistency guarantee and falls back to eventual consistency'
+      - 'Nothing changes; NTP is just as good as atomic clocks for this purpose'
+      - 'Writes become faster, because a larger epsilon means a shorter commit-wait'
+    explain: 'A 250 ms bound would mean half a second of lock-holding per write, so a system like CockroachDB assumes a loose max_offset rather than measuring a tight one, mostly avoids waiting, and restarts the occasional transaction that reads a value inside the uncertainty window. The physics is identical -- uncertainty is paid for somewhere -- but the payment moves from hardware and steady commit-wait to retries and an assumed bound.'
+
+  - id: e-wt-measure-invariant
+    question: 'The lab measures commit-wait under a tight epsilon and a loose one. What is the right invariant to assert, and why not a specific number of milliseconds?'
+    options:
+      - text: 'That the loose run waited strictly longer than the tight run; the exact milliseconds vary with the machine, but the ordering -- loose costs more -- always holds because the wait scales with epsilon'
+        correct: true
+      - 'That the tight run waited exactly 10 ms and the loose run exactly 100 ms'
+      - 'That both runs waited the same, since the machine is the same'
+      - 'That the loose run waited less, since a bigger epsilon finishes sooner'
+    explain: 'The absolute wait depends on the machine and scheduling, so asserting a particular millisecond count would flake. The stable invariant is the relationship: because commit-wait is about 2 * epsilon, a larger epsilon always costs strictly more, which is exactly the dependency the measurement is meant to show.'
+
+  - id: e-wt-genius
+    question: 'The module calls external consistency an old idea. What, then, was Spanner''s actual insight?'
+    options:
+      - text: 'That the price of external consistency is proportional to clock uncertainty, so driving uncertainty down with GPS and atomic hardware makes a known-but-expensive guarantee cheap enough to use on every write'
+        correct: true
+      - 'That it invented a brand-new consistency model stronger than serializability'
+      - 'That clocks can be made perfect, removing uncertainty entirely'
+      - 'That consensus is unnecessary once you have accurate clocks'
+    explain: 'External consistency predates Spanner. The insight was noticing its cost is proportional to clock uncertainty and then attacking that uncertainty at its root with hardware, until commit-wait shrank to a few milliseconds. Every system since has had to pick a side of that trade: buy the clock and wait a little, or assume a loose clock and absorb the uncertainty some other way.'
+
+  - id: e-cmd-mkdir
+    kind: command
+    question: 'Create the lab directory the TrueTime model lives in.'
+    accept:
+      - 'mkdir -p ~/lab/spanner'
+    pattern: '^mkdir -p ~/lab/spanner$'
+    explain: 'The helper tt.sh and its working files live under ~/lab/spanner; -p makes the path without failing if it already exists.'
+
+  - id: e-cmd-cd
+    kind: command
+    question: 'Change into the lab directory so you can run the model helper by its bare name.'
+    accept:
+      - 'cd ~/lab/spanner'
+    pattern: '^cd ~/lab/spanner$'
+    explain: 'The lab runs sh tt.sh from inside the directory that holds it, so the commands name the script directly.'
+
+  - id: e-cmd-clock
+    kind: command
+    question: 'Read the kernel clock in nanoseconds, the reading the model wraps with an uncertainty.'
+    accept:
+      - 'date +%s%N'
+    pattern: '^date \+%s%N$'
+    explain: 'date +%s%N prints seconds and nanoseconds since the epoch; the helper attaches EPS_MS on each side of this one reading.'
+
+  - id: e-cmd-latest
+    kind: command
+    question: 'With epsilon fixed at 5 ms, print the latest edge of the current TrueTime interval using the model.'
+    accept:
+      - 'EPS_MS=5 sh tt.sh latest'
+    pattern: '^EPS_MS=5 sh tt\.sh latest$'
+    explain: 'latest returns now plus epsilon -- the largest the true time could be -- which is the value Spanner picks as a commit timestamp.'
+
+  - id: e-cmd-earliest
+    kind: command
+    question: 'With epsilon fixed at 5 ms, print the earliest edge of the current TrueTime interval using the model.'
+    accept:
+      - 'EPS_MS=5 sh tt.sh earliest'
+    pattern: '^EPS_MS=5 sh tt\.sh earliest$'
+    explain: 'earliest returns now minus epsilon -- the smallest the true time could be; a reading is certainly in the past once another interval''s earliest climbs above it.'
+
+  - id: e-cmd-after
+    kind: command
+    question: 'With epsilon 5 ms, test whether the timestamp in the variable $s1 is certainly in the past, using the model.'
+    accept:
+      - 'EPS_MS=5 sh tt.sh after $s1'
+    pattern: '^EPS_MS=5 sh tt\.sh after \$s1$'
+    explain: 'after echoes 1 only when earliest > the given timestamp -- the certainty test commit-wait spins on until the commit timestamp has certainly passed.'
+
+  - id: e-cmd-loose
+    kind: command
+    question: 'With a loose epsilon of 50 ms, print the latest edge using the model, to compare its commit-wait against the tight one.'
+    accept:
+      - 'EPS_MS=50 sh tt.sh latest'
+    pattern: '^EPS_MS=50 sh tt\.sh latest$'
+    explain: 'A larger EPS_MS widens the interval, so the latest edge sits further ahead and the commit-wait that spins until earliest passes it lasts longer.'
+
+  - id: e-cmd-rm
+    kind: command
+    question: 'Remove the lab directory and the model helper when you are done.'
+    accept:
+      - 'rm -rf ~/lab/spanner'
+    pattern: '^rm -rf ~/lab/spanner$'
+    explain: 'The model and its scratch files are disposable, so the lesson tears the directory down at the end.'
+
+practical:
+  intro: |
+    Each task drives the same TrueTime model the lessons use -- a `tt.sh` helper that reads the kernel
+    clock and attaches a fixed `EPS_MS` of uncertainty on each side -- and captures the transient
+    ordering decision with `cap` so the checks assert an invariant rather than re-reading the clock.
+  tasks:
+    - id: p-interval-ordering
+      title: "When you can order, and when you cannot"
+      goal: |
+        The setup has written the TrueTime model helper to `tt.sh`. It reads the kernel clock and
+        attaches `EPS_MS` milliseconds of uncertainty on each side, and it answers `earliest`, `latest`
+        and `after <ns>` the way Spanner's TrueTime does.
+
+        Show the two cases that define interval time, with epsilon fixed at 5 ms.
+
+        1. Take reading A: record its `latest`. Immediately take reading B: record its `earliest`. The
+           two readings are microseconds apart in real time, so their intervals overlap. Capture event
+           `ab` with `overlap=1` if B's earliest is not past A's latest (it will not be), else
+           `overlap=0`.
+        2. Spin until `TT.after` on A's latest returns 1 -- the point where A's whole interval is
+           certainly in the past -- then take reading C and record its `earliest`. Capture event `ac`
+           with `disjoint=1` if C's earliest is strictly greater than A's latest, else `disjoint=0`.
+
+        Each decision is transient, so capture it with `cap` rather than letting a check re-read the
+        clock.
+      folder: /home/learner/lab/exam-spanner
+      hints:
+        - "Run the helper as EPS_MS=5 sh tt.sh latest and EPS_MS=5 sh tt.sh earliest; capture the numbers into shell variables."
+        - "With a sub-millisecond gap and 5 ms epsilon each side, B's earliest is always below A's latest, so overlap is guaranteed."
+        - "The spin is while [ \"$(EPS_MS=5 sh tt.sh after $a_hi)\" != 1 ]; do : ; done, then read C's earliest; cap ab overlap=1 and cap ac disjoint=1."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-spanner
+        cat > /home/learner/lab/exam-spanner/tt.sh <<'EOF'
+        #!/bin/sh
+        EPS_MS=${EPS_MS:-5}
+        now_ns=$(date +%s%N)
+        eps_ns=$((EPS_MS * 1000000))
+        case "$1" in
+          earliest) echo $((now_ns - eps_ns)) ;;
+          latest)   echo $((now_ns + eps_ns)) ;;
+          after)    t=$2; [ $((now_ns - eps_ns)) -gt "$t" ] && echo 1 || echo 0 ;;
+        esac
+        EOF
+      checks:
+        - name: "two near-simultaneous readings could not be ordered"
+          run: assert-evidence ab --where overlap=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a reading taken after the uncertainty passed was ordered"
+          run: assert-evidence ac --where disjoint=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-spanner
+        a_hi=$(EPS_MS=5 sh tt.sh latest); b_lo=$(EPS_MS=5 sh tt.sh earliest)
+        cap ab overlap=$([ "$b_lo" -gt "$a_hi" ] && echo 0 || echo 1)
+        while [ "$(EPS_MS=5 sh tt.sh after $a_hi)" != 1 ]; do : ; done
+        c_lo=$(EPS_MS=5 sh tt.sh earliest)
+        cap ac disjoint=$([ "$c_lo" -gt "$a_hi" ] && echo 1 || echo 0)
+
+    - id: p-commit-wait
+      title: "Commit-wait preserves real-time order"
+      goal: |
+        The setup has written the TrueTime model to `tt.sh` (answering `earliest`, `latest` and
+        `after <ns>`), with epsilon fixed at 5 ms.
+
+        Run two transactions, T1 then T2, where T2 starts only after T1 has committed, and show the
+        timestamps come out in real-time order.
+
+        1. T1: assign its commit timestamp `s1 = latest`. Then commit-wait -- spin until `TT.after(s1)`
+           returns 1. Capture event `txn1` with `committed=1`.
+        2. After the wait, confirm it really crossed the uncertainty window: read `earliest` again and
+           capture event `wait_done` with `crossed=1` if that earliest is strictly greater than `s1`,
+           else `crossed=0`.
+        3. T2 starts now: assign `s2 = latest`. Capture event `txn2` with `ordered=1` if `s2` is
+           strictly greater than `s1`, else `ordered=0`.
+
+        Each timestamp is transient, so capture the decisions with `cap` rather than re-running the
+        clock in a check.
+      folder: /home/learner/lab/exam-spanner
+      hints:
+        - "Commit-wait is while [ \"$(EPS_MS=5 sh tt.sh after $s1)\" != 1 ]; do : ; done -- the same spin as TT.after going true."
+        - "Take s1 and s2 both from EPS_MS=5 sh tt.sh latest; they are the commit timestamps."
+        - "cap txn2 ordered=$([ \"$s2\" -gt \"$s1\" ] && echo 1 || echo 0) records the order test."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-spanner
+        cat > /home/learner/lab/exam-spanner/tt.sh <<'EOF'
+        #!/bin/sh
+        EPS_MS=${EPS_MS:-5}
+        now_ns=$(date +%s%N)
+        eps_ns=$((EPS_MS * 1000000))
+        case "$1" in
+          earliest) echo $((now_ns - eps_ns)) ;;
+          latest)   echo $((now_ns + eps_ns)) ;;
+          after)    t=$2; [ $((now_ns - eps_ns)) -gt "$t" ] && echo 1 || echo 0 ;;
+        esac
+        EOF
+      checks:
+        - name: "T1 committed"
+          run: assert-evidence txn1 --where committed=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "commit-wait held until the commit timestamp was certainly in the past"
+          run: assert-evidence wait_done --where crossed=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "T2 (started after T1 committed) got a strictly larger timestamp"
+          run: assert-evidence txn2 --where ordered=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-spanner
+        s1=$(EPS_MS=5 sh tt.sh latest)
+        while [ "$(EPS_MS=5 sh tt.sh after $s1)" != 1 ]; do : ; done
+        cap txn1 committed=1
+        e=$(EPS_MS=5 sh tt.sh earliest)
+        cap wait_done crossed=$([ "$e" -gt "$s1" ] && echo 1 || echo 0)
+        s2=$(EPS_MS=5 sh tt.sh latest)
+        cap txn2 ordered=$([ "$s2" -gt "$s1" ] && echo 1 || echo 0)
+
+    - id: p-epsilon-cost
+      title: "A looser clock costs more to commit"
+      goal: |
+        The setup has written the TrueTime model to `tt.sh` (answering `latest` and `after <ns>`).
+        Epsilon is chosen per call with the `EPS_MS` variable.
+
+        Measure commit-wait under two uncertainty bounds and show the cost grows with epsilon.
+
+        1. Write a routine that, for a given epsilon, records the start time in nanoseconds, assigns
+           `s = latest`, spins until `TT.after(s)` is 1, records the end time, and reports the elapsed
+           milliseconds.
+        2. Run it with epsilon = 5 (tight) and epsilon = 50 (loose). Capture event `wait` with fields
+           `eps` and `ms` for each run.
+        3. Capture event `compare` with `grows=1` if the loose run waited strictly longer than the
+           tight run, else `grows=0`.
+
+        The elapsed times are transient and machine-dependent, so capture them with `cap` and assert
+        only the invariant that the loose bound cost more.
+      folder: /home/learner/lab/exam-spanner
+      hints:
+        - "Elapsed ms is (end - start) / 1000000 with date +%s%N taken before and after the spin."
+        - "Commit-wait is s=$(EPS_MS=$e sh tt.sh latest); while [ \"$(EPS_MS=$e sh tt.sh after $s)\" != 1 ]; do : ; done."
+        - "cap wait eps=5 ms=$tight and cap wait eps=50 ms=$loose, then cap compare grows=$([ \"$loose\" -gt \"$tight\" ] && echo 1 || echo 0)."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-spanner
+        cat > /home/learner/lab/exam-spanner/tt.sh <<'EOF'
+        #!/bin/sh
+        EPS_MS=${EPS_MS:-5}
+        now_ns=$(date +%s%N)
+        eps_ns=$((EPS_MS * 1000000))
+        case "$1" in
+          latest) echo $((now_ns + eps_ns)) ;;
+          after)  t=$2; [ $((now_ns - eps_ns)) -gt "$t" ] && echo 1 || echo 0 ;;
+        esac
+        EOF
+      checks:
+        - name: "the tight-epsilon commit-wait was recorded"
+          run: assert-evidence wait --where eps=5 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the loose-epsilon commit-wait was recorded"
+          run: assert-evidence wait --where eps=50 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a looser bound cost strictly more commit-wait"
+          run: assert-evidence compare --where grows=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-spanner
+        wait_ms() {
+          start=$(date +%s%N)
+          s=$(EPS_MS=$1 sh tt.sh latest)
+          while [ "$(EPS_MS=$1 sh tt.sh after $s)" != 1 ]; do : ; done
+          end=$(date +%s%N)
+          echo $(( (end - start) / 1000000 ))
+        }
+        tight=$(wait_ms 5)
+        loose=$(wait_ms 50)
+        cap wait eps=5 ms=$tight
+        cap wait eps=50 ms=$loose
+        cap compare grows=$([ "$loose" -gt "$tight" ] && echo 1 || echo 0)

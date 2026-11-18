@@ -1,0 +1,437 @@
+id: readiness-and-capture-exam
+title: "[[readiness-and-capture]] exam: Readiness and capture"
+intro: |
+  This module teaches the three moves every later chaos lab is built from: wait for a thing to be
+  ready with wait-for instead of sleeping, capture each transient fact to the evidence file with cap
+  the instant it is true, and assert an invariant over that capture with assert-evidence rather than
+  racing the live system. The practical part exercises all three on the one sandbox node.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-not-sleep
+    question: 'Why is `sleep 15` before testing a freshly started service a bad habit, even though it makes the test pass?'
+    options:
+      - text: 'The right wait is different every run, so a fixed sleep either races a slow start or wastes time on a fast one; there is no number that is both safe and not wasteful'
+        correct: true
+      - 'sleep is not available in the sandbox, so the test errors'
+      - 'sleep blocks the whole machine, so other containers cannot start during it'
+      - '15 seconds is always too short for a service to become ready'
+    explain: 'Start-up time varies with load, so the honest duration is unknown and changes between runs. Any fixed sleep is a bet: short enough to be fast races a loaded box, long enough to be safe wastes the difference every fast run. Polling a readiness signal returns the instant the thing is ready and no sooner.'
+
+  - id: e-giveup-loud
+    question: 'A `wait-for --timeout 2` against a service that takes six seconds to start does what?'
+    options:
+      - text: 'Polls for two seconds, never sees success, prints the last attempt''s output to standard error and exits non-zero'
+        correct: true
+      - 'Blocks until the service is ready, then returns zero, because wait-for always waits as long as it takes'
+      - 'Returns zero immediately, because the command was launched successfully'
+      - 'Hangs forever, because the readiness check never succeeds'
+    explain: 'The timeout is an upper bound on patience. When it expires before the command succeeds, wait-for prints what the last attempt saw -- here a connection refused -- so you can tell a slow start from a real failure, and exits 1. That loud give-up is the whole point.'
+
+  - id: e-best-signal
+    question: 'You are waiting for a web service. Which readiness signal is the best choice?'
+    options:
+      - text: 'An HTTP request to the service returns success, because that is true exactly when the service is actually serving'
+        correct: true
+      - 'The container exists in `docker ps`, because that is the cheapest thing to check'
+      - 'Three seconds have passed since `docker run`, because that is usually enough'
+      - 'The container''s main process has a PID, because a running process means a ready service'
+    explain: 'The signal should be true exactly when the thing is ready and false before. A running process or an existing container is true long before the service binds its port, so those race. An actual request succeeding means what you need: it is serving. The elapsed-time option is a sleep wearing a poll''s clothes.'
+
+  - id: e-started-vs-ready
+    question: 'Why is "the command returned" not the same as "the service is ready"?'
+    options:
+      - text: 'A command returning means the process was launched, not that it is serving; a database returns from docker run in milliseconds and then spends seconds initialising before it accepts a connection'
+        correct: true
+      - 'The command returns only after the service is fully ready, so they are the same'
+      - 'docker run returns an error until the service is ready'
+      - 'The gap is fixed at exactly one second, so you can account for it'
+    explain: 'The gap between started and ready is real, variable, and exactly where flaky tests are born. A web server forks into the background before it binds its port; the launch returning tells you nothing about whether it is serving yet.'
+
+  - id: e-exit-contract
+    question: 'What is the contract between wait-for and the test that follows it in a script?'
+    options:
+      - text: 'The exit status: zero means ready, so you chain `wait-for ... && run_the_real_test`, and the test body runs only after the poll returns zero -- and the moment it can'
+        correct: true
+      - 'wait-for writes a ready file the test watches for'
+      - 'wait-for sets an environment variable the test reads'
+      - 'The test must sleep after wait-for to be safe'
+    explain: 'wait-for returns zero the instant the readiness command succeeds and non-zero if the budget expires. Chaining on the exit status means no wasted seconds on a fast box and no flake on a slow one.'
+
+  - id: e-timeout-interval
+    question: 'What do the `--timeout` and `--interval` knobs control, and what is the one thing you must not do with the timeout?'
+    options:
+      - text: '--timeout is your patience and --interval is how often you poll; you must not set the timeout so low it becomes a sleep in disguise against something that reliably takes longer'
+        correct: true
+      - '--timeout is the poll frequency and --interval is the total budget; set the interval as low as possible'
+      - 'Both are cosmetic; wait-for ignores them and uses fixed values'
+      - '--timeout should always be set to 1 to keep tests fast'
+    explain: 'The timeout is an upper bound for the pathological case, not a guess at the normal case. Set it comfortably above the worst honest start-up time. Setting --timeout 1 against a two-second start reinvents the too-short sleep with extra steps.'
+
+  - id: e-distributed-shape
+    question: 'Why is wait-for described as a distributed-systems lesson rather than just a testing tip?'
+    options:
+      - text: 'You cannot tell a slow node from a dead one from the outside -- silence looks the same either way -- so a bounded, tunable timeout is the only tool, and every real failure detector is this same shape'
+        correct: true
+      - 'wait-for runs across multiple machines at once'
+      - 'It replaces the need for a consensus protocol'
+      - 'It measures network latency between nodes'
+    explain: 'wait-for is a guess made honest and bounded: it waits because the thing might be slow, gives up after a fixed budget because it might be dead, and prints what it last saw so you can tell which. That trade -- declaring healthy nodes dead against leaving dead nodes in rotation -- is every failure detector.'
+
+  - id: e-dash-separator
+    question: 'In `wait-for --timeout 30 -- docker exec svc wget ...`, what does the `--` do?'
+    options:
+      - text: 'It separates wait-for''s own flags from the command to run, which matters when the command itself starts with a dash'
+        correct: true
+      - 'It runs the command twice for reliability'
+      - 'It tells wait-for to ignore the exit status'
+      - 'It doubles the timeout'
+    explain: 'Everything after -- is the readiness command wait-for polls. The separator keeps wait-for from trying to parse the command''s own leading-dash arguments as its flags.'
+
+  - id: e-why-capture
+    question: 'Why does a chaos lab capture a transient event to a file with `cap` rather than having a check observe the live system?'
+    options:
+      - text: 'The event is true only for a moment, so observing it live races the system and grades at random; a captured record is stable and can be checked any time after'
+        correct: true
+      - 'Writing to a file is faster than making a network request'
+      - 'Checks are forbidden from touching the system under test'
+      - 'cap compresses the evidence so it takes less disk'
+    explain: 'The interesting events -- a request failing during a partition, a leader disappearing -- are true only inside a narrow window. Observe them live and whether you land in the window is a race, so the check passes and fails nondeterministically. Capturing writes the fact down while it is true, and the record stays true forever.'
+
+  - id: e-quoting-rule
+    question: 'You run `cap result ok=1 region=us-east latency=23`. Which values does cap write unquoted in the JSON?'
+    options:
+      - text: 'ok and latency, because they match the number shape; region is quoted because it has letters and a dash'
+        correct: true
+      - 'All three, because every value after the event name is a number field'
+      - 'None; cap quotes every value as a JSON string for safety'
+      - 'Only ok, because cap only ever leaves a single-digit value bare'
+    explain: 'cap tests each value against a number shape -- optional minus, digits, optional decimal -- writing a match unquoted and everything else quoted. 1 and 23 are numbers; us-east is not. This is why the course writes booleans as ok=1 and ok=0: they come back as numbers you can compare.'
+
+  - id: e-auto-fields
+    question: 'Every line cap writes carries two fields you did not type. What are they and why?'
+    options:
+      - text: '`t`, the wall-clock capture time in Unix milliseconds, so the record knows when and events can be ordered; and `event`, the name you gave, which is the handle everything downstream matches on'
+        correct: true
+      - '`id` and `hash`, so each line is unique and tamper-evident'
+      - '`host` and `pid`, so you know which container wrote it'
+      - '`level` and `msg`, matching a standard logging format'
+    explain: 't records when the event happened, in Unix ms, which is how you put many events back in order; event is the name assert-evidence and grep match on. Your own fields follow, in the order you wrote them.'
+
+  - id: e-jsonlines
+    question: 'Why does cap write one JSON object per line instead of building a single JSON array of all events?'
+    options:
+      - text: 'One object per line can be appended to concurrently and read back a line at a time, so a background writer can record while a reader tails the growing file'
+        correct: true
+      - 'A JSON array would exceed the maximum file size the sandbox allows'
+      - 'grep cannot search inside a JSON array, but it can search a plain file'
+      - 'One object per line is the only format assert-evidence understands; arrays would work for cap alone'
+    explain: 'A single array would need its closing bracket rewritten on every append and would not be valid JSON until the experiment finished, so nothing could read it mid-run. Newline-delimited JSON appends cleanly and is readable the instant each line lands.'
+
+  - id: e-bool-as-number
+    question: 'Why does the course write a boolean as `ok=1` and `ok=0` rather than `ok=true` and `ok=false`?'
+    options:
+      - text: '1 and 0 match the number shape, so they come back as numbers you can compare with a field predicate; true and false would be captured as the strings "true" and "false"'
+        correct: true
+      - 'true and false are reserved words that cap rejects'
+      - 'Numbers take less disk than words'
+      - 'assert-evidence cannot match string values at all'
+    explain: 'Because cap leaves numbers bare and quotes everything else, ok=1 lands as "ok":1 and ok=true lands as "ok":"true". Writing the boolean as a number keeps the record honest about its type and lets a numeric predicate compare it.'
+
+  - id: e-evidence-env
+    question: 'What does the `EVIDENCE` environment variable do, and how does it relate to resetting a run?'
+    options:
+      - text: 'It overrides the evidence file path for both cap and assert-evidence, so a run can write somewhere other than the shared /tmp/evidence.jsonl; resetting a run is just truncating the file you are about to write'
+        correct: true
+      - 'It turns off capturing entirely for debugging'
+      - 'It sets how many events cap keeps before rotating the file'
+      - 'It points assert-evidence at a remote server'
+    explain: 'cap and assert-evidence both default to /tmp/evidence.jsonl, and EVIDENCE redirects both to another path to keep runs apart. That is why every task''s setup begins with `: > /tmp/evidence.jsonl` -- a clean record so a count means what you think.'
+
+  - id: e-read-back-grep
+    question: 'How can you count the `probe` events in the evidence file without a JSON parser?'
+    options:
+      - text: 'Each line is a self-contained JSON object with the event name in the text, so a fixed-string grep on the event handle pulls the lines and wc -l counts them'
+        correct: true
+      - 'You must load the file into a JSON library first'
+      - 'cap maintains a separate count file you read instead'
+      - 'You cannot count events without assert-evidence'
+    explain: 'Because the format is one JSON object per line with the event name right there, grep -F on the event handle finds the lines and wc -l counts them. The evidence is a plain text file of plain JSON lines, durable and inspectable.'
+
+  - id: e-edge-quoting
+    question: 'You run `cap edge n=42 ver=1.2.3 code=abc empty=`. How does cap write ver, code and empty?'
+    options:
+      - text: 'ver is quoted because it has two dots and so is not a number; code is quoted because it has letters; empty becomes the empty string "" because nothing after the = is not a number'
+        correct: true
+      - 'All three are written unquoted because they follow a number field'
+      - 'ver is a number, code is a number, empty is dropped from the line'
+      - 'cap rejects the line because empty has no value'
+    explain: 'Only a value matching the number shape is left bare. 1.2.3 has two dots so it is a string, abc has letters so it is a string, and an empty value is not a number so it becomes "". Knowing the boundary is what lets you predict the JSON.'
+
+  - id: e-invariant-not-value
+    question: 'Which is a sound thing for a chaos check to assert, and which is not?'
+    options:
+      - text: 'Sound: at least one request was captured with ok=0 during the partition. Unsound: the failed request''s latency was exactly 1803 ms'
+        correct: true
+      - 'Sound: the leader was node 2. Unsound: an election was captured at all'
+      - 'Both are equally sound; assert-evidence treats values and invariants the same'
+      - 'Sound: the ninety-ninth request took over 1500 ms. Unsound: a failure was observed'
+    explain: 'An invariant is true of every valid run no matter how the timing fell -- a failure was observed, an election happened. A value -- an exact latency, which node won -- is an accident of one run, so asserting it flakes and usually means reading the live system, the race the capture exists to avoid.'
+
+  - id: e-count-vs-min
+    question: 'An experiment sends exactly three requests while a partition is up, and separately a follower sends heartbeats whose count varies with timing. How should the checks assert each?'
+    options:
+      - text: '`--count 3` for the three requests, because the number is fixed by the experiment; `--min N` for the heartbeats, because the floor matters but the exact count does not'
+        correct: true
+      - '`--min 3` for both, because --min is always safer than --count'
+      - '`--count` for both, because an experiment should always produce a fixed number of events'
+      - 'The default (at least one) for both, because the exact count never matters'
+    explain: 'Match the modifier to what the experiment guarantees. The three requests are fixed, so exactly three failures should be captured and a fourth would mean a leak -- that is --count 3. The heartbeat count depends on timing, so a floor is the real invariant -- that is --min. Reaching for --count when the number is not fixed is the classic flaky check.'
+
+  - id: e-assert-timeout
+    question: 'A background process drives an experiment and captures events as it goes. Your check runs `assert-evidence done` once, immediately, and it fails even though the run is correct. What is the fix?'
+    options:
+      - text: 'Add --timeout S so the assertion polls the evidence until the event lands or the budget expires, instead of testing the file once before the writer got there'
+        correct: true
+      - 'Add a `sleep 10` before the assertion so the writer has finished'
+      - 'Have the check observe the live system instead of the evidence file'
+      - 'Switch to --count 0, since the event has not been written yet'
+    explain: 'The check raced the writer and looked before the event landed. --timeout turns the one-shot assertion into a bounded poll, re-reading the evidence until the invariant holds -- the same discipline as wait-for. A fixed sleep is the bet the module retired; observing live is the race the capture exists to avoid.'
+
+  - id: e-three-tool-method
+    question: 'What are the three moves, in order, that every chaos lab in the course is built from?'
+    options:
+      - text: 'Wait for readiness so the experiment starts against a system that is up; capture each transient fact with cap the instant it is true; assert the invariant with assert-evidence over that capture'
+        correct: true
+      - 'Sleep a fixed time; observe the live system; print the result'
+      - 'Capture everything; sleep; grep the logs by hand'
+      - 'Start the system; assert on the live race; retry until it passes'
+    explain: 'Wait so you start against a ready system, capture so a moment that cannot be re-observed becomes a line that can be re-read, and assert the invariant over the capture so the verdict is the same every run. Any lab that skips the middle step grades a race.'
+
+  - id: e-default-at-least-one
+    question: 'With no count modifier, what does `assert-evidence reach` check, and what does it print on failure?'
+    options:
+      - text: 'It passes on at least one matching event; on failure it prints the tail of the evidence file so you can see what actually landed, and exits non-zero'
+        correct: true
+      - 'It passes only on exactly one match, and prints nothing on failure'
+      - 'It passes on zero matches, treating the event as optional'
+      - 'It always passes, since the default is advisory'
+    explain: 'The default invariant is "this happened at all". On a pass it prints a one-line match summary; on a failure it prints the tail of the evidence, which is the first thing you read to tell a real failure from a mistake in the check.'
+
+  - id: e-where-number-or-string
+    question: 'You captured `ok=0`, which cap wrote as the bare number `"ok":0`. Will `assert-evidence reach --where ok=0` match it?'
+    options:
+      - text: 'Yes: --where matches a value whether the capture wrote it as a number or a string, so ok=0 finds "ok":0 and would also find "ok":"0"'
+        correct: true
+      - 'No: --where only matches quoted string values'
+      - 'No: you must write --where ok=0.0 to match a number'
+      - 'Only if you also pass --count'
+    explain: 'You state the value you mean and the tool handles the quoting on both sides, so a predicate like ok=0 matches the captured number without you worrying how cap wrote it.'
+
+  - id: e-count-trap
+    question: 'What is the most common way to write a check that is either too loose to catch the bug or too tight to survive an honest run?'
+    options:
+      - text: 'Choosing the count modifier carelessly -- reaching for --count when the number is not actually fixed, so it fails half the time, instead of the --min you meant'
+        correct: true
+      - 'Using --where at all, since predicates are always fragile'
+      - 'Capturing too many events, which slows the assertion'
+      - 'Writing booleans as numbers instead of strings'
+    explain: 'If timing can produce three or four events, --count 3 fails half the time and --min 3 is what you meant. Match the modifier to what the experiment guarantees, not to what one run happened to produce.'
+
+  - id: e-cmd-truncate
+    kind: command
+    question: 'Truncate the default evidence file to empty, so a run starts with a clean record.'
+    accept:
+      - ': > /tmp/evidence.jsonl'
+    pattern: '^: ?> /tmp/evidence\.jsonl$'
+    explain: 'Every task''s setup starts by truncating /tmp/evidence.jsonl so a later count means what you think it does.'
+
+  - id: e-cmd-cap-probe
+    kind: command
+    question: 'Record an event named `probe` with a field `up` set to 1, so the value lands in the JSON as a bare number.'
+    accept:
+      - cap probe up=1
+    pattern: '^cap probe up=1$'
+    explain: 'cap appends one JSON line with t, event and your up field; 1 matches the number shape, so it is written unquoted as "up":1.'
+
+  - id: e-cmd-cap-deploy
+    kind: command
+    question: 'Record a failed deploy to the `ap` region as event `deploy`, with `region` set to ap and `ok` set to 0.'
+    accept:
+      - cap deploy region=ap ok=0
+    pattern: '^cap deploy region=ap ok=0$'
+    explain: 'region=ap is quoted as a string and ok=0 is left bare as a number, which is why a later predicate ok=0 can match the failure.'
+
+  - id: e-cmd-assert-default
+    kind: command
+    question: 'Assert that the capture contains at least one `probe` event whose `up` field is 0.'
+    accept:
+      - assert-evidence probe --where up=0
+    pattern: '^assert-evidence probe --where up=0$'
+    explain: 'The default passes on at least one match, so this confirms a failure was captured -- the invariant a partition or flap experiment wants to prove.'
+
+  - id: e-cmd-assert-count
+    kind: command
+    question: 'Assert that exactly three `probe` events were captured.'
+    accept:
+      - assert-evidence probe --count 3
+    pattern: '^assert-evidence probe --count 3$'
+    explain: 'Use --count when the number is fixed by the experiment: exactly three probes, and a fourth would mean something leaked.'
+
+  - id: e-cmd-assert-min
+    kind: command
+    question: 'Assert that the capture holds at least two `probe` events whose `up` field is 1.'
+    accept:
+      - assert-evidence probe --where up=1 --min 2
+    pattern: '^assert-evidence probe --where up=1 --min 2$'
+    explain: 'Use --min for a floor when the exact count is not fixed: at least two reachable probes, and more is fine.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for the slow service `slowsvc` to answer an HTTP request on its own port 80, polling with wait-for rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec slowsvc wget -q -O- http://localhost/'
+    pattern: '^wait-for --timeout 30 -- docker exec slowsvc wget -q -O- http://localhost/$'
+    explain: 'The HTTP request succeeding is the readiness signal, true exactly when the service is serving; wait-for returns the instant it does, and gives up loudly if 30 seconds pass.'
+
+  - id: e-cmd-wait-giveup
+    kind: command
+    question: 'Run wait-for with a one-second budget against `slowsvc`''s HTTP endpoint, immediately, so you see it give up loudly before the service can be ready.'
+    accept:
+      - 'wait-for --timeout 1 -- docker exec slowsvc wget -q -O- http://localhost/'
+    pattern: '^wait-for --timeout 1 -- docker exec slowsvc wget -q -O- http://localhost/$'
+    explain: 'A one-second budget cannot cover a six-second start, so wait-for polls, fails, prints the last attempt and exits non-zero -- a debuggable give-up rather than a hang.'
+
+  - id: e-cmd-evidence-env
+    kind: command
+    question: 'Capture a `boot` event with `node=n1` and `role=leader` into a separate file `/tmp/run2.jsonl`, without touching the shared evidence file, by overriding the path for this one command.'
+    accept:
+      - 'EVIDENCE=/tmp/run2.jsonl cap boot node=n1 role=leader'
+    pattern: '^EVIDENCE=/tmp/run2\.jsonl cap boot node=n1 role=leader$'
+    explain: 'EVIDENCE overrides the path cap writes to for that command, so the boot event goes to run2.jsonl and the shared /tmp/evidence.jsonl is left untouched.'
+
+  - id: e-cmd-assert-timeout
+    kind: command
+    question: 'Assert that a `settled` event with `phase=done` appears, polling the evidence for up to 10 seconds so you wait out a background writer instead of racing it.'
+    accept:
+      - assert-evidence settled --where phase=done --timeout 10
+    pattern: '^assert-evidence settled --where phase=done --timeout 10$'
+    explain: '--timeout turns the one-shot assertion into a bounded poll, re-reading the evidence until the event lands or the budget expires -- the same discipline as wait-for.'
+
+practical:
+  intro: |
+    Each task exercises one of the module''s three tools on the one sandbox node. Setup truncates the
+    evidence file (and, for the first task, starts a deliberately slow service), so the assertions fail
+    until your solution waits, captures and records the right facts.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-wait-then-capture
+      title: "Wait for a slow service, capture both verdicts"
+      goal: |
+        The setup has started a service `slowsvc` that only begins serving on port 80 after several
+        seconds -- it is deliberately slow to wake, the way a real database is. Do not sleep and hope;
+        use wait-for and record what each wait concluded.
+
+        1. Run `wait-for` with a one-second timeout against the HTTP endpoint
+           (`docker exec slowsvc wget -q -O- http://localhost/`), immediately, before the service can be
+           ready. If it returns zero capture `wait budget=short ready=1`, otherwise
+           `wait budget=short ready=0`.
+        2. Then run `wait-for` with a thirty-second timeout against the same endpoint, so the poll blocks
+           until the service answers. If it returns zero capture `wait budget=full ready=1`, otherwise
+           `wait budget=full ready=0`.
+
+        The readiness signal is the HTTP request succeeding, not the container existing. Record the
+        outcomes so the checks assert on the capture, not on the live service.
+      hints:
+        - "Chain the capture on wait-for's exit status: wait-for --timeout 1 -- docker exec slowsvc wget -q -O- http://localhost/ >/dev/null 2>&1 && cap wait budget=short ready=1 || cap wait budget=short ready=0."
+        - "The one-second wait has to run first, while the service is still asleep, or it will not give up."
+        - "A one-second budget cannot cover the several-second start, and a thirty-second budget always can, so ready=0 then ready=1 are invariants, not luck."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f slowsvc >/dev/null 2>&1 || true
+        docker run -d --name slowsvc -w /www alpine:3.21 \
+          sh -c 'sleep 6; echo "svc ready" > index.html; apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+      checks:
+        - name: "the one-second budget raced the slow start and gave up"
+          run: assert-evidence wait --where ready=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the full budget reached the ready service"
+          run: assert-evidence wait --where ready=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "both waits were recorded"
+          run: assert-evidence wait --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        wait-for --timeout 1 -- docker exec slowsvc wget -q -O- http://localhost/ >/dev/null 2>&1 && cap wait budget=short ready=1 || cap wait budget=short ready=0
+        wait-for --timeout 30 -- docker exec slowsvc wget -q -O- http://localhost/ >/dev/null 2>&1 && cap wait budget=full ready=1 || cap wait budget=full ready=0
+
+    - id: p-capture-deploys
+      title: "Capture events and get the quoting right"
+      goal: |
+        The setup has truncated `/tmp/evidence.jsonl` so you start with a clean record. Imagine rolling a
+        deploy out to three regions: eu and us succeed, ap fails.
+
+        Record each as the event `deploy` with a `region` field and an `ok` field written as 1 for
+        success and 0 for failure, in this order:
+
+        - `deploy region=eu ok=1`
+        - `deploy region=us ok=1`
+        - `deploy region=ap ok=0`
+
+        Write `ok` as 1 and 0 so the values land in the JSON as bare numbers, not strings -- that is what
+        lets a later predicate match the failure by `ok=0`.
+      hints:
+        - "cap deploy region=eu ok=1 appends one JSON line; the t and event fields are added for you."
+        - "ok=1 matches the number shape, so it is written as \"ok\":1; region=eu has letters, so it is quoted as \"region\":\"eu\"."
+        - "Capture all three, then the checks assert the count and the one failure over the record."
+      setup: |
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "exactly three deploys were captured"
+          run: assert-evidence deploy --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "ok is a bare number and region a quoted string in the eu record"
+          run: grep -F '"region":"eu"' /tmp/evidence.jsonl | grep -q '"ok":1' && echo OK
+          expect: OK
+        - name: "exactly one deploy failed, captured with ok=0"
+          run: assert-evidence deploy --where ok=0 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cap deploy region=eu ok=1
+        cap deploy region=us ok=1
+        cap deploy region=ap ok=0
+
+    - id: p-assert-the-flap
+      title: "Assert the invariant on the captured flap"
+      goal: |
+        The setup has truncated `/tmp/evidence.jsonl`. You are probing a service that blips: it is up,
+        then momentarily down, then up again.
+
+        Record three probes as the event `probe` with a field `up`, written as 1 for reachable and 0 for
+        unreachable, in this order: `up=1`, `up=0`, `up=1`.
+
+        The capture is what you assert on -- never the live service, whose blip is long gone by the time
+        a check runs. The invariant to prove is that the service flapped and recovered: the record holds
+        at least one down probe and at least two up probes.
+      hints:
+        - "Capture first: three cap probe up=... lines in the given order, with up as 1 or 0 so it lands as a number."
+        - "assert-evidence probe --where up=0 --min 1 confirms a failure was captured; the recovery side is --where up=1 --min 2."
+        - "The exact three-probe count is fixed by the experiment, so --count 3 is right for the total."
+      setup: |
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "exactly three probes were captured"
+          run: assert-evidence probe --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the capture proves a failure happened"
+          run: assert-evidence probe --where up=0 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the capture proves recovery, with two reachable probes"
+          run: assert-evidence probe --where up=1 --min 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cap probe up=1
+        cap probe up=0
+        cap probe up=1

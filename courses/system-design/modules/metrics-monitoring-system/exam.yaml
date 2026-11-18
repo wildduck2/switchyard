@@ -1,0 +1,530 @@
+id: metrics-monitoring-system-exam
+title: "[[metrics-monitoring-system]] exam: Capstone: a metrics monitoring system"
+intro: |
+  This capstone builds a metrics monitoring system from its four stages -- ingest, store, query, and
+  alert -- and proves each one on captured evidence rather than a drawing. The practical part rebuilds
+  the store's fixed-width layout where three independent counts agree, the trailing-window error-ratio
+  query, and the burn-rate alert that stays quiet when healthy and fires on a planted regression.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-four-stages
+    question: 'A metrics monitoring system is four stages wearing one name. What are they, and which two does the first lesson build?'
+    options:
+      - text: 'Ingest, store, query, and alert -- and the first lesson builds ingest and store'
+        correct: true
+      - 'Collect, compress, encrypt, and display -- and the first lesson builds collect and compress'
+      - 'Scrape, index, join, and visualize -- and the first lesson builds scrape and index'
+      - 'Produce, consume, acknowledge, and commit -- and the first lesson builds produce and consume'
+    explain: 'Ingest takes the samples in, store keeps them in a layout that survives and reads in order, query turns raw samples into a rate or ratio, and alert fires a rule over a query. The first lesson builds ingest and store; the second stands query and alert on top. Compression and visualization are refinements of store and query, not separate stages.'
+
+  - id: e-push-vs-pull
+    question: 'The capstone builds the push side of ingestion rather than the pull side it ran Prometheus against earlier. Why push here?'
+    options:
+      - text: 'Push makes the ingestion endpoint explicit -- a door that samples arrive at -- which is the thing you need to see to understand storage; real systems use both, and the trade-offs are the ones you already know'
+        correct: true
+      - 'Push is strictly more efficient than pull, so no real system scrapes any more'
+      - 'Pull cannot attach a timestamp to a sample, so a store built on pull loses time order'
+      - 'Push is the only direction that works without a message broker in front of the store'
+    explain: 'The capstone builds push because it puts the ingestion endpoint in plain view -- producers POST their samples to it, so the door is a concrete thing. Both directions are real: pull owns the clock and gives a reachability check for free, push handles short-lived jobs and clients behind a firewall. The point here is seeing the endpoint, not declaring a winner.'
+
+  - id: e-sample-triple
+    question: 'Whatever direction the samples travel, they all have the same shape. What is a metric sample?'
+    options:
+      - text: 'A triple of series name, timestamp, and value -- like cpu_usage at t=1699900000123 was 0.42'
+        correct: true
+      - 'A row with a column per metric, one row per instant across all series'
+      - 'A key and a value, with the time implied by insertion order alone'
+      - 'A compressed blob whose fields cannot be read without the schema'
+    explain: 'A metrics store is an enormous pile of these triples -- series, timestamp, value -- and the whole art is arranging them so the questions you ask are cheap. The timestamp is part of the sample, not implied by order, which is what lets a range query seek to a time rather than count records.'
+
+  - id: e-per-series-layout
+    question: 'Why does a time-series store group samples per-series and keep them time-ordered within a series, instead of storing them like table rows with a timestamp column?'
+    options:
+      - text: 'The question you always ask of metrics is "what did this one series do between A and B", so per-series time-ordered layout turns that into a bounded sequential read of one file instead of a scan of everything'
+        correct: true
+      - 'It saves disk space, because timestamps need not be stored once the data is ordered'
+      - 'A row store cannot hold floating-point values, so a custom layout is required'
+      - 'It answers "show me every series at this instant" in constant time, which is the common query'
+    explain: 'Metrics queries are almost always one series over a time range, never a cross-section of every series at one instant. Grouping by series and ordering by time makes a range query open-one-file, seek-to-A, read-until-B. A row store interleaves all series and would scan or index far more than the one you asked about.'
+
+  - id: e-bounded-scan
+    question: 'Given the per-series, time-ordered layout, what does the query "cpu_usage from A to B" actually do on disk?'
+    options:
+      - text: 'Open one file, seek to A, read forward until B, and stop -- a bounded sequential read of a single file'
+        correct: true
+      - 'Scan every series file and keep the records whose name matches cpu_usage'
+      - 'Build a fresh index over all samples, then binary-search it for the window'
+      - 'Load the entire database into memory and filter it by time'
+    explain: 'That single idea -- per-series, time-ordered -- is what makes a range query a short, bounded, sequential read rather than a full scan. One file holds the one series, the records are in time order, so the window is a contiguous run you read and stop.'
+
+  - id: e-fixed-width
+    question: 'The lab stores each sample as a fixed 16-byte record: an 8-byte timestamp then an 8-byte value. What does fixed width give you with no index, padding, or per-record header?'
+    options:
+      - text: 'The file size is exactly the record count times sixteen, so size divided by sixteen recovers the record count as an independent check'
+        correct: true
+      - 'Queries become O(1) regardless of the time range requested'
+      - 'The records are encrypted, since fixed width cannot be read without the schema'
+      - 'The store can skip writing the timestamp, since position implies the time'
+    explain: 'Fixed width means the file is purely record_count * 16 bytes. Dividing the size by sixteen gives the count a third way, to set against the ingest counter and the scan. A production store trades this away -- Gorilla delta-of-delta and XOR encoding shrink the file -- but the lab keeps it so the layout is inspectable with ls.'
+
+  - id: e-size-over-16
+    question: 'The lab reads the record count three different ways and requires all three to agree. What are they?'
+    options:
+      - text: 'The ingest counter the server bumps on each accepted sample, a scan of the stored file over an unbounded window, and the file size divided by sixteen'
+        correct: true
+      - 'The load generator''s printed rate, the ingest counter, and the number of open file descriptors'
+      - 'The CPU time of ingest, the wall time of the scan, and the file size'
+      - 'Three separate scans of the same file at three different radii'
+    explain: 'Three numbers from three code paths -- a counter on the way in, a scan that reads the file on the way out, and arithmetic on the file size -- all equal the number of samples sent. Two independent read paths agreeing with the write path is the evidence that ingestion and storage lost nothing.'
+
+  - id: e-rate-not-asserted
+    question: 'The load generator prints an ingestion rate like "40000 samples in 0.9s = 53000/s". Why does the lab never assert that rate in a check?'
+    options:
+      - text: 'The rate depends on how fast this particular machine ran the loop, so a threshold would flake; the lab asserts the invariant instead -- every sample sent was stored and is scannable'
+        correct: true
+      - 'The rate is always zero in the sandbox, so there is nothing to assert'
+      - 'Asserting a rate would heal the store automatically, which the check does not want'
+      - 'Rates cannot be compared with numbers in a shell check'
+    explain: 'Throughput is a property of the hardware and the moment, not the design -- the same correct store reports a different number on a laptop and a server, and a "> 50000/s" check fails on a slow runner for no real reason. The design claim worth grading is that the ingest counter, the scan count, and size/16 all equal the samples sent, which holds on any machine.'
+
+  - id: e-gorilla
+    question: 'A production time-series database does not keep fixed-width records; it uses the Gorilla scheme. What does Gorilla trade, and for what?'
+    options:
+      - text: 'It delta-of-delta encodes the timestamps and XOR encodes the values to shrink the file, trading the simple size-equals-count arithmetic for a large space saving'
+        correct: true
+      - 'It encrypts each record, trading readability for security at rest'
+      - 'It stores every series in one interleaved file, trading per-series order for fewer files'
+      - 'It drops old samples on write, trading history for a smaller footprint'
+    explain: 'Timestamps arrive at a near-constant interval so their gaps compress to almost nothing, and consecutive values are usually close so XOR shrinks them -- that is Gorilla, which Prometheus adopted. It is an optimization of the same per-series, time-ordered idea, not a different idea, and it gives up the inspectable fixed-width size the lab relies on.'
+
+  - id: e-capacity-planning
+    question: 'The lab calls the fixed-width layout''s predictable size "not a toy property". What does that predictability turn capacity planning into?'
+    options:
+      - text: 'Arithmetic: series times samples per day times bytes per sample, rather than guesswork, because the size follows from the record count to the byte'
+        correct: true
+      - 'A load test, because only a running benchmark can predict a store''s footprint'
+      - 'A machine-learning forecast over past growth, because size is otherwise unknowable'
+      - 'An irrelevance, because disk is cheap enough that planning is not needed'
+    explain: 'When a record is a fixed width, the stored bytes are series * samples_per_day * bytes_per_sample, a multiplication you can do on paper. That is why a fixed-width store plans by arithmetic, and it is exactly the property Gorilla compression trades away for space once a store has more series than a lab does.'
+
+  - id: e-trailing-window
+    question: 'Every metrics query begins by choosing a trailing time window rather than reading the latest sample. Why?'
+    options:
+      - text: 'A single counter sample has no time in it; a rate or ratio needs the samples inside a window, so the window is what turns raw samples into requests-per-second or an error fraction'
+        correct: true
+      - 'The window encrypts older samples so they cannot be read'
+      - 'Without a window the store returns samples in random order'
+      - 'The latest sample is always wrong from clock skew, so a window averages it out'
+    explain: 'A rate is a change over time, so it needs at least two points -- one sample says nothing about how fast the number moves. The window names the recent span, and summing or rating the samples in it gives requests-per-second or an error ratio. The time-ordered store makes that window read cheap, which is why store and query are designed together.'
+
+  - id: e-ratio-not-count
+    question: 'The error signal is a ratio -- sum(errors) over sum(requests) in the window -- not a raw error count. Why a ratio?'
+    options:
+      - text: 'Ten errors out of ten requests is an outage and ten errors out of ten million is a Tuesday; the raw count cannot tell them apart and the ratio can'
+        correct: true
+      - 'A ratio is cheaper to compute than a count, so it scales further'
+      - 'The store cannot sum two series, so it divides them instead'
+      - 'A count overflows the counter at scale, while a ratio never does'
+    explain: 'A raw error count is blind to volume, so it cannot distinguish a failing service from a busy healthy one. The fraction of requests that failed carries the volume with it, which is the Errors signal in RED and the number an alert actually wants.'
+
+  - id: e-burn-rate-def
+    question: 'What is burn rate, in terms of the error ratio and the SLO?'
+    options:
+      - text: 'The observed error ratio divided by the error budget -- so a 1% ratio against a 1% budget is a burn rate of 1'
+        correct: true
+      - 'The raw error count divided by the number of running instances'
+      - 'The error ratio multiplied by the request rate, in errors per second'
+      - 'The time since the last alert fired, in multiples of the SLO window'
+    explain: 'Burn rate is error_ratio / error_budget. It expresses failure relative to what you promised to tolerate, which is why a burn rate of 1 spends the budget exactly as fast as it refills and should page no one, while a burn rate of 2 spends it twice as fast.'
+
+  - id: e-budget-from-slo
+    question: 'A service has a 99% success SLO. What is its error budget, and where does it come from?'
+    options:
+      - text: '1% -- the budget is one minus the SLO, the fraction of requests you have promised you may fail over the SLO window'
+        correct: true
+      - '99%, the same as the SLO, since the budget is what you promise to keep'
+      - '14.4%, read straight off the fast-burn threshold'
+      - 'It cannot be derived from the SLO; the budget is set independently by the on-call team'
+    explain: 'The error budget is one minus the SLO: a 99% success target means you have promised no more than 1% of requests fail. The budget is the denominator of the burn rate, which is how the SLO gets carried into the alerting threshold.'
+
+  - id: e-burn-1
+    question: 'The alerter reports a burn rate of about 1.0 under a healthy 1% error rate. What does a burn rate of 1 mean?'
+    options:
+      - text: 'You are spending the error budget exactly as fast as it refills, which is sustainable forever and should page no one'
+        correct: true
+      - 'You have exhausted the budget and every further error is an SLO breach'
+      - 'The service is down, since a non-zero burn rate means active failure'
+      - 'The alert is about to fire, since any positive burn rate crosses the line'
+    explain: 'A burn rate of 1 is a 1% error ratio against a 1% budget -- the budget is spent at exactly the rate it is granted, which is the definition of fine. Only a burn rate well above 1 spends the budget fast enough to exhaust it before the window and warrant a page.'
+
+  - id: e-threshold-144
+    question: 'The lab''s fast-burn alert fires at a burn rate of 14.4. Where does that number come from?'
+    options:
+      - text: 'It is the burn rate that would consume a 30-day error budget''s worth in about two days -- fast enough that a human needs to know now'
+        correct: true
+      - 'It is the maximum error ratio a service can physically reach, so it is a safe ceiling'
+      - 'It is the number of nines in the SLO times a constant'
+      - 'It is arbitrary; any threshold above 1 would do equally well'
+    explain: 'The SRE workbook''s fast-burn alert fires at 14.4 because that rate burns roughly a month''s budget in about two days -- quick enough to page. It is a specific, SLO-derived line, not an arbitrary one, which is what makes it the same line for every service.'
+
+  - id: e-same-line-every-service
+    question: 'The lab says burn rate "is the same line for every service". Why can one "fire above 14.4" threshold be correct for a service doing ten requests a second and one doing a million?'
+    options:
+      - text: 'Because the budget scales with the traffic, so the ratio-over-budget already normalizes for volume -- the threshold does not have to be retuned per service'
+        correct: true
+      - 'Because every service is required to have the same SLO by policy'
+      - 'Because 14.4 errors per second is a universal physical limit'
+      - 'Because large services never fail, so only small ones ever reach the line'
+    explain: 'Burn rate divides the observed error ratio by the promised budget, and the budget tracks the traffic, so the same "above 14.4" is right whether the service is tiny or huge. A fixed "5% errors" line cannot do this: 5% might be catastrophic against a 99.9% SLO and fine against a 90% one.'
+
+  - id: e-den-guard
+    question: 'The alerter computes firing = (den > 0) && (burn > threshold), where den is sum(requests) over the window. Why the den > 0 guard?'
+    options:
+      - text: 'With no requests in the window the error ratio is 0/0 -- undefined -- so the guard prevents a meaningless or divide-by-zero verdict from firing when there is simply no traffic to judge'
+        correct: true
+      - 'It makes the alerter fire faster by skipping the division'
+      - 'den > 0 is how the alerter detects that the store has crashed'
+      - 'Without it the burn rate would always be exactly 14.4'
+    explain: 'If no requests landed in the window, sum(requests) is zero and the ratio is 0/0 -- certainly not a reason to page. The guard says only judge the service when there is traffic to judge, so an idle service or a transient empty window produces no spurious verdict. It is the same discipline as checking the up series before trusting an error rate.'
+
+  - id: e-scheduled-eval
+    question: 'What makes the alerter an alerter rather than just the ratio query, and why does it matter?'
+    options:
+      - text: 'It evaluates the rule on a schedule -- once a second in the lab -- and records a firing verdict each time, so the transition from quiet to firing happens without a human watching the graph'
+        correct: true
+      - 'It stores the rule in a database instead of computing it, which makes it an alerter'
+      - 'It runs the query only when an operator asks, which keeps load low'
+      - 'It alerts by email rather than returning a number, which is the definition'
+    explain: 'An alert that is only checked when someone looks is not an alert. The evaluator must run on an interval, recompute the query, and record a verdict each time, so quiet-to-firing happens on its own. A production system reads the rule from config as a PromQL expression and an interval; the lab hard-codes it, which is the only difference that matters.'
+
+  - id: e-capture-not-live
+    question: 'The lab captures "firing=0 while healthy" and "firing=1 after the regression" with cap, then asserts over the evidence, instead of having a check read /alerts live. Why?'
+    options:
+      - text: 'The firing verdict is transient -- it depends on the exact instant you read it relative to the regression and the trailing window -- so a live check races the alerter; capturing each verdict when it is true makes a stable record to assert against'
+        correct: true
+      - 'cap resets the alerter between phases, which the check depends on'
+      - 'assert-evidence can read the alerter''s memory directly, which curl cannot'
+      - 'Live reads are blocked in the sandbox for security reasons'
+    explain: 'Right after the regression the window still holds healthy samples, so the burn rate climbs over a second or two and whether a given read catches firing=0 or firing=1 depends on when you run it. The evidence contract separates capturing the transient moment from asserting the stable invariant -- quiet when healthy, firing on the regression -- which is the methodology every chaos and capstone lab uses.'
+
+  - id: e-ingest-counter-alone
+    question: 'Why is the ingest counter alone not enough to prove the store kept the samples?'
+    options:
+      - text: 'A counter bumped in the request handler proves the door counted the sample, not that it reached disk in a readable form; you have to read it back a different way and require the numbers to agree'
+        correct: true
+      - 'The ingest counter is reset on every query, so it cannot be trusted'
+      - 'The counter counts bytes, not samples, so it is in the wrong unit'
+      - 'The counter is stored on the client, which may lie about what it sent'
+    explain: 'A counter in the handler is a claim that a sample arrived, not evidence that it was stored. Reading it back by scanning the file and by dividing the file size by the record width gives two independent read paths; requiring all three numbers to match is what turns a claim into evidence.'
+
+  - id: e-compression-first-mistake
+    question: 'Someone proposes starting the store with Gorilla-style compression to save space from day one. What does the lab say is wrong with that order?'
+    options:
+      - text: 'Compression is an optimization of the per-series, time-ordered layout, not a substitute for getting it right; build and prove the fixed-width version first, or you debug an encoder and a storage model at once and the file size no longer checks by eye'
+        correct: true
+      - 'Compression corrupts timestamps, so it must never be used in production'
+      - 'Compression is slower than fixed width, so it is never worth the space'
+      - 'Compression requires a different query engine, so the two cannot coexist'
+    explain: 'Delta-of-delta and XOR encoding is a large space win, but it is an optimization of the same layout. Getting the fixed-width version correct first means the size tells you the count and you can prove storage lost nothing; compress before that and you are debugging the encoder and the store together, with no inspectable size to check against.'
+
+  - id: e-two-code-paths
+    question: 'The ingest counter and the scan count both report 40000, but the lab calls their agreement evidence rather than redundancy. Why?'
+    options:
+      - text: 'They come from two completely different code paths -- one counts on the way in, the other reads the stored file on the way out -- so their agreement shows ingestion and storage agree, not that one number was copied'
+        correct: true
+      - 'The scan is just the ingest counter read a second time, so matching is guaranteed'
+      - 'The two numbers are averaged, and 40000 is the mean'
+      - 'The scan is faster, so it is trusted and the counter is ignored'
+    explain: 'One number is a counter bumped in the request handler as samples arrive; the other is produced by opening the file and walking it record by record. Two independent paths -- the write path and a read path -- landing on the same number is what makes it evidence that nothing was dropped between them, where a single counter would only be a claim.'
+
+  - id: e-alerts-log
+    question: 'The alerter writes each verdict to an alerts.log as well as serving the latest at /alerts. What does the log give you that the live endpoint does not?'
+    options:
+      - text: 'The whole history of verdicts, so you can see the transition from quiet to firing after the regression landed, rather than only the latest moving value'
+        correct: true
+      - 'A faster read path, since a file is quicker than an HTTP call'
+      - 'The encryption of past verdicts so they cannot be altered'
+      - 'The raw samples, so the log replaces the store'
+    explain: 'The /alerts endpoint serves only the latest verdict, which moves as the window fills. The alerts.log appends every verdict the scheduled alerter recorded, so the quiet-then-firing transition is preserved as a stable record -- which is exactly why the lab captures the verdicts to evidence and asserts over them instead of grading a single live read.'
+
+  - id: e-cmd-build-tsdb
+    kind: command
+    question: 'Compile the time-series store from its single Rust source file, optimized, to a binary named tsdb.'
+    accept:
+      - rustc -O tsdb.rs -o tsdb
+    pattern: '^rustc -O tsdb\.rs -o tsdb$'
+    explain: 'The store is one Rust file with no dependencies beyond the standard library; rustc -O builds the optimized binary the lesson then runs with serve and load.'
+
+  - id: e-cmd-wait-stats
+    kind: command
+    question: 'Wait up to 20 seconds for the store to answer on 127.0.0.1:9100, polling its /stats endpoint rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "curl -sf -o /dev/null http://127.0.0.1:9100/stats" --timeout 20'
+      - 'wait-for --timeout 20 "curl -sf -o /dev/null http://127.0.0.1:9100/stats"'
+    pattern: '^wait-for ("curl -sf -o /dev/null http://127\.0\.0\.1:9100/stats" --timeout 20|--timeout 20 "curl -sf -o /dev/null http://127\.0\.0\.1:9100/stats")$'
+    explain: 'A fixed sleep is a bet on how fast the store starts; wait-for polls the condition and fails loudly if it never becomes true, instead of racing startup.'
+
+  - id: e-cmd-load
+    kind: command
+    question: 'Drive 40000 samples of the series cpu_usage at the store on 127.0.0.1:9100 with eight concurrent writers.'
+    accept:
+      - ./tsdb load 127.0.0.1:9100 40000 8 cpu_usage
+    pattern: '^\./tsdb load 127\.0\.0\.1:9100 40000 8 cpu_usage$'
+    explain: 'The load subcommand drives total/conc samples from conc threads, batched 500 to a POST, and prints a rate -- the number you measure but do not assert.'
+
+  - id: e-cmd-stats
+    kind: command
+    question: 'Read the ingest counter back from the store''s /stats endpoint on 127.0.0.1:9100.'
+    accept:
+      - curl -s http://127.0.0.1:9100/stats
+    pattern: '^curl -sf? http://127\.0\.0\.1:9100/stats$'
+    explain: '/stats reports the count the server bumped on every accepted sample -- the first of the three numbers that must agree.'
+
+  - id: e-cmd-count
+    kind: command
+    question: 'Ask the store to scan the stored file and count the cpu_usage samples over an unbounded window, from 127.0.0.1:9100.'
+    accept:
+      - 'curl -s "http://127.0.0.1:9100/count?series=cpu_usage"'
+      - curl -s http://127.0.0.1:9100/count?series=cpu_usage
+    pattern: '^curl -sf? "?http://127\.0\.0\.1:9100/count\?series=cpu_usage"?$'
+    explain: '/count opens the series file and walks it record by record, so its number comes from the stored bytes rather than the ingest counter -- the second of the three agreeing counts.'
+
+  - id: e-cmd-size
+    kind: command
+    question: 'Print just the byte size of the stored cpu_usage file at ~/lab/tsdb/data/cpu_usage.tsd, to divide by sixteen for the record count.'
+    accept:
+      - stat -c %s ~/lab/tsdb/data/cpu_usage.tsd
+    pattern: '^stat -c %s ~/lab/tsdb/data/cpu_usage\.tsd$'
+    explain: 'Fixed width means the file size is exactly records times sixteen, so stat -c %s divided by 16 is the third independent record count.'
+
+  - id: e-cmd-ratio
+    kind: command
+    question: 'Query the error ratio over a 10-second window -- sum(api_errors_total) over sum(api_requests_total) -- from the store on 127.0.0.1:9100.'
+    accept:
+      - 'curl -s "http://127.0.0.1:9100/ratio?num=api_errors_total&den=api_requests_total&window=10"'
+    pattern: '^curl -sf? "http://127\.0\.0\.1:9100/ratio\?num=api_errors_total&den=api_requests_total&window=10"$'
+    explain: '/ratio divides two trailing-window sums, which is the error-ratio query the alerter reads before dividing by the budget to get a burn rate.'
+
+  - id: e-cmd-load-regression
+    kind: command
+    question: 'Plant the regression: drive 40000 requests at a 40% error rate into api_requests_total and api_errors_total at the store on 127.0.0.1:9100, eight writers.'
+    accept:
+      - ./tsdb load 127.0.0.1:9100 40000 8 40 api_requests_total api_errors_total
+    pattern: '^\./tsdb load 127\.0\.0\.1:9100 40000 8 40 api_requests_total api_errors_total$'
+    explain: 'The fourth argument is the error percent, so 40 floods the trailing window with failures and pushes the burn rate past 14.4.'
+
+  - id: e-cmd-wait-firing
+    kind: command
+    question: 'Wait up to 30 seconds for the alerter to flip to firing, polling /alerts for firing=1 rather than sleeping.'
+    accept:
+      - 'wait-for "curl -s http://127.0.0.1:9100/alerts | grep -q firing=1" --timeout 30'
+    pattern: '^wait-for "curl -s http://127\.0\.0\.1:9100/alerts \| grep -q firing=1" --timeout 30$'
+    explain: 'The verdict climbs over an evaluation cycle or two as the bad traffic dominates the window; wait-for polls until it is true instead of guessing a sleep.'
+
+  - id: e-cmd-alerts
+    kind: command
+    question: 'Read the alerter''s current verdict -- its burn rate and firing state -- from /alerts on 127.0.0.1:9100.'
+    accept:
+      - curl -s http://127.0.0.1:9100/alerts
+    pattern: '^curl -sf? http://127\.0\.0\.1:9100/alerts$'
+    explain: '/alerts serves the last verdict the scheduled alerter recorded, as burn_rate=... firing=0 or 1 -- the transient line the lab captures rather than grades live.'
+
+practical:
+  intro: |
+    Each task rebuilds one stage of the capstone on the bare node -- the fixed-width store whose three
+    counts agree, the trailing-window error-ratio query, and the burn-rate alert -- writing the
+    governing numbers to evidence with cap so the checks assert an invariant rather than a machine rate.
+  tasks:
+    - id: p-store-nothing-lost
+      title: "Prove the fixed-width store lost nothing"
+      goal: |
+        Work in `/home/learner/lab/exam-tsdb`, which the setup has created with no `.tsd` file and the
+        evidence file truncated.
+
+        Rebuild the store's fixed-width layout for the series `cpu_usage` and prove three independent
+        counts agree. Write exactly 40000 records to `cpu_usage.tsd`, each record a little-endian 8-byte
+        signed timestamp in milliseconds followed by a little-endian 8-byte double value (16 bytes a
+        record, the same layout the Rust store appends). Then read the count back three ways:
+
+        1. The ingest count -- how many records the writer appended.
+        2. The scan count -- walk the stored file record by record and count them.
+        3. The size count -- the file's byte size divided by sixteen.
+
+        Capture one event `store` with `ingest_match=1` if the ingest count is 40000, `scan_match=1` if
+        the scan count is 40000, and `size_match=1` if size/16 is 40000 (each 0 otherwise). Let the
+        checks assert all three invariants.
+      folder: /home/learner/lab/exam-tsdb
+      hints:
+        - "A short python3 heredoc writes the records: open the file in binary, loop 40000 times, and write struct.pack('<qd', ts, 1.0) each time -- '<qd' is an 8-byte i64 then an 8-byte f64."
+        - "Scan it back with another python3 heredoc that reads the whole file and counts 16-byte chunks; the size count is $(stat -c %s cpu_usage.tsd) / 16."
+        - "Compute each flag in the shell ([ \"$ing\" = 40000 ] && im=1 || im=0) and cap store ingest_match=$im scan_match=$sm size_match=$zm."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-tsdb
+        rm -f /home/learner/lab/exam-tsdb/cpu_usage.tsd
+      checks:
+        - name: "the ingest count saw all 40000 samples"
+          run: assert-evidence store --where ingest_match=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "a scan of the stored file returns all 40000 samples"
+          run: assert-evidence store --where scan_match=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the fixed-width size implies exactly 40000 records"
+          run: assert-evidence store --where size_match=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the stored file is fixed width: its byte size divided by sixteen is 40000"
+          run: cd /home/learner/lab/exam-tsdb && [ -f cpu_usage.tsd ] && [ "$(( $(stat -c %s cpu_usage.tsd) / 16 ))" = 40000 ] && echo PASS
+          expect: "PASS"
+          within: 15
+      solution: |
+        cd /home/learner/lab/exam-tsdb
+        ing=$(python3 - <<'PY'
+        import struct, time
+        ts = int(time.time() * 1000)
+        c = 0
+        with open("cpu_usage.tsd", "wb") as f:
+            for _ in range(40000):
+                f.write(struct.pack("<qd", ts, 1.0)); c += 1
+        print(c)
+        PY
+        )
+        scn=$(python3 - <<'PY'
+        import struct
+        b = open("cpu_usage.tsd", "rb").read()
+        n = 0; i = 0
+        while i + 16 <= len(b):
+            struct.unpack("<qd", b[i:i+16]); n += 1; i += 16
+        print(n)
+        PY
+        )
+        sz=$(stat -c %s cpu_usage.tsd); imp=$(( sz / 16 ))
+        [ "$ing" = 40000 ] && im=1 || im=0
+        [ "$scn" = 40000 ] && sm=1 || sm=0
+        [ "$imp" = 40000 ] && zm=1 || zm=0
+        cap store ingest_match=$im scan_match=$sm size_match=$zm
+
+    - id: p-window-ratio
+      title: "Query a trailing window into an error ratio"
+      goal: |
+        Work in `/home/learner/lab/exam-query`, which the setup has created with no `.tsd` files and the
+        evidence file truncated.
+
+        Rebuild the query stage. Write two fixed-width series files (the same 16-byte records: an 8-byte
+        little-endian millisecond timestamp then an 8-byte little-endian double value of 1.0), planting
+        both old and recent samples so a trailing window reads a strict subset:
+
+        - `api_requests_total.tsd`: 1000 records stamped about sixteen minutes ago and 1000 stamped now.
+        - `api_errors_total.tsd`: 10 records stamped about sixteen minutes ago and 400 stamped now.
+
+        Scan a trailing 10-second window `[now-10000, now]` of each series, summing the values, and scan
+        the whole history unbounded. Over the recent window the requests sum to 1000 and the errors to
+        400, so the windowed error ratio is 0.40; the unbounded request sum is 2000. Capture one event
+        `query` with `window_lt_all=1` if the windowed request sum is strictly less than the unbounded
+        request sum, and `ratio_is_40=1` if the windowed error ratio rounds to 0.40 (each 0 otherwise).
+        Let the checks assert the windowing and the ratio.
+      folder: /home/learner/lab/exam-query
+      hints:
+        - "One python3 heredoc can write both files with struct.pack('<qd', ts, 1.0), using now = int(time.time()*1000) and old = now - 1000000 for the old timestamps."
+        - "Scan a window by reading the file and summing the value of each 16-byte record whose timestamp is in [now-10000, now]; the unbounded scan sums every record."
+        - "Print the four sums from python, then compute the ratio and the two flags with awk, and cap query window_lt_all=$a ratio_is_40=$b."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-query
+        rm -f /home/learner/lab/exam-query/api_requests_total.tsd /home/learner/lab/exam-query/api_errors_total.tsd
+      checks:
+        - name: "the trailing window read a strict subset of the stored history"
+          run: assert-evidence query --where window_lt_all=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the windowed error ratio is 0.40"
+          run: assert-evidence query --where ratio_is_40=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "both series were actually stored and are non-empty"
+          run: cd /home/learner/lab/exam-query && [ -s api_requests_total.tsd ] && [ -s api_errors_total.tsd ] && echo PASS
+          expect: "PASS"
+          within: 15
+      solution: |
+        cd /home/learner/lab/exam-query
+        python3 - <<'PY' > q.out
+        import struct, time
+        now = int(time.time() * 1000)
+        old = now - 1000000
+        def write(path, recs):
+            with open(path, "wb") as f:
+                for t, v in recs:
+                    f.write(struct.pack("<qd", t, v))
+        write("api_requests_total.tsd", [(old, 1.0)] * 1000 + [(now, 1.0)] * 1000)
+        write("api_errors_total.tsd",   [(old, 1.0)] * 10   + [(now, 1.0)] * 400)
+        def scan_sum(path, frm, to):
+            b = open(path, "rb").read(); s = 0.0; i = 0
+            while i + 16 <= len(b):
+                t, v = struct.unpack("<qd", b[i:i+16])
+                if frm <= t <= to:
+                    s += v
+                i += 16
+            return s
+        W = 10000
+        wr = scan_sum("api_requests_total.tsd", now - W, now)
+        we = scan_sum("api_errors_total.tsd", now - W, now)
+        ar = scan_sum("api_requests_total.tsd", -(2**63), 2**63 - 1)
+        print(int(wr), int(we), int(ar))
+        PY
+        read WR WE AR < q.out
+        RATIO=$(awk -v n="$WE" -v d="$WR" 'BEGIN{printf "%.2f", (d>0?n/d:0)}')
+        A=$(awk -v w="$WR" -v a="$AR" 'BEGIN{print (w<a)?1:0}')
+        B=$(awk -v x="$RATIO" 'BEGIN{print (x=="0.40")?1:0}')
+        cap query window_lt_all=$A ratio_is_40=$B
+
+    - id: p-burn-rate-alert
+      title: "Fire the burn-rate alert only on the regression"
+      goal: |
+        Work in `/home/learner/lab/exam-alert`, which the setup has created with the evidence file
+        truncated.
+
+        Rebuild the alert stage's rule. The SLO is 99%, so the error budget is 0.01, and the fast-burn
+        threshold is 14.4. Burn rate is the error ratio divided by the budget, and the rule fires when
+        the burn rate is above the threshold. Evaluate the rule for two phases:
+
+        - `healthy`: 8000 requests, 80 errors (a 1% error ratio).
+        - `regression`: 40000 requests, 16000 errors (a 40% error ratio).
+
+        For each phase compute the burn rate and whether it fires (1 if burn rate is above 14.4, else 0).
+        Capture one event `phase` per phase carrying `stage=healthy` or `stage=regression`, `fired=<0 or
+        1>`, and `correct=1` if the firing decision is the expected one for that phase (healthy must not
+        fire, regression must fire), else `correct=0`. Let the checks assert that the alert was quiet
+        when healthy, fired on the regression, and judged both correctly.
+      folder: /home/learner/lab/exam-alert
+      hints:
+        - "The healthy burn rate is (80/8000)/0.01 = 1.0 and the regression burn rate is (16000/40000)/0.01 = 40.0; compute each with awk."
+        - "fired is 1 when the burn rate is greater than 14.4, else 0: awk 'BEGIN{print (x>t)?1:0}'."
+        - "correct is 1 when the healthy phase did not fire and the regression phase did; cap phase stage=healthy fired=$hf correct=$hc and cap phase stage=regression fired=$rf correct=$rc."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-alert
+      checks:
+        - name: "the alert was quiet during the healthy baseline"
+          run: assert-evidence phase --where stage=healthy >/dev/null 2>&1 && assert-evidence phase --where fired=0 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the alert fired on the planted regression"
+          run: assert-evidence phase --where stage=regression >/dev/null 2>&1 && assert-evidence phase --where fired=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "no phase was misjudged"
+          run: assert-evidence phase --where correct=0 --count 0 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "both phases were judged correctly"
+          run: assert-evidence phase --where correct=1 --count 2 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        BUDGET=0.01; THRESH=14.4
+        HR=8000; HE=80
+        RR=40000; RE=16000
+        hb=$(awk -v e="$HE" -v r="$HR" -v b="$BUDGET" 'BEGIN{printf "%.3f", (e/r)/b}')
+        hf=$(awk -v x="$hb" -v t="$THRESH" 'BEGIN{print (x>t)?1:0}')
+        [ "$hf" = 0 ] && hc=1 || hc=0
+        cap phase stage=healthy fired=$hf correct=$hc
+        rb=$(awk -v e="$RE" -v r="$RR" -v b="$BUDGET" 'BEGIN{printf "%.3f", (e/r)/b}')
+        rf=$(awk -v x="$rb" -v t="$THRESH" 'BEGIN{print (x>t)?1:0}')
+        [ "$rf" = 1 ] && rc=1 || rc=0
+        cap phase stage=regression fired=$rf correct=$rc

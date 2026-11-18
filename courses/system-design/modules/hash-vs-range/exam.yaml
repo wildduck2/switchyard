@@ -1,0 +1,490 @@
+id: hash-vs-range-exam
+title: "[[hash-vs-range]] exam: Hash vs range partitioning"
+intro: |
+  This module's lessons show how range partitioning prunes a range query but hot-spots a monotonic
+  write stream, how hash partitioning spreads writes evenly but cannot prune a range, and how a single
+  hot key defeats both until a compound key splits it. The practical part rebuilds each lab in Postgres:
+  prune a month then watch the April burst pile up, measure the even hash spread while a range scan fans
+  out, and reproduce a celebrity hot spot before splitting it across buckets.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-range-prune
+    question: 'On a table range-partitioned by month on `ts`, you query February only. What does the planner do with the other months'' partitions?'
+    options:
+      - text: 'It prunes them: it compares the range against the partition boundaries, proves only the February partition can overlap, and reads just that one'
+        correct: true
+      - 'It scans all partitions and discards the non-February rows, because count must see every row'
+      - 'It reads the first and last partitions to locate the boundaries, then reads February'
+      - 'It cannot prune a count query, because count has no key to push down'
+    explain: 'Ordered, non-overlapping ranges let the planner decide from the boundaries alone that only February overlaps, so it skips the rest before reading a row. Pruning is the whole reason to range-partition.'
+
+  - id: e-range-hotspot
+    question: 'You range-partition events by timestamp. Real traffic is a steady stream of freshly time-stamped rows. Where do the writes land?'
+    options:
+      - text: 'All on the one partition that owns the current time window, so a single machine takes the whole write load while the others hold cold history'
+        correct: true
+      - 'Evenly across all partitions, because there are many distinct timestamps'
+      - 'On a random partition per write, because the millisecond part of the timestamp varies'
+      - 'On the partition with the fewest rows, because Postgres balances inserts'
+    explain: 'A timestamp only grows, so every new row is the largest key so far, and the largest key always lives in the last partition. Distinct timestamps inside the same current range still route to the same partition.'
+
+  - id: e-range-nonkey
+    question: 'On the range-by-ts table you run `WHERE val > 0.9`, with no filter on `ts`. What does the plan look like?'
+    options:
+      - text: 'Every partition appears under an Append node, because a filter on `val` tells the planner nothing about `ts`, so no partition can be pruned'
+        correct: true
+      - 'Only the newest partition, because recent rows are the ones most likely to have a high `val`'
+      - 'A single partition, because Postgres keeps a `val` index that routes the query'
+      - 'An error, because you may only query the partition key'
+    explain: 'Pruning fires only when the query constrains the partition key. A predicate on a non-key column could match rows in any partition, so the planner scans them all.'
+
+  - id: e-range-when
+    question: 'For which workload is range partitioning by time the right call despite the hot spot?'
+    options:
+      - text: 'An append-mostly archive queried by time window, where reads of a date range prune cleanly and the far past is rarely rewritten'
+        correct: true
+      - 'A high-write OLTP system where every user updates their own record constantly'
+      - 'A key-value cache where every access is a point lookup by a random key'
+      - 'Any system, because pruning always outweighs the hot spot'
+    explain: 'Range-by-time pays off when reads are time-window range scans, which prune, and when the write hot spot is tolerable because writes are append-mostly. A point-lookup or evenly-updated workload gets no pruning and still pays the hot-spot cost.'
+
+  - id: e-range-boundaries
+    question: 'Each monthly partition is declared `FOR VALUES FROM (...) TO (...)`. How do the boundaries relate?'
+    options:
+      - text: 'Each partition owns a half-open interval from its lower bound up to but not including its upper bound, so the boundaries meet without overlapping and every key has exactly one partition'
+        correct: true
+      - 'The intervals overlap by one day so no row can fall between two partitions'
+      - 'Both bounds are inclusive, so a row on a boundary lands in two partitions'
+      - 'The bounds are advisory; Postgres actually routes by hashing the timestamp'
+    explain: 'Half-open [lower, upper) ranges tile the key space with no gaps and no overlap, which is what lets a comparison name the one partition a key belongs to.'
+
+  - id: e-costs-off
+    question: 'Why do the lessons capture plans with `EXPLAIN (COSTS OFF)` rather than plain `EXPLAIN`?'
+    options:
+      - text: 'Cost numbers and row estimates move with table size, statistics and settings, so asserting on them is flaky; COSTS OFF prints the stable plan shape -- which partitions appear -- which is the invariant that matters'
+        correct: true
+      - 'COSTS OFF runs the query faster, so the plan is captured sooner'
+      - 'Plain EXPLAIN actually executes the query, which would change the data'
+      - 'COSTS OFF is required before the planner will prune partitions'
+    explain: 'The partitions named in the plan are an invariant; the costs are not. Dropping the costs leaves an assertion that survives a noisy box.'
+
+  - id: e-hash-spread
+    question: 'You hash-partition `events` on `device` across four partitions and insert forty thousand rows with monotonically increasing device ids and timestamps. How does the load land?'
+    options:
+      - text: 'Roughly evenly, about ten thousand per partition, because the hash scatters consecutive keys to unrelated partitions'
+        correct: true
+      - 'All on the last partition, because the keys are monotonic like a timestamp'
+      - 'On two of the four partitions, because a modulus-4 hash only uses even remainders'
+      - 'Differently on every run, because hashing is random'
+    explain: 'Hashing the key destroys its order before routing, so a monotonic stream scatters instead of piling on the last partition. The hash is deterministic, so the spread is reproducible, not a coin flip.'
+
+  - id: e-hash-equality
+    question: 'On a table hash-partitioned by `device`, why can the planner prune `WHERE device = ''dev-12345''` to a single partition?'
+    options:
+      - text: 'The hash is deterministic, so the planner computes the hash of the key mod 4, gets the one remainder, and knows exactly which partition can hold it'
+        correct: true
+      - 'It cannot; equality queries also fan out to every partition under hashing'
+      - 'It reads a central index that maps every key to its partition'
+      - 'Postgres keeps the most recently inserted keys in the first partition and checks there first'
+    explain: 'A fixed hash turns a specific key into a specific remainder naming one partition, so an equality lookup touches only that one. It works only for equality on the full partition key.'
+
+  - id: e-hash-range-fanout
+    question: 'Why must `WHERE device BETWEEN ''dev-10000'' AND ''dev-20000''` scan every partition on a hash-partitioned table?'
+    options:
+      - text: 'The hash destroyed the order, so the keys in that range are smeared across all partitions and no single partition holds a contiguous slice to prune to'
+        correct: true
+      - 'Because BETWEEN is always a sequential scan, on any table'
+      - 'Because the range is too large; a smaller range would prune to one partition'
+      - 'Because Postgres cannot prune on text columns'
+    explain: 'Pruning maps a predicate to a set of partitions. A range of keys has no single hash and its members land all over the cluster, so the planner must scan every partition and combine -- a scatter-gather.'
+
+  - id: e-hash-modulus
+    question: 'Postgres hash partitions are declared with `MODULUS 4` and a `REMAINDER`. What does that mean for a row?'
+    options:
+      - text: 'Each row maps to exactly one partition by hash(key) mod 4, and the four children claim remainders 0, 1, 2 and 3, so every key has one deterministic home'
+        correct: true
+      - 'The modulus sets how many copies of each row are stored for redundancy'
+      - 'The remainder is chosen at random per insert to spread load'
+      - 'Modulus 4 means the table can hold at most four distinct keys per partition'
+    explain: 'Modular arithmetic on the hash gives a fixed, total mapping from key to partition: one remainder per key, one partition per remainder.'
+
+  - id: e-hash-deterministic
+    question: 'A colleague says hash partitioning makes the row distribution random and therefore unstable between runs. Why are they wrong?'
+    options:
+      - text: 'The hash is deterministic, not random: the same key always routes to the same partition, which is exactly why an equality lookup can prune and why the spread is reproducible'
+        correct: true
+      - 'They are right; you must re-seed the hash after every insert'
+      - 'The distribution is random, but Postgres records it so it looks stable'
+      - 'It is stable only because the rows happened to be inserted in order'
+    explain: 'Random-looking and random are different. The scatter is fixed for a given key and Postgres version, so the even spread repeats and point lookups stay cheap.'
+
+  - id: e-mirror-tradeoff
+    question: 'How do range and hash partitioning relate as a trade-off?'
+    options:
+      - text: 'They are mirror images: range prunes range queries but hot-spots a monotonic write stream, while hash spreads writes evenly but cannot prune a range query'
+        correct: true
+      - 'Hash is strictly better, since it both spreads writes and prunes ranges'
+      - 'Range is strictly better, since pruning always beats even load'
+      - 'They behave identically; the choice is only syntax'
+    explain: 'Each scheme buys one property with the other. You pick based on your dominant query: hash for point lookups and even writes, range for contiguous scans you can prune.'
+
+  - id: e-hash-when
+    question: 'When is hash partitioning the right choice?'
+    options:
+      - text: 'When your reads are mostly point lookups on the key and your writes must spread evenly, and you can tolerate that range queries fan out'
+        correct: true
+      - 'When your common query scans a contiguous range of keys'
+      - 'When you need both cheap ranges and an even write spread from one scheme'
+      - 'Whenever the key is a timestamp, to fix the hot spot and keep pruning'
+    explain: 'Hash is good at equality pruning and even write load; it gives up cheap range scans. If you need both an even spread and cheap ranges, no single hash-or-range choice delivers it.'
+
+  - id: e-skew-why
+    question: 'Your table is correctly hash-partitioned and distinct keys spread evenly, yet one celebrity account overloads a single partition. Why?'
+    options:
+      - text: 'Hashing spreads load across distinct keys, but a single key always hashes to one partition, so all of that one hot key''s traffic concentrates there no matter how good the overall spread'
+        correct: true
+      - 'The hash function is broken and needs reseeding to redistribute the rows'
+      - 'The celebrity''s rows arrived in a monotonic order, creating a range-style hot spot'
+      - 'Postgres pins the most active key to the first partition for cache locality'
+    explain: 'A hash is a function: one key, one partition, deterministically. Partitioning spreads load across many keys but never within one key, so a celebrity -- one key -- lands entirely on one partition. That is skew.'
+
+  - id: e-skew-compound
+    question: 'How does appending a random bucket, making the key `author#bucket`, relieve the celebrity hot spot?'
+    options:
+      - text: 'It turns one hot key into several compound keys that hash to different partitions, so the hot key''s writes spread across the cluster instead of landing on one partition'
+        correct: true
+      - 'It makes the hash load-aware so it routes the celebrity''s new rows to idle partitions'
+      - 'It compresses the rows so they take less space on the hot partition'
+      - 'It moves the celebrity to a dedicated partition reserved for hot keys'
+    explain: 'The hot spot exists because one key maps to one partition. A small random bucket manufactures the diversity the hash needs: star#0 through star#7 are eight keys that scatter. You did not fix the hash; you gave it more keys.'
+
+  - id: e-skew-readcost
+    question: 'After splitting a hot key across eight buckets, what does it cost to read everything for that key, and what must the application track?'
+    options:
+      - text: 'The read must fan out across all eight buckets and recombine, and the application must track which keys are split so it knows when a read needs the fan-out'
+        correct: true
+      - 'Nothing changes; the database reassembles the buckets automatically on any query'
+      - 'Reads get faster because the data is spread, so no bookkeeping is needed'
+      - 'The read still prunes to one partition because the author is enough to route it'
+    explain: 'Splitting scatters the rows on purpose, so a read for the whole key queries every bucket and combines. Only hot keys are split, so the application keeps a record of which ones and their bucket counts.'
+
+  - id: e-skew-partialkey
+    question: 'On `posts_split` partitioned by `(author, bucket)`, why can''t `WHERE author = ''star''` prune?'
+    options:
+      - text: 'An equality on `author` alone gives the planner only half the partition key, so it cannot compute the hash and must Append a scan over every partition'
+        correct: true
+      - 'Because `author` is a text column and hashing ignores text'
+      - 'Because `star` is a hot key and Postgres disables pruning for hot keys'
+      - 'It does prune, to the one partition that owns `star`'
+    explain: 'The hash routing needs the full partition key (author, bucket). With only author, the bucket is unknown, the hash is uncomputable, and the planner scans every partition -- the fan-out the split was designed to require.'
+
+  - id: e-skew-counts
+    question: 'You count the distinct partitions holding a `star` row before and after the compound-key split. What do the two numbers show?'
+    options:
+      - text: 'One before the split (one key, one partition) and more than one after (the buckets hash to several partitions), which is the hot spot forming and then being relieved'
+        correct: true
+      - 'Four before and one after, because the split consolidates the key'
+      - 'The same number both times, because the author is unchanged'
+      - 'Zero before, because an un-split hot key is not stored at all'
+    explain: 'An un-split `star` is one key, so every row sits on one partition. The buckets turn it into several compound keys spread across partitions, so the distinct-partition count rises above one.'
+
+  - id: e-skew-evenload
+    question: 'What is the gap between even spread across distinct keys and even load in production?'
+    options:
+      - text: 'Even spread holds across distinct keys, but production load is dominated by a few hot keys; one high-traffic key overloads its partition while an average row count per partition still looks healthy'
+        correct: true
+      - 'There is no gap; an even row count guarantees even load'
+      - 'Production load is always evenly distributed, so the gap never appears'
+      - 'The gap only exists for range partitioning, not for hash'
+    explain: 'Measure load per key, not just rows per partition. A celebrity hashes to one partition and overloads it while the average hides behind the many ordinary keys.'
+
+  - id: e-skew-onlyhot
+    question: 'Why split only the few hottest keys rather than giving every key a random bucket?'
+    options:
+      - text: 'Every split key becomes a scatter-gather on read and adds bookkeeping, so splitting keys that are not hot makes all their reads slower for no benefit'
+        correct: true
+      - 'Splitting every key is free, so you may as well do it everywhere'
+      - 'The database caps the number of split keys, so you must ration them'
+      - 'Unsplit keys cannot be read at all, so you must split everything'
+    explain: 'You spread writes by making each access to a split key more expensive. Pay that cost only where a key is hot enough to overload a partition; everywhere else the whole-key read still prunes.'
+
+  - id: e-skew-forgotread
+    question: 'A team adds the random bucket on the write path but reads `posts_split` as if the key were whole. What happens?'
+    options:
+      - text: 'They silently see only one bucket''s worth of the key''s data, because the rows were scattered across buckets on purpose and a single-bucket read misses the rest'
+        correct: true
+      - 'They see all the data, because the database recombines the buckets on read'
+      - 'The read errors out, because the bucket column is required'
+      - 'They see duplicate rows, one per bucket'
+    explain: 'A compound key scatters the rows deliberately, so reading the whole key means querying every bucket and recombining. Read one bucket and the other seven are invisible -- a silent correctness bug, not an error.'
+
+  - id: e-tableoid
+    question: 'The lessons read the per-partition distribution from `tableoid::regclass`. What is `tableoid`?'
+    options:
+      - text: 'A hidden system column on every row that names the physical table the row actually landed in, so grouping by it shows how rows spread across partitions'
+        correct: true
+      - 'A column you must declare on the parent table to enable partitioning'
+      - 'The hash value of the partition key for that row'
+      - 'A sequence number assigned to each row in insert order'
+    explain: 'Every row carries `tableoid`, the oid of its physical partition; cast to `regclass` it prints the partition name, which is how the labs read the distribution directly.'
+
+  - id: e-neither-both
+    question: 'The module ends on a key that defeats both schemes. What is the broad lesson about choosing a partition scheme?'
+    options:
+      - text: 'No single hash-or-range choice gives both an even write spread and cheap range queries, and even a correct scheme still hot-spots on a single hot key, so you pick for your dominant query and handle skew by hand'
+        correct: true
+      - 'Hash partitioning solves every problem once you add enough partitions'
+      - 'The right boundaries make range partitioning both even and prunable'
+      - 'Skew disappears automatically once the cluster is large enough'
+    explain: 'Range buys pruning and a hot spot; hash buys even spread and lost pruning; a single hot key survives both. The scheme follows the dominant query, and relieving a hot key is manual work no database does for you yet.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start Postgres in the background, named `pg`, with trust auth, from the `postgres:17` image.'
+    accept:
+      - docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+    pattern: '^docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17$'
+    explain: 'Trust auth lets the labs connect as `postgres` with no password; -d detaches so the command returns.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Wait up to 60 seconds for `pg` to accept connections, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec pg pg_isready -q" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec pg pg_isready -q"'
+    pattern: '^wait-for ("docker exec pg pg_isready -q" --timeout 60|--timeout 60 "docker exec pg pg_isready -q")$'
+    explain: 'A fixed sleep is a bet on how fast Postgres starts; wait-for polls pg_isready and fails loudly if it never comes up, instead of hanging.'
+
+  - id: e-cmd-hash-child
+    kind: command
+    question: 'Create the hash child partition `events_h0` of `events`, claiming remainder 0 of modulus 4.'
+    accept:
+      - 'docker exec pg psql -U postgres -q -c "CREATE TABLE events_h0 PARTITION OF events FOR VALUES WITH (MODULUS 4, REMAINDER 0)"'
+    pattern: '^docker exec pg psql -U postgres( -q)? -c "CREATE TABLE events_h0 PARTITION OF events FOR VALUES WITH \(MODULUS 4, REMAINDER 0\)"$'
+    explain: 'A hash child claims one remainder of the modulus; four children at modulus 4 cover remainders 0 through 3 and so the whole key space.'
+
+  - id: e-cmd-range-child
+    kind: command
+    question: 'Create the range child partition `events_2025_02` of `events` for February 2025, the half-open month.'
+    accept:
+      - 'docker exec pg psql -U postgres -q -c "CREATE TABLE events_2025_02 PARTITION OF events FOR VALUES FROM (''2025-02-01'') TO (''2025-03-01'')"'
+    pattern: '^docker exec pg psql -U postgres( -q)? -c "CREATE TABLE events_2025_02 PARTITION OF events FOR VALUES FROM \(''2025-02-01''\) TO \(''2025-03-01''\)"$'
+    explain: 'The child owns [2025-02-01, 2025-03-01): inclusive lower bound, exclusive upper, so the months tile without overlapping.'
+
+  - id: e-cmd-distribution
+    kind: command
+    question: 'Read the per-partition row distribution of `events`, grouping by the physical partition and ordering by it.'
+    accept:
+      - 'docker exec pg psql -U postgres -c "SELECT tableoid::regclass AS partition, count(*) FROM events GROUP BY 1 ORDER BY 1"'
+    pattern: '^docker exec pg psql -U postgres -c "SELECT tableoid::regclass AS partition, count\(\*\) FROM events GROUP BY 1 ORDER BY 1"$'
+    explain: 'The hidden `tableoid` names each row''s physical partition; cast to regclass and grouped, it reads the spread across partitions directly.'
+
+  - id: e-cmd-explain-equality
+    kind: command
+    question: 'Capture the plan shape, without costs, of an equality lookup for `device = ''dev-12345''` on `events`.'
+    accept:
+      - 'docker exec pg psql -U postgres -c "EXPLAIN (COSTS OFF) SELECT count(*) FROM events WHERE device = ''dev-12345''"'
+    pattern: '^docker exec pg psql -U postgres -c "EXPLAIN \(COSTS OFF\) SELECT count\(\*\) FROM events WHERE device = ''dev-12345''"$'
+    explain: 'COSTS OFF prints the stable plan shape; the single partition named in it is the invariant that proves equality prunes.'
+
+  - id: e-cmd-explain-range
+    kind: command
+    question: 'Capture the plan shape, without costs, of a range query `device BETWEEN ''dev-10000'' AND ''dev-20000''` on `events`.'
+    accept:
+      - 'docker exec pg psql -U postgres -c "EXPLAIN (COSTS OFF) SELECT count(*) FROM events WHERE device BETWEEN ''dev-10000'' AND ''dev-20000''"'
+    pattern: '^docker exec pg psql -U postgres -c "EXPLAIN \(COSTS OFF\) SELECT count\(\*\) FROM events WHERE device BETWEEN ''dev-10000'' AND ''dev-20000''"$'
+    explain: 'On a hash-partitioned table all four partitions appear under an Append, because the range is smeared across them -- the scatter-gather hashing cannot prune.'
+
+  - id: e-cmd-count-star
+    kind: command
+    question: 'Print how many distinct partitions hold a `star` row in `posts`, as a bare number.'
+    accept:
+      - 'docker exec pg psql -U postgres -tAc "SELECT count(DISTINCT tableoid) FROM posts WHERE author = ''star''"'
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT count\(DISTINCT tableoid\) FROM posts WHERE author = ''star''"$'
+    explain: 'Counting distinct `tableoid` values over the hot key tells you how many partitions it spread to -- one for an un-split key, more after the compound-key split.'
+
+  - id: e-cmd-insert-star
+    kind: command
+    question: 'Insert ten thousand posts all authored by `star` into `posts`, with body `post`.'
+    accept:
+      - 'docker exec pg psql -U postgres -q -c "INSERT INTO posts (author, body) SELECT ''star'', ''post'' FROM generate_series(1, 10000) g"'
+    pattern: '^docker exec pg psql -U postgres( -q)? -c "INSERT INTO posts \(author, body\) SELECT ''star'', ''post'' FROM generate_series\(1, 10000\) g"$'
+    explain: 'A generate_series of ten thousand rows all for the one author reproduces the celebrity, whose every row hashes to the same single partition.'
+
+  - id: e-cmd-rm-pg
+    kind: command
+    question: 'Remove the Postgres container `pg`, even though it is running.'
+    accept:
+      - docker rm -f pg
+    pattern: '^docker rm -f pg$'
+    explain: '-f stops and removes the running container in one step, leaving the node clean for the next lab.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's labs in Postgres -- a range-partitioned table, a
+    hash-partitioned table, and a hot key split across buckets -- and asserts the plan shape or the
+    distribution, which is the invariant that holds on any box, not a value that varies with it.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-range-prune-and-pile
+      title: "Prune a range, then watch it pile up"
+      goal: |
+        The setup has brought up a Postgres container `pg` and built a range-partitioned table
+        `events(id, ts, device, val)` with four monthly partitions -- `events_2025_01` through
+        `events_2025_04` -- seeded with a small, even baseline across all four.
+
+        Prove both faces of range partitioning: the pruning you want, and the hot spot you do not.
+
+        1. Capture the plan of `SELECT count(*) FROM events WHERE ts >= '2025-02-01' AND ts < '2025-03-01'`
+           into `prune.txt` with `EXPLAIN (COSTS OFF)`. It must name only the February partition.
+        2. Insert exactly 10000 rows whose `ts` all fall inside April 2025, any device and val.
+        3. Write the per-partition row counts into `counts.txt`, one line per partition as
+           `partition|count`, ordered by partition name, read from `tableoid::regclass`.
+
+        Run psql inside the container with `docker exec pg psql -U postgres` and redirect output to files
+        on the node.
+      folder: /home/learner/lab/exam-hash-vs-range/range
+      hints:
+        - "EXPLAIN (COSTS OFF) prints just the plan shape; the partition names in it are what you assert on, not the costs."
+        - "A February range query is `WHERE ts >= '2025-02-01' AND ts < '2025-03-01'`; the plan should name only events_2025_02."
+        - "For the April burst, `generate_series(1,10000)` with a ts like `'2025-04-10' + (g % 1000) * interval '1 second'` keeps every row inside April; read counts with `-tA -F '|'`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-hash-vs-range/range
+        rm -f /home/learner/lab/exam-hash-vs-range/range/*.txt
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events (id bigint GENERATED ALWAYS AS IDENTITY, ts timestamptz NOT NULL, device text NOT NULL, val double precision) PARTITION BY RANGE (ts)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events_2025_01 PARTITION OF events FOR VALUES FROM ('2025-01-01') TO ('2025-02-01')"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events_2025_02 PARTITION OF events FOR VALUES FROM ('2025-02-01') TO ('2025-03-01')"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events_2025_03 PARTITION OF events FOR VALUES FROM ('2025-03-01') TO ('2025-04-01')"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events_2025_04 PARTITION OF events FOR VALUES FROM ('2025-04-01') TO ('2025-05-01')"
+        docker exec pg psql -U postgres -q -c "INSERT INTO events (ts, device, val) SELECT timestamptz '2025-01-15' + (g % 4) * interval '1 month', 'dev-' || (g % 50), random() FROM generate_series(1, 400) g"
+      checks:
+        - name: "The February query pruned to a single partition"
+          run: cd /home/learner/lab/exam-hash-vs-range/range && test -s prune.txt && test "$(grep -oE 'events_2025_[0-9]+' prune.txt | sort -u | wc -l | tr -d ' ')" = "1" && grep -q "events_2025_02" prune.txt && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The April partition absorbed the whole burst"
+          run: cd /home/learner/lab/exam-hash-vs-range/range && test -s counts.txt && test "$(grep '^events_2025_04|' counts.txt | cut -d'|' -f2)" -ge 10000 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The three older partitions stayed cold (well under a thousand each)"
+          run: cd /home/learner/lab/exam-hash-vs-range/range && test -s counts.txt && awk -F'|' '/^events_2025_0[123]\|/ {if ($2+0 > 1000) bad=1} END {exit bad}' counts.txt && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-hash-vs-range/range
+        docker exec pg psql -U postgres -c "EXPLAIN (COSTS OFF) SELECT count(*) FROM events WHERE ts >= '2025-02-01' AND ts < '2025-03-01'" > prune.txt
+        docker exec pg psql -U postgres -q -c "INSERT INTO events (ts, device, val) SELECT timestamptz '2025-04-10' + (g % 1000) * interval '1 second', 'dev-' || (g % 50), random() FROM generate_series(1, 10000) g"
+        docker exec pg psql -U postgres -tA -F '|' -c "SELECT tableoid::regclass, count(*) FROM events GROUP BY 1 ORDER BY 1" > counts.txt
+
+    - id: p-hash-spread-and-scatter
+      title: "Measure the spread, then lose the range scan"
+      goal: |
+        The setup has brought up a Postgres container `pg` and built a table `events(id, ts, device, val)`
+        hash-partitioned on `device` across four partitions `events_h0` through `events_h3`, then loaded
+        forty thousand rows with forty thousand distinct, monotonically increasing device ids.
+
+        Prove both faces of hash partitioning: the even spread you want, and the range scan you give up.
+
+        1. Write the per-partition row counts into `spread.txt`, one line per partition as
+           `partition|count`, ordered by partition name, read from `tableoid::regclass`.
+        2. Capture the plan of `SELECT count(*) FROM events WHERE device = 'dev-12345'` into `equality.txt`
+           with `EXPLAIN (COSTS OFF)`. It must name exactly one partition.
+        3. Capture the plan of `SELECT count(*) FROM events WHERE device BETWEEN 'dev-10000' AND
+           'dev-20000'` into `range.txt` with `EXPLAIN (COSTS OFF)`. It must name all four partitions.
+
+        Run psql inside the container with `docker exec pg psql -U postgres` and redirect output to files
+        on the node.
+      folder: /home/learner/lab/exam-hash-vs-range/hash
+      hints:
+        - "`SELECT tableoid::regclass, count(*) FROM events GROUP BY 1 ORDER BY 1` with `-tA -F '|'` gives `partition|count` lines with no borders."
+        - "EXPLAIN (COSTS OFF) prints just the plan shape; the partition names in it are what you assert on."
+        - "The equality plan should contain exactly one `events_h*` name; the range plan should contain all four under an Append."
+      setup: |
+        mkdir -p /home/learner/lab/exam-hash-vs-range/hash
+        rm -f /home/learner/lab/exam-hash-vs-range/hash/*.txt
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events (id bigint GENERATED ALWAYS AS IDENTITY, ts timestamptz NOT NULL, device text NOT NULL, val double precision) PARTITION BY HASH (device)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events_h0 PARTITION OF events FOR VALUES WITH (MODULUS 4, REMAINDER 0)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events_h1 PARTITION OF events FOR VALUES WITH (MODULUS 4, REMAINDER 1)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events_h2 PARTITION OF events FOR VALUES WITH (MODULUS 4, REMAINDER 2)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE events_h3 PARTITION OF events FOR VALUES WITH (MODULUS 4, REMAINDER 3)"
+        docker exec pg psql -U postgres -q -c "INSERT INTO events (ts, device, val) SELECT timestamptz '2025-04-01' + g * interval '1 second', 'dev-' || g, random() FROM generate_series(1, 40000) g"
+      checks:
+        - name: "All four partitions got a roughly even share (each between 9000 and 11000)"
+          run: cd /home/learner/lab/exam-hash-vs-range/hash && test -s spread.txt && test "$(wc -l < spread.txt | tr -d ' ')" = "4" && awk -F'|' '{if ($2+0 < 9000 || $2+0 > 11000) bad=1} END {exit bad}' spread.txt && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The equality lookup pruned to a single partition"
+          run: cd /home/learner/lab/exam-hash-vs-range/hash && test -s equality.txt && test "$(grep -oE 'events_h[0-9]+' equality.txt | sort -u | wc -l | tr -d ' ')" = "1" && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The range query fanned out to all four partitions"
+          run: cd /home/learner/lab/exam-hash-vs-range/hash && test -s range.txt && test "$(grep -oE 'events_h[0-9]+' range.txt | sort -u | wc -l | tr -d ' ')" = "4" && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-hash-vs-range/hash
+        docker exec pg psql -U postgres -tA -F '|' -c "SELECT tableoid::regclass, count(*) FROM events GROUP BY 1 ORDER BY 1" > spread.txt
+        docker exec pg psql -U postgres -c "EXPLAIN (COSTS OFF) SELECT count(*) FROM events WHERE device = 'dev-12345'" > equality.txt
+        docker exec pg psql -U postgres -c "EXPLAIN (COSTS OFF) SELECT count(*) FROM events WHERE device BETWEEN 'dev-10000' AND 'dev-20000'" > range.txt
+
+    - id: p-split-the-celebrity
+      title: "Reproduce a hot spot, then split it"
+      goal: |
+        The setup has brought up a Postgres container `pg` and built two tables: `posts(id, author, body)`
+        hash-partitioned on `author` across `posts_h0..posts_h3`, already seeded with four thousand
+        ordinary authors; and `posts_split(id, author, bucket, body)` hash-partitioned on the compound key
+        `(author, bucket)` across `ps_h0..ps_h3`, currently empty.
+
+        Reproduce the celebrity hot spot, then relieve it.
+
+        1. Insert 10000 posts into `posts`, all with author `star`. Then write into `hot.txt` the number of
+           distinct partitions that hold a `star` row, as a single line, read with
+           `count(DISTINCT tableoid)` filtered to `author = 'star'`.
+        2. Insert 10000 posts into `posts_split`, all with author `star`, each with a random `bucket` from
+           0 to 7. Then write into `spread.txt` the number of distinct partitions that hold a `star` row
+           there, the same way.
+
+        Run psql inside the container with `docker exec pg psql -U postgres` and redirect output to files
+        on the node.
+      folder: /home/learner/lab/exam-hash-vs-range/skew
+      hints:
+        - "`SELECT 'star', 'post' FROM generate_series(1,10000)` inserts ten thousand rows all for the one author."
+        - "For the split, pick the bucket with `(floor(random() * 8))::int` in the SELECT list."
+        - "`count(DISTINCT tableoid)` over `WHERE author = 'star'` gives the partitions holding the hot key; read it with `-tA` so the file is just the number."
+      setup: |
+        mkdir -p /home/learner/lab/exam-hash-vs-range/skew
+        rm -f /home/learner/lab/exam-hash-vs-range/skew/*.txt
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for "docker exec pg pg_isready -q" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE TABLE posts (id bigint GENERATED ALWAYS AS IDENTITY, author text NOT NULL, body text) PARTITION BY HASH (author)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE posts_h0 PARTITION OF posts FOR VALUES WITH (MODULUS 4, REMAINDER 0)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE posts_h1 PARTITION OF posts FOR VALUES WITH (MODULUS 4, REMAINDER 1)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE posts_h2 PARTITION OF posts FOR VALUES WITH (MODULUS 4, REMAINDER 2)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE posts_h3 PARTITION OF posts FOR VALUES WITH (MODULUS 4, REMAINDER 3)"
+        docker exec pg psql -U postgres -q -c "INSERT INTO posts (author, body) SELECT 'user-' || g, 'post' FROM generate_series(1, 4000) g"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE posts_split (id bigint GENERATED ALWAYS AS IDENTITY, author text NOT NULL, bucket int NOT NULL, body text) PARTITION BY HASH (author, bucket)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE ps_h0 PARTITION OF posts_split FOR VALUES WITH (MODULUS 4, REMAINDER 0)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE ps_h1 PARTITION OF posts_split FOR VALUES WITH (MODULUS 4, REMAINDER 1)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE ps_h2 PARTITION OF posts_split FOR VALUES WITH (MODULUS 4, REMAINDER 2)"
+        docker exec pg psql -U postgres -q -c "CREATE TABLE ps_h3 PARTITION OF posts_split FOR VALUES WITH (MODULUS 4, REMAINDER 3)"
+      checks:
+        - name: "The un-split celebrity concentrated on exactly one partition"
+          run: cd /home/learner/lab/exam-hash-vs-range/skew && test -s hot.txt && test "$(tr -d '[:space:]' < hot.txt)" = "1" && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The compound key spread the celebrity across more than one partition"
+          run: cd /home/learner/lab/exam-hash-vs-range/skew && test -s spread.txt && test "$(tr -d '[:space:]' < spread.txt)" -gt 1 && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "All ten thousand split rows were actually written"
+          run: docker exec pg psql -U postgres -tAc "SELECT count(*) FROM posts_split WHERE author = 'star'"
+          expect: "10000"
+          within: 15
+      solution: |
+        cd /home/learner/lab/exam-hash-vs-range/skew
+        docker exec pg psql -U postgres -q -c "INSERT INTO posts (author, body) SELECT 'star', 'post' FROM generate_series(1, 10000) g"
+        docker exec pg psql -U postgres -tAc "SELECT count(DISTINCT tableoid) FROM posts WHERE author = 'star'" > hot.txt
+        docker exec pg psql -U postgres -q -c "INSERT INTO posts_split (author, bucket, body) SELECT 'star', (floor(random() * 8))::int, 'post' FROM generate_series(1, 10000) g"
+        docker exec pg psql -U postgres -tAc "SELECT count(DISTINCT tableoid) FROM posts_split WHERE author = 'star'" > spread.txt

@@ -1,0 +1,18 @@
+name: netsim
+title: Network simulation
+description: >-
+  Turns the network between a lab's containers into a dial: latency, loss, rate and clean
+  partitions, with tc/netem and iptables run inside the containers (which the lab launches with
+  --cap-add NET_ADMIN). Carries the helpers the checks lean on -- wait-for (poll for readiness, no
+  fixed sleeps), cap (record one JSON line of evidence to /tmp/evidence.jsonl) and assert-evidence
+  (assert an invariant on that evidence). Tiny: four shell helpers, no packages on the node; the
+  containers carry tc and iptables in their own images.
+install: |
+  # the helpers come from this add-on's files/; just make them runnable (a synced tree can drop the bit)
+  chmod 0755 /usr/local/bin/netsim /usr/local/bin/wait-for /usr/local/bin/cap /usr/local/bin/assert-evidence
+remove: |
+  rm -f /usr/local/bin/netsim /usr/local/bin/wait-for /usr/local/bin/cap /usr/local/bin/assert-evidence
+files: files/
+ready: { run: "for b in netsim wait-for cap assert-evidence; do command -v $b >/dev/null || exit 1; done; echo ok", timeout: 20 }
+reset: |
+  rm -f /tmp/evidence.jsonl

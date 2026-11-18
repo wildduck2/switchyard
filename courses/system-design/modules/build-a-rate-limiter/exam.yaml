@@ -1,0 +1,570 @@
+id: build-a-rate-limiter-exam
+title: "[[build-a-rate-limiter]] exam: Build a rate limiter"
+intro: |
+  This module's lessons build a token bucket and a leaky bucket in Rust against a logical clock, move
+  the counter into a shared Redis so a fleet enforces one limit, and drive load past the line to prove
+  the 429 split. The practical part implements the token bucket from its stubs, holds one limit across
+  two instances with an atomic INCR, and drives 25 requests at a limit of ten to assert the 200/429
+  split on captured evidence.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-limiter-protects
+    question: 'What does a rate limiter protect, and why is it described as the politest form of load shedding?'
+    options:
+      - text: 'It stands at the door and refuses requests that would push a service past its safe rate, so the service stays up for the requests it can serve -- letting in as many as it can handle and telling the rest, cheaply, to come back later'
+        correct: true
+      - 'It speeds up slow requests so the service can serve everyone at once without refusing anyone'
+      - 'It queues every request until the service has capacity, so no request is ever rejected'
+      - 'It protects the client from the server by retrying failed requests until they succeed'
+    explain: 'Every service has a rate it can serve and a rate at which it falls over, usually close together. A rate limiter refuses the requests past the safe rate so the service survives for the ones it can actually serve. Instead of admitting everyone and collapsing, it admits what it can and tells the rest clearly to slow down -- shedding load, politely.'
+
+  - id: e-fixed-window-flaw
+    question: 'Why is a fixed counter allowing N requests per calendar minute a weaker limiter than a token bucket at the same long-run rate?'
+    options:
+      - text: 'The fixed window resets its count on the boundary, so a caller can send N just before the reset and N just after -- 2N in a short span -- breaking no rule; the token bucket paces continuously and has no boundary to exploit'
+        correct: true
+      - 'The fixed window stores every request timestamp, so it uses far more memory'
+      - 'The fixed window forbids all bursts, so it rejects normal traffic the token bucket accepts'
+      - 'They are identical; only the name differs'
+    explain: 'The fixed window counts against a calendar boundary and resets to zero when it passes, and that reset is the hole: the limit is per-window, not per-rate, so straddling the boundary lets a caller send up to twice the allowance in far less than a window. A token bucket has no boundary to reset -- tokens accrue and are spent continuously, bounding the rate over every interval.'
+
+  - id: e-token-bucket-shape
+    question: 'What are the two defining properties of a token bucket, and which knob controls each?'
+    options:
+      - text: 'A burst up to the capacity passes at once, then the rate settles to the refill rate; capacity sets how big a burst you tolerate, refill rate sets the sustained rate you allow'
+        correct: true
+      - 'A burst up to the refill rate passes, then settles to the capacity; the two knobs are interchangeable'
+      - 'Every request waits one refill interval; capacity only changes how many are stored'
+      - 'The bucket admits a fixed number per window; capacity and refill rate both set that number'
+    explain: 'Accumulated tokens let an idle caller spend up to the capacity at once -- the burst -- and once they are spent, requests proceed only as fast as the bucket refills. So the two numbers do two jobs: capacity is the size of the burst you forgive, refill rate is the long-run rate you grant, and you set them independently.'
+
+  - id: e-burst-math
+    question: 'A token bucket has capacity 20 and refills 10 tokens/second, idle long enough to be full. A client sends 30 requests in the same instant. What happens?'
+    options:
+      - text: '20 are allowed immediately -- the accumulated tokens -- and the other 10 are refused, because the bucket is empty until it refills at 10/second'
+        correct: true
+      - 'All 30 are allowed, because 10/second covers them within three seconds'
+      - '10 are allowed, matching the refill rate, and 20 are refused'
+      - 'All 30 are refused, because 30 exceeds both the capacity and the refill rate'
+    explain: 'The full bucket held 20 tokens, and requests at the same instant get no refill between them. The first 20 each spend a token and pass; the 21st finds the bucket empty and is refused, as are the rest. Capacity is exactly the size of the burst the bucket absorbs from a standing start, after which requests flow at the refill rate.'
+
+  - id: e-two-knobs
+    question: 'You protect a downstream that safely handles 50 requests/second sustained, but one page load legitimately fires up to 15 calls at once. How do you set the token bucket?'
+    options:
+      - text: 'Refill rate 50/second to match the sustained capacity, and capacity around 15 so a real page-load burst passes without letting a caller bank far more than one page''s worth of slack'
+        correct: true
+      - 'Refill rate 15/second and capacity 50, since the burst is the smaller number'
+      - 'Refill rate and capacity both 50, because a limiter should have one effective setting'
+      - 'Capacity 1 and refill rate 50, so no bursts are ever allowed'
+    explain: 'The refill rate is the sustained throughput you grant, so match it to what the downstream can take -- 50/second. The capacity is how big a one-shot burst you forgive, so size it to a legitimate burst -- about 15. A capacity of 1 rejects the normal page load; a capacity far larger than 15 lets an idle caller save up a flood and spike the instantaneous load even while the average stays under 50.'
+
+  - id: e-tokens-f64
+    question: 'In the Rust token bucket, tokens are stored as an `f64`, not an integer. Why does that matter?'
+    options:
+      - text: 'The refill is continuous: after half an interval the bucket holds half a token, which is not yet spendable but is real and must not be rounded away, or a bucket refilling slower than one token per call would never fill at all'
+        correct: true
+      - 'An f64 is faster to compare than an integer, so try_acquire returns sooner'
+      - 'Rust forbids integer arithmetic inside a struct method, so f64 is required'
+      - 'The capacity can exceed the range of an integer, which an f64 avoids'
+    explain: 'Refill adds elapsed time times the rate, which is rarely a whole number. If the fractional token were rounded off, a bucket refilling slower than one token per call could never accumulate a whole token. Keeping tokens as an f64 lets a partial token survive between calls and eventually become spendable.'
+
+  - id: e-min-capacity
+    question: 'The token bucket''s refill caps the result with `.min(capacity)`. What does that cap prevent?'
+    options:
+      - text: 'It stops idle time from overfilling the bucket: a bucket left alone for an hour refills to its capacity and no further, so you can never save up an hour of quiet and spend it in one flood'
+        correct: true
+      - 'It stops the token count from going negative when a request spends a token'
+      - 'It caps the refill rate so the bucket cannot refill faster than configured'
+      - 'It rounds the token count down to a whole number on every call'
+    explain: 'Without the cap, a long idle period would accrue tokens without limit, and the next instant could spend all of them -- an hour of saved-up quiet dumped at once. Capping the accrual at the capacity makes idle time harmless: the most a quiet caller can bank is one capacity''s worth of burst.'
+
+  - id: e-same-instant-refill
+    question: 'The token bucket''s `refill` only advances `last` when elapsed time is positive. What does that guarantee for two requests arriving at the same instant?'
+    options:
+      - text: 'They share one refill: no time has passed between them, so the second simply sees the token the first did not take, rather than being credited a fresh refill'
+        correct: true
+      - 'The second request is rejected because two requests cannot refill at the same time'
+      - 'Both requests trigger a refill, doubling the tokens added at that instant'
+      - 'The second request waits until the clock advances before it is served'
+    explain: 'If refill ran on every call regardless of elapsed time, two requests at the same logical time would each add tokens. Guarding on positive elapsed time means the refill happens once for that instant, and the second request draws from whatever the first left -- which is the correct behaviour for a burst arriving together.'
+
+  - id: e-starts-full
+    question: 'The token bucket''s constructor sets `tokens` to the capacity. Why start the bucket full?'
+    options:
+      - text: 'So the first burst is allowed immediately: a fresh limiter should let a caller spend up to a capacity''s worth at once rather than making them wait for the bucket to fill before any request passes'
+        correct: true
+      - 'So the bucket never has to refill, which removes the need for a clock'
+      - 'So the first request is always refused, establishing the limit before any traffic'
+      - 'So the capacity can be read back before any request arrives'
+    explain: 'A limiter that started empty would reject every request until the bucket filled, which is a strange greeting for the first caller. Starting full means the burst behaviour applies from the first instant: up to a capacity''s worth passes at once, then the rate settles to the refill rate.'
+
+  - id: e-leaky-shape
+    question: 'How does the leaky bucket admit requests, and how does its admission decision compare with the token bucket''s?'
+    options:
+      - text: 'Requests pour into a fixed-capacity bucket that drains at a constant rate; a request is admitted if there is room. On the accept-or-reject question it mirrors the token bucket -- both admit a burst up to the bucket size and refuse the rest'
+        correct: true
+      - 'The leaky bucket admits only its drain rate per second, so it admits far fewer than the token bucket'
+      - 'The leaky bucket queues every request and never refuses, unlike the token bucket'
+      - 'The leaky bucket admits all bursts because it drains them later, unlike the token bucket'
+    explain: 'The leaky bucket is the token bucket stood on its head: requests accrue to a cap and the drain removes them, versus tokens accruing to a cap and being spent. For the yes-or-no admission question the two are duals and give the same answer -- a burst against a full token bucket or an empty leaky bucket is admitted up to the bucket size.'
+
+  - id: e-real-difference-output
+    question: 'Both buckets admit a burst of five. What does the server behind each one actually see, and why does that difference exist?'
+    options:
+      - text: 'Behind the token bucket the server sees all five at once, because the token bucket forwards an admitted request immediately; behind the leaky bucket it sees them spread at the drain rate, because the leaky bucket releases its contents at a constant rate'
+        correct: true
+      - 'Both servers see all five at once; the limiter only decides admission, never timing'
+      - 'Both servers see a smooth trickle, which is what rate limiting means'
+      - 'Behind the token bucket the server sees a trickle and behind the leaky bucket it sees the spike'
+    explain: 'The token bucket gates admission and then gets out of the way, so the server sees the same burst the client sent. The leaky bucket drains its queue at a constant rate, so the five admitted requests leave one per interval and the server sees a smooth stream. That output smoothing is the leaky bucket''s whole reason to exist, paid for with queueing latency.'
+
+  - id: e-leaky-choose
+    question: 'Your limiter sits in front of a third-party payment API that penalises you if your instantaneous rate ever exceeds a fixed ceiling, even for a fraction of a second. Which algorithm fits, and why?'
+    options:
+      - text: 'The leaky bucket: its output never exceeds the drain rate, so it converts any burst into a steady stream -- exactly the absolute ceiling the API demands, at the cost of queueing latency'
+        correct: true
+      - 'The token bucket, because allowing bursts means fewer requests are rejected overall'
+      - 'Either one; they produce the same output, so it makes no difference'
+      - 'Neither; a rate limiter cannot bound an instantaneous rate, only an average'
+    explain: 'The payment API bounds the instantaneous output rate, which is precisely what the leaky bucket guarantees: no matter how bursty the input, the output never leaves faster than the drain rate. The token bucket would forward an admitted burst straight through and momentarily exceed the ceiling. You pay for the guarantee with latency, which is the right trade when the downstream fears the spike more than the delay.'
+
+  - id: e-floor-departures
+    question: 'The leaky bucket''s `drain` computes whole departures with `(elapsed / interval).floor()`. Why floor rather than round or keep the fraction?'
+    options:
+      - text: 'A departure either has happened or has not, so crediting a fractional departure would let the bucket drain faster than its promised rate, drifting the long-run output above the ceiling'
+        correct: true
+      - 'Flooring is faster than keeping a fractional count, which matters on the hot path'
+      - 'Rust''s saturating_sub only accepts whole numbers, so the fraction must be dropped'
+      - 'Flooring makes the bucket drain faster, which admits more requests'
+    explain: 'The drain removes work that has actually left, and a departure is a discrete event. Rounding up or crediting a fraction would remove work that has not yet drained, so the bucket would admit faster than the drain rate promised and the long-run output would exceed the ceiling. Flooring to whole departures keeps the rate honest.'
+
+  - id: e-advance-by-intervals
+    question: 'When the leaky bucket drains, it advances `last` by the whole intervals it drained, not all the way to `now`. Why keep the remainder?'
+    options:
+      - text: 'The sub-interval remainder is carried forward so the next arrival gets credit for it; snapping `last` to `now` would silently lose a fraction of the drain every call and the bucket would drain slower than promised'
+        correct: true
+      - 'Setting `last` to `now` would make the bucket drain faster than its rate'
+      - 'The remainder is discarded on purpose so the drain always rounds down to zero'
+      - '`now` is not available inside drain, so only whole intervals can be used'
+    explain: 'If drain advanced `last` to `now`, the leftover time between the last whole departure and `now` would be thrown away each call, so part of the elapsed time never counted toward draining and the bucket would drain slower than its rate. Advancing by whole intervals keeps the remainder on the clock for the next arrival.'
+
+  - id: e-empty-snaps-now
+    question: 'When the leaky bucket empties, it snaps `last = now`. Why must an empty bucket bank no drain credit?'
+    options:
+      - text: 'Otherwise an hour of quiet would let the next burst pour in and drain instantly, which is the "save up idle time" bug -- the mirror image of the token bucket''s capacity cap on accrued tokens'
+        correct: true
+      - 'Otherwise the bucket could not accept any new requests until the clock advanced again'
+      - 'Otherwise the depth would go negative, which saturating_sub cannot represent'
+      - 'Otherwise the interval would have to be recomputed on every call'
+    explain: 'An empty bucket that kept accumulating drain credit during idle time would, on the next burst, behave as if it had been draining the whole quiet period -- letting a flood pour in and leave at once. Snapping `last` to `now` when the depth hits zero discards that unused credit, the same way the token bucket caps accrued tokens at its capacity.'
+
+  - id: e-caller-vs-server
+    question: 'Which limiter is kinder to the caller, which is kinder to the server, and which do most API gateways choose?'
+    options:
+      - text: 'The token bucket is kinder to the caller -- an admitted request is served at once, no queue -- but hands the server the spike; the leaky bucket is kinder to the server -- steady output -- but adds latency. Most API gateways choose the token bucket, since clients hate latency and most servers absorb a modest burst'
+        correct: true
+      - 'The leaky bucket is kinder to the caller and kinder to the server, so gateways always choose it'
+      - 'The token bucket is kinder to the server because it smooths the output, so gateways choose it'
+      - 'They are identical in every respect, so the choice is purely stylistic'
+    explain: 'An admitted token-bucket request is served immediately, which is best for the caller, but the burst reaches the server unchanged. The leaky bucket smooths the output, protecting the server, but queued requests wait. Most API gateways favour the token bucket because clients dislike latency and most servers tolerate a modest burst; traffic shapers and billing-sensitive edges favour the leaky bucket.'
+
+  - id: e-per-process-multiplies
+    question: 'You set a token-bucket limit of 100 req/s and deploy 10 identical instances behind a load balancer, each with its own in-process bucket. What limit does a caller actually face?'
+    options:
+      - text: 'About 1000 req/s: each instance enforces 100 against only the traffic it sees, and the load balancer spreads the caller across all 10'
+        correct: true
+      - '100 req/s, because the instances are identical and share the configured limit'
+      - '10 req/s, because the limit is divided evenly among the instances'
+      - 'It is undefined, because load balancers do not distribute requests predictably'
+    explain: 'Each instance''s bucket counts only its own traffic and has no idea the other nine exist. The load balancer spreads 1000 req/s to roughly 100 per instance, each sees itself at its limit, and all 1000 pass. The configured number is per-instance; the real global limit is that number times the instance count, which is why the count must live somewhere all instances share.'
+
+  - id: e-rmw-race
+    question: 'Two instances enforce a shared limit of 1 using GET count, check against the limit, then SET count to value+1. Both requests arrive at once. What goes wrong?'
+    options:
+      - text: 'Both GET 0, both see it under the limit and proceed, and both SET 1 -- so two requests are allowed under a limit of 1 and one increment is lost to the clobbering write'
+        correct: true
+      - 'Nothing: Redis locks the key between the GET and the SET, so the second instance waits'
+      - 'The second SET fails with an error because the key already exists'
+      - 'Both requests are refused, because a limit of 1 is too low for two instances'
+    explain: 'The decision is split across a read and a later write, and in the gap the other instance reads the same stale value. Both see 0, both judge themselves under the limit, both write 1 -- the second clobbering the first rather than adding to it, so the counter ends at 1 while two requests were allowed. It is a lost update, inherent in read-modify-write under concurrency, not a Redis flaw.'
+
+  - id: e-incr-fixes
+    question: 'Why does replacing GET-check-SET with a single INCR that returns the new value fix the race?'
+    options:
+      - text: 'INCR reads, adds one and writes back as one indivisible step, and Redis runs commands one at a time, so two INCRs cannot interleave -- each gets a distinct returned value, and the instance learns its position in the same atomic step that advanced the count'
+        correct: true
+      - 'INCR is faster than GET and SET, so the second request finishes before the first begins'
+      - 'INCR refuses to run while another client is mid-increment and returns an error to retry'
+      - 'INCR does not fix it; you still need an external lock around the call'
+    explain: 'The race was the gap between reading and writing. INCR removes it: the increment and the read of the new value are one atomic step the server completes before running any other command. Because Redis executes commands serially, two concurrent INCRs are ordered -- one returns 1, the other 2 -- and each instance decides from its own returned value. No stale read, no clobbered write.'
+
+  - id: e-429-meaning
+    question: 'Why does a rate limiter return HTTP 429 for a request over the limit, rather than a 500, a 200, or a dropped connection?'
+    options:
+      - text: '429 says unambiguously that the client is refused on purpose for exceeding its rate -- not a crash, not a success, not a network fault -- so a well-behaved client backs off, often guided by Retry-After, instead of retrying into the overload'
+        correct: true
+      - '429 is faster for the server to send than the other codes, which reduces load'
+      - '500 and 200 are not valid responses to a rate-limited request, so 429 is the only legal choice'
+      - '429 makes the client''s browser wait automatically, with no cooperation needed'
+    explain: 'The status code is a contract. A 500 says the server broke and invites a retry storm; a 200 is a lie; a dropped connection looks like a network fault and is retried blindly. 429 says exactly one thing -- you are over your rate, this refusal is deliberate, come back later -- and with a Retry-After header it tells the client precisely when, so clients respond correctly instead of worsening the overload.'
+
+  - id: e-429-split
+    question: 'The lab drives 25 requests at a limiter with a held-open window and a limit of 10, from two generators at once, and asserts exactly 10 got 200 and 15 got 429. Why is that split the same every run?'
+    options:
+      - text: 'The counter is incremented atomically and the window is held open, so whichever request reaches Redis first gets the next value; the first 10 to arrive land within the limit and the other 15 go over, regardless of which generator sent them or in what order'
+        correct: true
+      - 'The load balancer assigns exactly 5 of the first 10 slots to each generator, forcing an even split'
+      - 'Redis rejects the 11th through 25th requests itself, so they never reach the limiter'
+      - 'The split is not stable; the test tolerates any count between 8 and 12 for the 200s'
+    explain: 'Atomic INCR serialises the 25 increments into one order -- values 1 through 25 -- no matter how the generators interleave, and the held-open window keeps the limit at 10 for the whole run. The ten requests that get 1 through 10 are served; the fifteen that get 11 through 25 are refused. Which generator wins each race changes the labels, not the counts, so the 10/15 split is invariant.'
+
+  - id: e-why-count-not-clock
+    question: 'Why do the limiter labs capture each decision with `cap` and assert counts over the evidence, instead of timing the run or reading the live counter?'
+    options:
+      - text: 'The per-request outcome is transient and order-dependent and the timing varies with the box, so a live read would race a counter that has moved on and timing would grade an accident; the captured codes give a stable record whose counts are the invariant'
+        correct: true
+      - 'assert-evidence is the only tool permitted to read response codes in the sandbox'
+      - 'Reading the live counter would reset it, losing the result'
+      - 'Timing is more accurate than counting, so it is avoided to make the test harder'
+    explain: 'By the time a check ran, the live counter would already show the final total and tell you nothing about the split, which happened per request as each was decided. So each decision is recorded as one line while it happens, and the counts over that record are identical every run even though the exact interleaving and timing never are. Asserting the stable counts, never a value from the live race, is the course''s methodology for transient behaviour.'
+
+  - id: e-expire-window
+    question: 'The 429 lab holds the window counter open instead of letting it expire. What does a real limiter do differently, and why does the test hold it open?'
+    options:
+      - text: 'A real limiter puts an EXPIRE on the key so the window rolls over -- a fixed window of so many requests per second -- but the test holds the window still so the arithmetic is exact and the split is a clean 10 and 15'
+        correct: true
+      - 'A real limiter never expires the key; the test expires it to make the split vary'
+      - 'A real limiter uses a separate key per request; the test reuses one to save memory'
+      - 'There is no difference; production and the test behave identically'
+    explain: 'In production the limiter runs INCR then EXPIRE so the window resets each second, giving a fixed window of requests per second. For the test, a rolling window would make the count depend on timing, so the window is held open and a fixed number of requests driven through it, making the 10-served, 15-refused split exact and repeatable.'
+
+  - id: e-why-redis
+    question: 'Why is a small in-memory store like Redis the usual home for a distributed limiter''s shared counter?'
+    options:
+      - text: 'The whole decision is one round trip to a store that holds a number in memory, and the limiter sits on the hot path of every request, so it has to be cheap and fast'
+        correct: true
+      - 'Redis is the only store that can run an atomic increment, which the limiter requires'
+      - 'Redis persists the counter to disk on every increment, which the limiter needs for durability'
+      - 'Redis automatically divides the limit across the instances, so each enforces its own share'
+    explain: 'The limiter runs on every request, so its counter lookup must be a single cheap round trip. A fast in-memory store that holds the count under a key fits exactly: each instance updates the one shared number and reads back whether it is over the limit. The point is a shared place every instance can reach quickly, not durability -- the count is a transient window, not a ledger.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `rlnet` that Redis and the two service instances share.'
+    accept:
+      - docker network create rlnet
+    pattern: '^docker network create rlnet$'
+    explain: 'The lab puts Redis and the instances on one user-defined network so each instance reaches the shared counter at the name `redis`.'
+
+  - id: e-cmd-run-redis
+    kind: command
+    question: 'Start the shared-counter Redis in the background, named `redis`, attached to `rlnet`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name redis --network rlnet redis:7-alpine
+    pattern: '^docker run -d --name redis --network rlnet redis:7-alpine$'
+    explain: 'The instances run the same redis:7-alpine image so they carry redis-cli; the server is detached with -d so the command returns.'
+
+  - id: e-cmd-run-inst1
+    kind: command
+    question: 'Start a service instance named `inst1` on `rlnet` from `redis:7-alpine`, idling so the command returns.'
+    accept:
+      - docker run -d --name inst1 --network rlnet redis:7-alpine tail -f /dev/null
+    pattern: '^docker run -d --name inst1 --network rlnet redis:7-alpine tail -f /dev/null$'
+    explain: 'The instance stands in for a service talking to Redis; it runs redis:7-alpine for redis-cli and `tail -f /dev/null` keeps it alive.'
+
+  - id: e-cmd-wait-ping
+    kind: command
+    question: 'Before using Redis, wait up to 30 seconds for it to answer PING from inst1, polling rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec inst1 redis-cli -h redis PING'
+      - 'wait-for "docker exec inst1 redis-cli -h redis PING" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec inst1 redis-cli -h redis PING|"docker exec inst1 redis-cli -h redis PING" --timeout 30)$'
+    explain: 'A fixed sleep bets on how fast Redis starts; wait-for polls PING and fails loudly if it never answers, instead of hanging.'
+
+  - id: e-cmd-set-zero
+    kind: command
+    question: 'From inst1, start the shared counter clean by setting the key `count` to 0.'
+    accept:
+      - docker exec inst1 redis-cli -h redis SET count 0
+    pattern: '^docker exec inst1 redis-cli -h redis SET count 0$'
+    explain: 'Resetting the counter to zero makes the window start empty so the limit arithmetic is exact.'
+
+  - id: e-cmd-incr
+    kind: command
+    question: 'From inst1, make the limiter decision atomically by incrementing the shared counter `count`.'
+    accept:
+      - docker exec inst1 redis-cli -h redis INCR count
+    pattern: '^docker exec inst1 redis-cli -h redis INCR count$'
+    explain: 'INCR reads, adds one and writes back as one atomic step and returns the new value, so each instance learns its own place in line without a race.'
+
+  - id: e-cmd-get
+    kind: command
+    question: 'From inst1, read the final value of the shared counter `count`.'
+    accept:
+      - docker exec inst1 redis-cli -h redis GET count
+    pattern: '^docker exec inst1 redis-cli -h redis GET count$'
+    explain: 'Reading the counter back confirms every increment was serialised -- two attempts leave it at 2, none lost.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the crate''s tests to check the bucket''s behaviour.'
+    accept:
+      - cargo test
+      - cargo test -q
+    pattern: '^cargo test( -q)?$'
+    explain: 'The logical-clock tests pin the burst-then-rate shape with no sleeping, so cargo test is exact and repeatable.'
+
+  - id: e-cmd-cap-429
+    kind: command
+    question: 'Capture evidence that a request was refused: event `req` with field `code=429`.'
+    accept:
+      - cap req code=429
+    pattern: '^cap req code=429$'
+    explain: 'cap appends one JSON line per decision to /tmp/evidence.jsonl, so each transient response code is recorded for the checks to count.'
+
+  - id: e-cmd-assert-200
+    kind: command
+    question: 'Assert from the evidence that exactly 10 requests were served: event `req` where `code=200`, counted.'
+    accept:
+      - assert-evidence req --where code=200 --count 10
+    pattern: '^assert-evidence req --where code=200 --count 10$'
+    explain: 'The 10/15 split is the invariant the limiter guarantees, so the check asserts exactly ten 200s over the captured codes rather than timing the run.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- the Rust token bucket driven by a logical clock, a
+    shared Redis counter two instances enforce one limit against, and a limiter driven past its line --
+    so the checks run the module's own tests or assert an invariant over captured evidence.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-token-bucket
+      title: "Implement the token bucket"
+      goal: |
+        The crate at `/home/learner/lab/exam-ratelimit/token` is a token-bucket rate limiter driven by a
+        logical clock. The `new` constructor (which starts the bucket full) and the `tokens` inspector are
+        written. Two things are stubbed with `todo!()`: the private `refill` helper and the public
+        `try_acquire`.
+
+        Implement both:
+
+        - `refill(now)` adds the tokens that have accrued since `self.last`: compute `elapsed = now -
+          self.last`, and if it is positive, set `self.tokens` to `(self.tokens + elapsed *
+          self.refill_per_sec)` capped at `self.capacity` with `.min(...)`, then advance `self.last` to
+          `now`.
+        - `try_acquire(now)` calls `refill(now)`, and if there is at least one whole token, spends one
+          (`self.tokens -= 1.0`) and returns `true`; otherwise returns `false`.
+
+        When you are done, the tests must pass: a burst of 8 requests at t=0 against a capacity-5 bucket
+        allows exactly 5, the drained bucket admits exactly one more token per second, and 100 idle seconds
+        refill only to the capacity.
+      folder: /home/learner/lab/exam-ratelimit/token
+      hints:
+        - "refill: `let elapsed = now - self.last; if elapsed > 0.0 { self.tokens = (self.tokens + elapsed * self.refill_per_sec).min(self.capacity); self.last = now; }`."
+        - "try_acquire: call `self.refill(now);` first, then `if self.tokens >= 1.0 { self.tokens -= 1.0; true } else { false }`."
+        - "Keep tokens as f64 and do not round: a partial token is real and must survive to the next call."
+      setup: |
+        mkdir -p /home/learner/lab/exam-ratelimit/token/src
+        cd /home/learner/lab/exam-ratelimit/token
+        printf '[package]\nname = "ratelimit"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        pub struct TokenBucket {
+            capacity: f64,
+            refill_per_sec: f64,
+            tokens: f64,
+            last: f64,
+        }
+
+        impl TokenBucket {
+            pub fn new(capacity: f64, refill_per_sec: f64) -> TokenBucket {
+                assert!(capacity > 0.0, "capacity must be positive");
+                assert!(refill_per_sec > 0.0, "refill rate must be positive");
+                TokenBucket { capacity, refill_per_sec, tokens: capacity, last: 0.0 }
+            }
+
+            fn refill(&mut self, _now: f64) {
+                todo!("add elapsed * refill_per_sec tokens, capped at capacity, and advance last")
+            }
+
+            pub fn try_acquire(&mut self, _now: f64) -> bool {
+                todo!("refill, then spend one token if at least one is available")
+            }
+
+            pub fn tokens(&self) -> f64 { self.tokens }
+        }
+        RS
+      checks:
+        - name: "refill and try_acquire give the token bucket its burst-then-rate shape"
+          run: |
+              sy-test /home/learner/lab/exam-ratelimit/token <<'RS'
+              use ratelimit::TokenBucket;
+
+              #[test]
+              fn allows_a_burst_up_to_capacity() {
+                  let mut tb = TokenBucket::new(5.0, 1.0);
+                  let mut allowed = 0;
+                  for _ in 0..8 { if tb.try_acquire(0.0) { allowed += 1; } }
+                  assert_eq!(allowed, 5);
+              }
+
+              #[test]
+              fn then_settles_to_the_refill_rate() {
+                  let mut tb = TokenBucket::new(5.0, 1.0);
+                  for _ in 0..5 { assert!(tb.try_acquire(0.0)); }
+                  assert!(!tb.try_acquire(0.0));
+                  assert!(tb.try_acquire(1.0));
+                  assert!(!tb.try_acquire(1.0));
+              }
+
+              #[test]
+              fn idle_time_never_overfills() {
+                  let mut tb = TokenBucket::new(5.0, 1.0);
+                  for _ in 0..5 { tb.try_acquire(0.0); }
+                  let mut allowed = 0;
+                  for _ in 0..20 { if tb.try_acquire(100.0) { allowed += 1; } }
+                  assert_eq!(allowed, 5);
+              }
+              RS
+          expect: ok
+          timeout: 180
+        - name: "the stubs are gone"
+          run: |
+            cd /home/learner/lab/exam-ratelimit/token
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED; else echo DONE; fi
+          expect: DONE
+      solution: |
+        cd /home/learner/lab/exam-ratelimit/token
+        cat > src/lib.rs <<'RS'
+        pub struct TokenBucket {
+            capacity: f64,
+            refill_per_sec: f64,
+            tokens: f64,
+            last: f64,
+        }
+
+        impl TokenBucket {
+            pub fn new(capacity: f64, refill_per_sec: f64) -> TokenBucket {
+                assert!(capacity > 0.0, "capacity must be positive");
+                assert!(refill_per_sec > 0.0, "refill rate must be positive");
+                TokenBucket { capacity, refill_per_sec, tokens: capacity, last: 0.0 }
+            }
+
+            fn refill(&mut self, now: f64) {
+                let elapsed = now - self.last;
+                if elapsed > 0.0 {
+                    self.tokens = (self.tokens + elapsed * self.refill_per_sec).min(self.capacity);
+                    self.last = now;
+                }
+            }
+
+            pub fn try_acquire(&mut self, now: f64) -> bool {
+                self.refill(now);
+                if self.tokens >= 1.0 { self.tokens -= 1.0; true } else { false }
+            }
+
+            pub fn tokens(&self) -> f64 { self.tokens }
+        }
+        RS
+        cargo test -q
+
+    - id: p-shared-limit
+      title: "Hold one limit across two instances"
+      goal: |
+        The setup has built a docker network `rlnet` with a Redis service `redis` and two service
+        instances `inst1` and `inst2`, all on `redis:7-alpine` so they carry redis-cli. The evidence file
+        is truncated and the counter key `count` is deleted so the window starts empty.
+
+        The shared limit is 1: across both instances combined, only one request may be allowed. Enforce it
+        with the atomic increment, not a read-modify-write.
+
+        1. From `inst1`, run `redis-cli -h redis INCR count` and read the returned value. If it is less than
+           or equal to the limit of 1, capture `decided who=inst1 allowed=1`; otherwise capture
+           `decided who=inst1 allowed=0`.
+        2. From `inst2`, do the same: `INCR count`, and capture `decided who=inst2` with `allowed=1` if the
+           returned value is within the limit, `allowed=0` if it is over.
+
+        Each instance's decision is transient and order-dependent, so capture it with `cap` and let the
+        checks assert the invariant -- exactly one allowed, exactly one refused -- over the evidence.
+      hints:
+        - "INCR returns the new value on stdout: `n=$(docker exec inst1 redis-cli -h redis INCR count)`."
+        - "Compare with the limit in the shell: `if [ \"$n\" -le 1 ]; then cap decided who=inst1 allowed=1; else cap decided who=inst1 allowed=0; fi`."
+        - "Do not GET then SET -- that is the race. One INCR per instance is the whole enforcement."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis inst1 inst2 >/dev/null 2>&1 || true
+        docker network rm rlnet >/dev/null 2>&1 || true
+        docker network create rlnet >/dev/null
+        docker run -d --name redis --network rlnet redis:7-alpine >/dev/null
+        docker run -d --name inst1 --network rlnet redis:7-alpine tail -f /dev/null >/dev/null
+        docker run -d --name inst2 --network rlnet redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 30 -- docker exec inst1 redis-cli -h redis PING
+        docker exec inst1 redis-cli -h redis DEL count >/dev/null
+      checks:
+        - name: "exactly one request was allowed under the shared limit of 1"
+          run: assert-evidence decided --where allowed=1 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "exactly one request was refused"
+          run: assert-evidence decided --where allowed=0 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the shared counter ended at 2 -- both increments serialised, none lost"
+          run: docker exec inst1 redis-cli -h redis GET count
+          expect: "2"
+          within: 15
+      solution: |
+        n1=$(docker exec inst1 redis-cli -h redis INCR count)
+        if [ "$n1" -le 1 ]; then cap decided who=inst1 allowed=1; else cap decided who=inst1 allowed=0; fi
+        n2=$(docker exec inst2 redis-cli -h redis INCR count)
+        if [ "$n2" -le 1 ]; then cap decided who=inst2 allowed=1; else cap decided who=inst2 allowed=0; fi
+
+    - id: p-drive-past-the-limit
+      title: "Drive load past the limit and count the 429s"
+      goal: |
+        The setup has built a docker network `load` with a Redis service `redis` and two load generators
+        `gen1` and `gen2`, all on `redis:7-alpine`. The evidence file is truncated and the counter key
+        `window` deleted so the window starts empty.
+
+        The limit is 10 requests for this window, and you will drive 25 requests at it from the two
+        generators combined. Each request is the limiter's own decision: increment the shared window
+        counter atomically and turn the result into a status code.
+
+        1. Loop 25 times. On each iteration pick a generator -- alternate `gen1` and `gen2` so the load
+           arrives from both against the one counter.
+        2. Run `redis-cli -h redis INCR window` on the chosen generator and read the returned value. If it
+           is less than or equal to 10, capture `req code=200`; otherwise capture `req code=429`.
+
+        With the window held open, the first 10 increments land within the limit and the remaining 15 go
+        over, so the split is a fixed 10 served and 15 refused. The outcome is order-dependent, so capture
+        every code with `cap` and let the checks assert the split over the evidence.
+      hints:
+        - "Pick the generator with the loop index: `if [ $((i % 2)) -eq 1 ]; then gen=gen1; else gen=gen2; fi`."
+        - "INCR returns the new value on stdout: `n=$(docker exec \"$gen\" redis-cli -h redis INCR window)`."
+        - "Decide the code in the shell: `if [ \"$n\" -le 10 ]; then cap req code=200; else cap req code=429; fi`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis gen1 gen2 >/dev/null 2>&1 || true
+        docker network rm load >/dev/null 2>&1 || true
+        docker network create load >/dev/null
+        docker run -d --name redis --network load redis:7-alpine >/dev/null
+        docker run -d --name gen1 --network load redis:7-alpine tail -f /dev/null >/dev/null
+        docker run -d --name gen2 --network load redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for --timeout 30 -- docker exec gen1 redis-cli -h redis PING
+        docker exec gen1 redis-cli -h redis DEL window >/dev/null
+      checks:
+        - name: "exactly 10 requests were served with 200 -- the limit's worth"
+          run: assert-evidence req --where code=200 --count 10 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "exactly 15 requests were refused with 429 -- everything past the limit"
+          run: assert-evidence req --where code=429 --count 15 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the shared counter counted every request -- 25 atomic increments, none lost"
+          run: docker exec gen1 redis-cli -h redis GET window
+          expect: "25"
+          within: 15
+      solution: |
+        for i in $(seq 1 25); do
+          if [ $((i % 2)) -eq 1 ]; then gen=gen1; else gen=gen2; fi
+          n=$(docker exec "$gen" redis-cli -h redis INCR window)
+          if [ "$n" -le 10 ]; then cap req code=200; else cap req code=429; fi
+        done

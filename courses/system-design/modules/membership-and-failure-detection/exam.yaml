@@ -1,0 +1,566 @@
+id: membership-and-failure-detection-exam
+title: "[[membership-and-failure-detection]] exam: Membership and failure detection"
+intro: |
+  This module's lessons spread cluster membership with gossip and anti-entropy, conclude that a node has
+  died with SWIM's indirect probe and a phi-accrual suspicion number, and measure the false positives a
+  threshold trades for speed. The practical part rebuilds those labs on the docker-and-netsim node: watch
+  a Serf join and leave converge on a node they never spoke to, drive a phi detector past its threshold
+  when a partition stops the heartbeats, and count the false positives and detection time two thresholds
+  produce over fixed traces.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-gossip
+    question: 'Why do large clusters spread membership by gossip instead of a central registry every node polls?'
+    options:
+      - text: 'The central service is both a single point of failure -- when it is down nobody can learn membership -- and a bottleneck whose load grows with the cluster, while gossip has no coordinator and a constant per-node cost'
+        correct: true
+      - 'Gossip is strongly consistent and a registry is only eventually consistent, so gossip gives a more accurate list'
+      - 'A central registry cannot store more than a few hundred entries, which gossip overcomes'
+      - 'Gossip guarantees every node has an identical view at every instant, which a registry cannot'
+    explain: 'A registry every node depends on for liveness is itself a node whose failure stops the cluster from learning liveness, and polling it is load that scales with the thing it describes. Gossip removes the authority: each node talks to one random peer per round, so nothing is fatal to lose and the per-node cost is flat. The trade is eventual, not strong, consistency.'
+
+  - id: e-log-rounds
+    question: 'A fact starts on one node of a 1000-node cluster. Roughly how many gossip rounds until every node knows it, and why?'
+    options:
+      - text: 'About log2(1000), roughly 10 rounds, because the number of nodes that know the fact roughly doubles every round -- it spreads like an infection'
+        correct: true
+      - 'About 1000 rounds, because each round the fact moves from one node to exactly one more'
+      - 'One round, because gossip broadcasts the fact to all nodes at once'
+      - 'About 500 rounds, because on average the fact reaches half the cluster per round'
+    explain: 'Each informed node tells one random peer per round, so the count that knows the fact roughly doubles each round: 1, 2, 4, 8. Doubling reaches N in about log2(N) rounds, so a thousand nodes take around ten and a million about twenty -- with every node still sending to just one peer, which is why gossip scales where a broadcast does not.'
+
+  - id: e-anti-entropy
+    question: 'What does anti-entropy add that pure rumour-mongering does not, and why run both?'
+    options:
+      - text: 'Rumour-mongering spreads new changes fast but stops once a fact goes cold, so a few nodes can miss it; anti-entropy periodically reconciles the full state between two nodes, guaranteeing a missed change is eventually copied across'
+        correct: true
+      - 'Anti-entropy makes gossip strongly consistent, so running both removes the eventual-consistency window entirely'
+      - 'Anti-entropy is faster than rumour-mongering, so it replaces it once the cluster is large'
+      - 'Rumour-mongering handles joins and anti-entropy handles leaves; each covers a different kind of change'
+    explain: 'A pure rumour stops being spread once nodes keep hearing it back, which bounds traffic but means a fact can go cold before the last few nodes hear it. Anti-entropy is the slower background sweep where two nodes exchange entire tables and adopt anything the other knew, so even a change whose every rumour was lost propagates on the next reconciliation. Rumour for speed, anti-entropy for the guarantee.'
+
+  - id: e-incarnation
+    question: 'Two nodes reconcile and disagree about node 3 -- one says alive, one says failed. How is it resolved, and how does node 3 defend against a false report of its own death?'
+    options:
+      - text: 'Each fact carries node 3''s incarnation number and the higher incarnation wins; node 3 refutes a false death by bumping its own incarnation and gossiping alive at the new, higher number'
+        correct: true
+      - 'The fact with the later wall-clock timestamp wins, and node 3 refutes by resending with the current time'
+      - 'The failed fact always wins because a failure is more urgent than an aliveness claim'
+      - 'The two nodes ask a majority to vote on node 3''s state, and the majority decides'
+    explain: 'Gossip tiebreaks with a per-member incarnation counter the member owns, not a wall clock -- the clock lessons showed why comparing wall times across machines is unsafe. A higher incarnation always wins, which gives the member the last word: hearing it failed at incarnation 7, node 3 increments to 8 and gossips alive at 8, and because 8 beats 7 the refutation overtakes the false report everywhere. No vote is involved.'
+
+  - id: e-eventually-consistent-view
+    question: 'A system is built on gossip membership. What must it never assume about its own member list?'
+    options:
+      - text: 'That its list is the global truth at this instant: views are eventually consistent, so two nodes can transiently hold different views, and the system must stay correct while they disagree, converging only once changes stop'
+        correct: true
+      - 'That the list ever converges -- gossip never guarantees agreement, so the system must tolerate permanent disagreement'
+      - 'That a node it lists as alive is reachable -- gossip lists are random guesses with no basis'
+      - 'That the list is small -- gossip lists grow without bound and must be truncated constantly'
+    explain: 'Gossip promises only that if changes stop, every node converges to the same view within a bounded number of rounds. At any instant two nodes may differ -- one has heard a join, the other not -- and that is the design, not a bug. A gossip-based system must be correct while views disagree and never treat its own list as the global truth, the same lesson partial failure taught.'
+
+  - id: e-gossip-round
+    question: 'What happens in one gossip round, and why is the per-node cost constant as the cluster grows?'
+    options:
+      - text: 'Each node picks one random peer and exchanges views with it, so a node sends and receives a fixed amount per round no matter how large the cluster is -- unlike a broadcast, which makes every node send to every other'
+        correct: true
+      - 'Each node contacts every other node once, so the cost grows linearly but stays affordable'
+      - 'A coordinator collects all views and redistributes them, so the per-node cost is one message'
+      - 'Each node floods the fact to a random half of the cluster, so the cost grows with the cluster'
+    explain: 'The whole mechanism is: on a fixed interval, pick one random peer and exchange views. Because it is always exactly one peer, each node''s send and receive load is flat regardless of cluster size. A broadcast is N messages per node per round and falls over long before gossip breaks a sweat -- the constant cost is why gossip scales.'
+
+  - id: e-status-column
+    question: 'In the Serf cluster, what does a member''s `status` column express?'
+    options:
+      - text: 'The membership model in one word: alive, failed (the detector noticed it stop answering), or left (it announced a graceful departure)'
+        correct: true
+      - 'The node''s CPU load, so the cluster can balance work toward idle members'
+      - 'How many gossip rounds ago the node was last heard from, as a number'
+      - 'Whether the node is a coordinator or a follower in the gossip ring'
+    explain: 'alive, failed and left are the three states the membership layer tracks. alive is beating; failed means the failure detector concluded it stopped answering; left means it announced a graceful departure. Every node converges on the same rows, and no authority told it -- they gossiped.'
+
+  - id: e-indirect-join
+    question: 'A fourth agent joins the cluster through n1 only, yet n3 -- which it never joined -- soon lists it alive. What property is that?'
+    options:
+      - text: 'The infection in action: n1 learned of n4 directly, then gossiped it onward, so within a round or two a node that never exchanged a join with n4 knows about it -- the same logarithmic spread that carries a fact to a thousand nodes'
+        correct: true
+      - 'A broadcast: joining through n1 broadcasts the membership to every node at once'
+      - 'A coincidence of timing; n3 would normally not learn of n4 at all'
+      - 'Direct connection: joining through n1 silently joins n4 to every other node too'
+    explain: 'n4 joins through n1 alone, but n1 gossips the fact onward and within a round or two n3 -- which only ever talked to n1 and n2 -- knows about n4 as well. That indirect arrival is exactly the point of gossip: no node must reach every other, and the same twenty-odd rounds carry a fact across a thousand nodes.'
+
+  - id: e-naive-timeout
+    question: 'Why is a bare heartbeat-and-timeout detector a lose-lose on the choice of timeout T?'
+    options:
+      - text: 'A short T detects real deaths fast but convicts a merely slow node (a GC pause, a congested switch) as a false positive; a long T stops the false positives but leaves a genuinely dead node in rotation for T seconds -- no T is both fast and accurate'
+        correct: true
+      - 'A short T uses too much network and a long T uses too little, so neither balances load'
+      - 'T must equal the heartbeat interval exactly, and any other value crashes the detector'
+      - 'A short T is accurate and a long T is fast, so you simply pick based on cluster size'
+    explain: 'The whole difficulty is that slow and dead look the same. A short timeout catches deaths quickly but also fires on a brief slowdown, declaring a healthy node dead and paying to move its work and move it back. A long timeout avoids that but sinks traffic into a dead node for T seconds. There is no T that is both fast and accurate because the thing it measures has no clean boundary.'
+
+  - id: e-swim-indirect
+    question: 'In SWIM a node''s direct ping to a target goes unacked. Why does it ask k other members to ping the target before concluding anything?'
+    options:
+      - text: 'A single unacked ping is the ambiguous silence that could be a dead target or just a bad link between these two nodes; if any of the k helpers gets an ack, the target is alive and the direct path was the problem'
+        correct: true
+      - 'The k helpers vote on whether the target is dead, and the majority decides'
+      - 'One ping is not enough load to wake a sleeping node, so k extra pings rouse it'
+      - 'The helpers are needed to relay the eviction order once the target is declared dead'
+    explain: 'A missed ack cannot distinguish a dead node from a hiccup on the one path between the prober and the target. The indirect probe routes around that path: if even one of k independent helpers reaches the target, it is alive and the prober simply had a bad link. It is not a vote and not about load -- it is getting independent observations before acting.'
+
+  - id: e-swim-suspect
+    question: 'Why does SWIM mark a node suspect and gossip the suspicion, rather than immediately marking it failed, when all its probes fail?'
+    options:
+      - text: 'Suspicion is a timed, refutable state: the suspected node, hearing the rumour, can broadcast alive at a higher incarnation and override it, so a single detector''s mistake is recoverable instead of an instant eviction'
+        correct: true
+      - 'Marking it failed immediately would be too slow, and suspect is a faster state transition'
+      - 'Suspect uses less network than failed because it carries no incarnation number'
+      - 'The suspect state exists only for logging; it has no effect on whether the node is evicted'
+    explain: 'Even after direct and indirect probes fail, the prober might be wrong -- the target could be briefly unreachable from everyone yet alive. Suspicion gives it a window: the gossiped rumour reaches it, it refutes with alive at a higher incarnation, and because higher incarnations win the refutation overrides the suspicion everywhere. Only if no refutation arrives before the timeout is it promoted to failed.'
+
+  - id: e-swim-scalable
+    question: 'What makes the "S" in SWIM -- scalable -- hold, and how is the news spread without extra traffic?'
+    options:
+      - text: 'Each node sends one random direct ping per protocol period regardless of cluster size, instead of every node heartbeating every other; and membership updates are piggybacked on the ping and ack messages already being sent, so dissemination costs nothing extra'
+        correct: true
+      - 'Each node heartbeats every other node, but the heartbeats are compressed to stay small'
+      - 'A central coordinator probes all nodes and broadcasts the results each period'
+      - 'Nodes probe only their immediate neighbours in a ring, so the ring size is capped'
+    explain: 'The naive scheme''s N-squared traffic is what killed it at scale; SWIM sends one probe per node per period no matter how large the cluster, which is the scalable part. And it piggybacks membership updates on the ping and ack packets it was already sending, so there is no separate gossip traffic -- the failure-detection messages carry the news.'
+
+  - id: e-phi-adapts
+    question: 'What makes the phi-accrual value a better signal than a fixed timeout, and what does a threshold of phi 8 mean?'
+    options:
+      - text: 'Phi is the negative log of the probability that a beat is this overdue given the recent inter-arrival distribution, so it adapts to the node''s observed jitter; phi 8 means the delay is as surprising as a one-in-10^8 event under that pattern'
+        correct: true
+      - 'Phi is the number of seconds since the last beat, so phi 8 means 8 seconds passed -- a timeout with a different name'
+      - 'Phi counts consecutive missed beats, so phi 8 means 8 beats were missed in a row'
+      - 'Phi is the standard deviation of the inter-arrival times, so phi 8 means the network is highly variable'
+    explain: 'Phi maps the current gap to the probability that a beat is still at least this late, read off the distribution of inter-arrivals observed, and takes the negative base-10 log so unlikely delays give large numbers. On a steady link a small delay is very surprising and phi rises fast; on a jittery link the same delay is unremarkable and phi rises slowly. Phi 8 is the choice to act when a delay is about a one-in-a-hundred-million event.'
+
+  - id: e-phi-per-consumer
+    question: 'What does phi-accrual deliberately refuse to do, and what does that enable?'
+    options:
+      - text: 'It refuses to output a dead-or-alive verdict, emitting a continuous rising number instead, so each consumer of the same detector can pick its own threshold for the same node'
+        correct: true
+      - 'It refuses to use heartbeats, inferring liveness from CPU load instead'
+      - 'It refuses to adapt, holding a fixed threshold so the maths stays simple'
+      - 'It refuses to gossip, so every node computes phi independently and never shares it'
+    explain: 'SWIM still ends in a boolean; phi-accrual attacks from the other side and outputs only a number representing how strongly the evidence suggests the node is dead. The application picks the line at which it acts -- and different consumers can pick different lines for the same node, because the detector reports evidence, not a decision.'
+
+  - id: e-phi-why-capture
+    question: 'The phi lab records heartbeat times, cuts the link, and captures the moment phi first reaches 8. Why not have a check read phi live right after the partition?'
+    options:
+      - text: 'Whether phi is above 8 at the instant a check looks depends on scheduling jitter in the probe loop, so a live read would flake; capturing the crossing records a stable fact -- beats arrived, then stopped, then phi rose past the line -- to assert against'
+        correct: true
+      - 'awk cannot be run inside a check, so phi must be captured in the solution first'
+      - 'Reading phi live would heal the partition, which the check needs to stay cut'
+      - 'The capture is faster to evaluate than recomputing phi, which saves grading time'
+    explain: 'Phi is a function of time since the last beat, and both the probe cadence and when a check runs carry scheduling jitter, so a live comparison races the timing and grades nondeterministically. The evidence contract separates concerns: drive the real heartbeat and partition, capture the durable facts, and assert those invariants over the recording, which does not move even though the crossing instant did.'
+
+  - id: e-threshold-trade
+    question: 'You lower a phi-accrual detector''s threshold from 12 to 3. What happens to detection speed and to false positives, and why?'
+    options:
+      - text: 'Detection gets faster -- phi reaches 3 sooner than 12 -- but false positives rise, because normal jitter spikes that stayed under 12 now cross 3 and convict healthy nodes'
+        correct: true
+      - 'Both detection speed and false positives improve, since a lower threshold is strictly better'
+      - 'Detection gets slower and false positives fall, because a lower threshold is more cautious'
+      - 'Nothing changes; the threshold only affects logging, not when the detector acts'
+    explain: 'A lower line sits closer to the normal noise. A real death reaches a low line sooner, so detection is faster. But the same low line is crossed by the jitter spikes of a healthy node, and each crossing is a false positive. You cannot get the speed without the spikes, because the spikes live just above the noise and so does the fast threshold -- the trade with no free side.'
+
+  - id: e-fp-cost
+    question: 'Why is a false positive -- declaring a healthy node dead -- treated as an expensive event rather than harmless caution?'
+    options:
+      - text: 'The system acts on it -- draining connections, moving shards, triggering elections -- and must reverse all of it when the node proves alive; worse, a network blip makes many nodes false-positive at once, so the wasted recovery work can itself cause an outage'
+        correct: true
+      - 'It is not expensive; declaring a healthy node dead is always safe because the node simply rejoins'
+      - 'It corrupts the node''s on-disk data, which must be restored from backup'
+      - 'It permanently removes the node from the cluster, requiring a manual re-add'
+    explain: 'Detection is useful only because the system reacts, and the reaction to a death is heavy: rerouting traffic, relocating partitions, re-electing leaders. When the death was false, all of it is wasted and must be undone when the node beats again. The danger is correlation -- a brief network-wide hiccup makes many healthy nodes miss beats together, so an aggressive detector convicts a swathe at once and the simultaneous recovery can be the overload that turns a blip into an outage.'
+
+  - id: e-fp-monotonic
+    question: 'Why does the false-positive count never increase as you raise the threshold, no matter what the network did?'
+    options:
+      - text: 'A false positive is a moment a healthy node''s phi reached the threshold; every moment that reaches a higher threshold also reached a lower one, so the over-threshold moments at a higher line are a subset of those at a lower line'
+        correct: true
+      - 'Because raising the threshold makes the network less lossy, so fewer beats are dropped'
+      - 'It can increase; the count depends on the trace, so a higher threshold sometimes gives more false positives'
+      - 'Because phi is capped at the threshold value, so a higher cap allows fewer crossings'
+    explain: 'The claim is purely about the inequality phi >= T. If phi reached 8 at a moment, it also reached 3 there, so that moment counts at both; but a moment that reached only 5 counts at 3 and not at 8. So the over-threshold set at a higher line is always a subset of the set at a lower one, and the count can only fall or stay equal -- for every trace and loss pattern. The network decides how steep the fall is, not whether the curve is monotonic.'
+
+  - id: e-fixed-trace
+    question: 'Why does the graded task count false positives over fixed recorded traces rather than a freshly generated live lossy run?'
+    options:
+      - text: 'The exact phi a live lossy run produces depends on which packets dropped that time, so the count would vary run to run and grade nondeterministically; a fixed trace makes the numbers deterministic while still representing a flaky link'
+        correct: true
+      - 'Live runs are not allowed to use netsim, so a trace is the only option'
+      - 'A fixed trace produces more false positives than a live run, which makes the test stricter'
+      - 'Recorded traces run faster than live pings, which is the only reason'
+    explain: 'Loss is random, so the phi peaks on any live run are an accident of which packets dropped in that window -- grading a count off that would pass or fail on luck. A trace representative of a lossy link fixes the input, so the counts and detection times are the same every run and the invariants the task asserts hold deterministically. The live link shows the phenomenon; the trace makes the measurement reproducible.'
+
+  - id: e-completeness-accuracy
+    question: 'Chandra and Toueg frame a failure detector as a trade between two properties. What are they, and what is the result?'
+    options:
+      - text: 'Completeness (eventually suspect every node that really died) versus accuracy (never suspect a live node); you cannot have both perfectly in an asynchronous network, so every real detector gives up some accuracy to get completeness, and the threshold is how much'
+        correct: true
+      - 'Latency versus throughput; you tune the threshold to trade one for the other'
+      - 'Consistency versus availability; the detector picks one under a partition'
+      - 'Precision versus recall, which are independent and can both be maximised at once'
+    explain: 'A detector is complete if it eventually suspects every dead node and accurate if it never suspects a live one. Chandra and Toueg proved you cannot have both perfectly in an asynchronous network -- the slow-versus-dead ambiguity wearing a formal hat -- so every real detector trades accuracy for completeness, and the threshold is exactly how much accuracy you spend.'
+
+  - id: e-wan-vs-rack
+    question: 'Why might you set a low phi threshold between two machines in the same rack but a higher one across a WAN?'
+    options:
+      - text: 'In-rack jitter is small, so a low threshold is both fast and clean; WAN jitter is large, so a low threshold would flap on late transatlantic packets, and you raise it, accepting slower detection as the price of not convicting the innocent'
+        correct: true
+      - 'A WAN link is faster, so a higher threshold keeps up with it'
+      - 'The rack link has no failures, so the threshold there is irrelevant'
+      - 'A higher WAN threshold uses less bandwidth, which is the only concern across a WAN'
+    explain: 'The right threshold is really an answer to what a false positive costs you and how long you can carry a dead node. On a low-jitter in-rack link even a small delay is surprising, so a low threshold is fast and clean. On a high-jitter WAN a low threshold would false-positive every time a packet is late, so you raise it and accept slower detection -- the detector turns the decision into a number but never makes it for you.'
+
+  - id: e-detect-speed-death
+    question: 'On a trace of a node that beat steadily and then died, how do thresholds 3 and 8 compare on detection time, and does 8 still detect the death?'
+    options:
+      - text: 'Threshold 3 reaches the line sooner, so it detects the death faster; threshold 8 detects it too, just later -- slower, not never'
+        correct: true
+      - 'Only threshold 3 detects the death; threshold 8 never reaches the line once beats stop'
+      - 'Both detect at the identical time, because the beats stopped at one instant'
+      - 'Threshold 8 detects first, because a higher threshold reacts more strongly'
+    explain: 'Once the beats stop the gap grows every second and phi climbs, crossing the lower line 3 before the higher line 8, so the aggressive threshold detects sooner. The conservative threshold still crosses -- a genuinely dead node goes quiet forever, so phi keeps rising past 8 -- it just takes longer. Slower, not never, which is the cost you pay for fewer false positives.'
+
+  - id: e-lifeguard
+    question: 'HashiCorp''s Lifeguard refinements to SWIM (shipped in Serf and Consul) reduce false positives how?'
+    options:
+      - text: 'A node that is itself unhealthy -- missing its own probes, a sign its local scheduler is starved -- becomes more cautious about accusing others, since its own missed probes may be its fault, not the target''s'
+        correct: true
+      - 'They shorten every timeout so deaths are detected before a false positive can form'
+      - 'They replace gossip with a central registry that has the authoritative member list'
+      - 'They remove the suspect state so a node is either alive or failed with no middle ground'
+    explain: 'Lifeguard''s theme is the same add-evidence-before-you-act idea: a node missing its own probes is probably locally starved, so its accusations are less trustworthy and it holds back before suspecting others. That cuts the false positives a struggling observer would otherwise generate, which is why it ships in Serf and Consul.'
+
+  - id: e-detector-knob
+    question: 'The suspicion lesson says a failure detector has "exactly one knob that matters". What is it, and what is special about turning it?'
+    options:
+      - text: 'How suspicious is suspicious enough to act -- the threshold; turning it is a trade with no free side, because the fast setting sits close to the noise and false-positives while the clean setting sits far from it and detects slowly'
+        correct: true
+      - 'The heartbeat interval; a shorter interval is strictly better on both speed and accuracy'
+      - 'The number of indirect helpers k; more helpers remove the trade entirely'
+      - 'The gossip fan-out; a wider fan-out makes detection both faster and cleaner'
+    explain: 'The one knob is the threshold at which suspicion becomes action. It has no setting that is both fast and clean, because the fast threshold sits just above the normal jitter and so false-positives, while the clean threshold sits far above it and so detects a real death slowly. Every other part of the detector is machinery; the threshold is the irreducible choice.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `memnet` that the Serf agents share.'
+    accept:
+      - docker network create memnet
+    pattern: '^docker network create memnet$'
+    explain: 'The Serf agents sit on one user-defined network so they can gossip to each other by container IP on the gossip port.'
+
+  - id: e-cmd-join
+    kind: command
+    question: 'From agent `g4`, join the cluster by pointing it at `g1` on the gossip port 7946.'
+    accept:
+      - docker exec g4 serf join g1:7946
+    pattern: '^docker exec g4 serf join g1:7946$'
+    explain: 'Joining through g1 alone means g4 never exchanges a join with g3; gossip is what later carries g4 to g3.'
+
+  - id: e-cmd-members
+    kind: command
+    question: 'From agent `g1`, list the cluster members and their status.'
+    accept:
+      - docker exec g1 serf members
+    pattern: '^docker exec g1 serf members$'
+    explain: 'serf members prints each member with its alive, failed or left status -- the converged membership view.'
+
+  - id: e-cmd-leave
+    kind: command
+    question: 'From agent `g4`, leave the cluster gracefully so the reachable members mark it `left`.'
+    accept:
+      - docker exec g4 serf leave
+    pattern: '^docker exec g4 serf leave$'
+    explain: 'serf leave announces a graceful departure, which the reachable members record as left -- distinct from the failed a crash would produce.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut the link between the `probe` and the `target` with netsim so the heartbeats stop.'
+    accept:
+      - netsim partition probe target
+    pattern: '^netsim partition probe target$'
+    explain: 'netsim partition cuts both directions between the two containers, stopping the heartbeat so phi climbs.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Restore the cut link so the final check can reach the target again.'
+    accept:
+      - netsim heal
+    pattern: '^netsim heal$'
+    explain: 'netsim heal resets the shaping, bringing the target back so a final probe can confirm it was alive throughout.'
+
+  - id: e-cmd-loss
+    kind: command
+    question: 'Shape the link between `probe` and `target` to drop 40 percent of packets, so a healthy node''s beats arrive raggedly.'
+    accept:
+      - netsim link probe target --loss 40
+    pattern: '^netsim link probe target --loss 40$'
+    explain: 'netsim link with --loss makes the beats arrive late or dropped -- exactly the condition that produces false positives on an aggressive threshold.'
+
+  - id: e-cmd-ping
+    kind: command
+    question: 'From the `probe`, send one ping to the `target` with a one-second wait, as the heartbeat does.'
+    accept:
+      - docker exec probe ping -c1 -W1 target
+    pattern: '^docker exec probe ping -c1 -W1 target$'
+    explain: 'Each successful ping is one heartbeat; its timestamp is appended to the trace the phi detector reads.'
+
+  - id: e-cmd-fp
+    kind: command
+    question: 'Count the false positives the aggressive threshold 3 produces on the alive-under-loss trace with the false-positive tool.'
+    accept:
+      - awk -v thr=3 -f /tmp/fp.awk /tmp/alive.trace
+    pattern: '^awk -v thr=3 -f /tmp/fp\.awk /tmp/alive\.trace$'
+    explain: 'fp.awk walks the trace of a node that stayed alive and counts the moments phi would have reached the threshold -- each a healthy node the detector would have convicted.'
+
+  - id: e-cmd-cap
+    kind: command
+    question: 'Capture the threshold crossing as evidence event `suspect` with field `crossed=1`.'
+    accept:
+      - cap suspect crossed=1
+    pattern: '^cap suspect crossed=1$'
+    explain: 'The crossing is timing-dependent, so it is captured as one evidence line and the check asserts the invariant over the record rather than a live phi read.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s labs on the docker-and-netsim node: a Serf gossip cluster, a
+    phi-accrual detector over real heartbeats, and the two awk tools that measure the false-positive and
+    detection-time trade. The transient moments -- a gossip round, a phi crossing -- are captured with
+    `cap` so the checks assert an invariant rather than racing a round.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-gossip-converge
+      title: "Watch a join and a leave converge"
+      goal: |
+        The setup has built a Serf cluster of three agents -- `g1`, `g2`, `g3` on `memnet`, each with
+        `--cap-add NET_ADMIN` -- all showing each other `alive`, plus a fourth agent `g4` that is running but
+        has not joined.
+
+        Make `g4` join through `g1` only, then leave, and prove the change reached a node it never spoke to.
+
+        1. Join `g4` to the cluster by pointing it at `g1` alone, with `serf join`.
+        2. Wait until `g3` -- which `g4` never joined -- reports `g4` as `alive` (gossip carried it there).
+           Capture event `join_reached` with `ok=1` if it arrived before the timeout, `ok=0` if not.
+        3. Make `g4` leave gracefully with `serf leave`.
+        4. Wait until `g3` reports `g4` as `left` (status is no longer `alive`). Capture `leave_reached` with
+           `ok=1` on success, `ok=0` on timeout.
+
+        Each arrival is a timing-dependent gossip round, so wait for the eventual state and capture it; let
+        the checks assert the invariant rather than racing a round.
+      hints:
+        - "`docker exec g4 serf join g1:7946` joins through g1 only; g4 and g3 never exchange a join."
+        - "`serf members -name g4 -status alive` prints g4 only when g4 is alive in that node's view; pipe to `grep -q g4` for a yes or no."
+        - "Wrap the poll in wait-for: `wait-for 'docker exec g3 serf members -name g4 -status alive | grep -q g4' --timeout 40 && cap join_reached ok=1 || cap join_reached ok=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f g1 g2 g3 g4 >/dev/null 2>&1 || true
+        docker network rm memnet >/dev/null 2>&1 || true
+        if ! docker image inspect membership-lab >/dev/null 2>&1; then
+          docker build -t membership-lab - <<'DOCKER'
+        FROM golang:1.23-bookworm AS build
+        RUN GOBIN=/out go install github.com/hashicorp/serf/cmd/serf@v0.10.1
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends \
+              iproute2 iptables iputils-ping ca-certificates \
+         && rm -rf /var/lib/apt/lists/*
+        COPY --from=build /out/serf /usr/local/bin/serf
+        DOCKER
+        fi
+        docker network create memnet >/dev/null
+        for N in g1 g2 g3 g4; do
+          docker run -d --name "$N" --network memnet --cap-add NET_ADMIN -e NODE="$N" membership-lab \
+            sh -c 'exec serf agent -node="$NODE" -bind=$(hostname -i | cut -d" " -f1):7946 -rpc-addr=127.0.0.1:7373 -profile=local -log-level=warn' >/dev/null
+        done
+        wait-for --timeout 40 -- docker exec g1 serf members
+        wait-for --timeout 40 -- docker exec g4 serf members
+        docker exec g2 serf join g1:7946 >/dev/null
+        docker exec g3 serf join g1:7946 >/dev/null
+        wait-for 'test "$(docker exec g1 serf members -status alive | grep -cE "g[0-9]")" -ge 3' --timeout 40
+      checks:
+        - name: "the join reached g3, a node g4 never joined"
+          run: assert-evidence join_reached --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the leave reached g3 as well"
+          run: assert-evidence leave_reached --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the surviving three agree the cluster is three alive again"
+          run: a=$(docker exec g1 serf members -status alive | grep -cE 'g[0-9]'); b=$(docker exec g3 serf members -status alive | grep -cE 'g[0-9]'); [ "$a" = 3 ] && [ "$b" = 3 ] && echo CONFIRMED
+          expect: CONFIRMED
+          within: 40
+      solution: |
+        docker exec g4 serf join g1:7946
+        wait-for 'docker exec g3 serf members -name g4 -status alive | grep -q g4' --timeout 40 && cap join_reached ok=1 || cap join_reached ok=0
+        docker exec g4 serf leave
+        wait-for 'docker exec g3 serf members -name g4 | grep -qvw alive' --timeout 40 && cap leave_reached ok=1 || cap leave_reached ok=0
+
+    - id: p-phi-crosses
+      title: "Phi rises when the heartbeats stop"
+      goal: |
+        The setup has built a network `hbnet` with two `nicolaka/netshoot` containers -- a `target` and a
+        `probe`, both with `--cap-add NET_ADMIN` -- and confirmed `probe` can ping `target`. It has also
+        written the phi detector to `/tmp/phi.awk`.
+
+        Drive a one-second heartbeat, then cut it, and prove phi stays low while beats arrive and crosses the
+        threshold 8 once they stop.
+
+        1. Empty the trace file `/tmp/hb.trace`. For about 10 seconds, once a second, ping `target` from
+           `probe`; on each success append the current time (`date +%s.%N`) to the trace. The node is alive
+           this whole phase -- capture event `alive_before` with `ok=1` once at least one beat is recorded.
+        2. Cut the link with `netsim partition probe target`.
+        3. For up to about 20 more seconds, once a second, compute phi with
+           `awk -v now="$(date +%s.%N)" -f /tmp/phi.awk /tmp/hb.trace`. As soon as phi is 8 or greater,
+           capture event `suspect` with `crossed=1` and that phi value, and stop. If it never crosses,
+           capture `suspect` with `crossed=0`.
+        4. Heal the link with `netsim heal` at the end.
+
+        The crossing is timing-dependent, so capture it to evidence and let the checks assert the invariant.
+      hints:
+        - "Record a beat only on success: `docker exec probe ping -c1 -W1 target >/dev/null 2>&1 && date +%s.%N >> /tmp/hb.trace`."
+        - "A one-second cadence with `sleep 1` between ticks is the heartbeat interval, not a readiness wait -- that is fine here."
+        - "Compare phi (a decimal) with awk, not the shell: `awk -v p=\"$phi\" 'BEGIN{exit !(p>=8)}'` succeeds when phi is at least 8."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f target probe >/dev/null 2>&1 || true
+        docker network rm hbnet >/dev/null 2>&1 || true
+        docker network create hbnet >/dev/null
+        docker run -d --name target --network hbnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name probe  --network hbnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for --timeout 30 -- docker exec probe ping -c1 -W1 target
+        cat > /tmp/phi.awk <<'AWK'
+        { t[NR] = $1 }
+        END {
+          n = NR
+          if (n < 2) { print "0.00"; exit }
+          for (i = 2; i <= n; i++) { d = t[i] - t[i-1]; s += d; q += d*d; m++ }
+          mean = s / m
+          var = q/m - mean*mean; if (var < 0) var = 0
+          sd = sqrt(var); if (sd < 0.1) sd = 0.1
+          gap = now - t[n]
+          z = (gap - mean) / sd
+          y = 1.702 * z
+          if (y > 100) phi = y / log(10); else phi = log(1 + exp(y)) / log(10)
+          printf "%.2f\n", phi
+        }
+        AWK
+      checks:
+        - name: "the node was genuinely beating before the cut"
+          run: assert-evidence alive_before --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "phi crossed the threshold after the beats stopped"
+          run: assert-evidence suspect --where crossed=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the target was healthy throughout -- it answers again on the healed link"
+          run: docker exec probe ping -c1 -W2 target >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+          within: 20
+      solution: |
+        : > /tmp/hb.trace
+        for i in $(seq 1 10); do
+          docker exec probe ping -c1 -W1 target >/dev/null 2>&1 && date +%s.%N >> /tmp/hb.trace
+          sleep 1
+        done
+        [ -s /tmp/hb.trace ] && cap alive_before ok=1 || cap alive_before ok=0
+        netsim partition probe target
+        crossed=0
+        for i in $(seq 1 20); do
+          docker exec probe ping -c1 -W1 target >/dev/null 2>&1 && date +%s.%N >> /tmp/hb.trace
+          phi=$(awk -v now="$(date +%s.%N)" -f /tmp/phi.awk /tmp/hb.trace)
+          if awk -v p="$phi" 'BEGIN{exit !(p>=8)}'; then cap suspect crossed=1 phi="$phi"; crossed=1; break; fi
+          sleep 1
+        done
+        [ "$crossed" = 1 ] || cap suspect crossed=0
+        netsim heal
+
+    - id: p-measure-trade
+      title: "Count the false positives, time the detection"
+      goal: |
+        The setup has written two heartbeat traces and the two analysis tools:
+
+        - `/tmp/alive.trace` -- a node that stayed alive the whole time behind a lossy link, so some beats
+          arrive late. `/tmp/fp.awk` counts, for a threshold passed as `-v thr=`, how many moments in the
+          trace phi would have reached that threshold (each a false positive -- a healthy node convicted).
+        - `/tmp/death.trace` -- a node that beat steadily and then died. `/tmp/detect.awk` reports, for a
+          threshold, how many seconds after the last beat phi first reaches it (the detection time).
+
+        Measure both halves of the trade and record them.
+
+        1. Count false positives on `/tmp/alive.trace` at the aggressive threshold 3 and the conservative
+           threshold 8. Capture `fp_aggressive` with `hit=1` if the count is at least 1 (else `hit=0`), and
+           `fp_conservative` with `zero=1` if its count is exactly 0 (else `zero=0`).
+        2. Time detection on `/tmp/death.trace` at thresholds 3 and 8. Capture `detect` with
+           `faster_aggressive=1` if the threshold-3 time is strictly less than the threshold-8 time (else 0).
+
+        These are deterministic over the fixed traces, so compute them and capture the results.
+      hints:
+        - "`awk -v thr=3 -f /tmp/fp.awk /tmp/alive.trace` prints the false-positive count at phi 3; the count at 8 is the same command with `thr=8`."
+        - "Shell integer tests work on the counts: `[ \"$fp3\" -ge 1 ]` and `[ \"$fp8\" -eq 0 ]`."
+        - "Detection times are decimals, so compare them with awk: `awk -v a=\"$g3\" -v b=\"$g8\" 'BEGIN{exit !(a<b)}'` succeeds when the phi-3 time is smaller."
+      setup: |
+        : > /tmp/evidence.jsonl
+        printf '0\n1\n2\n3\n4\n5\n6.8\n7.8\n8.8\n9.8\n11.6\n12.6\n13.6\n14.6\n16.4\n17.4\n18.4\n' > /tmp/alive.trace
+        printf '0\n1.0\n1.9\n3.0\n4.0\n4.9\n6.0\n7.0\n8.0\n9.0\n' > /tmp/death.trace
+        cat > /tmp/fp.awk <<'AWK'
+        { a[NR] = $1 }
+        END {
+          n = NR; warm = 5; cnt = 0
+          for (k = warm + 1; k <= n; k++) {
+            m = 0; s = 0; q = 0
+            for (i = 2; i <= k - 1; i++) { d = a[i] - a[i-1]; s += d; q += d*d; m++ }
+            if (m < 1) continue
+            mean = s / m; var = q/m - mean*mean; if (var < 0) var = 0
+            sd = sqrt(var); if (sd < 0.1) sd = 0.1
+            gap = (a[k] - 0.001) - a[k-1]
+            z = (gap - mean) / sd; y = 1.702 * z
+            if (y > 100) phi = y / log(10); else phi = log(1 + exp(y)) / log(10)
+            if (phi >= thr) cnt++
+          }
+          print cnt
+        }
+        AWK
+        cat > /tmp/detect.awk <<'AWK'
+        { a[NR] = $1 }
+        END {
+          n = NR
+          for (i = 2; i <= n; i++) { d = a[i] - a[i-1]; s += d; q += d*d; m++ }
+          mean = s / m; var = q/m - mean*mean; if (var < 0) var = 0
+          sd = sqrt(var); if (sd < 0.1) sd = 0.1
+          for (g = 0.1; g <= 60; g += 0.1) {
+            z = (g - mean) / sd; y = 1.702 * z
+            if (y > 100) phi = y / log(10); else phi = log(1 + exp(y)) / log(10)
+            if (phi >= thr) { printf "%.1f\n", g; exit }
+          }
+          print "999"
+        }
+        AWK
+      checks:
+        - name: "the aggressive threshold false-positives on the alive-under-loss trace"
+          run: assert-evidence fp_aggressive --where hit=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the conservative threshold produces no false positives on the same trace"
+          run: assert-evidence fp_conservative --where zero=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the aggressive threshold detects the real death sooner"
+          run: assert-evidence detect --where faster_aggressive=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the conservative threshold still detects the death -- slower, not never"
+          run: g=$(awk -v thr=8 -f /tmp/detect.awk /tmp/death.trace); awk -v g="$g" 'BEGIN{exit !(g+0>0 && g+0<60)}' && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        fp3=$(awk -v thr=3 -f /tmp/fp.awk /tmp/alive.trace)
+        fp8=$(awk -v thr=8 -f /tmp/fp.awk /tmp/alive.trace)
+        [ "$fp3" -ge 1 ] && cap fp_aggressive count="$fp3" hit=1 || cap fp_aggressive count="$fp3" hit=0
+        [ "$fp8" -eq 0 ] && cap fp_conservative count="$fp8" zero=1 || cap fp_conservative count="$fp8" zero=0
+        g3=$(awk -v thr=3 -f /tmp/detect.awk /tmp/death.trace)
+        g8=$(awk -v thr=8 -f /tmp/detect.awk /tmp/death.trace)
+        awk -v a="$g3" -v b="$g8" 'BEGIN{exit !(a < b)}' && cap detect g3="$g3" g8="$g8" faster_aggressive=1 || cap detect g3="$g3" g8="$g8" faster_aggressive=0

@@ -6,6 +6,11 @@ description: >-
   for VS Code. About 4.2 GB on disk.
 install: |
   echo "Installing the compilers, debuggers and libraries the course uses"
+  # the base image carries a dpkg-statoverride for /etc/ssl/private owned by the ssl-cert group, but
+  # that group was dropped from the image, so the first apt run below aborts with "unknown system
+  # group 'ssl-cert' in statoverride file". Recreate the group so the override resolves and postgresql
+  # (which owns that directory) installs cleanly.
+  getent group ssl-cert >/dev/null 2>&1 || groupadd -r ssl-cert
   # build-essential's C toolchain without build-essential itself, which in 26.04 depends on the
   # Rust coreutils and so would swap out the base's GNU ones, for good: remove cannot swap them back
   packages install gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep

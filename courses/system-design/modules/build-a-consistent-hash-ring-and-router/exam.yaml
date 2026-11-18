@@ -1,0 +1,739 @@
+id: build-a-consistent-hash-ring-and-router-exam
+title: "[[build-a-consistent-hash-ring-and-router]] exam: Build a consistent-hash ring and router"
+intro: |
+  This module builds a consistent-hash ring in Rust and wires it into a router: a deterministic hash
+  places nodes on a wrapping space, an O(log N) binary search finds the owner, virtual nodes even the
+  load and let you weight a node, and a router drives real containers so a key reaches the node the ring
+  chose. The practical part rebuilds those labs -- the owner lookup, the weighted ring, and a node joining
+  a running cluster while only its share of keys moves.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-default-hasher
+    question: 'Why does the ring use a fixed FNV-1a hash rather than Rust''s default hasher, the one behind HashMap?'
+    options:
+      - text: 'The default hasher is seeded from a random value per process, so the same name would hash to different positions in different processes, and a client and server would disagree about who owns a key'
+        correct: true
+      - 'The default hasher is slower than FNV-1a, which matters on the per-request lookup path'
+      - 'The default hasher cannot hash strings, only integers'
+      - 'FNV-1a returns values already in the range 0 to 2^32, so no modulo is needed'
+    explain: 'Consistent hashing depends on everyone computing the same positions without coordinating, so the hash must be fully determined by its input. Rust seeds the default hasher from RandomState at startup, which means the same string lands in a different place in every process -- fatal for a ring. FNV-1a is unseeded and deterministic; the modulo only folds it into the ring space.'
+
+  - id: e-deterministic-why
+    question: 'What property of the hash makes consistent hashing work as a routing scheme at all?'
+    options:
+      - text: 'It is fully determined by its input, so a client and a server independently compute the same position for the same name without exchanging a message'
+        correct: true
+      - 'It is cryptographically secure, so an attacker cannot forge a key''s position'
+      - 'It is uniformly random per process, so positions never collide'
+      - 'It is reversible, so a position can be mapped back to the node name'
+    explain: 'The whole scheme rests on independent agreement: placement is a pure function of the name, so two parties that have never talked compute identical owners. That is why the hash must be deterministic and unseeded, and it is a correctness decision, not a performance one.'
+
+  - id: e-partition-point-wrap
+    question: 'owner uses `self.points.partition_point(|(pos, _)| *pos < p) % self.points.len()`. What does the `% len` handle?'
+    options:
+      - text: 'The wrap: when the key''s position is past every node, partition_point returns len, and % len sends it to index 0 -- the first node, which owns the arc running off the top of the ring back through zero'
+        correct: true
+      - 'A hash collision between two nodes at the same position'
+      - 'Keys whose hash is negative, mapping them back into range'
+      - 'The case of an empty ring with no nodes'
+    explain: 'partition_point returns the index of the first position not less than the key, the clockwise owner. When the key sits above the largest node position, there is no such index and partition_point returns len; % len folds that to 0, the node that owns the wrap-around arc. Without it the index would be out of bounds for exactly the keys past the last node.'
+
+  - id: e-owner-definition
+    question: 'In the ring, how is the owner of a key defined?'
+    options:
+      - text: 'The first node you meet going clockwise from the key''s position, wrapping past the top of the ring; the node count is nowhere in that rule'
+        correct: true
+      - 'The node whose position is numerically closest to the key''s, in either direction'
+      - 'The node with the lowest position on the ring, which owns all keys'
+      - 'The node chosen by hashing the key modulo the number of nodes'
+    explain: 'Ownership is adjacency: the key belongs to the first node clockwise from its position. Because the node count does not appear in the rule, adding a node disturbs only the one arc next to it -- unlike mod-N, where the count is the divisor and changing it moves almost every key.'
+
+  - id: e-invariant-not-assignment
+    question: 'The ring test asserts owner equals owner_bruteforce for thousands of keys and that each owner is a real node, rather than that specific keys map to specific nodes. Why?'
+    options:
+      - text: 'A specific assignment is just a hash output and tells you nothing about correctness; the invariants are that the fast lookup always computes the clockwise owner and that ownership is total -- every key resolves to exactly one real node'
+        correct: true
+      - 'Specific assignments change every run, because the hash is randomly seeded'
+      - 'Checking specific keys would be too slow for a test'
+      - 'The brute-force method is the fast one, so comparing to it proves performance'
+    explain: 'Which node a key lands on is an accident of the hash and asserting it would pin a meaningless value. The properties that must hold for any ring are that the O(log N) binary search agrees with the clockwise definition for every key, and that every key resolves to a real node. owner_bruteforce is the slow definition kept only as an oracle.'
+
+  - id: e-clockwise-distance
+    question: 'owner_bruteforce computes the clockwise distance as `(pos + RING - p) % RING`. Why written that way?'
+    options:
+      - text: 'Positions are unsigned and the space wraps; both pos and p are below RING so the sum never overflows, a key exactly on a node gives distance zero so that node owns it, and the arithmetic matches what the binary search returns'
+        correct: true
+      - 'It is the fastest way to compute a distance, faster than a subtraction'
+      - 'It converts the position to a signed integer so negatives are allowed'
+      - 'It rounds the distance up to the nearest node boundary'
+    explain: 'Writing pos - p would go negative or wrap wrong on unsigned values. Adding RING before the modulo keeps it non-negative without overflow, gives distance zero for a key sitting exactly on a node, and produces the same owner the partition_point binary search does -- which is the point of keeping the brute force as a cross-check.'
+
+  - id: e-why-lumpy
+    question: 'With a perfect, uniform hash and one point per node, why is the load across three nodes still uneven?'
+    options:
+      - text: 'Three points sampled from a uniform distribution are themselves lumpy, so they cut the circle into arcs of very different sizes; evenness comes from many samples, not from the hash being uniform'
+        correct: true
+      - 'The hash is not actually uniform, so the positions cluster'
+      - 'The nodes are added in order, so the first node always owns the largest arc'
+      - 'Keys are not uniformly distributed, so some arcs get more of them'
+    explain: 'A uniform hash spreads keys evenly, but the node positions are only three samples from that distribution, and three samples are lumpy. Each node owns the arc ending at its point, so unequal gaps mean unequal load no matter how good the hash is. The fix is many samples per node, which the law of large numbers evens out.'
+
+  - id: e-lookup-unchanged
+    question: 'After adding V virtual nodes per physical node, how does an owner lookup change?'
+    options:
+      - text: 'It does not change in shape: binary-search the sorted points for the owning point as before, then report the physical node that point is labelled with'
+        correct: true
+      - 'It must now average the V points of each node to find the nearest one'
+      - 'It becomes O(V log N) because every physical node must be checked V times'
+      - 'It must hash the key V times, once per virtual node'
+    explain: 'Each ring entry is a (position, physical-node) pair, so the ring has n*V points instead of n, but the lookup is the same partition_point over the sorted positions and simply returns the physical node the winning point carries. The key is hashed once; virtual nodes change the point distribution, not the algorithm.'
+
+  - id: e-weighting
+    question: 'You want one node to hold roughly twice the keys of the others. How do virtual nodes let you do that?'
+    options:
+      - text: 'Give that node twice as many virtual points, so it occupies about twice as much of the ring and owns about twice the share; the weight is just the vnode count'
+        correct: true
+      - 'Multiply that node''s key counts by two after the fact when reporting load'
+      - 'Place that node''s single point at a position computed to be twice as far from its neighbour'
+      - 'You cannot weight a consistent-hash ring; all nodes must be equal'
+    explain: 'Share of the ring is proportional to the number of points a node has, so doubling the vnode count roughly doubles the owned arc length and therefore the keys. Because the balance within a weight is already tight, the realised shares track the weights closely. A plain one-point ring cannot weight at all.'
+
+  - id: e-vnode-names
+    question: 'Virtual points are placed by hashing derived names like `nodeA#0`, `nodeA#1`. Why must the derivation be deterministic?'
+    options:
+      - text: 'The vnode positions must be the same on every machine, so the derived names use the same fixed hash as the keys; a random or per-process suffix would reintroduce the disagreement the deterministic hash exists to prevent'
+        correct: true
+      - 'A deterministic name is shorter, which saves memory in the ring'
+      - 'The #i suffix must be unique so two nodes never collide at a position'
+      - 'Determinism makes the sort faster because the positions are already ordered'
+    explain: 'Each virtual point needs a distinct, deterministic name so it hashes to a distinct position that every machine agrees on, exactly as the plain node positions did. If the suffix were random or per-process, a client and a server would place the vnodes differently and disagree about owners.'
+
+  - id: e-balance-bound
+    question: 'The virtual-node measurement asserts the busiest node owns no more than some factor of the average, rather than exactly the average. Why a bound and not an equality?'
+    options:
+      - text: 'The arcs are still random; virtual nodes tighten the distribution toward even but do not flatten it to exactly equal, so the honest invariant is that the busiest-over-mean ratio stays under a stated factor'
+        correct: true
+      - 'The hash is slightly non-uniform, so exact equality is impossible in principle'
+      - 'An equality would be too slow to check over a hundred thousand keys'
+      - 'The bound is just a rough guess; equality would hold with enough keys'
+    explain: 'Virtual nodes make each node''s owned length a sum of many small arcs, which the law of large numbers smooths, but the arcs remain random so the result is close to even, not exactly even. Asserting a bound -- busiest under, say, 1.5x the mean -- states what actually holds for any run, where an equality would fail by chance.'
+
+  - id: e-vnode-cost
+    question: 'What is the cost of using many virtual nodes, and how do production systems manage it?'
+    options:
+      - text: 'Every virtual node is another entry in the sorted ring, so hundreds of vnodes across thousands of nodes is millions of points to store and binary-search; systems tune V down as the node count rises, since many nodes already supply the averaging'
+        correct: true
+      - 'Virtual nodes slow down the hash, so systems cache hash outputs'
+      - 'Virtual nodes require coordination between machines, so systems add a coordination service'
+      - 'There is no cost; virtual nodes are free, so systems use as many as possible'
+    explain: 'The trade is tighter balance and the ability to weight, paid for in ring size and a little more lookup work. At small scale it is cheap; at large scale a ring with thousands of nodes and hundreds of vnodes each is millions of points, so V is tuned down because having many nodes already provides the averaging vnodes add for a small cluster.'
+
+  - id: e-router-is-ring-plus-socket
+    question: 'The lesson says a router is the ring plus one more thing. What does the router add, and what is its only shared state?'
+    options:
+      - text: 'It adds the part that moves the request -- connect to the owning node, send, return the reply -- and its only shared state is the membership list; given the same node names, every router computes the same owners with no routing database'
+        correct: true
+      - 'It adds a coordination service that answers each ownership query, shared across all routers'
+      - 'It adds a per-key map replicated to every router so they agree on placement'
+      - 'It adds nothing shared; each router keeps its own private node list and routes independently'
+    explain: 'The ring decides the owner; the socket carries the request. Placement is a pure function of the key and the node names, so any router holding the same membership list computes identical owners without per-key shared state. The one thing to keep in sync is the membership itself.'
+
+  - id: e-connection-close
+    question: 'The router''s http_get sends `GET / HTTP/1.0` with `Connection: close` and then calls read_to_string. Why Connection: close?'
+    options:
+      - text: 'It tells the server to send the response and close the socket, so read_to_string reaches end-of-stream and returns the whole reply instead of blocking for more'
+        correct: true
+      - 'It encrypts the connection so the body cannot be read in transit'
+      - 'It is required by HTTP or the request is rejected'
+      - 'It makes the server skip the response headers, leaving only the body'
+    explain: 'read_to_string reads until end-of-stream. On a keep-alive connection the server holds the socket open for more requests, so the read would block; Connection: close makes the server hang up after the response, which signals end-of-stream. The headers are still sent -- the code splits them off at the blank line -- and the read timeout, not this header, bounds a silent node.'
+
+  - id: e-read-timeout
+    question: 'Why does http_get set a read timeout on the socket?'
+    options:
+      - text: 'So a node that has gone silent yields an error after a few seconds instead of hanging the router forever -- a timeout is a guess, but an unbounded wait is worse'
+        correct: true
+      - 'So the router reconnects automatically to a slow node'
+      - 'So the connection is encrypted for the duration of the timeout'
+      - 'So the server knows how long to keep the socket open'
+    explain: 'Without a read timeout, a node that accepts the connection but never replies would block read_to_string indefinitely and wedge the router. The timeout turns a silent node into an error -- the http_get returns ERR -- so the sweep keeps going rather than hanging on one dead node.'
+
+  - id: e-owner-from-names
+    question: 'The router is given nodes as `name=host:port`. Which part does it compute the owner from, and why?'
+    options:
+      - text: 'From the node names alone, so the owner matches what any other process would compute; the host:port is only used to reach the chosen node over the socket'
+        correct: true
+      - 'From the host:port, so the owner depends on where each node happens to be reachable'
+      - 'From the key''s length, so longer keys go to later nodes'
+      - 'From the order the nodes are listed, so the first node owns the most keys'
+    explain: 'Placement must be a pure function of membership, and membership is the set of names. Computing the owner from names means a client and a router with the same names agree, independent of where the nodes live. The address list is a lookup table for reaching a node after the ring has chosen it, not an input to the choice.'
+
+  - id: e-router-invariants
+    question: 'The router evidence asserts that every served node equals the chosen owner and every served node is real, rather than that specific keys mapped to specific nodes. Why those invariants?'
+    options:
+      - text: 'They state what a router must guarantee for any key: the node that served equals the owner the ring chose (correct routing), and every served node is a real member (total routing); specific assignments are just hash outputs'
+        correct: true
+      - 'Specific assignments cannot be captured with cap, only booleans can'
+      - 'match and real are faster to assert than key names'
+      - 'The ring is random per run, so specific keys would map differently each time'
+    explain: 'The correctness of a router is that it delivers each request to the node its placement function names, and that the node is a real member -- not that key:7 happens to land on nodeB. Capturing match and real per key and asserting both are never violated proves the router routes correctly and totally.'
+
+  - id: e-what-moves
+    question: 'A fourth node joins a three-node ring. Which keys change owner?'
+    options:
+      - text: 'Only the keys for which the new node is now the first node clockwise; every other key''s clockwise-nearest node is unchanged, so it stays put'
+        correct: true
+      - 'Roughly three keys in four, because the node count changed from 3 to 4'
+      - 'All keys, because the ring must be rebuilt when membership changes'
+      - 'A random quarter of the keys, chosen to balance the new node'
+    explain: 'The new node drops its virtual points onto the circle, and each carves a slice out of the arc it landed in. A key moves exactly when the newcomer is now clockwise-nearer than its old owner; all other keys keep the same nearest node. That is about a quarter of the keys on a four-node ring, taken proportionally from the three existing nodes.'
+
+  - id: e-between-old
+    question: 'The join proof asserts that between_old -- a key that moved but not to the new node -- never happens. Why is that the core guarantee?'
+    options:
+      - text: 'A join must only hand keys to the newcomer and must never shuffle keys between the nodes that were already there, which would be wasted, risky movement; on a correct ring only the arcs the newcomer touched change'
+        correct: true
+      - 'between_old keys would be lost permanently, so the assertion checks for data loss'
+      - 'between_old can only occur if the hash is non-deterministic, so it tests the hash'
+      - 'It checks that the new node is balanced against the old ones'
+    explain: 'Consistent hashing''s whole value is minimal, targeted movement: adding a node should move only the slice the new node now owns, straight from the old owner to the newcomer. A key moving from one existing node to another would be churn the join never needed, and on a correct ring it cannot happen, because only the arcs the new node''s points landed on changed.'
+
+  - id: e-data-follows
+    question: 'The ring instantly reassigns a quarter of the keys to the new node. What has the ring NOT done, and whose job is it?'
+    options:
+      - text: 'It has not moved the data -- the values for those keys still sit on the old nodes; copying them to the new owner while both keep serving, and cutting over without dropping a request, is the rebalancing machinery''s job'
+        correct: true
+      - 'It has not updated the clients, who must each be redeployed with the new node list'
+      - 'It has not rehashed the keys, which must be done before the new node can serve'
+      - 'Nothing; once ownership moves, the data is automatically present on the new node'
+    explain: 'Changing membership changes the ownership decision in one line, but the bytes for the moved keys are still on the nodes that used to own them, so a read routed to the new owner would miss until the value is transferred. Streaming each moved key to its new owner and cutting over without losing a request is a separate, harder problem -- the rebalancing module''s subject.'
+
+  - id: e-mod-n-contrast
+    question: 'How does the fraction of keys that move when a fourth node joins compare between the ring and mod-N placement?'
+    options:
+      - text: 'On the ring about one key in four moves -- the newcomer''s share -- while mod-N going from three nodes to four changes the owner of roughly three keys in four'
+        correct: true
+      - 'Both move about one key in four, so the ring''s only advantage is speed'
+      - 'The ring moves three in four and mod-N moves one in four, so mod-N is better for joins'
+      - 'Neither moves any keys; a join never changes ownership'
+    explain: 'mod-N uses the node count as the divisor, so changing it reshuffles almost every key -- about three in four on a three-to-four change. The ring moves only the newcomer''s arc, about a quarter. That difference is exactly the disaster the ring was built to avoid, which is why mod-N was abandoned.'
+
+  - id: e-exact-position-owner
+    question: 'A key hashes to exactly the same position as one of the nodes. Which node owns it?'
+    options:
+      - text: 'That node: a key sitting exactly on a node''s position gives clockwise distance zero, and the binary search puts the key at that node''s index, not past it'
+        correct: true
+      - 'The next node clockwise, because the owning node''s position is strictly less than the key''s'
+      - 'No node; a key exactly on a position is rejected as ambiguous'
+      - 'The node with the lowest position, by the wrap-around rule'
+    explain: 'The clockwise distance is zero when the key lands on a node, so that node is nearest and owns it. The binary search agrees: partition_point(|pos| pos < p) places a key equal to a node''s position at that node''s index rather than beyond it, which is the same answer the brute-force definition gives.'
+
+  - id: e-mod-n-abandoned
+    question: 'Why was mod-N placement abandoned in favour of the ring?'
+    options:
+      - text: 'Because the node count is the divisor, so adding one node changes the owner of almost every key -- a mass reshuffle the ring avoids by making ownership clockwise adjacency, which the count never enters'
+        correct: true
+      - 'Because mod-N cannot hash strings, only integers'
+      - 'Because mod-N requires a coordination service the ring does not'
+      - 'Because mod-N is slower to compute than a binary search'
+    explain: 'With mod-N the owner is hash(key) % N, so changing N changes the result for nearly every key and forces almost all data to move on any membership change. The ring removes the count from the placement rule -- the owner is the first node clockwise -- so a join disturbs only the arc next to the newcomer.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `ringnet` that the node containers and the router share.'
+    accept:
+      - docker network create ringnet
+    pattern: '^docker network create ringnet$'
+    explain: 'The lab puts the node containers on one user-defined network and publishes each to a host port so the router, running on the host, can reach them at 127.0.0.1.'
+
+  - id: e-cmd-wait-node
+    kind: command
+    question: 'Wait up to 30 seconds for the node published on host port 18083 to answer over HTTP, polling rather than sleeping.'
+    accept:
+      - 'wait-for "curl -sf http://127.0.0.1:18083/" --timeout 30'
+      - 'wait-for --timeout 30 "curl -sf http://127.0.0.1:18083/"'
+    pattern: '^wait-for ("curl -sf http://127.0.0.1:18083/" --timeout 30|--timeout 30 "curl -sf http://127.0.0.1:18083/")$'
+    explain: 'The container must install busybox-extras and start httpd before it serves, so a fixed sleep is a bet on how fast that happens; wait-for polls curl until the node answers.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the crate''s tests quietly to prove the owner lookup agrees with the clockwise definition.'
+    accept:
+      - cargo test -q
+      - cargo test
+    pattern: '^cargo test( -q)?$'
+    explain: 'cargo test builds and runs the in-crate tests; the ring test checks owner against owner_bruteforce for thousands of keys and that every owner is a real node.'
+
+  - id: e-cmd-cargo-build
+    kind: command
+    question: 'Build the router binary quietly before routing any keys.'
+    accept:
+      - cargo build -q
+      - cargo build
+    pattern: '^cargo build( -q)?$'
+    explain: 'cargo build compiles the router to target/debug/router; the lab then runs that binary with a key and a list of name=host:port nodes.'
+
+  - id: e-cmd-truncate-evidence
+    kind: command
+    question: 'Truncate the evidence file to empty before capturing a fresh run of routed keys.'
+    accept:
+      - ': > /tmp/evidence.jsonl'
+    pattern: '^: > /tmp/evidence\.jsonl$'
+    explain: 'Each capture run starts from an empty evidence file so assert-evidence counts only this run''s events, not leftovers from a previous one.'
+
+  - id: e-cmd-route-key
+    kind: command
+    question: 'Route the key `user:42` through the prebuilt router against the three nodes nodeA, nodeB, nodeC on host ports 18080, 18081, 18082.'
+    accept:
+      - './target/debug/router user:42 nodeA=127.0.0.1:18080 nodeB=127.0.0.1:18081 nodeC=127.0.0.1:18082'
+    pattern: '^\./target/debug/router user:42 nodeA=127.0.0.1:18080 nodeB=127.0.0.1:18081 nodeC=127.0.0.1:18082$'
+    explain: 'The router computes the owner from the node names with the ring, fetches that node''s page over the socket, and prints owner=<name> served=<name>; the two agree because it fetched from exactly the node it chose.'
+
+  - id: e-cmd-assert-routed-min
+    kind: command
+    question: 'Assert that at least 300 `routed` events were captured.'
+    accept:
+      - assert-evidence routed --min 300
+    pattern: '^assert-evidence routed --min 300$'
+    explain: 'This confirms all 300 keys were routed and captured, so the later invariant assertions are over the whole sweep, not a partial one.'
+
+  - id: e-cmd-assert-match
+    kind: command
+    question: 'Assert that no `routed` event had `match=0` -- the served node always equalled the ring''s chosen owner.'
+    accept:
+      - assert-evidence routed --where match=0 --count 0
+    pattern: '^assert-evidence routed --where match=0 --count 0$'
+    explain: 'match=0 means the node that answered was not the owner the ring chose; asserting it appears zero times proves the router routed every key correctly.'
+
+  - id: e-cmd-assert-between-old
+    kind: command
+    question: 'In the join lab, assert that no `move` event had `between_old=1` -- no key moved between two existing nodes.'
+    accept:
+      - assert-evidence move --where between_old=1 --count 0
+    pattern: '^assert-evidence move --where between_old=1 --count 0$'
+    explain: 'between_old=1 is the violation flag: a key that moved to something other than the newcomer. Asserting it is always zero proves the join caused no wasted churn between the nodes that were already there.'
+
+  - id: e-cmd-rm-nodes
+    kind: command
+    question: 'Remove the three node containers nodeA, nodeB and nodeC when the lab is done, even though they are running.'
+    accept:
+      - docker rm -f nodeA nodeB nodeC
+    pattern: '^docker rm -f nodeA nodeB nodeC$'
+    explain: 'The course tears the cluster down between labs; -f removes the running containers in one command so the next lab starts clean.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's labs -- the Rust ring's owner lookup, the weighted virtual-node
+    ring, and a node joining a running cluster of real containers through the router. The ring tasks prove
+    an invariant with a Rust test; the join task captures each key's owner before and after with cap and
+    asserts the movement was minimal and targeted.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-ring-owner
+      title: "Implement the owner lookup"
+      goal: |
+        The crate at `/home/learner/lab/exam-ring` is a consistent-hash ring. The deterministic `hash`
+        function, the `new` constructor (which places one point per node and sorts them), `owner_bruteforce`
+        (the clockwise definition, the slow way), `len` and `is_empty` are all written. One method is
+        stubbed with `todo!()`: `owner`.
+
+        Implement `owner(&self, key: &str) -> &str` as an O(log N) binary search:
+
+        - Hash the key with `hash(key)` to get its position `p`.
+        - Use `self.points.partition_point(|(pos, _)| *pos < p)` to find the index of the first node whose
+          position is not less than `p`.
+        - Take that index `% self.points.len()` so a key past the last node wraps to the first node, and
+          return the name at that index.
+
+        When you are done, `cargo test` must pass, including the test that checks `owner` agrees with
+        `owner_bruteforce` for 5000 keys and that every owner is a real node.
+      folder: /home/learner/lab/exam-ring
+      hints:
+        - "let p = hash(key); gets the position; partition_point takes a closure |(pos, _)| *pos < p and returns the index of the first point that is NOT less than p."
+        - "Wrap with % self.points.len() so an index of len (key past the last node) becomes 0."
+        - "Return &self.points[i].1 -- the name is the second field of the (position, name) tuple."
+      setup: |
+        if [ ! -e /home/learner/lab/exam-ring/Cargo.toml ]; then
+          mkdir -p /home/learner/lab/exam-ring/src
+          cd /home/learner/lab/exam-ring
+          printf '[package]\nname = "hashring"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+          cat > src/lib.rs <<'RS'
+        const RING: u64 = 1 << 32;
+
+        pub fn hash(s: &str) -> u64 {
+            let mut h: u64 = 0xcbf29ce484222325;
+            for b in s.bytes() {
+                h ^= b as u64;
+                h = h.wrapping_mul(0x00000100000001b3);
+            }
+            h ^= h >> 33;
+            h = h.wrapping_mul(0xff51afd7ed558ccd);
+            h ^= h >> 33;
+            h = h.wrapping_mul(0xc4ceb9fe1a85ec53);
+            h ^= h >> 33;
+            h % RING
+        }
+
+        pub struct Ring {
+            points: Vec<(u64, String)>,
+        }
+
+        impl Ring {
+            pub fn new<I, S>(nodes: I) -> Ring
+            where
+                I: IntoIterator<Item = S>,
+                S: Into<String>,
+            {
+                let mut points: Vec<(u64, String)> =
+                    nodes.into_iter().map(|n| { let n = n.into(); (hash(&n), n) }).collect();
+                points.sort();
+                Ring { points }
+            }
+
+            pub fn owner(&self, key: &str) -> &str {
+                todo!("binary search: partition_point for first pos >= hash(key), % len to wrap")
+            }
+
+            pub fn owner_bruteforce(&self, key: &str) -> &str {
+                let p = hash(key);
+                let mut best = &self.points[0].1;
+                let mut bestd = RING + 1;
+                for (pos, node) in &self.points {
+                    let d = (pos + RING - p) % RING;
+                    if d < bestd { bestd = d; best = node; }
+                }
+                best
+            }
+
+            pub fn len(&self) -> usize { self.points.len() }
+            pub fn is_empty(&self) -> bool { self.points.is_empty() }
+        }
+        RS
+        fi
+      checks:
+        - name: "owner agrees with the clockwise definition and ownership is total"
+          run: |
+            sy-test /home/learner/lab/exam-ring <<'RS'
+            use hashring::Ring;
+            use std::collections::HashSet;
+
+            #[test]
+            fn fast_matches_definition() {
+                let nodes = ["nodeA", "nodeB", "nodeC", "nodeD"];
+                let r = Ring::new(nodes);
+                let set: HashSet<&str> = nodes.iter().copied().collect();
+                for i in 0..5000 {
+                    let k = format!("key:{i}");
+                    assert_eq!(r.owner(&k), r.owner_bruteforce(&k), "mismatch at {k}");
+                    assert!(set.contains(r.owner(&k)), "owner off the ring at {k}");
+                }
+            }
+
+            #[test]
+            fn wrap_and_exact_position() {
+                let r = Ring::new(["solo"]);
+                assert_eq!(r.owner("anything"), "solo");
+                assert_eq!(r.owner("else"), "solo");
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "owner is implemented with a binary search, not a linear scan"
+          run: |
+            cd /home/learner/lab/exam-ring
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED
+            elif grep -q 'partition_point' src/lib.rs; then echo WIRED
+            else echo NO_BINSEARCH; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-ring
+        python3 - <<'PY'
+        src = open("src/lib.rs").read()
+        src = src.replace(
+            '    pub fn owner(&self, key: &str) -> &str {\n'
+            '        todo!("binary search: partition_point for first pos >= hash(key), % len to wrap")\n'
+            '    }',
+            '    pub fn owner(&self, key: &str) -> &str {\n'
+            '        let p = hash(key);\n'
+            '        let i = self.points.partition_point(|(pos, _)| *pos < p) % self.points.len();\n'
+            '        &self.points[i].1\n'
+            '    }')
+        open("src/lib.rs", "w").write(src)
+        PY
+        cargo test -q
+
+    - id: p-weighted-ring
+      title: "Weight nodes by virtual-node count"
+      goal: |
+        The crate at `/home/learner/lab/exam-weighted` is the virtual-node ring. `hash`, `owner`, and the
+        plain `new(nodes, vnodes)` constructor are written. One method is stubbed with `todo!()`:
+        `weighted(nodes, base)`, which takes a slice of `(name, weight)` pairs and places `weight * base`
+        virtual points for each node.
+
+        Implement `weighted` so that:
+
+        - Each node `(name, weight)` contributes `weight * base` points, hashed from derived names
+          `name#0 .. name#(weight*base - 1)`, each labelled with the physical `name`.
+        - The points are sorted, exactly like the plain constructor.
+
+        When you are done, `cargo test` must pass: three equal-weight nodes stay within a bound of each
+        other, and a node with weight 2 owns close to twice the share of a weight-1 node.
+      folder: /home/learner/lab/exam-weighted
+      hints:
+        - "Mirror new, but loop over nodes as (name, weight) and run the inner loop 0..(weight*base)."
+        - "Each point is (hash(&format!(\"{name}#{i}\")), name.to_string()); push them all then points.sort()."
+        - "base is the per-weight-unit vnode count, so a weight-2 node gets 2*base points and a weight-1 node gets base points."
+      setup: |
+        if [ ! -e /home/learner/lab/exam-weighted/Cargo.toml ]; then
+          mkdir -p /home/learner/lab/exam-weighted/src
+          cd /home/learner/lab/exam-weighted
+          printf '[package]\nname = "vring"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+          cat > src/lib.rs <<'RS'
+        const RING: u64 = 1 << 32;
+
+        pub fn hash(s: &str) -> u64 {
+            let mut h: u64 = 0xcbf29ce484222325;
+            for b in s.bytes() {
+                h ^= b as u64;
+                h = h.wrapping_mul(0x00000100000001b3);
+            }
+            h ^= h >> 33;
+            h = h.wrapping_mul(0xff51afd7ed558ccd);
+            h ^= h >> 33;
+            h = h.wrapping_mul(0xc4ceb9fe1a85ec53);
+            h ^= h >> 33;
+            h % RING
+        }
+
+        pub struct Ring {
+            points: Vec<(u64, String)>,
+        }
+
+        impl Ring {
+            pub fn new<I, S>(nodes: I, vnodes: u32) -> Ring
+            where
+                I: IntoIterator<Item = S>,
+                S: Into<String>,
+            {
+                let mut points = Vec::new();
+                for n in nodes {
+                    let n = n.into();
+                    for i in 0..vnodes {
+                        points.push((hash(&format!("{n}#{i}")), n.clone()));
+                    }
+                }
+                points.sort();
+                Ring { points }
+            }
+
+            pub fn weighted(nodes: &[(&str, u32)], base: u32) -> Ring {
+                todo!("for each (name, weight), push weight*base points hashed from name#i, then sort")
+            }
+
+            pub fn owner(&self, key: &str) -> &str {
+                let p = hash(key);
+                let i = self.points.partition_point(|(pos, _)| *pos < p) % self.points.len();
+                &self.points[i].1
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: "equal weights balance and a double weight owns about double the share"
+          run: |
+            sy-test /home/learner/lab/exam-weighted <<'RS'
+            use std::collections::HashMap;
+            use vring::Ring;
+
+            fn loads(r: &Ring, n_keys: u64) -> HashMap<String, u64> {
+                let mut load: HashMap<String, u64> = HashMap::new();
+                for i in 0..n_keys {
+                    *load.entry(r.owner(&format!("key:{i}")).to_string()).or_insert(0) += 1;
+                }
+                load
+            }
+
+            #[test]
+            fn equal_weights_balance() {
+                let r = Ring::weighted(&[("a", 1), ("b", 1), ("c", 1)], 200);
+                let load = loads(&r, 100_000);
+                let mean = 100_000.0 / 3.0;
+                let max = *load.values().max().unwrap() as f64;
+                assert!(max / mean < 1.5, "busiest {max} should be under 1.5x mean {mean}");
+            }
+
+            #[test]
+            fn double_weight_double_share() {
+                let r = Ring::weighted(&[("big", 2), ("small", 1)], 1000);
+                let load = loads(&r, 100_000);
+                let big = load["big"] as f64;
+                let small = load["small"] as f64;
+                let ratio = big / small;
+                assert!((1.6..2.4).contains(&ratio), "big/small should be near 2, got {ratio}");
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: "weighted is implemented, not stubbed"
+          run: |
+            cd /home/learner/lab/exam-weighted
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED; else echo WIRED; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-weighted
+        python3 - <<'PY'
+        src = open("src/lib.rs").read()
+        src = src.replace(
+            '    pub fn weighted(nodes: &[(&str, u32)], base: u32) -> Ring {\n'
+            '        todo!("for each (name, weight), push weight*base points hashed from name#i, then sort")\n'
+            '    }',
+            '    pub fn weighted(nodes: &[(&str, u32)], base: u32) -> Ring {\n'
+            '        let mut points = Vec::new();\n'
+            '        for (name, weight) in nodes {\n'
+            '            for i in 0..(weight * base) {\n'
+            '                points.push((hash(&format!("{name}#{i}")), name.to_string()));\n'
+            '            }\n'
+            '        }\n'
+            '        points.sort();\n'
+            '        Ring { points }\n'
+            '    }')
+        open("src/lib.rs", "w").write(src)
+        PY
+        cargo test -q
+
+    - id: p-join-live
+      title: "Add a node and prove only its share moved"
+      goal: |
+        The setup has built a network `ringnet` with three node containers `nodeA`, `nodeB`, `nodeC`
+        (serving their names on `127.0.0.1:18080/18081/18082`), a fourth node `nodeD` already running and
+        serving on `127.0.0.1:18083`, and the prebuilt router at
+        `/home/learner/lab/exam-join/target/debug/router`. The router computes an owner from the node names
+        you pass and fetches from it, printing `owner=<name> served=<name>`.
+
+        Treat `nodeD` as a node that has just joined. For 2000 keys named `key:0` through `key:1999`,
+        compute each key's owner with the three-node membership (A, B, C) and again with the four-node
+        membership (A, B, C, D), and capture the event `move` with fields: `key`, `before` (three-node
+        owner), `after` (four-node owner), and three flags -- `moved` (1 if before and after differ),
+        `to_new` (1 if it moved and `after` is `nodeD`), and `between_old` (1 if it moved and `after` is
+        NOT `nodeD`).
+
+        Capture each result with `cap` so the checks assert a stable record. The guarantee to prove: some
+        keys stayed put, every key that moved moved to `nodeD`, and none moved between two existing nodes.
+      folder: /home/learner/lab/exam-join
+      hints:
+        - "THREE and FOUR are just two argument lists: THREE='nodeA=127.0.0.1:18080 nodeB=127.0.0.1:18081 nodeC=127.0.0.1:18082'; FOUR=\"$THREE nodeD=127.0.0.1:18083\"."
+        - "Get the owner from each run with: out=$(router \"key:$i\" $LIST); owner=${out#owner=}; owner=${owner%% *}."
+        - "between_old is the violation flag: set it to 1 only when moved=1 AND after is not nodeD; the check asserts it is always 0."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f nodeA nodeB nodeC nodeD >/dev/null 2>&1
+        docker network rm ringnet >/dev/null 2>&1
+        docker network create ringnet >/dev/null
+        for pair in "nodeA 18080" "nodeB 18081" "nodeC 18082" "nodeD 18083"; do
+          set -- $pair
+          docker run -d --name $1 --network ringnet -p 127.0.0.1:$2:80 -w /www alpine:3.21 \
+            sh -c "echo $1 > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www" >/dev/null
+        done
+        wait-for "curl -sf http://127.0.0.1:18083/" --timeout 30
+        if [ ! -x /home/learner/lab/exam-join/target/debug/router ]; then
+          mkdir -p /home/learner/lab/exam-join/src
+          cd /home/learner/lab/exam-join
+          printf '[package]\nname = "router"\nversion = "0.1.0"\nedition = "2021"\n\n[[bin]]\nname = "router"\npath = "src/main.rs"\n\n[dependencies]\n' > Cargo.toml
+          cat > src/main.rs <<'RS'
+        use std::env;
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+        use std::time::Duration;
+
+        const RING: u64 = 1 << 32;
+
+        pub fn hash(s: &str) -> u64 {
+            let mut h: u64 = 0xcbf29ce484222325;
+            for b in s.bytes() {
+                h ^= b as u64;
+                h = h.wrapping_mul(0x00000100000001b3);
+            }
+            h ^= h >> 33;
+            h = h.wrapping_mul(0xff51afd7ed558ccd);
+            h ^= h >> 33;
+            h = h.wrapping_mul(0xc4ceb9fe1a85ec53);
+            h ^= h >> 33;
+            h % RING
+        }
+
+        pub struct Ring { points: Vec<(u64, String)> }
+
+        impl Ring {
+            pub fn new(names: &[String], vnodes: u32) -> Ring {
+                let mut points = Vec::new();
+                for n in names {
+                    for i in 0..vnodes {
+                        points.push((hash(&format!("{n}#{i}")), n.clone()));
+                    }
+                }
+                points.sort();
+                Ring { points }
+            }
+            pub fn owner(&self, key: &str) -> &str {
+                let p = hash(key);
+                let i = self.points.partition_point(|(pos, _)| *pos < p) % self.points.len();
+                &self.points[i].1
+            }
+        }
+
+        fn http_get(addr: &str) -> std::io::Result<String> {
+            let mut sock = TcpStream::connect(addr)?;
+            sock.set_read_timeout(Some(Duration::from_secs(3)))?;
+            write!(sock, "GET / HTTP/1.0\r\nHost: {addr}\r\nConnection: close\r\n\r\n")?;
+            let mut raw = String::new();
+            sock.read_to_string(&mut raw)?;
+            Ok(raw.splitn(2, "\r\n\r\n").nth(1).unwrap_or("").trim().to_string())
+        }
+
+        fn main() {
+            let mut args = env::args().skip(1);
+            let key = args.next().expect("usage: router <key> name=addr ...");
+            let mut names = Vec::new();
+            let mut addr_of = Vec::new();
+            for a in args {
+                let (n, addr) = a.split_once('=').expect("node must be name=host:port");
+                names.push(n.to_string());
+                addr_of.push((n.to_string(), addr.to_string()));
+            }
+            let ring = Ring::new(&names, 100);
+            let owner = ring.owner(&key).to_string();
+            let addr = &addr_of.iter().find(|(n, _)| *n == owner).unwrap().1;
+            let served = http_get(addr).unwrap_or_else(|_| "ERR".to_string());
+            println!("owner={owner} served={served}");
+        }
+        RS
+          cargo build -q
+        fi
+      checks:
+        - name: "all 2000 keys were evaluated"
+          run: assert-evidence move --min 2000 && echo ok
+          expect: ok
+        - name: "some keys did not move -- this is not a full reshuffle"
+          run: assert-evidence move --where moved=0 --min 1 && echo ok
+          expect: ok
+        - name: "the new node took over keys"
+          run: assert-evidence move --where to_new=1 --min 1 && echo ok
+          expect: ok
+        - name: "no key moved between two existing nodes"
+          run: assert-evidence move --where between_old=1 --count 0 && echo ok
+          expect: ok
+      solution: |
+        R=/home/learner/lab/exam-join/target/debug/router
+        THREE="nodeA=127.0.0.1:18080 nodeB=127.0.0.1:18081 nodeC=127.0.0.1:18082"
+        FOUR="$THREE nodeD=127.0.0.1:18083"
+        for i in $(seq 0 1999); do
+          b=$("$R" "key:$i" $THREE); before=${b#owner=}; before=${before%% *}
+          a=$("$R" "key:$i" $FOUR); after=${a#owner=}; after=${after%% *}
+          if [ "$before" != "$after" ]; then moved=1; else moved=0; fi
+          if [ "$moved" = 1 ] && [ "$after" = nodeD ]; then to_new=1; else to_new=0; fi
+          if [ "$moved" = 1 ] && [ "$after" != nodeD ]; then between_old=1; else between_old=0; fi
+          cap move key="key:$i" before="$before" after="$after" moved="$moved" to_new="$to_new" between_old="$between_old"
+        done

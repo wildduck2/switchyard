@@ -1,0 +1,549 @@
+id: back-of-envelope-and-littles-law-exam
+title: "[[back-of-envelope-and-littles-law]] exam: Back of the envelope and Little's law"
+intro: |
+  This module turns a product sentence into QPS, storage and bandwidth, sizes pools and queues with
+  L = lambda * W, and carries the latency numbers that tell you W before you measure. The practical
+  part rebuilds the module's own labs on the node: drive a closed loop and watch lambda times W land
+  on the client count, prove one batched request beats five hundred chatty ones, and weigh a
+  generated dataset against a by-feel estimate.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-three-moves
+    question: 'What are the three moves of a back-of-the-envelope estimate?'
+    options:
+      - text: 'Start from one user-facing number, round everything to powers of ten, and carry a handful of constants like seconds per day and a peak factor'
+        correct: true
+      - 'Collect real traffic for a week, fit a curve, and extrapolate to the forecast horizon'
+      - 'Write the query, run EXPLAIN, and read the cost the planner reports'
+      - 'Measure p50, p95 and p99 on a load test and pick the worst'
+    explain: 'The method is deliberately crude: pick the one number the problem hands you, do the arithmetic in exponents so a slip shows up as a wrong exponent, and carry the few constants that make it fast. That is what keeps it on an envelope instead of in a spreadsheet, and it is enough to tell one database from a thousand.'
+
+  - id: e-seconds-per-day
+    question: 'Why is "seconds in a day" the one constant worth burning into memory as 1e5?'
+    options:
+      - text: 'Because 100,000 is close enough to 86,400 for any estimate, and it turns "per day" into "per second" into a clean divide by 1e5 you cannot fat-finger'
+        correct: true
+      - 'Because 1e5 is the exact number of seconds in a day, so the estimate is precise'
+      - 'Because Little''s law is only defined in units of days'
+      - 'Because storage is always quoted per day and never per second'
+    explain: 'Half the back-of-the-envelope errors in the world are someone dividing a daily number by 86,400 on a calculator and mistyping it. Rounding to 1e5 is close enough for an order-of-magnitude estimate and makes "per day to per second" a divide by a power of ten you do in your head.'
+
+  - id: e-write-qps
+    question: 'Fifty million daily active users each make four writes a day. Using the mental-math constant for seconds per day, what is the average write QPS?'
+    options:
+      - text: 'About 2,000/s, from (5e7 * 4) / 1e5'
+        correct: true
+      - 'About 200,000/s, from 5e7 * 4 / 1000'
+      - 'About 23/s, from 5e7 / (4 * 86400)'
+      - 'You cannot say without the peak factor first'
+    explain: 'Writes per day are 5e7 * 4 = 2e8. Divide by 1e5 seconds per day and you get 2e3, about two thousand writes per second on average. The peak factor comes next, multiplying by roughly 3 for the busy hour, but the average is well defined without it. Doing the division in exponents keeps the arithmetic fast and the errors visible.'
+
+  - id: e-peak-factor
+    question: 'Your average write rate is 2,000/s. Why multiply by a peak factor before sizing the write path?'
+    options:
+      - text: 'Average traffic is not the worst moment: a peak factor of roughly 3x covers the busy hour, and provisioning for the average means falling over when the real peak arrives'
+        correct: true
+      - 'The peak factor converts writes to reads, which outnumber writes'
+      - 'Multiplying by the peak factor is how you apply the replication factor'
+      - 'The peak factor turns bytes per second into requests per second'
+    explain: 'The envelope is held to a factor of ten, but provisioning for the average load guarantees you are underwater at the peak. A peak-to-average factor of 2x to 10x, starting around 3x, turns the average into the busy-hour load the architecture actually has to survive.'
+
+  - id: e-read-forces-cache
+    question: 'Your estimate says the read path is 200,000 QPS. What does that number force, and what does it not?'
+    options:
+      - text: 'It forces a cache or read replicas on the read path, because no single database serves that from disk; it is a throughput decision, separate from how much data you store'
+        correct: true
+      - 'It forces sharding for storage, because 200,000 QPS means 200,000 shards'
+      - 'It forces nothing until you have measured real production traffic'
+      - 'It forces a faster CPU, since QPS is bound by CPU speed'
+    explain: 'The value of the estimate is pointing at the one number that forces a decision. Two hundred thousand reads per second is far past what one database serves from disk, so it forces a cache or replicas. That is a throughput axis, kept in its own column from the storage axis.'
+
+  - id: e-storage-replication
+    question: 'A service writes 200 GB of raw data a day, kept one year, with 3x replication. Which multiplier do people most often drop, and what does dropping it cost?'
+    options:
+      - text: 'Replication: 200 GB/day * 365 is about 73 TB raw, and times 3 copies is about 220 TB on disk, so forgetting the 3x makes the plan a third of the real size'
+        correct: true
+      - 'Retention, because a year of data is the same size as a day'
+      - 'The peak factor, because storage must be provisioned for peak writes'
+      - 'Nothing is dropped; replication does not change stored bytes'
+    explain: 'Raw yearly data is about 73 TB; every byte then lives on three nodes for durability, so the real footprint is about 220 TB, and indexes add more on top. Forgetting replication makes the plan look like it needs a third of the disk it really needs -- the error that gets signed off and runs out of space in month four.'
+
+  - id: e-storage-retention-petabyte
+    question: 'The same 200 GB/day service keeps data for five years with 3x replication. Which design axis does the resulting size force?'
+    options:
+      - text: 'Roughly a petabyte on disk, which is far past one machine, so it forces a sharded store or an object store -- a storage decision independent of what the read QPS said'
+        correct: true
+      - 'It forces a cache, because a petabyte is a throughput problem'
+      - 'It forces nothing, because retention does not affect storage'
+      - 'It forces a cross-region replica, because petabytes imply global users'
+    explain: 'About 220 TB a year over five years is on the order of a petabyte, which no single machine holds, so it forces sharding or an object store. Storage and throughput are separate axes: a good estimate keeps them in separate columns instead of collapsing both into "a bigger box".'
+
+  - id: e-bandwidth-not-latency
+    question: 'Reads are about 200 MB/s outbound. Why keep that number in a different column from latency?'
+    options:
+      - text: 'Because 200 MB/s is a bandwidth number you solve with more pipes and more cache nodes, not a latency number; adding bandwidth and latency in one column is the classic estimate error'
+        correct: true
+      - 'Because bandwidth and latency are the same quantity in different units'
+      - 'Because 200 MB/s is actually a latency, measured in bytes'
+      - 'Because bandwidth only matters for writes, never reads'
+    explain: 'Bandwidth is bytes per second, bought with more links, disks and cache nodes running in parallel. Latency is how long one operation takes. They are different knobs bought differently, and the single most common estimate mistake is adding them in the same column.'
+
+  - id: e-exponents-catch-slips
+    question: 'Why do the estimate in exponents (1e3, 1e8) instead of long numbers like 1,000 and 100,000,000?'
+    options:
+      - text: 'A unit slip -- milliseconds read as seconds, kilobytes as megabytes -- becomes a wrong exponent that stands out, instead of a wrong zero buried in a long string of them'
+        correct: true
+      - 'Exponents are the only notation a calculator accepts'
+      - 'Powers of ten are the only sizes real hardware comes in'
+      - 'It makes the final answer exact rather than approximate'
+    explain: 'Doing the arithmetic in exponents is the defense against the factor-of-ten errors that unit slips cause. A milliseconds-for-seconds mistake turns into an obviously wrong exponent, where in a long number it would be a single wrong zero you never notice.'
+
+  - id: e-within-order-invariant
+    question: 'The weigh-the-estimate lab asserts within_order=yes rather than a particular byte count. Why is that the right invariant to check?'
+    options:
+      - text: 'The actual file size is set by what you wrote, not by how fast the box is, so "within a factor of ten" is true on any machine, while a specific byte count would vary with exactly what you stored'
+        correct: true
+      - 'Because the byte count is random and cannot be reproduced'
+      - 'Because the within_order verdict runs faster than measuring the file'
+      - 'Because the file size depends on CPU speed, so only the verdict is stable'
+    explain: 'The whole method promises only to land within an order of magnitude, so that is the invariant to assert. The file''s byte count depends on exactly what fields you wrote, but the verdict -- estimate and measurement within 10x -- holds on any machine, which is what makes it a stable check.'
+
+  - id: e-estimate-high
+    question: 'A loose 256-bytes-per-record guess for 100,000 records estimates 25.6 MB, but the file weighs about 10 MB. Is the estimate wrong?'
+    options:
+      - text: 'No: the guess was deliberately loose and the real records are smaller, so the estimate comes out high but well inside a factor of ten, which is all the method promises'
+        correct: true
+      - 'Yes: a good estimate must land within a few percent of the measurement'
+      - 'Yes: the estimate should have been exactly 10 MB or the method failed'
+      - 'No, because 25.6 MB and 10 MB are within a factor of two, which is the method''s real standard'
+    explain: 'A quick guess that is reliably in the right order of magnitude beats a slow precise number. The 256-byte guess was loose and high on purpose; the file is smaller, but 25.6 MB versus 10 MB is a ratio of about 2.5, comfortably inside the factor of ten the discipline is held to.'
+
+  - id: e-factor-ten-purpose
+    question: 'The estimate only needs to be right to within a factor of ten. What distinction is that precision meant to make?'
+    options:
+      - text: 'It tells "one database" from "a thousand databases" apart; a plan off by 2x is fine and a plan off by 1000x is a disaster, and the method exists to tell those two apart in two minutes'
+        correct: true
+      - 'It tells p50 latency from p99 latency apart'
+      - 'It tells a cache hit from a cache miss apart'
+      - 'It guarantees the design is correct to the second significant figure'
+    explain: 'Chasing the second significant figure is a waste this early. The only distinction that matters before any code exists is order of magnitude -- one box versus a thousand -- and a factor-of-ten estimate makes exactly that call fast enough to throw out the designs that cannot possibly work.'
+
+  - id: e-ll-identity
+    question: 'Little''s law is L = lambda * W. What kind of statement is it, and what does it assume?'
+    options:
+      - text: 'An accounting identity about any boundary you draw a box around; it assumes only that the system is stable over the window -- on average as many things leave as arrive'
+        correct: true
+      - 'An approximation that holds only for first-in-first-out queues with Poisson arrivals'
+      - 'A model that needs the service-time distribution to be known in advance'
+      - 'A law that holds only when there is a single server'
+    explain: 'Little''s law is not an approximation or a model of anything in particular. It needs no assumption about arrival pattern, service order, number of servers or service-time distribution -- only that the box is stable over the averaging window. That is why it holds for a connection pool, a Kafka partition and a checkout line alike.'
+
+  - id: e-ll-units
+    question: 'A service handles 2,000 requests per second, and each request holds a worker for 50 ms end to end. How many workers are busy on average?'
+    options:
+      - text: '100, from L = 2000 * 0.050, with the seconds cancelling to a pure count'
+        correct: true
+      - '40, from 2000 / 50'
+      - '100,000, from 2000 * 50'
+      - 'Cannot say without the arrival distribution'
+    explain: 'L = lambda * W with W in seconds: 2000 per second times 0.050 seconds is 100. The 40 answer divides instead of multiplying; the 100,000 forgets to convert milliseconds to seconds, which is the single most common unit slip in this part.'
+
+  - id: e-ll-pool
+    question: 'A service makes 500 database queries per second, each holding a connection for 20 ms on average. What is the floor for the pool size?'
+    options:
+      - text: '10 connections, from L = 500 * 0.02, which is the average you then add headroom above'
+        correct: true
+      - '25,000 connections, from 500 * 50'
+      - '5 connections, enough because queries are short'
+      - '500 connections, one per query per second'
+    explain: 'Draw the box around the pool: a borrowed connection arrives when a query checks one out and departs when it returns. lambda = 500/s and W = 0.02 s give L = 10 held on average. Ten is the floor you build around, not the target.'
+
+  - id: e-ll-average-floor
+    question: 'Your pool is sized at exactly L = lambda * W and p99 latency is climbing under steady load. What is the most likely cause?'
+    options:
+      - text: 'L is the long-run average, so a pool at exactly L runs out of spare connections during normal bursts, and the extra wait for a connection shows up as tail latency'
+        correct: true
+      - 'Little''s law is only approximate, so the real L is higher and the formula misled you'
+      - 'The pool is too large and idle connections are timing out'
+      - 'lambda must have dropped, which always raises latency'
+    explain: 'The instantaneous count swings above and below the average because arrivals cluster and service times vary. A pool at exactly L has no room for the swings, so during bursts queries block waiting for a connection and that wait is added to W. The law is exact; the mistake is treating the average as the ceiling instead of the floor.'
+
+  - id: e-ll-undersized
+    question: 'An undersized connection pool is serving a fixed caller rate. Where does the shortage show up?'
+    options:
+      - text: 'In latency, not in an error rate: queries queue for a connection, their W rises to include the wait, and since lambda is fixed by the callers the system reaches a new equilibrium by making every query slower'
+        correct: true
+      - 'In a sharp rise in the error rate as the pool rejects excess queries'
+      - 'In lower throughput only, with latency unchanged'
+      - 'Nowhere; an undersized pool drops the extra load cleanly'
+    explain: 'An undersized pool does not drop load, it hides the shortage inside latency. The wait for a free connection is added to W; because lambda is fixed by the callers, the required L rises and the system finds equilibrium by slowing every query. You see it in a p99 graph, not an error rate.'
+
+  - id: e-ll-closed
+    question: 'A load test runs 50 threads, each sending a request and waiting for the reply before sending the next. The system under test slows badly. What happens to the number of requests in flight?'
+    options:
+      - text: 'It stays at 50, because a closed loop cannot have more in flight than it has clients; throughput falls instead while L stays pinned'
+        correct: true
+      - 'It climbs past 50 as requests pile up, the way a real user-facing system would'
+      - 'It drops toward zero because the slow system rejects requests'
+      - 'It is unpredictable without the service-time distribution'
+    explain: 'A closed system has a fixed client population, so L is pinned at the client count: the 51st request cannot exist until one of the 50 returns. When the system slows, lambda falls and W rises so lambda * W stays at 50. That is why a closed load test can never reproduce an overloaded open system''s runaway in-flight count.'
+
+  - id: e-ll-open
+    question: 'In an open system driven past its capacity, which quantity is fixed and what happens to the rest?'
+    options:
+      - text: 'lambda is fixed by the world because users do not watch your queue depth; W and L then run away, more requests piling up in flight as the system slows'
+        correct: true
+      - 'L is fixed by the client count, and lambda falls as the system slows'
+      - 'W is fixed by the hardware, and lambda rises to compensate'
+      - 'All three are fixed, which is why open systems are stable'
+    explain: 'In an open system arrivals come from outside and do not care what the system is doing, so lambda is set by the world. If the system slows, L climbs as requests pile up and W runs away, but lambda does not fall -- which is exactly the runaway a closed load test cannot show you.'
+
+  - id: e-ll-utilization
+    question: 'Read Little''s law at the servers only, with c servers each holding one item when busy. What does it give you?'
+    options:
+      - text: 'Utilization: rho = lambda * S / c, bounded by one, so as lambda pushes rho toward one the queue in front grows without bound'
+        correct: true
+      - 'The exact p99 latency of the system'
+      - 'The replication factor needed for durability'
+      - 'The number of cache nodes required on the read path'
+    explain: 'Put the box around the servers: L there is the number of busy servers, which is c times utilization rho, so rho = lambda * S / c and it is bounded by one. Little''s law at the server tells you the ceiling; Little''s law at the queue tells you the pain -- the queue growing without bound -- as rho approaches it.'
+
+  - id: e-ll-check-pinned
+    question: 'In the closed-loop check with C clients looping at zero think time, why is lambda * W a stable invariant rather than a number that drifts with the box?'
+    options:
+      - text: 'With C clients always in flight, L = C exactly, so the law pins lambda * W to C on any machine; double the per-request delay and W doubles while lambda halves, leaving the product unmoved'
+        correct: true
+      - 'Because the server''s absolute speed sets the product, so a faster box gives a bigger number'
+      - 'Because lambda and W are measured independently and happen to agree'
+      - 'Because the check sleeps a fixed time that makes the product constant'
+    explain: 'A closed loop of C clients keeps exactly C requests in flight, so L = C regardless of speed, and the law forces lambda * W onto C. If you doubled the service delay, W would double and lambda would halve, and the product would not move. That invariance is the law, which is why the check asserts it instead of a throughput.'
+
+  - id: e-ln-ratios
+    question: 'Why memorize the ratios between the latency tiers rather than the exact nanosecond figures?'
+    options:
+      - text: 'The absolute numbers fall every hardware generation but the ratios barely move, so remembering RAM ~100 ns, SSD ~100x that, same-DC round trip ~100x that, cross-region ~100x again estimates correctly on hardware that does not exist yet'
+        correct: true
+      - 'The exact numbers are secret and only the ratios are published'
+      - 'Ratios are easier to multiply than nanoseconds'
+      - 'The ratios are fixed by the SQL standard'
+    explain: 'Different tiers improve at different rates: CPU and memory got much faster over decades while the speed of light, which sets cross-region latency, did not move. The gap between local work and a remote round trip has widened, so the tiers encode physical layers, not one chip, and keep estimating correctly across generations.'
+
+  - id: e-ln-latency-vs-bw
+    question: 'A call to a database in another region is too slow, and the network team offers to upgrade the link from 1 Gbps to 10 Gbps. Does that fix it?'
+    options:
+      - text: 'No: the problem is round-trip latency, set by distance over the speed of light; more bandwidth moves more bytes per second but does not shorten a single round trip'
+        correct: true
+      - 'Yes: ten times the bandwidth is ten times less latency'
+      - 'Yes, but only for responses larger than 1 MB'
+      - 'No, because bandwidth and latency are the same thing in different units'
+    explain: 'Latency and bandwidth are separate knobs bought separately. Bandwidth is bytes per second, added with more links. Latency is one trip, dominated by distance over the speed of light -- about 10 microseconds per kilometer round trip in fiber -- which no link upgrade changes. The fix is to not make the trip: cache or replicate closer.'
+
+  - id: e-ln-count-trips
+    question: 'Design A fetches 500 rows one request per row; design B fetches all 500 in one request. Round trips inside the datacenter are about 0.5 ms. Roughly how much faster is B, and why?'
+    options:
+      - text: 'About 500x on round-trip time: A pays ~250 ms in 500 round trips while B pays ~0.5 ms, and the bytes transferred are nearly identical'
+        correct: true
+      - 'About the same, since both transfer the same number of bytes'
+      - 'B is slower because one large response is harder to parse'
+      - 'Exactly 2x, the usual batching speedup'
+    explain: 'Performance is set by round trips on the critical path, not bytes moved or CPU burned. A pays 500 round trips of about 0.5 ms -- roughly 250 ms -- for the payload B gets in one 0.5 ms trip. The 499 extra round trips buy nothing. This is the N+1 query problem and the reason to batch and denormalize.'
+
+  - id: e-ln-batch-invariant
+    question: 'The round-trip lab records batching_wins=yes when the sequential time is at least ten times the batch time. Why is that a safe invariant across machines?'
+    options:
+      - text: 'Both patterns scale with the same per-trip cost, and only the sequential one pays it 500 times, so the wide ratio holds on a fast box or a slow one'
+        correct: true
+      - 'Because the batch call is always exactly 0.3 ms on every machine'
+      - 'Because a slow box makes the sequential run faster, closing the gap'
+      - 'Because the ratio depends on CPU speed, which the lab pins'
+    explain: 'The batch and the sequential loop move the same 500 rows; the only difference is 499 extra round trips. Both scale with the box''s per-trip cost, so the sequential-over-batch ratio stays wide -- far above ten -- whether the machine is fast or slow, which is what makes the verdict stable.'
+
+  - id: e-cmd-wait-littles
+    kind: command
+    question: 'Wait for the Little''s-law server to answer on 127.0.0.1:8080 before loading it, polling rather than sleeping a fixed time.'
+    accept:
+      - wait-for curl -sf http://127.0.0.1:8080/
+      - wait-for curl -sf http://127.0.0.1:8080
+    pattern: '^wait-for curl -(sf|fs) http://127\.0\.0\.1:8080/?$'
+    explain: 'wait-for polls the command until it succeeds or times out, so you never race the server''s startup the way a fixed sleep would.'
+
+  - id: e-cmd-drive
+    kind: command
+    question: 'Drive the server with a closed loop of eight clients for ten seconds using the driver script.'
+    accept:
+      - python3 drive.py 8 10
+    pattern: '^python3 drive\.py 8 10$'
+    explain: 'The driver starts C looping clients for T seconds; with eight clients always in flight, L = 8 and the law predicts the product lands on eight.'
+
+  - id: e-cmd-stop-server
+    kind: command
+    question: 'Stop the Little''s-law server process when the run is done.'
+    accept:
+      - pkill -f server.py
+    pattern: '^pkill -f server\.py$'
+    explain: 'pkill -f matches the full command line, so it kills the backgrounded python3 server.py without needing its pid.'
+
+  - id: e-cmd-count-records
+    kind: command
+    question: 'Count the number of records (lines) in the generated users.jsonl, where each record is one JSON object per line.'
+    accept:
+      - wc -l users.jsonl
+      - wc -l < users.jsonl
+    pattern: '^wc -l (< )?users\.jsonl$'
+    explain: 'One JSON object per line means the line count is the record count; the generator wrote a hundred thousand of them.'
+
+  - id: e-cmd-byte-size
+    kind: command
+    question: 'Print just the actual byte count of users.jsonl, to compare against the by-feel estimate.'
+    accept:
+      - wc -c < users.jsonl
+    pattern: '^wc -c < users\.jsonl$'
+    explain: 'Redirecting the file into wc with < gives a bare byte count with no filename, which is the measured size the estimate is weighed against.'
+
+  - id: e-cmd-wait-latency
+    kind: command
+    question: 'Wait for the round-trip server to answer its single-row endpoint on 127.0.0.1:8097 before fetching.'
+    accept:
+      - wait-for curl -sf http://127.0.0.1:8097/one
+    pattern: '^wait-for curl -(sf|fs) http://127\.0\.0\.1:8097/one$'
+    explain: 'The server serves one row at /one and five hundred at /batch; wait-for confirms it is listening before the fetcher loads the socket.'
+
+  - id: e-cmd-fetch
+    kind: command
+    question: 'Run the fetcher that times five hundred single-row round trips and then one batch round trip.'
+    accept:
+      - python3 fetch.py
+    pattern: '^python3 fetch\.py$'
+    explain: 'fetch.py prints seq_ms and batch_ms on one line; both move the same 500 rows, so the gap between them is the 499 extra round trips.'
+
+  - id: e-cmd-assert-little
+    kind: command
+    question: 'Assert that a little event was recorded for eight clients in the evidence file.'
+    accept:
+      - assert-evidence little --where c=8
+    pattern: '^assert-evidence little --where c=8$'
+    explain: 'assert-evidence reads /tmp/evidence.jsonl and passes when a matching line exists, which is how the check reads back a captured measurement instead of racing the live run.'
+
+  - id: e-cmd-assert-roundtrips
+    kind: command
+    question: 'Assert that the captured round-trip evidence shows batching won.'
+    accept:
+      - assert-evidence roundtrips --where batching_wins=yes
+    pattern: '^assert-evidence roundtrips --where batching_wins=yes$'
+    explain: 'The verdict was captured with cap once the timings were in; asserting on it checks the invariant rather than re-timing a race.'
+
+  - id: e-cmd-cap-roundtrips
+    kind: command
+    question: 'Record one line of evidence for the event roundtrips showing the sequential run took 144.6 ms, the batch 0.3 ms, and that batching won.'
+    accept:
+      - cap roundtrips seq_ms=144.6 batch_ms=0.3 batching_wins=yes
+    pattern: '^cap roundtrips seq_ms=144\.6 batch_ms=0\.3 batching_wins=yes$'
+    explain: 'cap appends one JSON object per call to the evidence file, writing numbers unquoted and everything else quoted, which is the capture contract the checks read back.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's own labs on the node -- a threaded server driven by a closed
+    loop, a chatty-versus-batched fetch, and a generated dataset weighed against an estimate -- and
+    captures the transient numbers with cap so the checks assert an invariant instead of a racing read.
+  tasks:
+    - id: p-littles-law
+      title: "Watch lambda times W land on the client count"
+      goal: |
+        The setup has written `server.py` (a threaded HTTP server on `127.0.0.1:8080` whose every
+        request takes a fixed 50 ms delay) and `drive.py` next to it in
+        `/home/learner/lab/exam-littles`, and started the server in the background.
+
+        Drive the server with a closed loop of EIGHT clients for ten seconds, measure the throughput
+        `lambda` and the mean response time `W`, and record one line of evidence for the event `little`
+        carrying `c`, `lambda`, `w`, `product` (which is `lambda * W`) and a verdict `holds` that is
+        `yes` when `product` is within fifteen percent of the client count and `no` otherwise.
+
+        Because the loop is closed with eight clients, eight requests are always in flight, so L = 8 and
+        the law predicts `product` lands on 8 on any machine. Your job is to measure it and prove the
+        law held, not to hit a particular throughput.
+      folder: /home/learner/lab/exam-littles
+      hints:
+        - "Use `wait-for curl -sf http://127.0.0.1:8080/` before you load the server, so you are not racing its startup."
+        - "`python3 drive.py 8 10` prints `c lambda w product` on one line; read the fields with cut."
+        - "Compute the verdict with awk: holds is yes when abs(product - c)/c <= 0.15. Then `cap little c=... lambda=... w=... product=... holds=...`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-littles
+        cd /home/learner/lab/exam-littles
+        cat > server.py <<'PY'
+        import http.server, socketserver, time, os
+        DELAY = float(os.environ.get("DELAY", "0.05"))
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                time.sleep(DELAY)
+                self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
+            def log_message(self, *a):
+                pass
+        class Srv(socketserver.ThreadingTCPServer):
+            allow_reuse_address = True
+            daemon_threads = True
+        Srv(("127.0.0.1", 8080), H).serve_forever()
+        PY
+        cat > drive.py <<'PY'
+        import sys, time, threading, urllib.request
+        C = int(sys.argv[1]); T = float(sys.argv[2])
+        end = time.time() + T
+        count = 0; total = 0.0; lock = threading.Lock()
+        def worker():
+            global count, total
+            while time.time() < end:
+                t0 = time.time()
+                urllib.request.urlopen("http://127.0.0.1:8080/").read()
+                dt = time.time() - t0
+                with lock:
+                    count += 1; total += dt
+        ts = [threading.Thread(target=worker) for _ in range(C)]
+        for t in ts: t.start()
+        for t in ts: t.join()
+        lam = count / T
+        w = total / count
+        print(f"{C} {lam:.2f} {w:.4f} {lam*w:.3f}")
+        PY
+        fuser -k 8080/tcp 2>/dev/null || true
+        DELAY=0.05 python3 server.py >/dev/null 2>&1 &
+      checks:
+        - name: "a little event was recorded for eight clients"
+          run: assert-evidence little --where c=8 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "exactly one closed-loop run was captured"
+          run: assert-evidence little --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the law held: product landed within fifteen percent of the client count"
+          run: assert-evidence little --where holds=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-littles
+        wait-for curl -sf http://127.0.0.1:8080/
+        python3 drive.py 8 10 > run.out
+        C=$(cut -d' ' -f1 run.out); LAM=$(cut -d' ' -f2 run.out); W=$(cut -d' ' -f3 run.out); PROD=$(cut -d' ' -f4 run.out)
+        HOLDS=$(awk -v p="$PROD" -v c="$C" 'BEGIN{d=p-c; if(d<0)d=-d; print (d/c<=0.15)?"yes":"no"}')
+        cap little c="$C" lambda="$LAM" w="$W" product="$PROD" holds="$HOLDS"
+
+    - id: p-count-round-trips
+      title: "One request beats five hundred"
+      goal: |
+        The setup has written `rows.py` (a server on `127.0.0.1:8097` that serves one row at `/one` and
+        five hundred rows at `/batch`) and `fetch.py` next to it in `/home/learner/lab/exam-latency`,
+        and started the server in the background.
+
+        Fetch the five hundred rows both ways -- five hundred single-row round trips, then one batch
+        round trip -- time each in milliseconds, and record one line of evidence for the event
+        `roundtrips` carrying `seq_ms`, `batch_ms`, and a verdict `batching_wins` that is `yes` when the
+        sequential time is at least ten times the batch time.
+
+        Both ways move the same five hundred rows; the only difference is 499 extra round trips, so the
+        batch must win by a wide margin on any machine. Prove it won.
+      folder: /home/learner/lab/exam-latency
+      hints:
+        - "Use `wait-for curl -sf http://127.0.0.1:8097/one` before fetching, so you are not racing startup."
+        - "`python3 fetch.py` prints `seq_ms batch_ms` on one line; read the fields with cut."
+        - "Verdict with awk: batching_wins is yes when seq_ms >= 10 * batch_ms. Then `cap roundtrips seq_ms=... batch_ms=... batching_wins=...`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-latency
+        cd /home/learner/lab/exam-latency
+        cat > rows.py <<'PY'
+        import http.server, socketserver
+        ROW = b'{"id":0,"name":"row"}\n'
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path.startswith("/batch"):
+                    body = ROW * 500
+                else:
+                    body = ROW
+                self.send_response(200); self.end_headers(); self.wfile.write(body)
+            def log_message(self, *a):
+                pass
+        class Srv(socketserver.ThreadingTCPServer):
+            allow_reuse_address = True
+            daemon_threads = True
+        Srv(("127.0.0.1", 8097), H).serve_forever()
+        PY
+        cat > fetch.py <<'PY'
+        import time, urllib.request
+        def ms(f):
+            t0 = time.time(); f(); return (time.time() - t0) * 1000.0
+        def seq():
+            for _ in range(500):
+                urllib.request.urlopen("http://127.0.0.1:8097/one").read()
+        def batch():
+            urllib.request.urlopen("http://127.0.0.1:8097/batch").read()
+        s = ms(seq); b = ms(batch)
+        print(f"{s:.1f} {b:.1f}")
+        PY
+        fuser -k 8097/tcp 2>/dev/null || true
+        python3 rows.py >/dev/null 2>&1 &
+      checks:
+        - name: "the captured round-trip evidence shows batching won"
+          run: assert-evidence roundtrips --where batching_wins=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "exactly one round-trip comparison was captured"
+          run: assert-evidence roundtrips --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-latency
+        wait-for curl -sf http://127.0.0.1:8097/one
+        python3 fetch.py > run.out
+        SEQ=$(cut -d' ' -f1 run.out); BAT=$(cut -d' ' -f2 run.out)
+        WINS=$(awk -v s="$SEQ" -v b="$BAT" 'BEGIN{print (s >= 10*b)?"yes":"no"}')
+        cap roundtrips seq_ms="$SEQ" batch_ms="$BAT" batching_wins="$WINS"
+
+    - id: p-weigh-the-estimate
+      title: "Estimate a dataset, generate it, and weigh it"
+      goal: |
+        Work in `/home/learner/lab/exam-estimate`, which the setup has created empty.
+
+        Generate a hundred thousand user records as one JSON object per line in `users.jsonl`, each with
+        an `id`, a `name`, an `email` and a `created` timestamp. Estimate the file size from a by-feel
+        rule of thumb of 256 bytes per record, measure the actual size, and record one line of evidence
+        for the event `estimate` carrying `n`, `per_bytes`, `est_bytes`, `actual_bytes`, and a verdict
+        `within_order` that is `yes` when the estimate and the measurement are within a factor of ten of
+        each other.
+
+        The point is the discipline, not the digits: a loose guess that lands in the right order of
+        magnitude is a good estimate. Prove yours did.
+      folder: /home/learner/lab/exam-estimate
+      hints:
+        - "Generate the records with a short python3 heredoc that prints json.dumps(...) in a loop, redirected into users.jsonl."
+        - "`wc -c < users.jsonl` gives the actual byte count; EST is 100000 * 256."
+        - "Verdict with awk: within_order is yes when max(est,act)/min(est,act) <= 10. Then `cap estimate n=... per_bytes=256 est_bytes=... actual_bytes=... within_order=...`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-estimate
+        cd /home/learner/lab/exam-estimate
+        rm -f users.jsonl run.out
+      checks:
+        - name: "the dataset has a hundred thousand records"
+          run: cd /home/learner/lab/exam-estimate && wc -l < users.jsonl
+          expect: "100000"
+        - name: "the by-feel estimate landed within an order of magnitude"
+          run: assert-evidence estimate --where within_order=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "exactly one estimate was captured"
+          run: assert-evidence estimate --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-estimate
+        python3 - <<'PY' > users.jsonl
+        import json
+        for i in range(100000):
+            print(json.dumps({
+                "id": i,
+                "name": f"user{i}",
+                "email": f"user{i}@example.com",
+                "created": "2026-11-12T00:00:00Z",
+            }))
+        PY
+        N=100000; PER=256
+        EST=$((N * PER))
+        ACT=$(wc -c < users.jsonl)
+        OK=$(awk -v e="$EST" -v a="$ACT" 'BEGIN{hi=(e>a)?e:a; lo=(e>a)?a:e; print (hi/lo<=10)?"yes":"no"}')
+        cap estimate kind=storage n="$N" per_bytes="$PER" est_bytes="$EST" actual_bytes="$ACT" within_order="$OK"

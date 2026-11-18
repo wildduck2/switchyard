@@ -1,0 +1,486 @@
+id: problem-solving-exam
+title: "[[problem-solving]] exam: Problem solving"
+intro: |
+  The theory part draws 15 questions from a pool of 25, many of them asking what a short program prints, so keep a pencil and paper for examples and state tables. The practical part asks you to price cinema tickets from a statement with gaps, break a sensor report into pieces, and shrink and fix a scoreboard bug.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-predict-split
+    question: "`split_bill` gives everyone `total / people` pence, and the first `total % people` people one penny more, in a `Some`. What does `println!(\"{:?}\", split_bill(7, 3));` print?"
+    options:
+      - text: "`Some([3, 2, 2])`"
+        correct: true
+      - "`Some([2, 2, 2])`"
+      - "`Some([2, 2, 3])`"
+      - "`None`"
+    explain: "7 / 3 is 2 with 1 left over, so the first person pays 3. The shares add up to 7."
+
+  - id: e-predict-under
+    question: "The rule is \"under 16 is a child\". What does `for age in [15, 16] { print!(\"{} \", if age < 16 { \"child\" } else { \"adult\" }); }` print?"
+    options:
+      - text: "`child adult`"
+        correct: true
+      - "`child child`"
+      - "`adult adult`"
+      - "`adult child`"
+    explain: "\"Under 16\" leaves 16 out: `age < 16` is false for 16."
+
+  - id: e-words-at-least
+    question: "A shop says \"orders of at least 10 items ship free\". Which condition says that?"
+    options:
+      - text: "`items >= 10`"
+        correct: true
+      - "`items > 10`"
+      - "`items <= 10`"
+      - "`items < 10`"
+    explain: "\"At least 10\" includes 10 itself."
+
+  - id: e-output-type
+    question: "\"Find the first booking for a given name; there may be none.\" What should the function return?"
+    options:
+      - text: "An `Option`: `Some` with the booking, or `None` when there is none"
+        correct: true
+      - "A booking, or an empty booking with no name when there is none"
+      - "A `bool`"
+      - "A `Vec` of every booking"
+    explain: "\"There may be none\" is a gap the type can decide, so no caller can forget it."
+
+  - id: e-predict-round-up
+    question: "What does `for seats in [99, 100, 101] { let mut coaches = seats / 50; if seats % 50 > 0 { coaches += 1; } print!(\"{coaches} \"); }` print?"
+    options:
+      - text: "`2 2 3`"
+        correct: true
+      - "`1 2 2`"
+      - "`2 3 3`"
+      - "`1 1 2`"
+    explain: "99 is 1 with 49 left, so 2. 100 is exactly 2. 101 is 2 with 1 left, so 3."
+
+  - id: e-edges
+    question: "A museum is \"free for children under 5\". Which three ages make the best examples for finding a mistake at the edge?"
+    options:
+      - text: "4, 5 and 6"
+        correct: true
+      - "1, 10 and 40"
+      - "0, 1 and 2"
+      - "5, 10 and 15"
+    explain: "The rule changes at 5. Try 5 itself and one either side, where a `<` written as `<=` would show."
+
+  - id: e-copied-examples
+    question: "Your expected answers came from running the function and copying what it printed. What do those examples check?"
+    options:
+      - text: "Only that the function still gives the answers it gave then, right or wrong"
+        correct: true
+      - "That the function is right for those inputs"
+      - "That the program builds"
+      - "That the awkward cases are handled"
+    explain: "An example checks something only when its answer was worked out without the code."
+
+  - id: e-predict-postage
+    question: "`fn postage(grams: u32) -> u32 { 450 + (grams - 2000) / 1000 * 120 }`. What does `println!(\"{} {}\", postage(2001), postage(3000));` print?"
+    options:
+      - text: "`450 570`"
+        correct: true
+      - "`570 570`"
+      - "`570 690`"
+      - "It panics"
+    explain: "Integer division drops the remainder: 1 / 1000 is 0, and 1000 / 1000 is 1. If the price list says \"or part of a kilogram\", 2001 g is wrong."
+
+  - id: e-vague-step
+    question: "Which plan step is too vague to follow by hand?"
+    options:
+      - text: "\"Deal with the bad readings.\""
+        correct: true
+      - "\"For each reading, in order, if it is below -50, skip it.\""
+      - "\"Start with the total at 0.\""
+      - "\"The answer is the total divided by the count.\""
+    explain: "\"Deal with\" and \"bad\" do not say which readings or what to do. A step says how."
+
+  - id: e-predict-lowest
+    question: "`lowest_balance` starts the balance and the lowest at `opening`, adds each change in order, and keeps the lowest balance seen. What does `println!(\"{}\", lowest_balance(20, &[-5, 10, -30]));` print?"
+    options:
+      - text: "`-5`"
+        correct: true
+      - "`-25`"
+      - "`15`"
+      - "`20`"
+    explain: "The balance goes 20, 15, 25, -5, and the lowest of those is -5."
+
+  - id: e-predict-run-at-end
+    question: "This `longest_dry_run` only checks the current run when a wet day ends it: `if *mm == 0 { current += 1; } else { if current > longest { longest = current; } current = 0; }`, then `longest`. What does it return for `&[0, 1, 0, 0, 0]`?"
+    options:
+      - text: "`1`"
+        correct: true
+      - "`3`"
+      - "`0`"
+      - "`4`"
+    explain: "The run of 1 is ended by the wet day and counted. The run of 3 at the end is never ended, so never counted."
+
+  - id: e-plan-to-rust
+    question: "A plan says \"the first booking that matches is the answer: stop looking\". What does that step become in Rust?"
+    options:
+      - text: "A `return` inside the loop, when the booking matches"
+        correct: true
+      - "A `let` before the loop"
+      - "An `else` after the loop"
+      - "A second loop"
+    explain: "`return` ends the function at once, with the answer, and the code after the loop runs only when nothing matched."
+
+  - id: e-split-again
+    question: "Which piece of a problem tree should be split again?"
+    options:
+      - text: "\"Check the password and send the welcome email\""
+        correct: true
+      - "\"Whether a password has a digit\""
+      - "\"The average of a list of marks\""
+      - "\"Pence as pounds\""
+    explain: "A piece whose name needs \"and\" is two pieces."
+
+  - id: e-predict-stub
+    question: "`fn tip(total: u32) -> u32 { todo!(\"the tip on {total}\") }`, and `main` is `println!(\"Total: 4000\");` then `println!(\"Tip: {}\", tip(4000));`. What happens on `cargo run`?"
+    options:
+      - text: "It prints `Total: 4000`, then panics with `not yet implemented: the tip on 4000`"
+        correct: true
+      - "It does not build, because `tip` has no body"
+      - "It prints `Total: 4000` and `Tip: 0`"
+      - "It prints `Total: 4000` and `Tip: `, then panics"
+    explain: "A `todo!` builds and stops the program when it runs. `Tip:` is never printed, because the call happens before the line is printed."
+
+  - id: e-predict-pounds
+    question: "`fn pounds(pence: u32) -> String { format!(\"£{}.{:02}\", pence / 100, pence % 100) }`. What does `println!(\"{} {}\", pounds(1405), pounds(5));` print?"
+    options:
+      - text: "`£14.05 £0.05`"
+        correct: true
+      - "`£14.5 £0.5`"
+      - "`£1405 £5`"
+      - "`£14.05 £.05`"
+    explain: "`{:02}` pads the pence to two places with a zero, and 5 / 100 is 0 pounds."
+
+  - id: e-leaves-first
+    question: "Why are the leaves of a problem tree filled in and checked first?"
+    options:
+      - text: "They need no other piece, so each can be checked alone before anything is built on it"
+        correct: true
+      - "The compiler needs them to be at the top of the file"
+      - "The pieces above them never need checking"
+      - "They are always the hardest pieces"
+    explain: "A bug in a leaf shows up everywhere it is used; find it while the leaf is on its own."
+
+  - id: e-recipe-order
+    question: "In the design recipe, which comes first?"
+    options:
+      - text: "The data definitions"
+        correct: true
+      - "The examples"
+      - "The template"
+      - "The body"
+    explain: "Data, then signature with purpose and stub, then examples, template, body and testing."
+
+  - id: e-template-list
+    question: "A function's input is a slice of readings. What does its template start with?"
+    options:
+      - text: "A `for` loop over the slice, usually with a running value before it"
+        correct: true
+      - "A `match` with one arm per reading"
+      - "An `if` for the first reading and an `else` for the rest"
+      - "A `while true` loop"
+    explain: "The shape of the input gives the template, and a list is gone through item by item."
+
+  - id: e-purpose
+    question: "Which is a purpose statement for `fn seats_left(capacity: u32, booked: &[u32]) -> u32`?"
+    options:
+      - text: "\"How many of the `capacity` seats are still free after the bookings in `booked`, each a number of seats.\""
+        correct: true
+      - "\"Loops over booked, subtracts each from capacity and returns it.\""
+      - "\"Seats left.\""
+      - "\"Written in November.\""
+    explain: "It names the inputs and says what the result means, without saying how."
+
+  - id: e-predict-else-if
+    question: "Drinks are 250, 300 or 350 by size, plus 60 for a shot and 40 for oat milk, but `price` adds the extras with `if drink.extra_shot { pence += 60; } else if drink.oat_milk { pence += 40; }`. What is the price of a medium with both a shot and oat milk, and of a large with oat milk only?"
+    options:
+      - text: "`360` and `390`"
+        correct: true
+      - "`400` and `390`"
+      - "`360` and `350`"
+      - "`400` and `350`"
+    explain: "With `else if`, the oat milk is skipped whenever there is a shot: 300 + 60. Without a shot, it is added: 350 + 40."
+
+  - id: e-predict-warmest
+    question: "`warmest` starts at `let mut warmest = 0;` and keeps any reading bigger than it. What does `warmest(&[-4, -4])` return?"
+    options:
+      - text: "`0`"
+        correct: true
+      - "`-4`"
+      - "`-8`"
+      - "It panics"
+    explain: "No negative reading is bigger than 0, so 0 stays: a reading that was never taken. Start from `readings[0]` instead."
+
+  - id: e-shrink
+    question: "A function is wrong for a list of 100 numbers. You cut it to the first 50 and it is still wrong. What next?"
+    options:
+      - text: "Cut those 50 again, and keep cutting while it still goes wrong"
+        correct: true
+      - "Go back to the 100 and read them one by one"
+      - "Try the last 50 instead, since the bug must be there"
+      - "Stop: 50 is small enough"
+    explain: "Shrink until the smallest failing example is left; with one or two numbers, the cause is usually plain."
+
+  - id: e-read-the-help
+    question: "Error E0596 says \"cannot borrow `letters` as mutable\" and points at `letters.push(c);` on line 6. Its help shows `let mut letters = Vec::new();` on line 4 with `+++` under `mut`. What is the fix?"
+    options:
+      - text: "Add `mut` to the `let` on line 4"
+        correct: true
+      - "Delete the `push` on line 6"
+      - "Add `mut` to line 6: `mut letters.push(c);`"
+      - "Add `&` before `letters` on line 6"
+    explain: "The error is noticed where the list is changed, but the fix is where it is made. The help is the part that says so."
+
+  - id: e-predict-palindrome
+    question: "`is_palindrome` keeps only a phrase's letters and digits, in lowercase, and compares them from both ends. What does `println!(\"{} {}\", is_palindrome(\"Step on no pets\"), is_palindrome(\"Step on two pets\"));` print?"
+    options:
+      - text: "`true false`"
+        correct: true
+      - "`true true`"
+      - "`false false`"
+      - "`false true`"
+    explain: "\"steponnopets\" reads the same both ways. \"stepontwopets\" backwards is \"stepowtnopets\"."
+
+  - id: e-explain
+    kind: command
+    question: Type the command that prints the compiler's explanation of error code E0596.
+    accept: [rustc --explain E0596]
+    placeholder: rustc …
+
+practical:
+  intro: Each task's **Prepare the sandbox for this task** button makes its library package under `~/lab/problem-solving/exam`. The checks call your functions with hidden tests, as the lessons' checks did, so keep the names and types the goals give.
+  tasks:
+    - id: p-cinema
+      title: The cinema's price board
+      goal: |
+        `~/lab/problem-solving/exam/cinema` has a cinema's price board in a comment and two stubs. Read the board's words carefully: who is a child, and who is "over 65"? The cinema answered the two gaps about Tuesdays: on a Tuesday, children pay half of the Tuesday price, and over-65s pay the Tuesday price like everyone else. Write `ticket_price(age, tuesday)` and `group_price(ages, tuesday)`, in pence.
+      hints:
+        - "\"Under 12\" is `age < 12`, and \"over 65\" is `age > 65`: a 65-year-old pays the adult price."
+        - "Check `tuesday` first: on a Tuesday the answer is 250 for a child and 500 for everyone else."
+        - "`group_price` is a running total of `ticket_price` for each age."
+      folder: /home/learner/lab/problem-solving/exam/cinema
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Prices on other days, at every edge of the board
+          run: |
+            sy-test /home/learner/lab/problem-solving/exam/cinema <<'RS'
+            use cinema::ticket_price;
+            #[test]
+            fn other_days() { assert_eq!(ticket_price(0, false), 450); assert_eq!(ticket_price(11, false), 450); assert_eq!(ticket_price(12, false), 900); assert_eq!(ticket_price(40, false), 900); assert_eq!(ticket_price(65, false), 900); assert_eq!(ticket_price(66, false), 600); assert_eq!(ticket_price(90, false), 600); }
+            RS
+          expect: ok
+        - name: Prices on a Tuesday
+          run: |
+            sy-test /home/learner/lab/problem-solving/exam/cinema <<'RS'
+            use cinema::ticket_price;
+            #[test]
+            fn tuesday() { assert_eq!(ticket_price(8, true), 250); assert_eq!(ticket_price(11, true), 250); assert_eq!(ticket_price(12, true), 500); assert_eq!(ticket_price(30, true), 500); assert_eq!(ticket_price(70, true), 500); }
+            RS
+          expect: ok
+        - name: A group pays for each of its tickets, and no group pays nothing
+          run: |
+            sy-test /home/learner/lab/problem-solving/exam/cinema <<'RS'
+            use cinema::group_price;
+            #[test]
+            fn groups() { assert_eq!(group_price(&[], false), 0); assert_eq!(group_price(&[40, 38, 10, 7], false), 2700); assert_eq!(group_price(&[40, 38, 10, 7], true), 1500); assert_eq!(group_price(&[66, 65, 11, 12], false), 2850); }
+            RS
+          expect: ok
+      solution: |
+        cd /home/learner/lab/problem-solving/exam/cinema
+        cat > src/lib.rs <<'RS'
+        // The cinema's price board: "Adults £9.00. Children under 12 £4.50. Over-65s
+        // £6.00. Tuesdays: every ticket £5.00, and children still pay half."
+
+        // The price in pence of one ticket for someone aged `age`, on a Tuesday or not.
+        // On a Tuesday children pay half of the Tuesday price, and everyone else,
+        // over-65s too, pays the Tuesday price.
+        pub fn ticket_price(age: u32, tuesday: bool) -> u32 {
+            if tuesday {
+                if age < 12 { 250 } else { 500 }
+            } else if age < 12 {
+                450
+            } else if age > 65 {
+                600
+            } else {
+                900
+            }
+        }
+
+        // The price in pence of tickets for everyone in a group, one age each.
+        pub fn group_price(ages: &[u32], tuesday: bool) -> u32 {
+            let mut total = 0;
+            for age in ages {
+                total += ticket_price(*age, tuesday);
+            }
+            total
+        }
+        RS
+        cargo build
+
+    - id: p-sensor-log
+      title: Break the sensor report down
+      goal: |
+        `~/lab/problem-solving/exam/sensor_log` has a greenhouse sensor's report to write, described in a comment, with only a stub for `report`. Break it into pieces first, each a `pub fn`, so that the checks can call them on their own:
+
+        - `good_readings(line: &str) -> Vec<i32>`: the readings that are whole numbers, in order, with the spaces around them removed;
+        - `average(readings: &[i32]) -> Option<i32>`: their average, as integer division gives it, or `None` for no readings;
+        - `report(line: &str) -> String`: the report the comment describes, built from the two pieces.
+      hints:
+        - "`line.split(',')` gives each field, empty ones too. `field.trim().parse::<i32>()` is `Ok` for a good reading and `Err` for the rest, as in [[text]]."
+        - "In `average`, check for no readings first, then add them up and divide by `readings.len() as i32`."
+        - "In `report`, `match` on the average: `Some` gives the line with the count, where 1 is `reading` and anything else `readings`, and `None` gives `no good readings`."
+      folder: /home/learner/lab/problem-solving/exam/sensor_log
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: good_readings keeps the whole numbers, in order
+          run: |
+            sy-test /home/learner/lab/problem-solving/exam/sensor_log <<'RS'
+            use sensor_log::good_readings;
+            #[test]
+            fn good() { assert_eq!(good_readings("12,13,,15,err,14"), vec![12, 13, 15, 14]); assert_eq!(good_readings(" 7 , -2,8 "), vec![7, -2, 8]); assert_eq!(good_readings("12.5,3"), vec![3]); }
+            #[test]
+            fn none() { assert_eq!(good_readings(""), Vec::<i32>::new()); assert_eq!(good_readings("err,,x"), Vec::<i32>::new()); }
+            RS
+          expect: ok
+        - name: average divides the total by the count, and no readings is None
+          run: |
+            sy-test /home/learner/lab/problem-solving/exam/sensor_log <<'RS'
+            use sensor_log::average;
+            #[test]
+            fn averages() { assert_eq!(average(&[12, 13, 15, 14]), Some(13)); assert_eq!(average(&[5]), Some(5)); assert_eq!(average(&[]), None); }
+            RS
+          expect: ok
+        - name: report gives the average and the count, or says there is nothing
+          run: |
+            sy-test /home/learner/lab/problem-solving/exam/sensor_log <<'RS'
+            use sensor_log::report;
+            #[test]
+            fn reports() { assert_eq!(report("12,13,,15,err,14"), "average 13 from 4 readings"); assert_eq!(report("15"), "average 15 from 1 reading"); assert_eq!(report(",,err"), "no good readings"); assert_eq!(report(""), "no good readings"); }
+            RS
+          expect: ok
+      solution: |
+        cd /home/learner/lab/problem-solving/exam/sensor_log
+        cat > src/lib.rs <<'RS'
+        // A greenhouse sensor sends its hourly temperatures as one line of text, with
+        // a comma between readings: "12,13,,15,err,14". A reading that is missing or
+        // is not a whole number is skipped, and spaces around a reading are fine.
+        // The report gives the average of the good readings in whole degrees, as
+        // integer division gives it, and how many there were: "average 13 from 4
+        // readings", "average 15 from 1 reading", or "no good readings".
+
+        // The readings in `line` that are whole numbers, in order.
+        pub fn good_readings(line: &str) -> Vec<i32> {
+            let mut readings = Vec::new();
+            for field in line.split(',') {
+                match field.trim().parse::<i32>() {
+                    Ok(reading) => readings.push(reading),
+                    Err(_) => {}
+                }
+            }
+            readings
+        }
+
+        // The average of `readings`, as integer division gives it; None for none.
+        pub fn average(readings: &[i32]) -> Option<i32> {
+            if readings.is_empty() {
+                return None;
+            }
+            let mut total = 0;
+            for reading in readings {
+                total += *reading;
+            }
+            Some(total / readings.len() as i32)
+        }
+
+        // The report for one line from the sensor.
+        pub fn report(line: &str) -> String {
+            let readings = good_readings(line);
+            match average(&readings) {
+                Some(avg) => {
+                    let word = if readings.len() == 1 { "reading" } else { "readings" };
+                    format!("average {avg} from {} {word}", readings.len())
+                }
+                None => String::from("no good readings"),
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-scoreboard
+      title: Shrink the scoreboard bug
+      goal: |
+        `~/lab/problem-solving/exam/scoreboard` has a `second_highest` that says the runner-up of the quiz night in its comment scored 12, when they scored 25. Shrink that list to the smallest examples that still go wrong, work out from them what the function gets wrong (there is more than one thing), and fix it so that it follows its comment for every list of scores, including scores of 0.
+      hints:
+        - "`[30, 25]` gives `None`: a score below the highest that comes after it is never kept. And `[0, 4]` gives `None` too, because the code uses 0 to mean \"no score\"."
+        - "Solve a simpler problem first: find the highest score with one loop. Then, with a second loop, the second highest is the biggest score that is below the highest."
+        - "Keep the second highest as an `Option<u32>`, starting at `None`, so that a real score of 0 and \"no score yet\" are different values."
+      folder: /home/learner/lab/problem-solving/exam/scoreboard
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The quiz night's runner-up scored 25
+          run: |
+            sy-test /home/learner/lab/problem-solving/exam/scoreboard <<'RS'
+            use scoreboard::second_highest;
+            #[test]
+            fn quiz_night() { assert_eq!(second_highest(&[12, 30, 25, 30, 8, 19]), Some(25)); }
+            RS
+          expect: ok
+        - name: Small lists, in any order, with equal scores counted once
+          run: |
+            sy-test /home/learner/lab/problem-solving/exam/scoreboard <<'RS'
+            use scoreboard::second_highest;
+            #[test]
+            fn small() { assert_eq!(second_highest(&[30, 25]), Some(25)); assert_eq!(second_highest(&[3, 9, 5]), Some(5)); assert_eq!(second_highest(&[7, 7, 5]), Some(5)); assert_eq!(second_highest(&[4, 4]), None); assert_eq!(second_highest(&[9]), None); assert_eq!(second_highest(&[]), None); }
+            RS
+          expect: ok
+        - name: A score of 0 is a real score
+          run: |
+            sy-test /home/learner/lab/problem-solving/exam/scoreboard <<'RS'
+            use scoreboard::second_highest;
+            #[test]
+            fn zero() { assert_eq!(second_highest(&[0, 4]), Some(0)); assert_eq!(second_highest(&[4, 0]), Some(0)); assert_eq!(second_highest(&[0, 0]), None); }
+            RS
+          expect: ok
+      solution: |
+        cd /home/learner/lab/problem-solving/exam/scoreboard
+        cat > src/lib.rs <<'RS'
+        // The second-highest score in `scores`: the highest score below the top one.
+        // Equal scores count once, so [7, 7, 5] has 5 as its second highest. None
+        // when there are fewer than two different scores.
+        pub fn second_highest(scores: &[u32]) -> Option<u32> {
+            if scores.is_empty() {
+                return None;
+            }
+            let mut highest = scores[0];
+            for score in scores {
+                if *score > highest {
+                    highest = *score;
+                }
+            }
+            // the biggest score below the highest; None until one is found
+            let mut second: Option<u32> = None;
+            for score in scores {
+                if *score < highest {
+                    match second {
+                        None => second = Some(*score),
+                        Some(best) => {
+                            if *score > best {
+                                second = Some(*score);
+                            }
+                        }
+                    }
+                }
+            }
+            second
+        }
+        RS
+        cargo build

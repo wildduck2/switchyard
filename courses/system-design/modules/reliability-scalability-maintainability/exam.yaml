@@ -1,0 +1,517 @@
+id: reliability-scalability-maintainability-exam
+title: "[[reliability-scalability-maintainability]] exam: Reliability, scalability, maintainability"
+intro: |
+  This module's lessons treat the three properties DDIA opens with as things you measure rather than
+  slogans: a replicated service tolerating a killed backend, response time climbing as concurrency
+  rises well before throughput saturates, and a service whose readiness and logs an operator can read
+  from outside. The practical part rebuilds those three measurements on the same containers.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-fault-vs-failure
+    question: 'One backend behind a retrying load balancer crashes, the other keeps answering, and no user notices. In this module''s vocabulary, what happened?'
+    options:
+      - text: 'A fault occurred and was tolerated; there was no failure'
+        correct: true
+      - 'A failure occurred but it was recovered automatically'
+      - 'Neither a fault nor a failure, because the users were unaffected'
+      - 'A fault and a failure, since one backend stopped working'
+    explain: 'A fault is one component off-spec -- the crashed backend. A failure is the whole system no longer doing its job, which did not happen because the other backend carried the load. Reliability is exactly faults that do not become failures; the users being unaffected is the definition of tolerance.'
+
+  - id: e-degraded-win
+    question: 'A service designed for two backends is running on one, slower than usual. How should you read that state?'
+    options:
+      - text: 'As degraded, which is a win -- it is tolerating a fault exactly as designed; the line that matters is between degraded and failed'
+        correct: true
+      - 'As failed, because it is no longer running at full capacity'
+      - 'As healthy, because any running service is healthy by definition'
+      - 'As an undefined state that cannot be reasoned about'
+    explain: 'Running on one backend instead of two is tolerating a fault, not suffering a failure. "Degraded" is the system absorbing the fault; the measurement you care about is whether it crossed from degraded into failed, which this module teaches you to draw with evidence.'
+
+  - id: e-tolerate-not-prevent
+    question: 'Why is the goal a fault-tolerant system rather than a fault-free one?'
+    options:
+      - text: 'The fault rate never reaches zero and the cost of chasing it there is unbounded, so you engineer a system that keeps meeting its spec in the presence of certain faults instead'
+        correct: true
+      - 'Fault-free systems are achievable but too slow to build'
+      - 'Preventing faults is illegal under most reliability standards'
+      - 'A fault-tolerant system has no faults, which is the same as fault-free'
+    explain: 'A disk with a 50-year MTBF in a fleet of ten thousand still dies every other day; you cannot out-engineer that, you engineer around it. The word "certain" is load-bearing: you write down which faults you intend to survive, and the rest are risks you have chosen to accept.'
+
+  - id: e-correlation
+    question: 'You run three identical replicas for reliability. Which fault does this redundancy defend against least?'
+    options:
+      - text: 'A software bug that crashes the process on a particular input'
+        correct: true
+      - 'A disk failing on one of the three machines'
+      - 'A power supply dying in one rack'
+      - 'A single machine losing network connectivity'
+    explain: 'Redundancy works by independence: two independent components fail together with probability that is the product of two small numbers. A software bug is not independent -- the same poison input reaches all three replicas and crashes all three at once -- so three copies buy nothing against it. Hardware faults are roughly independent, which is why extra machines help there.'
+
+  - id: e-human-faults
+    question: 'Studies put configuration changes by operators ahead of hardware and software as a cause of outages. How do you reduce that risk?'
+    options:
+      - text: 'Design so a single bad action cannot become a failure: staged rollouts, quick rollback, config validation, and a canary that catches the bad change on 1% of traffic -- not just "hire more careful operators"'
+        correct: true
+      - 'Require two operators to approve every command, which removes human error'
+      - 'Move all configuration into code so humans never touch it again'
+      - 'Accept the outages, since human faults cannot be mitigated at all'
+    explain: 'The error rate of careful humans under pressure at 3 a.m. is not zero, and human faults correlate -- the same operator pushes the same bad config to every region. You fix it the way you fix the others: staged rollouts, rollback, validation and a canary on a small slice before the change reaches everyone.'
+
+  - id: e-chaos
+    question: 'Why do teams that care about reliability deliberately kill processes and cut networks in a running system?'
+    options:
+      - text: 'A fault-tolerance mechanism that is never exercised cannot be trusted to work when a real fault hits -- the standby''s credentials expired, the DNS TTL is wrong, the pager alert goes nowhere'
+        correct: true
+      - 'Injecting faults makes the surviving components faster by shedding load'
+      - 'It is required to drive the fault rate of the system to zero'
+      - 'Real faults are so rare they must be simulated to meet uptime targets'
+    explain: 'Failover paths, standby credentials, alert routing and retry logic rot silently when unused. The only way to know a tolerance mechanism works is to trigger the fault it defends against and watch it hold -- cheaply on a Tuesday with an engineer watching, not expensively at 3 a.m.'
+
+  - id: e-invariant-served
+    question: 'You fire 40 requests while one backend is dead. Why assert "at least one during-phase request returned 200" rather than "at least 95% returned 200"?'
+    options:
+      - text: 'The invariant that defines tolerance is that the system kept serving; a success rate is a value that varies with timing -- the first request or two may catch nginx before it marks the backend down -- and would make the check flaky'
+        correct: true
+      - 'Ninety-five percent is too strict; the real target for a tolerated fault is always above 99%'
+      - 'curl cannot measure a percentage, only individual status codes'
+      - 'A percentage would pass even when the system had completely failed'
+    explain: '"The system was still serving during the fault" is the property that separates degraded from failed, and it holds regardless of exact timing. A fixed percentage depends on how fast nginx marked the dead backend down and how many requests caught it mid-failover, so it would fail intermittently without the system being any less reliable.'
+
+  - id: e-not-proven
+    question: 'The lab proved the service tolerates losing one backend. What did it deliberately NOT prove?'
+    options:
+      - text: 'That it tolerates losing both backends, a slow (rather than dead) backend, or a correlated fault -- a bug in the shared whoami image would take the second backend too'
+        correct: true
+      - 'That nginx can retry, which the lab left untested'
+      - 'That the backends return 200, which was never measured'
+      - 'Nothing; proving one tolerated fault proves the system tolerates all faults'
+    explain: 'Every fault-tolerance claim is scoped to a list. Losing both backends is a failure by design; a backend that accepts the connection and hangs is a nastier fault nginx waits on; and a correlated fault hits the shared image on both. Redundancy defends the independent fault and is blind to the correlated one.'
+
+  - id: e-two-blanks
+    question: 'A vendor says their database "scales to any workload." What is the most useful reply?'
+    options:
+      - text: 'Scaled along which axis, and under what load -- read rate, write rate, data size -- and with what response-time goal?'
+        correct: true
+      - 'How many CPUs does the largest supported machine have?'
+      - 'What is the highest requests-per-second number you have ever measured?'
+      - 'Is it horizontally or vertically scalable?'
+    explain: '"Scales to any workload" has the two blanks unfilled, so it is a slogan. A system can scale brilliantly on read rate and not at all on write rate. The useful reply forces the axis and the load into the open, turning an unfalsifiable boast into a claim you can test.'
+
+  - id: e-load-parameter-cache
+    question: 'For a read-through cache in front of a slow database, which single load parameter most changes the load the database sees?'
+    options:
+      - text: 'The cache hit rate'
+        correct: true
+      - 'The number of requests per second arriving at the cache'
+      - 'The total size of the cached dataset'
+      - 'The average size of a cached value'
+    explain: 'The database only sees the misses. At a 99% hit rate it sees 1% of traffic; at 90% it sees 10% -- the same incoming rate produces ten times the database load. The hit rate is the parameter that multiplies or divides the load reaching the backing store.'
+
+  - id: e-fanout-param
+    question: 'For Twitter''s home timeline, which load parameter actually sizes the system, hiding behind the obvious tweet and read rates?'
+    options:
+      - text: 'The fan-out -- how many followers a posted tweet must reach -- which decides between fan-out on read and fan-out on write'
+        correct: true
+      - 'The number of tweets posted per second, by itself'
+      - 'The average length of a tweet in characters'
+      - 'The number of timeline reads per second, by itself'
+    explain: 'Fan-out on write pushes a copy of each tweet into every follower''s timeline, so the write-side cost is set by the follower count. The obvious rates do not size the system; the fan-out does, which is why the architecture turns on it.'
+
+  - id: e-hybrid-timeline
+    question: 'Which is better for a social timeline, fan-out on read or fan-out on write?'
+    options:
+      - text: 'Neither alone: fan-out on write for ordinary users, fan-out on read for the few celebrities whose follower count makes the write side explode -- a hybrid, because the design is right for one region of the load space and wrong for another'
+        correct: true
+      - 'Fan-out on write always, because reads outnumber writes'
+      - 'Fan-out on read always, because writes are cheaper'
+      - 'Whichever uses less total storage'
+    explain: 'For a 200-follower user, 200 cheap writes buys every follower a free read. For a 30-million-follower celebrity, one tweet becomes 30 million writes -- a catastrophe. There is no "scalable timeline", only a design right for the body of the distribution and another for its tail.'
+
+  - id: e-rt-vs-tput
+    question: 'A batch pipeline processes 10 million records an hour, but any single record takes 40 minutes to come out. What do these two numbers describe?'
+    options:
+      - text: 'High throughput and high response time -- they are independent measurements, and a pipelined system can have both'
+        correct: true
+      - 'A contradiction; high throughput means low response time'
+      - 'Low throughput and low response time'
+      - 'The same quantity measured two ways'
+    explain: 'Throughput is completions per unit time; response time is how long one unit of work takes, including the time it waited in a queue. Neither implies the other, and conflating them -- especially assuming good throughput means good latency -- is the error the module guards against.'
+
+  - id: e-queue-before-saturation
+    question: 'A service is at 70% CPU and feels slow, though throughput is still climbing as you add traffic. How can response time be bad when the system is not saturated?'
+    options:
+      - text: 'Queueing: as utilisation rises toward 100%, the time a request waits in the queue grows steeply, long before throughput hits its ceiling'
+        correct: true
+      - 'It cannot; at 70% CPU response time must still be near its idle value'
+      - 'The CPU measurement is wrong; a slow service is always at 100% CPU'
+      - 'Throughput and response time are the same measurement, so one cannot be bad while the other is fine'
+    explain: 'Response time includes waiting in a queue, and queueing time grows sharply as utilisation approaches one -- arithmetic, not a tuning failure. A system can be well short of maximum throughput and already have long queues, which is why "only 70% CPU" is not the reassurance it sounds like.'
+
+  - id: e-monotonic-invariant
+    question: 'You measure response time at low and high load and want a check that holds on any box. What do you assert?'
+    options:
+      - text: 'That the loaded median response time is at least the baseline median -- a loaded system is never faster than an idle one -- rather than any absolute millisecond count'
+        correct: true
+      - 'That the loaded median is under 50 ms'
+      - 'That the loaded median is exactly twice the baseline'
+      - 'That the baseline median is under 5 ms, proving the box is fast'
+    explain: 'The absolute latency depends on what else the box is doing, so it flakes. "Load does not make the service faster" is monotonic and true regardless of the machine; if the loaded median came out smaller, you measured wrong.'
+
+  - id: e-vertical-horizontal
+    question: 'Your single-box service is out of headroom. What does choosing horizontal over vertical scaling buy you, and what does it cost?'
+    options:
+      - text: 'It removes the hard ceiling of one machine, at the cost of inheriting partial failure and coordination between machines'
+        correct: true
+      - 'It makes each request faster, at the cost of more expensive hardware'
+      - 'It removes all single points of failure for free, with no new problems'
+      - 'It is always the correct choice once a service is popular'
+    explain: 'Vertical scaling keeps one simple machine but the biggest box is finite and a single point of failure. Horizontal scaling has no ceiling in principle but the moment work spans machines you inherit partial failure and coordination, which is never free. The axis you scale along decides which faults you now have to tolerate.'
+
+  - id: e-lifetime-cost
+    question: 'Why does DDIA treat maintainability as a first-class property on par with reliability and scalability?'
+    options:
+      - text: 'Most of a system''s lifetime cost is incurred after it ships -- operating it, understanding it, and changing it -- not during the initial build'
+        correct: true
+      - 'Maintainable code runs faster, so it scales better at no extra hardware cost'
+      - 'Maintainability is a legal requirement for production software'
+      - 'An unmaintainable system cannot be deployed at all'
+    explain: 'The initial build is the small, visible part of the cost. The large, quiet part is keeping it running, diagnosing it, onboarding people and adapting it as requirements move. A system optimised only for launch day is optimised for the cheapest day of its life.'
+
+  - id: e-three-properties
+    question: 'DDIA breaks maintainability into three properties. What are they?'
+    options:
+      - text: 'Operability (keep it running smoothly), simplicity (manage complexity), and evolvability (make change easy)'
+        correct: true
+      - 'Availability, consistency, and partition tolerance'
+      - 'Speed, cost, and correctness'
+      - 'Testing, documentation, and monitoring'
+    explain: 'Operability, simplicity and evolvability are the three, and the module treats each as a measurable property rather than a virtue: ask what its absence costs and whether you can see it from outside, not just exhort it.'
+
+  - id: e-essential-accidental
+    question: 'A payroll system is complicated because payroll law has many rules; the codebase is also tangled, with the same calculation done four ways. Which complexity can simplicity reduce?'
+    options:
+      - text: 'The accidental complexity -- the four tangled implementations -- not the essential complexity of the law itself; the main tool is abstraction'
+        correct: true
+      - 'Both equally, since all complexity can be refactored away with enough effort'
+      - 'The essential complexity, by simplifying the payroll rules in code'
+      - 'Neither; a complicated domain forces a complicated codebase'
+    explain: 'Essential complexity is inherent in the problem and no code makes it simple. Accidental complexity is what the solution adds -- the four ways of doing one thing. Simplicity drives the accidental kind toward zero with good abstractions while leaving the essential kind intact.'
+
+  - id: e-operability-observable
+    question: 'The module says operability is the property you can measure directly in a sandbox. Why?'
+    options:
+      - text: 'Operability is defined by being observable from outside -- a readiness endpoint, machine-parseable logs, metrics -- so you can assert it, unlike simplicity and evolvability which are harder to measure in a lesson'
+        correct: true
+      - 'Operability is the only property that matters, so the others are skipped'
+      - 'Operability is measured by reading the source code, which the sandbox provides'
+      - 'Operability is a feeling, so any demo counts as measuring it'
+    explain: 'The honest test of operability is whether an operator can find out what is wrong from outside, without reading the source or phoning the one person who remembers. That makes it observable, which makes it measurable, which is exactly what the lab asserts.'
+
+  - id: e-ready-vs-up
+    question: 'Why is a readiness endpoint that means "ready to serve" a stronger claim than "the process started"?'
+    options:
+      - text: 'A load balancer''s and a Kubernetes probe''s decision to send traffic depends on readiness, which can be false even when the process is up but not yet able to serve'
+        correct: true
+      - 'They are the same claim; "started" and "ready" are interchangeable'
+      - '"Process started" is stronger, because a running process is always ready'
+      - 'Readiness is weaker because it only checks one endpoint'
+    explain: '"Ready to serve" is what an operator''s health check, a load balancer and a probe read to decide whether to route traffic. A process can be up but not ready -- still warming caches or connecting to dependencies -- so distinguishing the two is an operability property.'
+
+  - id: e-json-logs
+    question: 'In the lab, why assert that every access-log line is valid JSON rather than that the service logged exactly 10 lines with status 200?'
+    options:
+      - text: 'Parseability is the operability invariant and holds regardless of run; a line count and status mix vary with timing and retries, so asserting them would flake without testing anything about operability'
+        correct: true
+      - 'jq cannot count lines, only validate JSON'
+      - 'Ten lines is too few to be a meaningful sample'
+      - 'The status code is never recorded in an access log'
+    explain: 'The operability property is that an aggregator can read every line, which is true or false independent of how many requests landed or what status each got. "Every line parses and carries the operator''s fields" is exactly what separates an operable service from one that merely runs -- and a human-readable line that a machine cannot parse fails it.'
+
+  - id: e-evolvability
+    question: 'The module says evolvability is not a separate thing you bolt on. Where does it come from, and what does its absence cost?'
+    options:
+      - text: 'It falls out of simplicity and operability -- you can understand a change and watch it land -- and when it is missing the system ossifies until the organisation routes around it and you maintain two systems'
+        correct: true
+      - 'It comes from buying faster hardware, and its absence costs latency'
+      - 'It comes from writing more documentation, and its absence costs onboarding time only'
+      - 'It is unrelated to the other properties and costs nothing measurable'
+    explain: 'A simple system is easy to change because you can understand what a change will do; an operable one is safe to change because you can watch it go wrong. Without evolvability changes that should take a day take a quarter or get refused, and eventually a second system is built beside the first.'
+
+  - id: e-missing-operability
+    question: 'A service runs fine but logs only human-readable lines to stdout, exposes no readiness endpoint, and surfaces no metrics. Which property is weak, and what does it cost?'
+    options:
+      - text: 'Operability -- an operator cannot read the system''s state from outside, which costs toil, surprise outages, and knowledge concentrated in whoever happens to understand it'
+        correct: true
+      - 'Simplicity -- the code is too complex to understand'
+      - 'Evolvability -- the system cannot absorb new requirements'
+      - 'None -- a service that runs fine is maintainable by definition'
+    explain: 'Human-only logs, no readiness signal and no metrics mean nothing can aggregate, alert on or probe the system, so problems are found late and diagnosed by whoever remembers. The cost is toil, surprise outages and tribal knowledge -- all invisible on launch day, when the observable and the opaque service look identical.'
+
+  - id: e-cmd-net-rel
+    kind: command
+    question: 'Create the Docker network `relnet` that the two backends and the load balancer share.'
+    accept:
+      - docker network create relnet
+    pattern: '^docker network create relnet$'
+    explain: 'A user-defined network lets nginx reach the backends by name, app1 and app2, which is how the upstream block addresses them.'
+
+  - id: e-cmd-run-app1
+    kind: command
+    question: 'Start the first backend in the background, named `app1`, on `relnet`, from the `traefik/whoami` image.'
+    accept:
+      - docker run -d --name app1 --network relnet traefik/whoami
+    pattern: '^docker run -d --name app1 --network relnet traefik/whoami$'
+    explain: 'traefik/whoami is a tiny HTTP server that answers 200 and names itself, which is all a backend behind the load balancer has to do.'
+
+  - id: e-cmd-run-lb
+    kind: command
+    question: 'Start the load balancer `lb` on `relnet`, publishing host port 8080 to container port 80, mounting `/tmp/lb.conf` read-only as nginx''s config, from the `nginx` image.'
+    accept:
+      - docker run -d --name lb --network relnet -p 8080:80 -v /tmp/lb.conf:/etc/nginx/nginx.conf:ro nginx
+    pattern: '^docker run -d --name lb --network relnet -p 8080:80 -v /tmp/lb\.conf:/etc/nginx/nginx\.conf:ro nginx$'
+    explain: 'The mounted config carries the upstream block and proxy_next_upstream that make nginx retry the other backend when one errors; -p 8080:80 exposes it to the host curl.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before measuring, wait up to 30 seconds for the service to answer its readiness endpoint on `localhost:8080`, polling rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 30 "curl -fsS http://localhost:8080/healthz"'
+      - 'wait-for "curl -fsS http://localhost:8080/healthz" --timeout 30'
+    pattern: '^wait-for (--timeout 30 "curl -fsS http://localhost:8080/healthz"|"curl -fsS http://localhost:8080/healthz" --timeout 30)$'
+    explain: 'A fixed sleep is a bet on how fast your box pulls and starts the image today; wait-for polls /healthz until it answers or the timeout passes and prints what it last saw.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'Inject the fault: kill backend `app1` instantly with SIGKILL, no chance to drain.'
+    accept:
+      - docker kill app1
+    pattern: '^docker kill app1$'
+    explain: 'docker kill sends SIGKILL, so app1 dies the instant the command returns -- the rudest version of a backend vanishing, exactly what a crash or a yanked cable looks like.'
+
+  - id: e-cmd-inspect-running
+    kind: command
+    question: 'Confirm that backend `app1` is really dead by reading its running state.'
+    accept:
+      - "docker inspect -f '{{.State.Running}}' app1"
+    pattern: '^docker inspect -f ''\{\{\.State\.Running\}\}'' app1$'
+    explain: 'The .State.Running field is true for a live container and false for a dead one, so it proves the fault was real rather than asserting an id or timestamp that varies.'
+
+  - id: e-cmd-healthz
+    kind: command
+    question: 'Read the service''s readiness endpoint directly from the host; it should answer the word `ready`.'
+    accept:
+      - curl -fsS http://localhost:8080/healthz
+    pattern: '^curl -fsS http://localhost:8080/healthz$'
+    explain: 'The readiness endpoint is the operability signal a load balancer or probe reads to decide whether to send traffic; -fsS fails loudly on a non-200.'
+
+  - id: e-cmd-curl-code
+    kind: command
+    question: 'Fire one request at the service and print only its HTTP status code, to decide ok versus fail.'
+    accept:
+      - "curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/"
+    pattern: '^curl -s -o /dev/null -w ''%\{http_code\}'' http://localhost:8080/$'
+    explain: 'The status code is all you need to classify a request as a 200 or not; discarding the body with -o /dev/null keeps the measurement clean.'
+
+  - id: e-cmd-run-opsapp
+    kind: command
+    question: 'In the operability lab, start the backend named `app` on `opsnet` from the `traefik/whoami` image.'
+    accept:
+      - docker run -d --name app --network opsnet traefik/whoami
+    pattern: '^docker run -d --name app --network opsnet traefik/whoami$'
+    explain: 'The same tiny backend sits behind the nginx that is configured to emit structured JSON access logs, which is the operability property the lab asserts.'
+
+  - id: e-cmd-time-total
+    kind: command
+    question: 'Fire one request and print only its total round-trip time in seconds, to measure response time under load.'
+    accept:
+      - "curl -s -o /dev/null -w '%{time_total}' http://localhost:8080/"
+    pattern: '^curl -s -o /dev/null -w ''%\{time_total\}'' http://localhost:8080/$'
+    explain: 'time_total is the whole round trip the client sees; capturing it per request lets you take a median at each load level and compare them.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's measurements on the same containers -- two whoami backends
+    behind an nginx that retries, a single backend driven at two load levels, and a service whose nginx
+    writes JSON access logs -- and captures the transient requests with `cap` so the checks assert an
+    invariant, not a success rate or an absolute latency.
+  setup: docker pull -q traefik/whoami && docker pull -q nginx
+  tasks:
+    - id: p-tolerate-a-fault
+      title: "Kill a backend and prove the service survived"
+      goal: |
+        The setup has built the three-container service from the lesson -- `app1` and `app2` behind the
+        `lb` load balancer on host port 8080, with `proxy_next_upstream` so nginx retries the other
+        backend -- and waited for it to be ready. Inject a fault and capture the evidence that the service
+        tolerated it.
+
+        1. Fire 20 requests at `http://localhost:8080/` while both backends are healthy, capturing each as
+           event `before` with `ok=1` on a 200 (`ok=0` otherwise).
+        2. Kill `app1` with `docker kill app1` and capture event `fault` with `kind=kill target=app1`.
+        3. Fire 40 more requests, capturing each as event `during` with `ok=1` on a 200.
+
+        Do not assert a success rate -- timing makes it vary. Capture each outcome and let the checks
+        assert the invariant that the service kept serving through the fault.
+      hints:
+        - "curl -s -o /dev/null -w '%{http_code}' prints just the status code, which is all you need to decide ok versus fail."
+        - "docker kill sends SIGKILL; the container is gone the instant the command returns, so the during loop can start right after."
+        - "Make the during loop longer than the before loop so there is plenty of evidence even if the first request or two catch nginx mid-failover."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f app1 app2 lb >/dev/null 2>&1 || true
+        docker network rm relnet >/dev/null 2>&1 || true
+        docker network create relnet >/dev/null
+        docker run -d --name app1 --network relnet traefik/whoami >/dev/null
+        docker run -d --name app2 --network relnet traefik/whoami >/dev/null
+        cat > /tmp/lb.conf <<'EOF'
+        events {}
+        http {
+          upstream app {
+            server app1:80 max_fails=1 fail_timeout=5s;
+            server app2:80 max_fails=1 fail_timeout=5s;
+          }
+          server {
+            listen 80;
+            location /healthz { return 200 "ready\n"; }
+            location / {
+              proxy_pass http://app;
+              proxy_connect_timeout 1s;
+              proxy_next_upstream error timeout http_502 http_503 http_504;
+            }
+          }
+        }
+        EOF
+        docker run -d --name lb --network relnet -p 8080:80 -v /tmp/lb.conf:/etc/nginx/nginx.conf:ro nginx >/dev/null
+        wait-for --timeout 30 "curl -fsS http://localhost:8080/healthz"
+      checks:
+        - name: "a baseline was taken while both backends were healthy"
+          run: assert-evidence before --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the fault was recorded"
+          run: assert-evidence fault --where target=app1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the backend is really dead"
+          run: docker inspect -f '{{.State.Running}}' app1
+          expect: "false"
+          within: 15
+        - name: "the service served through the fault"
+          run: assert-evidence during --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        for i in $(seq 1 20); do code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/); [ "$code" = 200 ] && cap before ok=1 || cap before ok=0; done
+        docker kill app1
+        cap fault kind=kill target=app1
+        for i in $(seq 1 40); do code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/); [ "$code" = 200 ] && cap during ok=1 || cap during ok=0; done
+
+    - id: p-load-raises-latency
+      title: "Show that load raises response time"
+      goal: |
+        The setup has built a single `traefik/whoami` backend behind `lb` on host port 8080 and waited
+        for it to be ready. Measure the service's response time at two load levels and prove the invariant
+        that a loaded system is not faster than an idle one.
+
+        1. Low load: 30 requests, one at a time, each captured as event `request` with `phase=baseline`
+           and `seconds=<curl's time_total>`.
+        2. High load: 400 requests at concurrency 50 (`xargs -P 50`), each captured as event `request`
+           with `phase=loaded` and `seconds=<time_total>`.
+        3. Take the median of each phase and capture event `verdict` with `load_not_faster=yes` when the
+           loaded median is at least the baseline median (`no` otherwise).
+
+        Assert the relationship, never an absolute latency, which depends on what else the box is doing.
+      hints:
+        - "curl -s -o /dev/null -w '%{time_total}' prints just the round-trip time in seconds."
+        - "xargs -P 50 -I{} sh -c '...' runs 50 at a time; put the curl and the cap inside the sh -c so each worker records its own result."
+        - "A median beats a mean here: jq the captured seconds for a phase, sort -n, and take the middle line, then compare the two medians with awk."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f app lb >/dev/null 2>&1 || true
+        docker network rm loadnet >/dev/null 2>&1 || true
+        docker network create loadnet >/dev/null
+        docker run -d --name app --network loadnet traefik/whoami >/dev/null
+        cat > /tmp/load.conf <<'EOF'
+        events {}
+        http {
+          upstream app { server app:80; }
+          server {
+            listen 80;
+            location /healthz { return 200 "ready\n"; }
+            location / { proxy_pass http://app; }
+          }
+        }
+        EOF
+        docker run -d --name lb --network loadnet -p 8080:80 -v /tmp/load.conf:/etc/nginx/nginx.conf:ro nginx >/dev/null
+        wait-for --timeout 30 "curl -fsS http://localhost:8080/healthz"
+      checks:
+        - name: "the baseline load level was measured"
+          run: assert-evidence request --where phase=baseline >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the high load level was measured"
+          run: assert-evidence request --where phase=loaded >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "load did not make the service faster"
+          run: assert-evidence verdict --where load_not_faster=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        for i in $(seq 1 30); do t=$(curl -s -o /dev/null -w '%{time_total}' http://localhost:8080/); cap request phase=baseline seconds=$t; done
+        seq 1 400 | xargs -P 50 -I{} sh -c 't=$(curl -s -o /dev/null -w "%{time_total}" http://localhost:8080/); cap request phase=loaded seconds=$t'
+        median() { jq -r "select(.event==\"request\" and .phase==\"$1\")|.seconds" /tmp/evidence.jsonl | sort -n | awk '{a[NR]=$1} END{print a[int((NR+1)/2)]}'; }
+        b=$(median baseline); l=$(median loaded)
+        awk -v b="$b" -v l="$l" 'BEGIN{exit !(l+0 >= b+0)}' && cap verdict load_not_faster=yes || cap verdict load_not_faster=no
+
+    - id: p-prove-operability
+      title: "Prove a service is operable from outside"
+      goal: |
+        The setup has built a `traefik/whoami` backend behind an nginx `lb` on host port 8080 whose config
+        writes JSON access logs to `/var/log/nginx/access.json`, and waited for it to be ready. Prove the
+        two operability properties an operator depends on.
+
+        1. Read the readiness endpoint `http://localhost:8080/healthz` and capture event `ready` with
+           `ok=1` when it answers the word `ready`.
+        2. Drive 10 requests at `http://localhost:8080/`, capturing each as event `request` with
+           `status=<the HTTP code>`.
+
+        The checks assert the invariants -- the endpoint is ready, requests were recorded, and every
+        access-log line is valid JSON carrying a `status` and a `ts` -- not a line count or status mix,
+        which vary.
+      hints:
+        - "The readiness endpoint returns the word ready; `r=$(curl -fsS http://localhost:8080/healthz); [ \"$r\" = ready ] && cap ready ok=1` records it."
+        - "jq -s slurps every log line into one array; all(.[]; cond) is true only when cond holds for every element."
+        - "docker exec lb cat /var/log/nginx/access.json reads the structured log from inside the running container."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f app lb >/dev/null 2>&1 || true
+        docker network rm opsnet >/dev/null 2>&1 || true
+        docker network create opsnet >/dev/null
+        docker run -d --name app --network opsnet traefik/whoami >/dev/null
+        cat > /tmp/ops.conf <<'EOF'
+        events {}
+        http {
+          log_format json escape=json
+            '{"ts":"$time_iso8601","status":$status,"method":"$request_method","uri":"$uri","rt":$request_time}';
+          access_log /var/log/nginx/access.json json;
+          upstream app { server app:80; }
+          server {
+            listen 80;
+            location /healthz { access_log off; return 200 "ready\n"; }
+            location / { proxy_pass http://app; }
+          }
+        }
+        EOF
+        docker run -d --name lb --network opsnet -p 8080:80 -v /tmp/ops.conf:/etc/nginx/nginx.conf:ro nginx >/dev/null
+        wait-for --timeout 30 "curl -fsS http://localhost:8080/healthz"
+      checks:
+        - name: "the service reported ready"
+          run: assert-evidence ready --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "requests were driven and recorded"
+          run: assert-evidence request --where status=200 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "every access-log line is valid JSON with the operator's fields"
+          run: docker exec lb cat /var/log/nginx/access.json | jq -e -s 'length>0 and all(.[]; has("status") and has("ts"))' >/dev/null && echo logs-parseable
+          expect: logs-parseable
+          within: 15
+      solution: |
+        r=$(curl -fsS http://localhost:8080/healthz); [ "$r" = ready ] && cap ready ok=1 || cap ready ok=0
+        for i in $(seq 1 10); do code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/); cap request status=$code; done

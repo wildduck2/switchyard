@@ -1,0 +1,550 @@
+id: stream-processing-basics-exam
+title: "[[stream-processing-basics]] exam: Stream processing basics"
+intro: |
+  This module's lessons point a batch operator and a streaming operator at the same endless producer,
+  split every operator into stateless and stateful by what its output depends on, and bound a
+  stream-stream join by time so its state stays finite. The practical part rebuilds those labs on the
+  node: ask a bounded question of an unbounded source, checkpoint a stateful count so a restart
+  resumes it, and join two streams within a time window.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-hidden-assumption
+    question: 'Batch operations like sort, total and max all depend on one quiet assumption about their input. What is it, and why?'
+    options:
+      - text: 'That the input ends: each answer is a function of the complete dataset, so it can only be emitted once the last record is known to be in'
+        correct: true
+      - 'That the input is sorted, so each can run in a single pass'
+      - 'That the input fits in memory, so the whole dataset is held at once'
+      - 'That the records are unique, so counting cannot double-count'
+    explain: 'A total can be made wrong by the next record, a maximum by a larger one, and a sort cannot emit its first line until the last input line is read. All three are functions of the finished dataset, and the quiet thing that makes them answerable is that the dataset finishes.'
+
+  - id: e-wc-waits
+    question: 'You pipe an endless producer into wc -l. Nothing prints and after a timeout the process is killed. Why?'
+    options:
+      - text: 'wc -l emits its count only at end-of-input, and an unbounded stream never closes, so the count it is waiting to compute never becomes computable'
+        correct: true
+      - 'wc -l crashed because the input was too large to buffer'
+      - 'The pipe dropped the records, so there was nothing to count'
+      - 'wc -l printed the count but the pipe swallowed it'
+    explain: 'Counting lines is a function of the whole input: the answer is only right once the last line has been read. The producer never closes, so end-of-input never arrives, so wc keeps waiting. It did not crash and nothing was dropped.'
+
+  - id: e-exit-124
+    question: 'The batch count is run as timeout 3 sh -c ''python3 produce.py | wc -l'' and the exit status is 124. What does that mean?'
+    options:
+      - text: 'timeout had to kill a process that would not finish: 124 is the status it uses when the command ran past the deadline, which is the honest result of a bounded question asked of an unbounded source'
+        correct: true
+      - 'wc -l exited 124 to report that it counted 124 lines before the pipe closed'
+      - 'The producer exited 124 because it ran out of integers to emit'
+      - 'A status of 124 means the shell could not find python3 on the node'
+    explain: 'timeout returns 124 when it killed a process that did not finish in the allotted time. Here wc never finishes because the stream never ends, so timeout kills it and reports 124. On a real stream there is no timeout, only waiting forever.'
+
+  - id: e-which-answerable
+    question: 'You need counts from an unbounded click stream. Which questions can a stream processor actually answer?'
+    options:
+      - text: 'The running count over everything seen so far, re-emitted as data arrives, and the count over bounded slices such as each one-minute window'
+        correct: true
+      - 'The exact final total, as long as the processor is fast enough to keep up'
+      - 'Only the count in the most recent single record, since nothing older can be kept'
+      - 'None: counting is a batch-only operation and cannot be done on a stream'
+    explain: 'Unboundedness removes the end, so the global total is never final. What remains is a running answer, correct as of now and provisional forever, and a windowed answer over a slice of time that does end even though the stream does not.'
+
+  - id: e-running-provisional
+    question: 'The streaming running count emits records_so_far=1, then 2, then 3, and so on. What is the status of each number it prints?'
+    options:
+      - text: 'Each is the true count as of the record that produced it: correct now, obsolete the moment the next record arrives, never a claim about a final total'
+        correct: true
+      - 'Each is an estimate of the final total that converges as more records arrive'
+      - 'Each is wrong until the stream ends, when the last number becomes the real count'
+      - 'Each is the count within the last one-second window, not a running total'
+    explain: 'The streaming operator never claims to know the total, because there is no total. It claims the running count up to now, which is a question the stream can answer: correct as of the record that produced it and provisional forever.'
+
+  - id: e-windowing-recovers
+    question: 'How does windowing let you get a batch-shaped answer, like a per-minute total, out of a stream that never ends?'
+    options:
+      - text: 'It carves the stream into bounded slices of time, and a one-minute window does eventually end even though the stream does not, so each window is an answerable local count'
+        correct: true
+      - 'It buffers the whole stream until it ends, then runs the batch total once'
+      - 'It makes the processor fast enough that the global total can be kept current'
+      - 'It drops all but the most recent minute of records, so memory stays small'
+    explain: 'A global count over an endless stream has no answer, but a one-minute window turns it into a sequence of answerable local counts, because the window ends even though the stream does not. That is how windowing recovers totals, maxima and joins from a stream.'
+
+  - id: e-completeness-belief
+    question: 'A windowed stream processor declares the 12:00 to 12:01 window complete and emits its count. What is the status of that decision?'
+    options:
+      - text: 'It is a belief, not a fact: the processor is choosing to assume no more records for that window will arrive, and a late one still can'
+        correct: true
+      - 'It is a fact, because the processor read every record up to 12:01 before deciding'
+      - 'It is a fact, because windows are closed by a clock and clocks are exact'
+      - 'It is meaningless, because a windowed count on a stream is never correct'
+    explain: 'A stream has no end, and because the sources and network are distributed and unreliable, a record from ten seconds ago can still arrive now. Closing a window is the processor stating a belief it can be wrong about, which is what watermarks make explicit.'
+
+  - id: e-only-running-before-end
+    question: 'Of a total, a running count and a sort, which can emit a correct result before an unbounded stream ends?'
+    options:
+      - text: 'Only the running count, because it answers over everything seen so far, so each value it emits is correct as of that moment'
+        correct: true
+      - 'All three, as long as the processor keeps up with the stream rate'
+      - 'The total and the sort, because they can emit partial results as records arrive'
+      - 'None, because no aggregate can be computed without the end'
+    explain: 'A total can be made wrong by the next record and a sort cannot emit its first line until the last input line is in, so neither can produce a correct result before the end. The running count is the exception: it answers over everything seen so far.'
+
+  - id: e-stateless-stateful
+    question: 'What is the precise difference between a stateless and a stateful stream operator?'
+    options:
+      - text: 'A stateless operator''s output is a function of the current record alone; a stateful operator''s output depends on the current record plus accumulated memory of earlier records'
+        correct: true
+      - 'A stateless operator processes one record at a time; a stateful one processes records in batches'
+      - 'A stateless operator cannot change its input; a stateful one can modify records in place'
+      - 'A stateless operator runs on one machine; a stateful one always runs on many'
+    explain: 'map and filter compute their result from the record in front of them and nothing else. A count, sum, dedup or join must read and update a value that persists between records, and that value is the state. Batching, mutation and machine count are orthogonal to the distinction.'
+
+  - id: e-partition-by-key
+    question: 'Why can a stateless map be parallelized by splitting records arbitrarily, while a per-key stateful count cannot?'
+    options:
+      - text: 'The count for a key is correct only if one instance sees all of that key''s records, so the stream must be partitioned by key; a map needs no grouping because each output depends only on its own record'
+        correct: true
+      - 'A stateful operator is slower, so it needs fewer machines to avoid overload'
+      - 'A stateless map produces more records, so it must be spread out while a count stays on one machine'
+      - 'Stateful operators cannot run in parallel at all; they are always single-threaded'
+    explain: 'A map''s output depends only on its own record, so any split works. A per-key count is correct only when every record for a key reaches the one instance holding that key''s entry, which is the same shuffle-by-key from MapReduce. Stateful operators parallelize across keys, but only after the key-based partition.'
+
+  - id: e-restart-resets
+    question: 'A per-key counter keeps its counts in an in-memory dictionary. The process is killed and a fresh one continues the stream. What happens to the answer?'
+    options:
+      - text: 'The new process starts from an empty dictionary, so counts resume from zero and the totals come out wrong even though no record was dropped'
+        correct: true
+      - 'The counts are preserved, because the operating system keeps the dictionary alive across processes'
+      - 'The records in flight are lost, but the counts themselves survive'
+      - 'Nothing changes, because a counter is a stateless operator'
+    explain: 'The dictionary lived only in the dead process''s memory, which did not survive the exit, so the new process begins empty and counts up from zero. Nothing was dropped; the answer is wrong solely because the state was not durable.'
+
+  - id: e-checkpoint
+    question: 'What does checkpointing a stateful operator''s state to durable storage change about a restart?'
+    options:
+      - text: 'The fresh process loads the state the previous one wrote and resumes the aggregation, so the restart becomes a pause rather than a reset to zero'
+        correct: true
+      - 'It makes the operator stateless, so there is nothing left to lose on a restart'
+      - 'It prevents the process from ever being killed, so a restart never happens'
+      - 'It speeds up the aggregation so the counts never fall behind'
+    explain: 'After each update the dictionary is written down, and on startup it is loaded back, so the state outlives the process. The restart resumes from the counts the previous process reached instead of starting over, which is exactly what a real state backend does.'
+
+  - id: e-periodic-checkpoint
+    question: 'A real stream processor checkpoints state periodically rather than after every record. What does that choice require of the operator?'
+    options:
+      - text: 'That it can replay the records since the last checkpoint after a recovery without a wrong answer, for example by being idempotent or transactional at the sink'
+        correct: true
+      - 'That it never fails between checkpoints, since any records in that gap are lost permanently'
+      - 'That it checkpoints to local disk only, because replicated storage is too slow'
+      - 'That every record carry its own checkpoint, defeating the purpose of batching them'
+    explain: 'Checkpointing after every record is correct but too slow, so real processors checkpoint periodically and accept that a crash replays the records since the last checkpoint. That is only safe if replaying them does not double-count, which is what idempotent or transactional sinks provide.'
+
+  - id: e-state-is-the-dict
+    question: 'In the per-key aggregator the variable state = {} holds entries like a -> 3, b -> 2. What is that dictionary, in the language of stream processing?'
+    options:
+      - text: 'It is the operator''s state made literal: a keyed store read and updated on every record, holding one entry per key, which is what a real engine keeps in a state backend'
+        correct: true
+      - 'It is a cache that can be rebuilt from the output at any time, so losing it costs nothing'
+      - 'It is a buffer of unprocessed records waiting their turn'
+      - 'It is the operator''s configuration, fixed before the run starts'
+    explain: 'Everything true of stateful operators in a real engine is true of that dictionary, just bigger and backed by something sturdier: it lives between records, is read and written on every record, and is the operator''s memory.'
+
+  - id: e-memory-dies
+    question: 'A stateless map has nothing to lose when it crashes, but a stateful aggregation turns a crash into a wrong answer rather than a mere pause. Why?'
+    options:
+      - text: 'Its entire answer sits in an in-memory dictionary, and memory dies with the process, so the crash erases the accumulated state while the stateless map has no state to lose'
+        correct: true
+      - 'A stateful operator writes corrupt records to its output when it crashes, which a stateless one does not'
+      - 'A stateful operator holds locks that a crash leaves stuck, blocking the restart'
+      - 'A crash reorders the stateful operator''s input, which changes its answer'
+    explain: 'The stateful operator carries its answer in a dictionary that evaporates the moment the process exits. A stateless map is only a function of its input, so re-running its share gives identical output. The difference is memory that does not survive the crash, which is what checkpointing to durable storage fixes.'
+
+  - id: e-prefer-stateless
+    question: 'Why do you reach for a stateless operator whenever a step can be expressed as one?'
+    options:
+      - text: 'It keeps no memory, so it parallelizes across any split with no coordination and costs nothing to recover: a restart re-runs its share from the input and gets identical output'
+        correct: true
+      - 'It is always faster per record than any stateful operator'
+      - 'It can hold more state in memory than a stateful operator can'
+      - 'It is the only kind of operator that can run in a stream processor'
+    explain: 'A stateless operator has no memory to lose, so there is nothing a restart can get wrong: re-run its share from the input and the output is identical. That is why stateless operators are the easy half, and you prefer them when a step allows it.'
+
+  - id: e-join-unbounded-state
+    question: 'Why can a stream-stream join not keep all of one side in a hash table the way a batch join does?'
+    options:
+      - text: 'The stream is unbounded, so keeping every record of one side means state that grows forever until the job runs out of memory and dies'
+        correct: true
+      - 'Streams cannot be hashed, so a hash table is not a legal structure for them'
+      - 'A batch join keeps both sides, so a stream join must keep neither'
+      - 'The records arrive out of order, which a hash table cannot represent'
+    explain: 'A batch join reads all of the finite customers table into a hash table because it ends. A stream never ends, so keep-every-impression-forever is a table that grows without bound until it exhausts memory. Hashing works fine; the one unfixable fact is that one side is infinite.'
+
+  - id: e-windowed-join-def
+    question: 'What is a windowed stream-stream join, mechanically?'
+    options:
+      - text: 'Each side''s records are buffered only while within W time units of the current record; an arriving record matches what is still buffered, and records older than W are evicted and never matched again'
+        correct: true
+      - 'Both streams are paused every W seconds, joined as two finite batches, then resumed'
+      - 'Only the most recent single record of each side is kept, and a join happens only when both arrive at once'
+      - 'The join waits until both streams end, then matches everything within W of each other'
+    explain: 'The window bounds the state: each side holds only its last W worth of records, evicting anything older, so the buffer size depends on the stream rate times W, not on how long the job has run. Evicted records are discarded, which is why the join is lossy.'
+
+  - id: e-join-lossy
+    question: 'An impression is shown at t=2 and its real click arrives at t=100, with a join window of W=5. What happens, and whose fault is it?'
+    options:
+      - text: 'No join is emitted: the impression was evicted around t=7, long before the click arrived, and it is nobody''s fault; the operator chose a bound and this real pair fell outside it'
+        correct: true
+      - 'The join is emitted late but correctly, because the operator kept the impression until its click arrived'
+      - 'The job crashes, because a click with no buffered impression is an error'
+      - 'The click is buffered until a future impression for the same id arrives and joins to that'
+    explain: 'With W=5, before processing the click at t=100 the operator evicts every impression older than t-5=95, so the one from t=2 is gone and the click finds no match. The pair was real and genuinely related; a windowed join is lossy by construction.'
+
+  - id: e-join-by-construction
+    question: 'Your windowed join missed a pair whose impression and click were both real and genuinely related. Is that a bug in the implementation?'
+    options:
+      - text: 'No: a windowed join is lossy by construction, and the window size is you choosing how lossy -- a pair separated by more than the window is thrown away unjoined, which is the price of bounded state'
+        correct: true
+      - 'Yes: a correct join never drops a pair that is genuinely related, so the eviction logic is wrong'
+      - 'Yes: the buffer should have grown to hold the impression until its click arrived'
+      - 'No, but only because the click was malformed, not because of the window'
+    explain: 'The window makes the state finite by evicting the old, and anything separated by more than the window is lost. That lossiness is not an implementation flaw; it is the bound you chose. Widen the window to catch more pairs, at the cost of more state and more latency.'
+
+  - id: e-join-tradeoff
+    question: 'You enlarge the join window from five minutes to one hour. What do you gain and what do you pay?'
+    options:
+      - text: 'You catch more matches, because partners have longer to arrive before eviction; you pay more memory for the larger buffer and a longer wait before any join-dependent result can be final'
+        correct: true
+      - 'You catch more matches and reduce memory, because a longer window compresses the buffer'
+      - 'Nothing changes except latency; the set of matches is identical'
+      - 'You catch fewer matches, because a larger window evicts records faster'
+    explain: 'A larger window keeps each side''s records longer, so a click up to an hour after its impression now matches. The cost is more state and more memory, and any result that depends on the join being complete waits longer. There is no free window: matches caught against state held and latency.'
+
+  - id: e-join-buffer-size
+    question: 'The job runs for a year with a fixed join window W. What governs the size of the join''s buffered state?'
+    options:
+      - text: 'The stream rate times W, not how long the job has run, because the window throws away the old as fast as the new arrives'
+        correct: true
+      - 'How long the job has been running, since the buffer accumulates all history'
+      - 'The total number of distinct keys seen since the job started'
+      - 'Nothing bounds it; the buffer grows until the job is restarted'
+    explain: 'At any moment the buffer holds only the last W worth of records, so its size is governed by the rate of the stream times the window. The job can run for a year and the state stays the same size, which is the whole point of bounding the join by time.'
+
+  - id: e-eviction-driven
+    question: 'In the windowed join, what drives when a buffered impression is evicted?'
+    options:
+      - text: 'The time of the record being processed: before handling a record at time t, every buffered impression older than t - W is dropped'
+        correct: true
+      - 'A wall-clock timer that fires every W seconds regardless of the data'
+      - 'The arrival of a matching click, which deletes the impression it joined'
+      - 'The buffer filling up, at which point the oldest entry is dropped to make room'
+    explain: 'Eviction is driven by the time of the record being processed, not a wall clock: before handling a record at time t, drop every buffered impression older than t - W. That is what keeps the state bounded to the window around the current record.'
+
+  - id: e-join-hardest
+    question: 'Why is a stream-stream join called the stateful-operator problem at its hardest?'
+    options:
+      - text: 'The thing it must remember, one side of the join, is infinite, so keeping all of it grows the state without bound until the job dies, forcing the time-window bound'
+        correct: true
+      - 'It requires two separate state backends that cannot share a checkpoint'
+      - 'It is the only stateful operator whose state cannot be partitioned by key'
+      - 'Its output is larger than its input, so it always runs out of disk'
+    explain: 'The stateful problem is that state must be made durable and does not survive a crash; a join sharpens it, because the state is not just something to make durable, it is something that grows forever unless you actively bound it, which the time window does.'
+
+  - id: e-cmd-count-stream
+    kind: command
+    question: 'Count how many lines the streaming running-count operator emitted into stream.txt.'
+    accept:
+      - wc -l < stream.txt
+      - wc -l stream.txt
+    pattern: '^wc -l (< )?stream\.txt$'
+    explain: 'The streaming operator prints one line per record, so the line count is how many running answers it emitted in the three seconds, which a batch count never managed even once.'
+
+  - id: e-cmd-split-first
+    kind: command
+    question: 'Split the first three records of events.txt into first.txt, the half the first process will handle before it exits.'
+    accept:
+      - head -3 events.txt > first.txt
+    pattern: '^head -3 events\.txt > first\.txt$'
+    explain: 'The lab simulates a crash partway through by running one process over the first half and a fresh one over the rest; head -3 carves off the first half.'
+
+  - id: e-cmd-split-second
+    kind: command
+    question: 'Split the last three records of events.txt into second.txt, the half a fresh process will continue with.'
+    accept:
+      - tail -3 events.txt > second.txt
+    pattern: '^tail -3 events\.txt > second\.txt$'
+    explain: 'The second process stands in for a restart: it must load the checkpoint the first left behind and continue the counts rather than start over.'
+
+  - id: e-cmd-clear-ckpt
+    kind: command
+    question: 'Delete the checkpoint file so the first run starts from an empty state.'
+    accept:
+      - rm -f state.json
+    pattern: '^rm -f state\.json$'
+    explain: 'The aggregator loads state.json on startup if it exists, so removing it first makes the first process begin clean, as a fresh stateful operator would.'
+
+  - id: e-cmd-run-ckpt-first
+    kind: command
+    question: 'Run the checkpointing aggregator over the first half of the records, reading first.txt on its standard input.'
+    accept:
+      - python3 agg_ckpt.py < first.txt
+    pattern: '^python3 agg_ckpt\.py < first\.txt$'
+    explain: 'This first process counts the first half and writes state.json after each record, so its counts survive its own exit for the next process to load.'
+
+  - id: e-cmd-run-ckpt-second
+    kind: command
+    question: 'Run the same checkpointing aggregator again over the second half, reading second.txt, as the restart that must resume from the checkpoint.'
+    accept:
+      - python3 agg_ckpt.py < second.txt
+    pattern: '^python3 agg_ckpt\.py < second\.txt$'
+    explain: 'The second invocation is the restart: it loads state.json and continues the counts, so a key that reached three across both halves ends at three, not one.'
+
+  - id: e-cmd-show-ckpt
+    kind: command
+    question: 'Print the checkpoint file to see the counts the two runs left behind.'
+    accept:
+      - cat state.json
+    pattern: '^cat state\.json$'
+    explain: 'state.json holds the keyed store written down after each record; reading it shows the durable state that let the restart resume instead of resetting.'
+
+  - id: e-cmd-run-join
+    kind: command
+    question: 'Run the windowed stream-stream join script that reads impressions.txt and clicks.txt and writes joined.txt and dropped.txt.'
+    accept:
+      - python3 sjoin.py
+    pattern: '^python3 sjoin\.py$'
+    explain: 'sjoin.py merges both sides into time order, buffers impressions bounded to the window, matches each click, and evicts anything older than the window.'
+
+  - id: e-cmd-count-joined
+    kind: command
+    question: 'Count the non-empty lines in joined.txt, the pairs that matched within the window.'
+    accept:
+      - grep -c . joined.txt
+    pattern: '^grep -c \. joined\.txt$'
+    explain: 'grep -c . counts lines with at least one character, so it reports how many pairs joined: two here, because the third pair was separated by more than the window.'
+
+  - id: e-cmd-ad2-dropped
+    kind: command
+    question: 'Check that ad2 was dropped rather than joined by confirming it appears as a whole line in dropped.txt.'
+    accept:
+      - grep -qx ad2 dropped.txt
+    pattern: '^grep -qx ad2 dropped\.txt$'
+    explain: 'grep -qx matches the whole line ad2 and stays quiet, so a zero exit confirms ad2 landed in dropped.txt because its click arrived long after its impression was evicted.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's own labs on the node with the same Python and shell the
+    lessons use. The data is fixed, so the checks assert the invariant the lab proves rather than a
+    value that drifts with the machine.
+  tasks:
+    - id: p-batch-vs-stream
+      title: "Ask a bounded question of an unbounded source"
+      goal: |
+        Work in `/home/learner/lab/exam-stream-unbounded`. The setup has written `produce.py`, a
+        producer that prints an increasing integer every 50 ms and never closes its output -- a stand-in
+        for an endless event source.
+
+        Point a batch operator and a streaming operator at it and capture what each can answer. Each run
+        is cut off at three seconds with `timeout` so the task can finish; on a real stream there is no
+        cutoff.
+
+        1. Run the producer into `wc -l` -- a batch count that only answers at end-of-input -- under a
+           three-second timeout, and redirect its standard output to `batch.txt`. Because the source
+           never ends, `batch.txt` must come out empty: the global count has no answer here.
+        2. Write a streaming running-count operator that reads standard input line by line, increments a
+           counter and prints it each time, and run it on the producer under a three-second timeout,
+           redirecting its standard output to `stream.txt`. The running count answers continuously, so
+           `stream.txt` must have many lines.
+
+        Do not try to make `wc -l` answer by shrinking the timeout or bounding the producer. An empty
+        `batch.txt` is the correct result, because a global count over an unbounded source has no answer.
+      folder: /home/learner/lab/exam-stream-unbounded
+      hints:
+        - "Wrap the whole pipeline in one shell so timeout kills all of it: timeout 3 sh -c 'python3 produce.py | wc -l' > batch.txt"
+        - "A streaming running-count reads stdin line by line, does n += 1 and prints n each time with flush=True so nothing is held in a buffer."
+        - "Let the timeout do the stopping; redirect standard output with > file so you never wait forever."
+      setup: |
+        mkdir -p /home/learner/lab/exam-stream-unbounded
+        cd /home/learner/lab/exam-stream-unbounded
+        rm -f batch.txt stream.txt running.py
+        cat > produce.py <<'PY'
+        import itertools, time
+        for i in itertools.count(1):
+            print(i, flush=True)
+            time.sleep(0.05)
+        PY
+      checks:
+        - name: "the batch count never answered: batch.txt exists and is empty"
+          run: cd /home/learner/lab/exam-stream-unbounded && [ -f batch.txt ] && [ ! -s batch.txt ] && echo EMPTY
+          expect: EMPTY
+        - name: "the streaming operator did answer: stream.txt has output"
+          run: cd /home/learner/lab/exam-stream-unbounded && [ -s stream.txt ] && echo HASOUTPUT
+          expect: HASOUTPUT
+        - name: "the streaming answer was emitted many times, not once at an end"
+          run: cd /home/learner/lab/exam-stream-unbounded && [ -s stream.txt ] && [ "$(wc -l < stream.txt)" -gt 1 ] && echo MANY
+          expect: MANY
+      solution: |
+        cd /home/learner/lab/exam-stream-unbounded
+        cat > running.py <<'PY'
+        import sys
+        n = 0
+        for line in sys.stdin:
+            n += 1
+            print(f"records_so_far={n}", flush=True)
+        PY
+        timeout 3 sh -c 'python3 produce.py | wc -l' > batch.txt
+        timeout 3 sh -c 'python3 produce.py | python3 running.py' > stream.txt
+
+    - id: p-stateful-checkpoint
+      title: "A stateful count that survives a restart"
+      goal: |
+        Work in `/home/learner/lab/exam-stream-ops`. The setup has written `events.txt`, lines of
+        `key value`, and split it into `first.txt` (the first three records) and `second.txt` (the rest),
+        so you can simulate a process dying partway through by running one program over each half.
+
+        Build the two kinds of operator and prove the state point.
+
+        1. Write a stateless map that reads the `value` field and emits something per record that depends
+           only on that record -- for instance, the length of each value. Run it over `events.txt` and
+           save to `mapped.txt`. One output line per input line.
+        2. Write a stateful per-key counter that keeps its counts in a dictionary and, after each record,
+           writes the dictionary to `state.json`; on startup it loads `state.json` if it exists. Delete
+           `state.json`, run the counter over `first.txt`, then run the same program again over
+           `second.txt`. The second run is a fresh process standing in for a restart: it must load the
+           state the first left behind and continue the counts, not start over.
+
+        The whole point is the second run: the counts for a key must equal what a single uninterrupted
+        run over `events.txt` would produce, because the state was checkpointed and reloaded.
+      folder: /home/learner/lab/exam-stream-ops
+      hints:
+        - "A stateless map reads each line, takes the second field, and prints a function of only that field; nothing carries between lines."
+        - "The counter does state[key] = state.get(key, 0) + 1 per record, then json.dump(state, open('state.json','w')) after each update."
+        - "On startup load the checkpoint: state = json.load(open('state.json')) if os.path.exists('state.json') else {}. Delete state.json before the first run."
+      setup: |
+        mkdir -p /home/learner/lab/exam-stream-ops
+        cd /home/learner/lab/exam-stream-ops
+        rm -f mapped.txt state.json map_len.py agg_ckpt.py
+        cat > events.txt <<'TXT'
+        a apple
+        b bat
+        a avocado
+        c cat
+        a apricot
+        b bee
+        TXT
+        head -3 events.txt > first.txt
+        tail -3 events.txt > second.txt
+      checks:
+        - name: "the stateless map emitted one line per input record, six in all"
+          run: cd /home/learner/lab/exam-stream-ops && [ -s mapped.txt ] && wc -l < mapped.txt
+          expect: "6"
+        - name: "after the restart, the checkpointed state counts a three times"
+          run: cd /home/learner/lab/exam-stream-ops && python3 -c "import json;print(json.load(open('state.json'))['a'])"
+          expect: "3"
+        - name: "the checkpointed state counts b twice"
+          run: cd /home/learner/lab/exam-stream-ops && python3 -c "import json;print(json.load(open('state.json'))['b'])"
+          expect: "2"
+        - name: "the restarted run resumed from the checkpoint: c is present with count 1"
+          run: cd /home/learner/lab/exam-stream-ops && python3 -c "import json;print(json.load(open('state.json'))['c'])"
+          expect: "1"
+      solution: |
+        cd /home/learner/lab/exam-stream-ops
+        cat > map_len.py <<'PY'
+        import sys
+        for line in sys.stdin:
+            parts = line.split()
+            if len(parts) >= 2:
+                print(len(parts[1]), flush=True)
+        PY
+        python3 map_len.py < events.txt > mapped.txt
+        cat > agg_ckpt.py <<'PY'
+        import sys, json, os
+        CKPT = "state.json"
+        state = json.load(open(CKPT)) if os.path.exists(CKPT) else {}
+        for line in sys.stdin:
+            parts = line.split()
+            if not parts:
+                continue
+            key = parts[0]
+            state[key] = state.get(key, 0) + 1
+            print(f"{key} {state[key]}", flush=True)
+            json.dump(state, open(CKPT, "w"))
+        PY
+        rm -f state.json
+        python3 agg_ckpt.py < first.txt
+        python3 agg_ckpt.py < second.txt
+
+    - id: p-windowed-join
+      title: "Join two streams within a time bound"
+      goal: |
+        Work in `/home/learner/lab/exam-stream-sjoin`. The setup has written two streams as `id time`
+        records: `impressions.txt` (ads shown) and `clicks.txt` (ads clicked). Build a windowed join with
+        a window of five time units.
+
+        1. Merge both sides into one time-ordered sequence of events -- what a stream processor sees.
+        2. Buffer impressions, bounded to the window: before handling an event at time `t`, evict every
+           buffered impression older than `t - 5`.
+        3. For each click, if a matching impression is still buffered and within five units, record the id
+           as joined; otherwise record it as dropped.
+        4. Write the joined ids, one per line, to `joined.txt`, and the dropped ids to `dropped.txt`.
+
+        With the setup's data, two clicks land within five units of their impression and one lands far
+        later; the far one must be dropped, because its impression was evicted before it arrived. Do not
+        widen the window to rescue it -- a correct `dropped.txt` proves you understood the bound.
+      folder: /home/learner/lab/exam-stream-sjoin
+      hints:
+        - "Read both files into one list of (time, side, id) tuples and sort it so events are processed in time order."
+        - "Keep impressions in a dict id -> time; before each event rebuild it keeping only entries where t - time <= 5."
+        - "ad2's click at time 100 arrives long after its impression at time 2 was evicted, so ad2 belongs in dropped.txt."
+      setup: |
+        mkdir -p /home/learner/lab/exam-stream-sjoin
+        cd /home/learner/lab/exam-stream-sjoin
+        rm -f joined.txt dropped.txt sjoin.py
+        cat > impressions.txt <<'TXT'
+        ad1 1
+        ad2 2
+        ad3 3
+        TXT
+        cat > clicks.txt <<'TXT'
+        ad1 3
+        ad3 5
+        ad2 100
+        TXT
+      checks:
+        - name: "two pairs joined within the window"
+          run: cd /home/learner/lab/exam-stream-sjoin && [ -s joined.txt ] && grep -c . joined.txt
+          expect: "2"
+        - name: "ad1 joined"
+          run: cd /home/learner/lab/exam-stream-sjoin && grep -qx ad1 joined.txt && echo YES
+          expect: YES
+        - name: "ad3 joined"
+          run: cd /home/learner/lab/exam-stream-sjoin && grep -qx ad3 joined.txt && echo YES
+          expect: YES
+        - name: "ad2 fell outside the window and was dropped, not joined"
+          run: cd /home/learner/lab/exam-stream-sjoin && grep -qx ad2 dropped.txt && ! grep -qx ad2 joined.txt && echo DROPPED
+          expect: DROPPED
+      solution: |
+        cd /home/learner/lab/exam-stream-sjoin
+        cat > sjoin.py <<'PY'
+        W = 5
+        events = []
+        for line in open("impressions.txt"):
+            k, t = line.split(); events.append((int(t), "imp", k))
+        for line in open("clicks.txt"):
+            k, t = line.split(); events.append((int(t), "clk", k))
+        events.sort()
+        imp_buf, joined, dropped = {}, [], []
+        for t, side, k in events:
+            imp_buf = {kk: tt for kk, tt in imp_buf.items() if t - tt <= W}
+            if side == "imp":
+                imp_buf[k] = t
+            else:
+                if k in imp_buf and t - imp_buf[k] <= W:
+                    joined.append(k)
+                else:
+                    dropped.append(k)
+        open("joined.txt", "w").write("".join(k + "\n" for k in joined))
+        open("dropped.txt", "w").write("".join(k + "\n" for k in dropped))
+        PY
+        python3 sjoin.py

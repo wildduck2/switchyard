@@ -1,0 +1,555 @@
+id: metrics-red-use-exam
+title: "[[metrics-red-use]] exam: Metrics: RED and USE"
+intro: |
+  This module instruments a service with RED -- Rate, Errors, Duration -- and a resource with USE --
+  Utilization, Saturation, Errors -- scrapes them with Prometheus, and reduces them to a single health
+  verdict. The practical part reads RED and USE off a scrape and proves the overload invariant, points
+  a real Prometheus at a target and watches it compute a rate, and drives a health verdict from
+  HEALTHY to DEGRADED.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-red-three
+    question: 'Why are Rate, Errors and Duration the three numbers RED picks for a service, rather than, say, CPU and memory?'
+    options:
+      - text: 'They are exactly what a caller can observe -- work arrived, came back correct, came back in time -- and the caller is the only judge of whether the service does its job'
+        correct: true
+      - 'They are the three cheapest metrics to collect, and cost is the deciding factor'
+      - 'CPU and memory cannot be measured on a running service'
+      - 'Rate, Errors and Duration together let you compute CPU and memory, so the others are redundant'
+    explain: 'RED describes a service in the terms of the only party whose opinion is definitional -- the caller, which sees whether its request arrived (rate), returned correctly (errors) and returned in time (duration). CPU and memory are real and worth watching, but they are resources, and resources are USE''s job, read from the inside rather than the caller''s seat.'
+
+  - id: e-use-saturation
+    question: 'A worker pool sits at 100 percent utilization. What does that tell you, and what extra signal do you need?'
+    options:
+      - text: 'Little on its own -- 100 percent busy and keeping up is fine; you need saturation (the growing wait queue or rejections) to know whether it has actually run out'
+        correct: true
+      - 'The pool has failed; 100 percent utilization always means the resource is down'
+      - 'Nothing more is needed; utilization at 100 percent is the complete picture of an overloaded pool'
+      - 'You need the error ratio from RED, which is the only way to see pool trouble'
+    explain: 'Utilization is just fraction busy, and a resource pinned at 100 percent while keeping up is being used well. The signal that separates busy from overwhelmed is saturation -- the work that could not be served immediately and had to queue or be turned away -- and it is the one people forget because it sits flat at zero when things are fine.'
+
+  - id: e-leading-lagging
+    question: 'Why is USE''s saturation called a leading indicator while RED''s errors are a lagging one?'
+    options:
+      - text: 'The wait queue behind a resource grows before requests start being rejected, so saturation moves minutes before the errors reach the caller and RED''s error line twitches'
+        correct: true
+      - 'Saturation is measured more frequently than errors, so it is simply sampled sooner'
+      - 'Errors are predicted from saturation by a model, so they always arrive later in the pipeline'
+      - 'There is no real difference; both move at the same moment and the names are a convention'
+    explain: 'By the time RED''s error ratio moves, users are already seeing failures -- the error is the event they feel, so it lags. Saturation is the backlog building up inside the resource while the caller still mostly succeeds, visible before it overflows into user-facing errors. That lead time is the entire argument for instrumenting resources with USE on top of services with RED.'
+
+  - id: e-counter-ratio-not-rate
+    question: 'You scrape http_requests_total once and get 48210. Why can you compute the error ratio but not the request rate from that single reading?'
+    options:
+      - text: 'A counter is a running total; the ratio is total-over-total at one instant, but a rate is change-over-time, which needs two readings and the interval between them'
+        correct: true
+      - 'The counter is reset on every scrape, so a single reading is always zero'
+      - 'Rate is stored in a separate gauge the scrape did not read'
+      - 'You can compute both; the rate is just the counter value divided by the uptime'
+    explain: 'A counter only ever increases, so one reading is a cumulative total. The error ratio is two totals from the same instant divided by each other, so one scrape suffices. A rate is how fast the counter is climbing, which you cannot know from a single value -- it needs this reading, a previous reading, and the seconds between them, which is what rate() does.'
+
+  - id: e-which-method
+    question: 'You have an HTTP service that sits on top of a bounded connection pool. Which method goes where?'
+    options:
+      - text: 'RED on the service -- it serves requests, read from the caller''s side -- and USE on the pool -- it is a finite resource, read from the inside'
+        correct: true
+      - 'USE on the service and RED on the pool, since the pool is what the user calls'
+      - 'RED on both, because everything that can fail gets Rate, Errors, Duration'
+      - 'USE on both, because a service is just a resource with a port'
+    explain: 'RED is for things that serve requests, read from the caller''s seat; USE is for finite resources, read from the inside. A full system is request-driven services stacked on shared resources, so you instrument both: RED tells you where in the call graph a problem is, USE on that service''s resources tells you why.'
+
+  - id: e-overload-invariant
+    question: 'The service rejects a request with 503 when every worker is busy. How do the RED and USE views of that one rejection relate?'
+    options:
+      - text: 'They are the same event seen twice: USE counts it as the pool''s saturation (pool_rejected_total) and RED counts it as the service''s error (http_requests_total{status="503"}), so the two counters are equal'
+        correct: true
+      - 'They are unrelated; the 503 is a RED error and saturation is a separate measurement of CPU'
+      - 'The pool rejection is double the 503 count, because each rejection retries once'
+      - 'Saturation counts only the rejections that the caller retried, so it is always lower than the 503 count'
+    explain: 'A rejection is one event counted from two sides: the resource ran out (saturation) and the request failed (an error). pool_rejected_total equals http_requests_total{status="503"} on any machine. On a real system the wait queue would have been growing before the first rejection, so USE''s saturation warns minutes before RED''s error line twitches.'
+
+  - id: e-golden-signals
+    question: 'How does RED relate to Google''s four golden signals, and which signal does RED leave out?'
+    options:
+      - text: 'RED is the first three golden signals -- latency, traffic, errors -- renamed Duration, Rate, Errors; it leaves out saturation, because saturation is a property of the resources behind the request path, which is USE''s job'
+        correct: true
+      - 'RED adds a fourth signal, saturation, that the golden signals omit'
+      - 'RED and the golden signals are unrelated frameworks that happen to share the word errors'
+      - 'RED renames all four golden signals, so nothing is left out'
+    explain: 'RED is a specialisation of the golden signals -- latency, traffic, errors, saturation -- with the first three renamed. The one it drops is saturation, because saturation is not a property of the request path at all; it belongs to the resources behind it, and reading it is USE''s job.'
+
+  - id: e-duration-distribution
+    question: 'RED keeps Duration as a histogram and reads p50, p99, p999 rather than a mean. Why not just the average latency?'
+    options:
+      - text: 'A mean hides the tail where users actually hurt -- a p99 of two seconds vanishes into a mean of 40 milliseconds -- so you keep the distribution and read the percentiles the buckets give you'
+        correct: true
+      - 'A mean cannot be computed from a counter, but a histogram can'
+      - 'The histogram is cheaper to store than a single average'
+      - 'Percentiles and the mean are the same number for request latency, so either works'
+    explain: 'The average latency smears the slow requests into the fast ones, so a painful p99 disappears into a healthy-looking mean. A histogram costs a fixed, tiny amount of memory and is the only way to recover the percentiles that matter, which is the tail where users feel the pain.'
+
+  - id: e-pull-model
+    question: 'Prometheus pulls metrics by scraping a /metrics endpoint rather than having services push them. What does the pull model give you that matters most here?'
+    options:
+      - text: 'A built-in reachability check -- up is 0 when a scrape fails -- and a consistent, Prometheus-owned time axis, which is exactly what rate() needs to turn a counter into a rate'
+        correct: true
+      - 'Lower network traffic, because pulling is always cheaper than pushing'
+      - 'The ability to collect metrics from services that are offline'
+      - 'Automatic encryption of all metric data in transit'
+    explain: 'Because Prometheus initiates the scrape, the same act that collects the metrics tells you whether the target was reachable -- the up series, for free. And because Prometheus stamps each reading with its own clock on a fixed interval, every series has a regular time axis, so the slope between two points, the rate, is well defined. A pushing client with a drifting clock cannot promise that.'
+
+  - id: e-up-first
+    question: 'Before reading the error rate off a new target, why check the up series first?'
+    options:
+      - text: 'If Prometheus cannot scrape the target, up is 0 and the error rate reads as zero not because things are healthy but because no data is arriving -- a silent blind spot'
+        correct: true
+      - 'up resets the counters, so it must run before any other query'
+      - 'The error-rate query fails to parse unless up has been queried first'
+      - 'up is the only query that works before the first scrape completes'
+    explain: 'A failed scrape does not make the dashboards red; it makes them empty, which looks exactly like zero errors if you are not careful. up is the series that distinguishes the service is healthy from we are blind to the service, and it is the first thing any dashboard or alert should assert.'
+
+  - id: e-rate-counter
+    question: 'Why do you wrap http_requests_total in rate(...[1m]) instead of querying the counter directly?'
+    options:
+      - text: 'The counter is a monotonic running total; rate() computes its per-second slope over the window and corrects for restarts, giving the requests-per-second a raw counter value cannot'
+        correct: true
+      - 'rate() converts the counter into a gauge so it can be graphed'
+      - 'Querying a counter directly is forbidden in PromQL'
+      - 'rate() makes the query run faster by reading fewer samples'
+    explain: 'A counter''s absolute value is almost never interesting -- 48210 requests since process start tells you nothing about now. rate() takes the samples in the range window, fits the per-second rate of increase, and transparently handles the counter dropping to zero on a restart. That per-second number is the Rate in RED.'
+
+  - id: e-histogram-quantile
+    question: 'To read the p99 latency you write histogram_quantile(0.99, sum(rate(..._bucket[1m])) by (le)). Why the rate() and the by (le) inside?'
+    options:
+      - text: 'rate() turns the cumulative bucket counters into recent per-second bucket rates, and by (le) keeps the bucket boundaries as the dimension the quantile is computed across'
+        correct: true
+      - 'They are cosmetic; histogram_quantile(0.99, ..._bucket) alone gives the same answer'
+      - 'rate() is needed only for counters, and buckets are gauges, so it is a mistake here'
+      - 'by (le) sorts the output alphabetically for display'
+    explain: 'The _bucket series are counters, so you rate() them to get the recent arrival rate into each bucket rather than the all-time totals, otherwise the quantile reflects the whole history of the process. histogram_quantile needs the per-bucket values keyed by their le boundary to interpolate, so you aggregate with by (le), which preserves le and sums away everything else.'
+
+  - id: e-utilization-ratio
+    question: 'In the instrumented service, how is the pool''s Utilization read off the raw metrics?'
+    options:
+      - text: 'inflight_requests divided by pool_capacity -- a gauge over a gauge, the fraction of workers busy at the instant of the scrape'
+        correct: true
+      - 'rate(pool_rejected_total[1m]), the rejections per second'
+      - 'http_request_duration_seconds_sum divided by _count, the mean latency'
+      - 'http_requests_total{status="200"} over the total, the success ratio'
+    explain: 'Utilization is the fraction of the resource that is busy. Here it is the in-flight count over the pool''s capacity -- a gauge divided by a gauge, read as-is at the moment of the scrape. The rejection rate is saturation, and the duration sum over count is the mean latency; neither is utilization.'
+
+  - id: e-saturation-rate
+    question: 'Reading USE off Prometheus, how is the pool''s Saturation expressed in PromQL?'
+    options:
+      - text: 'rate(pool_rejected_total[1m]) -- rejections per second, which is non-zero only while the pool is actually overwhelmed'
+        correct: true
+      - 'inflight_requests / pool_capacity, the fraction of workers busy'
+      - 'pool_capacity alone, the size of the pool'
+      - 'histogram_quantile(0.99, ...), the tail latency of the pool'
+    explain: 'Saturation is the work the pool could not serve immediately and turned away, counted by pool_rejected_total; its rate() is rejections per second, which sits at zero until the pool is overwhelmed and then climbs. Utilization is the busy fraction, and the capacity and the latency are different quantities entirely.'
+
+  - id: e-counter-gauge-histogram
+    question: 'In the exposition format, how do you tell a counter from a gauge from a histogram by their lines?'
+    options:
+      - text: 'A counter is one monotonic line (often split by a label), a gauge is one line that moves up and down read as-is, and a histogram is a set of cumulative _bucket{le="..."} lines plus a _sum and a _count'
+        correct: true
+      - 'They are indistinguishable from the lines; only the # TYPE comment tells them apart and it is optional'
+      - 'A counter has a decimal point, a gauge is an integer, and a histogram is a JSON object'
+      - 'A gauge has _bucket lines, a histogram has a single value, and a counter has a _sum'
+    explain: 'A counter such as http_requests_total only climbs and you read its rate(), a gauge such as inflight_requests moves both ways and you read it directly, and a histogram such as http_request_duration_seconds is the family of cumulative _bucket lines keyed by le together with _sum and _count. The query language treats each shape differently.'
+
+  - id: e-dashboard-question
+    question: 'What is the primary job of the top of a service dashboard?'
+    options:
+      - text: 'Answer "is it healthy, and if not roughly where" in a single glance, with a small number of aggregate signals and a derived verdict'
+        correct: true
+      - 'Show every metric the service exposes, so nothing is ever missing when you need it'
+      - 'Display per-instance graphs for all pods so you can see each one''s behaviour'
+      - 'Render the raw /metrics text so you can read the exact counter values'
+    explain: 'The on-call engineer''s first question is binary and urgent: healthy or not, and roughly where. The top panel answers it with a tiny number of aggregate signals -- the RED three -- reduced to a verdict. Everything else is the next layer, the drill-down you reach for once the top has told you something is wrong.'
+
+  - id: e-aggregate-first
+    question: 'Why does the health panel sum the error rate across all instances instead of drawing one line per instance?'
+    options:
+      - text: '"Is the service healthy" is a question about the service as a whole; the aggregate answers it in one number, and the per-instance breakdown is a drill-down for after you know something is wrong'
+        correct: true
+      - 'Per-instance data is inaccurate, so it must always be summed before display'
+      - 'Summing uses less storage in Prometheus than keeping per-instance series'
+      - 'Instances are identical, so the per-instance lines would all be the same'
+    explain: 'The first-screen question is about the service, and forty per-instance lines is forty questions nobody asked -- noise that hides the one number you came for. One aggregated error ratio with a threshold is the answer; the per-instance view matters later, once the verdict is red and you drill in to ask whether it is one bad node or the whole fleet.'
+
+  - id: e-symptom-not-cause
+    question: 'A pool sits at 92 percent utilization. SRE guidance says to alert on symptoms, not causes -- so page on it or not?'
+    options:
+      - text: 'Not directly: utilization is a cause that may or may not hurt users, so it belongs on the dashboard as drill-down; page on the symptom -- rising error ratio or p99 -- that means users are actually affected'
+        correct: true
+      - 'Yes, page immediately: any resource above 90 percent is an emergency by definition'
+      - 'Yes, page, because utilization is the only leading indicator available'
+      - 'Never show utilization anywhere; it is pure noise'
+    explain: 'High utilization is a cause, and a resource at 92 percent that is keeping up is hurting no one -- paging on it trains on-call to ignore the pager. Page on what the user feels: the error ratio and the tail latency. Causes like utilization and saturation are invaluable as drill-down to explain a symptom once it fires.'
+
+  - id: e-grafana-rendering
+    question: 'You built the health view as a shell script that queries Prometheus. What does moving it to Grafana actually change?'
+    options:
+      - text: 'Only the rendering: the PromQL becomes panel queries, the numeric thresholds become panel colour thresholds, and the drill-down becomes a collapsed row -- the logic being asserted is identical'
+        correct: true
+      - 'Grafana computes the metrics itself, so Prometheus is no longer needed'
+      - 'Grafana makes the verdict more accurate by using a better algorithm'
+      - 'Nothing meaningful; a script and a Grafana dashboard are unrelated'
+    explain: 'A Grafana dashboard is the same queries and the same thresholds with colour, history and a shareable URL added. The error-ratio expression becomes a panel query, the threshold becomes a colour that turns a stat panel red, the verdict becomes a stat panel. Prometheus still stores and computes everything; Grafana only reads and draws.'
+
+  - id: e-wait-threshold
+    question: 'Just after turning the failure rate up, you read the health dashboard and it still says HEALTHY. Why, and what should you do?'
+    options:
+      - text: 'rate() over a one-minute window still blends in the healthy traffic from before the fault, so the ratio crosses the threshold only after enough bad traffic accumulates -- wait for the error ratio to actually reach the threshold before reading the verdict'
+        correct: true
+      - 'The dashboard is broken; a correct one flips the instant a single request fails'
+      - 'The thresholds are too high and should be lowered until the verdict flips immediately'
+      - 'Prometheus stopped scraping, so the verdict is stale and must be restarted'
+    explain: 'A one-minute rate averages recent traffic, so right after the fault the window is mostly the clean traffic from before it, and the ratio has not crossed the line yet. You drive enough degraded load and wait-for the ratio to reach the threshold before reading -- waiting for the state to be real, never sleeping and assuming.'
+
+  - id: e-assert-not-value
+    question: 'The requests-per-second a lab machine produces varies run to run. What should a check on the Prometheus pipeline assert?'
+    options:
+      - text: 'The invariant -- the target is up and, under load, the computed rate is greater than zero -- not a specific value like "> 200 rps", which is flaky by construction'
+        correct: true
+      - 'That the rate equals exactly the number the walkthrough printed'
+      - 'That the p99 is below a fixed millisecond threshold on every run'
+      - 'Nothing -- a variable rate cannot be checked at all'
+    explain: 'The requests-per-second depends on how fast the machine ran the load that second, so a check expecting a specific number is flaky. Assert that the pipeline works: the target is up, and under load the computed rate is positive because the counter is climbing. Grade that it works, never the number it happened to produce.'
+
+  - id: e-exposition-label
+    question: 'The line http_requests_total{status="200"} carries a label. What does the label do?'
+    options:
+      - text: 'It splits one metric into a separate time series per value, so status="200", status="500" and status="503" are three series you can sum or filter independently'
+        correct: true
+      - 'It is a comment for humans and is ignored by Prometheus'
+      - 'It sets the scrape interval for that specific line'
+      - 'It marks the line as a gauge rather than a counter'
+    explain: 'A label is a dimension: {status="..."} turns one metric name into one series per status value. That is what lets you write rate(http_requests_total{status=~"5.."}[1m]) for just the errors and sum(rate(http_requests_total[1m])) for the whole rate. The same mechanism is why a high-cardinality label is dangerous -- one new series per value.'
+
+  - id: e-cardinality-log-not-label
+    question: 'You have a user_id that is nearly unique per request and you want to keep it for debugging. Where does it belong?'
+    options:
+      - text: 'As a field on the structured log event, looked up after narrowing with low-cardinality fields; it must not be a metric label, because each distinct value becomes a new time series and the backend''s cost grows with your user count'
+        correct: true
+      - 'As a metric label on http_requests_total, so you can alert per user'
+      - 'Hashed and used as both a metric label and a log field, which removes the cost'
+      - 'Nowhere -- any per-user value is too sensitive to keep'
+    explain: 'A metric costs one time series per unique label combination, so a user_id label spawns one series per user, unbounded, until the backend falls over. High-cardinality values live in logs where you look them up after narrowing with low-cardinality dimensions like status. The metrics lessons hammer this rule from both sides.'
+
+  - id: e-three-numbers-uniform
+    question: 'Why is applying the same three RED numbers to every service -- rather than a bespoke set per service -- part of the point?'
+    options:
+      - text: 'Uniformity means an on-call engineer who has never seen the service still knows exactly which three panels to read, so the dashboard is legible under stress'
+        correct: true
+      - 'Three metrics is the maximum Prometheus can scrape from one target'
+      - 'Identical metrics let Prometheus deduplicate the series and save storage'
+      - 'A service with more than three metrics cannot be given a health verdict'
+    explain: 'RED is cheap -- three instruments per service, the same three everywhere -- and the sameness is the value: an engineer woken at 3am who has never seen your service knows which panels say rate, errors and duration. A hundred bespoke graphs per service means the answer is buried in panel seventy-three.'
+
+  - id: e-cmd-scrape
+    kind: command
+    question: 'Scrape the raw metrics text once from the instrumented service on `127.0.0.1:8080`.'
+    accept:
+      - curl -s http://127.0.0.1:8080/metrics
+    pattern: '^curl -s http://127\.0\.0\.1:8080/metrics$'
+    explain: 'The /metrics endpoint serves the Prometheus text format; a plain curl reads the raw instruments, which a single scrape gives you as totals, not rates.'
+
+  - id: e-cmd-fail
+    kind: command
+    question: 'Turn on a 20 percent failure rate on the service via its control endpoint.'
+    accept:
+      - curl -s http://127.0.0.1:8080/control/fail/20
+    pattern: '^curl -s http://127\.0\.0\.1:8080/control/fail/20$'
+    explain: 'The control endpoint sets the fraction of requests the service fails, so the RED error signal becomes non-zero and the dashboard has something to flip on.'
+
+  - id: e-cmd-load
+    kind: command
+    question: 'Drive 3000 requests at concurrency 40 through the service, discarding each response body.'
+    accept:
+      - 'seq 1 3000 | xargs -P 40 -I{} curl -s -o /dev/null http://127.0.0.1:8080/'
+    pattern: '^seq 1 3000 \| xargs -P 40 -I\{\} curl -s -o /dev/null http://127\.0\.0\.1:8080/$'
+    explain: 'The concurrency of 40 deliberately exceeds the pool capacity, so some requests are rejected -- the saturation you want USE to see.'
+
+  - id: e-cmd-wait-service
+    kind: command
+    question: 'Wait up to 20 seconds for the service on `127.0.0.1:8080` to answer, polling rather than sleeping.'
+    accept:
+      - wait-for curl -sf -o /dev/null http://127.0.0.1:8080/ --timeout 20
+    pattern: '^wait-for curl -sf -o /dev/null http://127\.0\.0\.1:8080/ --timeout 20$'
+    explain: 'wait-for polls the condition until it holds or the timeout fires, so the first scrape measures the service and not an unbound socket.'
+
+  - id: e-cmd-wait-prom
+    kind: command
+    question: 'Wait up to 40 seconds for Prometheus to report ready on its readiness endpoint at `localhost:9090`.'
+    accept:
+      - wait-for curl -sf -o /dev/null http://localhost:9090/-/ready --timeout 40
+    pattern: '^wait-for curl -sf -o /dev/null http://localhost:9090/-/ready --timeout 40$'
+    explain: 'The /-/ready endpoint returns success once Prometheus has started and loaded its config, so you wait for it before asking any query.'
+
+  - id: e-cmd-up
+    kind: command
+    question: 'Ask Prometheus for the `up` series with an instant query through promtool, against `http://localhost:9090`.'
+    accept:
+      - docker exec prom promtool query instant http://localhost:9090 up
+    pattern: '^docker exec prom promtool query instant http://localhost:9090 up$'
+    explain: 'up is 1 when the last scrape of the target succeeded and 0 when it failed; it is the first thing to confirm before trusting any other number.'
+
+  - id: e-cmd-rate
+    kind: command
+    question: 'Query the total request rate per second with promtool: the sum of the rate of `http_requests_total` over a one-minute window.'
+    accept:
+      - 'docker exec prom promtool query instant http://localhost:9090 ''sum(rate(http_requests_total[1m]))'''
+    pattern: '^docker exec prom promtool query instant http://localhost:9090 ''sum\(rate\(http_requests_total\[1m\]\)\)''$'
+    explain: 'rate() over the counter is the per-second slope the raw counter could not give, and the sum collapses the status label into one total rate -- the Rate in RED.'
+
+  - id: e-cmd-p99
+    kind: command
+    question: 'Query the p99 request duration with promtool, as the 0.99 histogram quantile over the per-`le` bucket rates summed by `le`.'
+    accept:
+      - 'docker exec prom promtool query instant http://localhost:9090 ''histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[1m])) by (le))'''
+    pattern: '^docker exec prom promtool query instant http://localhost:9090 ''histogram_quantile\(0\.99, sum\(rate\(http_request_duration_seconds_bucket\[1m\]\)\) by \(le\)\)''$'
+    explain: 'You rate() the bucket counters for recency, sum by (le) to keep the bucket boundaries, then ask for the 0.99 quantile -- the Duration tail in RED.'
+
+  - id: e-cmd-util
+    kind: command
+    question: 'Query the pool Utilization with promtool: in-flight requests over pool capacity.'
+    accept:
+      - 'docker exec prom promtool query instant http://localhost:9090 ''inflight_requests / pool_capacity'''
+    pattern: '^docker exec prom promtool query instant http://localhost:9090 ''inflight_requests / pool_capacity''$'
+    explain: 'Utilization is a gauge over a gauge -- the fraction of workers busy at the instant of the scrape -- the U in USE.'
+
+  - id: e-cmd-saturation
+    kind: command
+    question: 'Query the pool Saturation with promtool: the per-second rate of the rejection counter over a one-minute window.'
+    accept:
+      - 'docker exec prom promtool query instant http://localhost:9090 ''rate(pool_rejected_total[1m])'''
+    pattern: '^docker exec prom promtool query instant http://localhost:9090 ''rate\(pool_rejected_total\[1m\]\)''$'
+    explain: 'Saturation is rejections per second: it sits at zero until the pool is overwhelmed, then climbs -- the leading S in USE.'
+
+practical:
+  intro: |
+    The service in the lessons is a Rust binary, but this exam's sandbox has no Rust, so the practical
+    reads RED and USE off a captured scrape with `awk`, points a real Prometheus (`prom/prometheus:v2.53.4`)
+    at a target and queries it with `promtool`, and drives the health verdict over two snapshots. Each
+    task captures its result with `cap` so the checks assert an invariant, not a live value.
+  setup: docker pull -q prom/prometheus:v2.53.4
+  tasks:
+    - id: p-overload-invariant
+      title: "RED and USE from a scrape, and the invariant that ties them"
+      goal: |
+        Work in `/home/learner/lab/exam-obs/overload`. The setup has written `metrics.txt`, one scrape of
+        the instrumented service in the Prometheus text format: the three `http_requests_total{status="..."}`
+        counters, the `http_request_duration_seconds` histogram with its `_count`, and `pool_rejected_total`.
+
+        Read RED and USE off that scrape and prove the two invariants the module ends on:
+
+        1. From `metrics.txt`, read the four counters and capture them with `cap red2xx n=<200s>`,
+           `cap red5xx n=<500s>`, `cap red503 n=<503s>`, `cap durcount n=<histogram _count>`, and
+           `cap usereject n=<pool_rejected_total>`.
+        2. Compute two booleans and record them with `cap verdict served_match=<true|false>
+           overload_match=<true|false>`:
+           - `served_match` is true when the histogram `_count` equals the 200 counter plus the 500 counter.
+           - `overload_match` is true when `pool_rejected_total` equals the 503 counter.
+
+        Both are true: every served request recorded a duration, and the pool's rejections are exactly the
+        service's 503s. Read the numbers off the field, never off a character match.
+      hints:
+        - "Pull a labelled counter with awk: `awk '/^http_requests_total\\{status=\"503\"\\}/ {print $2}' metrics.txt`."
+        - "The histogram count is `awk '/^http_request_duration_seconds_count/ {print $2}' metrics.txt`; the rejection counter is `awk '/^pool_rejected_total/ {print $2}' metrics.txt`."
+        - "Build the booleans in awk and cap the words: `served=$(awk -v d=\"$dc\" -v a=\"$ok\" -v b=\"$e5\" 'BEGIN{print (d==a+b)?\"true\":\"false\"}')`, then `cap verdict served_match=$served overload_match=$overload`."
+      folder: /home/learner/lab/exam-obs/overload
+      setup: |
+        mkdir -p /home/learner/lab/exam-obs/overload
+        : > /tmp/evidence.jsonl
+        cat > /home/learner/lab/exam-obs/overload/metrics.txt <<'EOF'
+        # HELP http_requests_total Total HTTP requests by status.
+        # TYPE http_requests_total counter
+        http_requests_total{status="200"} 2800
+        http_requests_total{status="500"} 700
+        http_requests_total{status="503"} 120
+        # HELP http_request_duration_seconds Request duration in seconds.
+        # TYPE http_request_duration_seconds histogram
+        http_request_duration_seconds_bucket{le="0.005"} 1500
+        http_request_duration_seconds_bucket{le="0.01"} 2600
+        http_request_duration_seconds_bucket{le="0.025"} 3100
+        http_request_duration_seconds_bucket{le="0.05"} 3300
+        http_request_duration_seconds_bucket{le="0.1"} 3450
+        http_request_duration_seconds_bucket{le="0.25"} 3500
+        http_request_duration_seconds_bucket{le="0.5"} 3500
+        http_request_duration_seconds_bucket{le="1"} 3500
+        http_request_duration_seconds_bucket{le="+Inf"} 3500
+        http_request_duration_seconds_sum 72.5
+        http_request_duration_seconds_count 3500
+        # HELP inflight_requests In-flight requests (pool utilization numerator).
+        # TYPE inflight_requests gauge
+        inflight_requests 0
+        # HELP pool_capacity Worker pool capacity.
+        # TYPE pool_capacity gauge
+        pool_capacity 12
+        # HELP pool_rejected_total Requests rejected because the pool was saturated.
+        # TYPE pool_rejected_total counter
+        pool_rejected_total 120
+        EOF
+      checks:
+        - name: "the RED status counters were captured"
+          run: assert-evidence red2xx >/dev/null 2>&1 && assert-evidence red5xx >/dev/null 2>&1 && assert-evidence red503 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the USE rejection counter was captured"
+          run: assert-evidence usereject >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "served requests all recorded a duration (histogram count == 200s + 500s)"
+          run: assert-evidence verdict --where served_match=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the pool's saturation is the service's 503 errors (same events)"
+          run: assert-evidence verdict --where overload_match=true >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-obs/overload
+        ok=$(awk '/^http_requests_total\{status="200"\}/ {print $2}' metrics.txt)
+        e5=$(awk '/^http_requests_total\{status="500"\}/ {print $2}' metrics.txt)
+        e3=$(awk '/^http_requests_total\{status="503"\}/ {print $2}' metrics.txt)
+        dc=$(awk '/^http_request_duration_seconds_count/ {print $2}' metrics.txt)
+        rej=$(awk '/^pool_rejected_total/ {print $2}' metrics.txt)
+        cap red2xx n="$ok" >/dev/null 2>&1
+        cap red5xx n="$e5" >/dev/null 2>&1
+        cap red503 n="$e3" >/dev/null 2>&1
+        cap durcount n="$dc" >/dev/null 2>&1
+        cap usereject n="$rej" >/dev/null 2>&1
+        served=$(awk -v d="$dc" -v a="$ok" -v b="$e5" 'BEGIN{print (d==a+b)?"true":"false"}')
+        overload=$(awk -v r="$rej" -v e="$e3" 'BEGIN{print (r==e)?"true":"false"}')
+        cap verdict served_match="$served" overload_match="$overload" >/dev/null 2>&1
+
+    - id: p-prom-scrape-rate
+      title: "Prometheus scrapes a target and computes a positive rate"
+      goal: |
+        The setup has written `prometheus.yml` scraping the target `localhost:9090` every 2s under job
+        `app`, started Prometheus in a container named `prom` on port 9090, waited for it to be ready, and
+        truncated the evidence log. The target is Prometheus itself, which exposes its own counters at
+        `/metrics`.
+
+        Confirm the scrape pipeline end to end:
+
+        1. Wait until Prometheus reports the target up -- the query `up` returns a series with value 1 --
+           then capture it with `cap scrape up=1`.
+        2. Drive at least 2000 requests at concurrency 20 against Prometheus's query API so its request
+           counter climbs: `seq 1 2000 | xargs -P 20 -I{} curl -s -o /dev/null 'http://localhost:9090/api/v1/query?query=up'`.
+        3. Wait until the request rate Prometheus computes is greater than zero -- query
+           `sum(rate(prometheus_http_requests_total[1m]))` -- then capture it with `cap reqrate positive=1`.
+        4. Read how many targets are up with `count(up)` and capture it with `cap targets n=<count>`.
+
+        Query Prometheus with `docker exec prom promtool query instant http://localhost:9090 '<promql>'`;
+        the value is the second-to-last field of its output line.
+      hints:
+        - "Wait for the scrape: `wait-for \"docker exec prom promtool query instant http://localhost:9090 up | grep -q '=> 1'\" --timeout 40`, then `cap scrape up=1`."
+        - "A promtool line looks like `{} => 7.5 @[...]`; read the value with `awk '{print $(NF-1)}'`."
+        - "Wait for a positive rate after driving load: `wait-for \"docker exec prom promtool query instant http://localhost:9090 'sum(rate(prometheus_http_requests_total[1m]))' | awk '{exit !(\\$(NF-1)+0 > 0)}'\" --timeout 40`, then `cap reqrate positive=1`."
+      folder: /home/learner/lab/exam-obs/prom
+      setup: |
+        mkdir -p /home/learner/lab/exam-obs/prom
+        : > /tmp/evidence.jsonl
+        docker rm -f prom >/dev/null 2>&1 || true
+        cat > /home/learner/lab/exam-obs/prom/prometheus.yml <<'EOF'
+        global:
+          scrape_interval: 2s
+          evaluation_interval: 2s
+        scrape_configs:
+          - job_name: app
+            static_configs:
+              - targets: ['localhost:9090']
+        EOF
+        docker run -d --name prom -p 9090:9090 \
+          -v /home/learner/lab/exam-obs/prom/prometheus.yml:/etc/prometheus/prometheus.yml \
+          prom/prometheus:v2.53.4 >/dev/null
+        wait-for curl -sf -o /dev/null http://localhost:9090/-/ready --timeout 40
+      checks:
+        - name: "Prometheus reported the target as up"
+          run: assert-evidence scrape --where up=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "Prometheus computed a positive request rate under load"
+          run: assert-evidence reqrate --where positive=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "exactly one scrape target is up"
+          run: assert-evidence targets --where n=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        wait-for "docker exec prom promtool query instant http://localhost:9090 up | grep -q '=> 1'" --timeout 40
+        cap scrape up=1 >/dev/null 2>&1
+        seq 1 2000 | xargs -P 20 -I{} curl -s -o /dev/null 'http://localhost:9090/api/v1/query?query=up'
+        wait-for "docker exec prom promtool query instant http://localhost:9090 'sum(rate(prometheus_http_requests_total[1m]))' | awk '{exit !(\$(NF-1)+0 > 0)}'" --timeout 40
+        cap reqrate positive=1 >/dev/null 2>&1
+        n=$(docker exec prom promtool query instant http://localhost:9090 'count(up)' | awk '{print $(NF-1)}')
+        cap targets n="$n" >/dev/null 2>&1
+
+    - id: p-health-verdict-flips
+      title: "A health verdict that flips when the service goes bad"
+      goal: |
+        Work in `/home/learner/lab/exam-obs/dash`. The setup has written two scrapes in the Prometheus
+        text format -- `clean.txt` (no errors) and `degraded.txt` (a large share of 500s and 503s) -- and a
+        `verdict.sh` that reads a scrape, computes the RED error ratio from the status counters and the
+        p99 from the scrape, and prints `verdict=HEALTHY` or `verdict=DEGRADED` using the module's
+        thresholds (error ratio >= 0.05 or p99 >= 0.5 seconds).
+
+        Show the verdict answering correctly in both states:
+
+        1. Run `sh verdict.sh clean.txt`, read the verdict word, and capture it with
+           `cap health phase=healthy verdict=<HEALTHY|DEGRADED>`.
+        2. Run `sh verdict.sh degraded.txt`, read the verdict word, and capture it with
+           `cap health phase=degraded verdict=<HEALTHY|DEGRADED>`.
+
+        The clean scrape has no errors so the verdict is HEALTHY; the degraded scrape pushes the error
+        ratio well past 5 percent so the verdict is DEGRADED.
+      hints:
+        - "Read the verdict out of the line: `v=$(sh verdict.sh clean.txt | sed -n 's/^verdict=\\([A-Z]*\\).*/\\1/p')`."
+        - "`cap health phase=healthy verdict=\"$v\"` appends one evidence line; run verdict.sh against each scrape once."
+        - "`assert-evidence health --where verdict=HEALTHY --count 1` checks the flip happened exactly once in each direction."
+      folder: /home/learner/lab/exam-obs/dash
+      setup: |
+        mkdir -p /home/learner/lab/exam-obs/dash
+        : > /tmp/evidence.jsonl
+        cat > /home/learner/lab/exam-obs/dash/clean.txt <<'EOF'
+        http_requests_total{status="200"} 3000
+        http_requests_total{status="500"} 0
+        http_requests_total{status="503"} 0
+        app_request_p99_seconds 0.218
+        EOF
+        cat > /home/learner/lab/exam-obs/dash/degraded.txt <<'EOF'
+        http_requests_total{status="200"} 1800
+        http_requests_total{status="500"} 1100
+        http_requests_total{status="503"} 100
+        app_request_p99_seconds 0.219
+        EOF
+        cat > /home/learner/lab/exam-obs/dash/verdict.sh <<'EOF'
+        #!/bin/sh
+        f="$1"
+        ok=$(awk '/^http_requests_total\{status="200"\}/ {print $2}' "$f")
+        e5=$(awk '/^http_requests_total\{status="500"\}/ {print $2}' "$f")
+        e3=$(awk '/^http_requests_total\{status="503"\}/ {print $2}' "$f")
+        p99=$(awk '/^app_request_p99_seconds/ {print $2}' "$f")
+        awk -v ok="$ok" -v e5="$e5" -v e3="$e3" -v p="$p99" 'BEGIN{
+          tot=ok+e5+e3; err=(tot>0)?(e5+e3)/tot:0;
+          bad=(err>=0.05)||(p+0>=0.5);
+          printf "verdict=%s error_ratio=%.3f p99_s=%.3f\n", (bad?"DEGRADED":"HEALTHY"), err, p+0;
+        }'
+        EOF
+        chmod +x /home/learner/lab/exam-obs/dash/verdict.sh
+      checks:
+        - name: "the verdict reported HEALTHY on the clean scrape"
+          run: assert-evidence health --where phase=healthy >/dev/null 2>&1 && assert-evidence health --where verdict=HEALTHY >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the verdict reported DEGRADED once the error rate crossed the threshold"
+          run: assert-evidence health --where phase=degraded >/dev/null 2>&1 && assert-evidence health --where verdict=DEGRADED >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "exactly one healthy and one degraded verdict were captured (the flip, not a flap)"
+          run: assert-evidence health --where verdict=HEALTHY --count 1 >/dev/null 2>&1 && assert-evidence health --where verdict=DEGRADED --count 1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        cd /home/learner/lab/exam-obs/dash
+        vh=$(sh verdict.sh clean.txt | sed -n 's/^verdict=\([A-Z]*\).*/\1/p')
+        cap health phase=healthy verdict="$vh" >/dev/null 2>&1
+        vd=$(sh verdict.sh degraded.txt | sed -n 's/^verdict=\([A-Z]*\).*/\1/p')
+        cap health phase=degraded verdict="$vd" >/dev/null 2>&1

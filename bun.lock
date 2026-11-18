@@ -142,6 +142,24 @@
         "react": "^19.3.0",
       },
     },
+    "courses/programming": {
+      "name": "@switchyard/course-programming",
+      "version": "0.0.0",
+      "dependencies": {
+        "@switchyard/diagrams": "workspace:*",
+      },
+      "devDependencies": {
+        "@switchyard/kit": "workspace:*",
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
     "courses/redis": {
       "name": "@switchyard/course-redis",
       "version": "0.0.0",
@@ -198,6 +216,24 @@
     },
     "courses/sql": {
       "name": "@switchyard/course-sql",
+      "version": "0.0.0",
+      "dependencies": {
+        "@switchyard/diagrams": "workspace:*",
+      },
+      "devDependencies": {
+        "@switchyard/kit": "workspace:*",
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
+    "courses/system-design": {
+      "name": "@switchyard/course-system-design",
       "version": "0.0.0",
       "dependencies": {
         "@switchyard/diagrams": "workspace:*",
@@ -447,6 +483,8 @@
 
     "@switchyard/course-linux-and-networking": ["@switchyard/course-linux-and-networking@workspace:courses/linux-and-networking"],
 
+    "@switchyard/course-programming": ["@switchyard/course-programming@workspace:courses/programming"],
+
     "@switchyard/course-redis": ["@switchyard/course-redis@workspace:courses/redis"],
 
     "@switchyard/course-rust": ["@switchyard/course-rust@workspace:courses/rust"],
@@ -454,6 +492,8 @@
     "@switchyard/course-rust-in-production": ["@switchyard/course-rust-in-production@workspace:courses/rust-in-production"],
 
     "@switchyard/course-sql": ["@switchyard/course-sql@workspace:courses/sql"],
+
+    "@switchyard/course-system-design": ["@switchyard/course-system-design@workspace:courses/system-design"],
 
     "@switchyard/course-typescript": ["@switchyard/course-typescript@workspace:courses/typescript"],
 

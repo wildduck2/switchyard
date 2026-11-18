@@ -1,0 +1,670 @@
+id: enums-and-options-exam
+title: "[[enums-and-options]] exam: Enums and options"
+intro: The questions ask you to trace programs that use enums, `match`, `Option`, `if let`, `let else` and state machines, and to read the errors the compiler gives for them. The practical part has you finish programs for weather advice, a cafe order and a parcel's journey.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-which-type
+    question: "A cinema ticket is exactly one of adult, child or senior. Which type fits best?"
+    options:
+      - text: "`enum Ticket { Adult, Child, Senior }`"
+        correct: true
+      - text: "`struct Ticket { adult: bool, child: bool, senior: bool }`"
+        why: "Three flags allow a ticket that is adult and child at once, or none of the three."
+      - text: "A `u8` where 0 is adult, 1 is child and 2 is senior"
+        why: "Nothing stops a 7, and nobody reading the code knows what 1 means."
+      - text: "A `String` holding \"adult\", \"child\" or \"senior\""
+        why: "A typo such as \"aduld\" is still a `String`, and the compiler cannot catch it."
+    explain: "An enum lists the only values the type has, so anything else cannot be written."
+
+  - id: e-cmd-variant
+    question: "`enum Size { Small, Medium, Large }` is defined. Type the expression that makes a large size."
+    accept: ["Size::Large"]
+    pattern: '^Size::Large;?$'
+    placeholder: "Size::…"
+
+  - id: e-debug-tuple
+    question: "`Departure` derives `Debug` and has a variant `Delayed(u32)`. What does `println!(\"{:?}\", Departure::Delayed(25));` print?"
+    options:
+      - text: "`Delayed(25)`"
+        correct: true
+      - "`Departure::Delayed(25)`"
+      - "`25`"
+      - "`Delayed`"
+    explain: "`{:?}` prints the variant's name and then its data, without the enum's name in front."
+
+  - id: e-struct-or-enum
+    question: "Why model a train's departure as `enum Departure { OnTime, Delayed(u32), Cancelled(String) }` instead of a struct with a status, a number of minutes and a reason?"
+    options:
+      - text: "Each variant holds only its own data, so a train cannot be on time and 40 minutes late at once"
+        correct: true
+      - text: "Enums use less memory than structs"
+        why: "That is not the reason. The enum's point is that every value it can hold makes sense."
+      - text: "A struct cannot hold a `String`"
+        why: "It can. The trouble is that every struct value has every field, even those that mean nothing for it."
+    explain: "With the struct, every departure carries minutes and a reason, whether they mean anything or not."
+
+  - id: e-e0004
+    question: |
+      What happens when you build this?
+
+      ```rust
+      enum Light {
+          Red,
+          Yellow,
+          Green,
+      }
+
+      fn main() {
+          let lights = [Light::Green, Light::Yellow, Light::Red];
+          for light in lights {
+              match light {
+                  Light::Red => println!("stop"),
+                  Light::Green => println!("go"),
+              }
+          }
+      }
+      ```
+    options:
+      - text: "It fails with E0004: non-exhaustive patterns: `Light::Yellow` not covered"
+        correct: true
+      - "It builds, and prints nothing for the yellow light"
+      - "It builds, and panics when it reaches the yellow light"
+      - "It fails because `lights` has three values and the `match` two arms"
+    explain: "A `match` must cover every variant. The compiler finds the missing one before the program can run."
+
+  - id: e-new-variant-wildcard
+    question: "A fee method is `match self { Payment::Card => 30, _ => 0 }`. You add a `Mobile` variant that should cost 20. What happens?"
+    options:
+      - text: "It builds without a warning, and every phone payment gets a fee of 0"
+        correct: true
+      - "The build fails with E0004 until you add an arm for `Mobile`"
+      - "It builds with an unreachable pattern warning"
+      - "It panics the first time a phone payment comes in"
+    explain: "`_` covers every variant, including ones added later. Listing the variants by name lets the compiler catch the new one."
+
+  - id: e-wildcard-first
+    question: "A `match` on a `Payment` has `_ => 0` as its first arm and `Payment::Card => 30` after it. What does the compiler do?"
+    options:
+      - text: "It builds, warns that the `Card` arm is an unreachable pattern, and every payment gives 0"
+        correct: true
+      - "It fails with E0004"
+      - "It builds without warnings, and a card gives 30"
+      - "It moves the `_` arm to the end by itself"
+    explain: "Arms are tried from the top, and `_` fits everything, so no value can reach the arms after it."
+
+  - id: e-or-seat
+    question: |
+      What does this program print?
+
+      ```rust
+      enum Seat {
+          Window,
+          Aisle,
+          Middle,
+          Table(u32),
+      }
+
+      fn fee(seat: Seat) -> u32 {
+          match seat {
+              Seat::Window | Seat::Aisle => 3,
+              Seat::Middle => 0,
+              Seat::Table(people) => 2 * people,
+          }
+      }
+
+      fn main() {
+          let mut total = 0;
+          for seat in [Seat::Middle, Seat::Table(4), Seat::Aisle, Seat::Window] {
+              total += fee(seat);
+          }
+          println!("{}", total);
+      }
+      ```
+    options:
+      - text: "14"
+        correct: true
+      - "11"
+      - "8"
+      - "10"
+    explain: "0 for the middle seat, 2 × 4 = 8 for the table, and 3 each for the aisle and the window: 14."
+
+  - id: e-guard-reading
+    question: |
+      What are the four lines this program prints, in order?
+
+      ```rust
+      enum Reading {
+          Celsius(i32),
+          Broken,
+      }
+
+      fn main() {
+          let log = [Reading::Celsius(-3), Reading::Broken, Reading::Celsius(0), Reading::Celsius(31)];
+          for reading in log {
+              match reading {
+                  Reading::Celsius(degrees) if degrees < 0 => println!("ice"),
+                  Reading::Celsius(degrees) if degrees > 30 => println!("heat"),
+                  Reading::Celsius(_) => println!("fine"),
+                  Reading::Broken => println!("check the sensor"),
+              }
+          }
+      }
+      ```
+    options:
+      - text: "ice, check the sensor, fine, heat"
+        correct: true
+      - "ice, check the sensor, ice, heat"
+      - "ice, fine, check the sensor, fine, heat"
+      - "fine, check the sensor, fine, fine"
+    explain: "-3 passes the first guard, 0 passes neither guard and reaches the plain arm, and 31 passes the second guard."
+
+  - id: e-guard-exhaustive
+    question: "A `match` on `Payment` has `Payment::Voucher(cents) if cents > 5000 => ...` and no other arm for vouchers. Why does it not build?"
+    options:
+      - text: "Match arms with guards do not count towards covering a case, so vouchers of 5000 or less have no arm"
+        correct: true
+      - "A guard cannot use a value bound by the pattern"
+      - "Guards only work on numbers, not on enums"
+      - "The guard needs parentheses around `cents > 5000`"
+    explain: "The compiler cannot know what a guard will decide, so a guarded arm needs a plain arm for the same variant after it."
+
+  - id: e-bare-variant
+    question: "In `match light { Red => println!(\"stop\"), ... }`, the arm says `Red` instead of `Light::Red`. What does Rust say?"
+    options:
+      - text: "E0170: pattern binding `Red` is named the same as one of the variants of the type `Light`"
+        correct: true
+      - "Nothing: Rust knows `Red` means `Light::Red`"
+      - "E0004: `Light::Red` not covered"
+      - "A warning that the arm is never used, and it builds"
+    explain: "A bare name in a pattern is a new variable that matches anything. Rust refuses it when it has a variant's name, and the help says to write `Light::Red`."
+
+  - id: e-binding-scope
+    question: "In the arm `Departure::Delayed(minutes) => format!(\"{} minutes late\", minutes),`, where can the name `minutes` be used?"
+    options:
+      - text: "Only inside that arm"
+        correct: true
+      - "Anywhere in the function after the `match`"
+      - "In every arm of the `match`"
+      - "Anywhere in the program"
+    explain: "A binding exists only in its own arm. Other arms may be for variants that have no minutes at all."
+
+  - id: e-option-def
+    question: "How is `Option` defined in the standard library?"
+    options:
+      - text: "`enum Option<T> { None, Some(T) }`"
+        correct: true
+      - "`struct Option<T> { value: T, present: bool }`"
+      - "As a null value that any type can hold"
+      - "`enum Option { None, Some }`"
+    explain: "`Option` is an ordinary enum with a type parameter `T`: `None` carries nothing, and `Some` carries a `T`."
+
+  - id: e-option-add
+    question: "`find_book` returns `Option<usize>`. What does the compiler say about `find_book(&shelf, \"Emma\") + 1`?"
+    options:
+      - text: "E0369: cannot add `{integer}` to `Option<usize>`"
+        correct: true
+      - "Nothing: it adds 1 to the position, or to 0 when there is none"
+      - "Nothing: it panics when the book is missing"
+      - "E0004: `None` not covered"
+    explain: "An `Option<usize>` is not a number. Take the number out with `match` or `unwrap_or`, deciding what happens for `None`."
+
+  - id: e-get-predict
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let marks = vec![71, 64, 88];
+          println!("{:?} {:?} {:?}", marks.get(0), marks.get(3), marks.last());
+      }
+      ```
+    options:
+      - text: "`Some(71) None Some(88)`"
+        correct: true
+      - "`71 None 88`"
+      - "`Some(71) Some(88) Some(88)`"
+      - "`Some(71)`, then a panic"
+    explain: "`get(3)` is past the end, so `None`; `get` never panics. `last` is the last item, inside a `Some`."
+
+  - id: e-unwrap-or-predict
+    question: |
+      `find_book` returns the position of a title as `Some`, or `None`. What does this print?
+
+      ```rust
+      fn main() {
+          let shelf = ["Matilda", "Dune", "Emma"];
+          let a = find_book(&shelf, "Emma").unwrap_or(0);
+          let b = find_book(&shelf, "Beloved").unwrap_or(10);
+          println!("{}", a + b);
+      }
+      ```
+    options:
+      - text: "12"
+        correct: true
+      - "13"
+      - "10"
+      - "2"
+    explain: "\"Emma\" is at position 2, and \"Beloved\" is missing, so its default 10 is used: 2 + 10 = 12."
+
+  - id: e-unwrap-none
+    question: "What happens when `unwrap()` is called on a `None`?"
+    options:
+      - text: "The program panics with called `Option::unwrap()` on a `None` value"
+        correct: true
+      - "It gives 0"
+      - "It gives `None` back"
+      - "The program does not build"
+    explain: "`unwrap` gives up the protection `Option` gives. Use it only where `None` cannot happen."
+
+  - id: e-no-null
+    question: "Which is true of Rust?"
+    options:
+      - text: "A value of type `u32` is always a real number; a value that may be missing has a type such as `Option<u32>`"
+        correct: true
+      - "Any variable can be set to null"
+      - "`None` can be used as a `u32` that means zero"
+      - "A missing value is -1, as in JavaScript's `indexOf`"
+    explain: "Rust has no null. When an answer may be missing, the type says so, and the compiler makes you handle `None`."
+
+  - id: e-parking-predict
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let spaces = [Some("KL-204"), None, None, Some("PX-611"), None];
+          let mut free = 0;
+          for space in spaces {
+              if let Some(plate) = space {
+                  println!("{}", plate);
+              } else {
+                  free += 1;
+              }
+          }
+          println!("{} free", free);
+      }
+      ```
+    options:
+      - text: "`KL-204`, `PX-611`, then `3 free`"
+        correct: true
+      - "`KL-204`, `PX-611`, then `2 free`"
+      - "`Some(\"KL-204\")`, `Some(\"PX-611\")`, then `3 free`"
+      - "`3 free` only"
+    explain: "The `if let` block prints the plate inside each `Some`, and the `else` block counts the three `None`s."
+
+  - id: e-let-else-diverge
+    question: "`let Some(seat) = seat_of(guests, name) else { println!(\"no seat\"); };` What does the compiler say?"
+    options:
+      - text: "E0308: `else` clause of `let...else` does not diverge"
+        correct: true
+      - "Nothing: when there is no seat, `seat` is 0"
+      - "E0005: refutable pattern in local binding"
+      - "Nothing: the line after it is skipped"
+    explain: "The code after the `let` uses `seat`, so the `else` block must leave, with `return`, `break`, `continue` or a panic."
+
+  - id: e-tray-predict
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let mut tray = vec![1, 2, 3];
+          tray.push(4);
+          let mut sum = 0;
+          while let Some(n) = tray.pop() {
+              if n == 2 {
+                  continue;
+              }
+              sum += n;
+          }
+          println!("{} {}", sum, tray.len());
+      }
+      ```
+    options:
+      - text: "`8 0`"
+        correct: true
+      - "`10 0`"
+      - "`7 1`"
+      - "`8 1`"
+    explain: "`pop` gives 4, 3, 2 and 1, then `None`. The 2 is skipped by `continue`, so the sum is 4 + 3 + 1 = 8, and the tray ends empty."
+
+  - id: e-cmd-if-let
+    question: "`borrower` is an `Option<&str>`. Write the first line of an `if let` whose block runs when there is a borrower, naming it `name`, up to and including the `{`."
+    accept: ["if let Some(name) = borrower {"]
+    pattern: '^if let Some\(name\) = borrower \{$'
+    placeholder: "if let …"
+
+  - id: e-gate-predict
+    question: |
+      What does this program print?
+
+      ```rust
+      #[derive(Debug)]
+      enum Gate {
+          Locked,
+          Unlocked,
+      }
+
+      enum Input {
+          Coin,
+          Push,
+      }
+
+      fn main() {
+          let mut gate = Gate::Locked;
+          let mut passed = 0;
+          for input in [Input::Push, Input::Coin, Input::Coin, Input::Push, Input::Push] {
+              gate = match (gate, input) {
+                  (Gate::Locked, Input::Coin) => Gate::Unlocked,
+                  (Gate::Unlocked, Input::Push) => {
+                      passed += 1;
+                      Gate::Locked
+                  }
+                  (gate, _) => gate,
+              };
+          }
+          println!("{:?} {}", gate, passed);
+      }
+      ```
+    options:
+      - text: "`Locked 1`"
+        correct: true
+      - "`Locked 2`"
+      - "`Unlocked 1`"
+      - "`Locked 3`"
+    explain: "Push while locked: nothing. Coin: unlocked. Coin again: still unlocked. Push: locked, one person through. Push while locked: nothing."
+
+  - id: e-pairs-count
+    question: "A transition function matches on `(state, event)`, with three states and four events. How many pairs must its arms cover?"
+    options:
+      - text: "12"
+        correct: true
+      - "7"
+      - "4"
+      - "3"
+    explain: "Every state with every event: 3 × 4 = 12. One arm such as `(state, _) => state` can cover all the pairs that change nothing."
+
+  - id: e-moved-state
+    question: "In a loop, `next(state, event);` is written without `state =` in front. What happens?"
+    options:
+      - text: "E0382, use of moved value: `state` was handed to `next` and the new state was thrown away"
+        correct: true
+      - "It builds, and `state` is changed by `next`"
+      - "It builds, and `state` stays as it was"
+      - "E0004: non-exhaustive patterns"
+    explain: "`next` uses up the old state and returns the new one. Keep it: `state = next(state, event);`."
+
+practical:
+  intro: Starting the practical part resets your sandbox. Each task's **Prepare the sandbox for this task** button makes its package in `~/lab/enums-and-options/exam`, and the checks build and run it, as in the lessons.
+  tasks:
+    - id: p-weather
+      title: What to take outside
+      goal: |
+        `~/lab/enums-and-options/exam/weather` gives advice for each day's weather, but its function `advice` is
+        `todo!()`. Write it, with an arm for every variant and no `_ =>` arm:
+
+        - sunny weather: `sunglasses`;
+        - rain of more than 5 mm: `an umbrella and boots`, and any other rain: `an umbrella`;
+        - snow: `boots and a shovel for N cm of snow`, with the centimetres;
+        - wind: `a coat for N km/h winds`, with the speed.
+
+        The program should print:
+
+        ```text
+        Monday: sunglasses
+        Tuesday: an umbrella
+        Wednesday: an umbrella and boots
+        Thursday: boots and a shovel for 10 cm of snow
+        Friday: a coat for 70 km/h winds
+        ```
+
+        with no warnings.
+      hints:
+        - "`match weather { ... }`, with the data named in each pattern: `Weather::Snow { centimetres } => format!(...)`."
+        - "Rain needs two arms, the one with a guard first: `Weather::Rain(millimetres) if millimetres > 5 => ...`."
+      folder: /home/learner/lab/enums-and-options/exam/weather
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Each day gets the right advice
+          run: sy-run /home/learner/lab/enums-and-options/exam/weather
+          expect: |-
+            Monday: sunglasses
+            Tuesday: an umbrella
+            Wednesday: an umbrella and boots
+            Thursday: boots and a shovel for 10 cm of snow
+            Friday: a coat for 70 km/h winds
+        - name: src/main.rs has no _ => arm
+          run: grep -c -E '(^|[^[:alnum:]_])_[[:space:]]*=>' /home/learner/lab/enums-and-options/exam/weather/src/main.rs
+          expect: "0"
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/enums-and-options/exam/weather
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/enums-and-options/exam/weather
+        cat > src/main.rs <<'RS'
+        enum Weather {
+            Sunny,
+            Rain(u32),
+            Snow { centimetres: u32 },
+            Wind(u32),
+        }
+
+        // what to take outside: Rain holds the millimetres of rain expected, Wind the wind speed in km/h
+        fn advice(weather: Weather) -> String {
+            match weather {
+                Weather::Sunny => String::from("sunglasses"),
+                Weather::Rain(millimetres) if millimetres > 5 => String::from("an umbrella and boots"),
+                Weather::Rain(_) => String::from("an umbrella"),
+                Weather::Snow { centimetres } => format!("boots and a shovel for {} cm of snow", centimetres),
+                Weather::Wind(speed) => format!("a coat for {} km/h winds", speed),
+            }
+        }
+
+        fn main() {
+            let week = [
+                ("Monday", Weather::Sunny),
+                ("Tuesday", Weather::Rain(2)),
+                ("Wednesday", Weather::Rain(25)),
+                ("Thursday", Weather::Snow { centimetres: 10 }),
+                ("Friday", Weather::Wind(70)),
+            ];
+            for (day, weather) in week {
+                println!("{}: {}", day, advice(weather));
+            }
+        }
+        RS
+        cargo run
+
+    - id: p-cafe
+      title: A cafe order
+      goal: |
+        `~/lab/enums-and-options/exam/cafe` totals a cafe order. Finish it:
+
+        - write `price_of`, whose body is `todo!()`, so that it returns `Some` with an item's price from the menu,
+          or `None` when the cafe does not sell it;
+        - fill in the loop in `main`: for an item on the menu, print `ITEM: PRICE cents` and add the price to
+          `total`; for any other item, print `sorry, no ITEM today`.
+
+        The program should print:
+
+        ```text
+        coffee: 290 cents
+        cake: 350 cents
+        sorry, no soup today
+        tea: 220 cents
+        total: 860 cents
+        ```
+
+        with no warnings.
+      hints:
+        - "`price_of` is a search like the lessons' `find_book`: loop over the positions, compare `menu[position].0` with `item`, and return `Some(menu[position].1)`; after the loop, `None`."
+        - "In the loop, `match price_of(&menu, item) { Some(price) => { ... } None => ... }`."
+      folder: /home/learner/lab/enums-and-options/exam/cafe
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The order prints each price, a sorry for the soup, and the total
+          run: sy-run /home/learner/lab/enums-and-options/exam/cafe
+          expect: |-
+            coffee: 290 cents
+            cake: 350 cents
+            sorry, no soup today
+            tea: 220 cents
+            total: 860 cents
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/enums-and-options/exam/cafe
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/enums-and-options/exam/cafe
+        cat > src/main.rs <<'RS'
+        // the price in cents of an item on the menu, or None when the cafe does not sell it
+        fn price_of(menu: &[(&str, u32)], item: &str) -> Option<u32> {
+            for position in 0..menu.len() {
+                if menu[position].0 == item {
+                    return Some(menu[position].1);
+                }
+            }
+            None
+        }
+
+        fn main() {
+            let menu = [("tea", 220), ("coffee", 290), ("cake", 350)];
+            let order = ["coffee", "cake", "soup", "tea"];
+            let mut total = 0;
+            for item in order {
+                match price_of(&menu, item) {
+                    Some(price) => {
+                        println!("{}: {} cents", item, price);
+                        total += price;
+                    }
+                    None => println!("sorry, no {} today", item),
+                }
+            }
+            println!("total: {} cents", total);
+        }
+        RS
+        cargo run
+
+    - id: p-parcel
+      title: A parcel's journey
+      goal: |
+        `~/lab/enums-and-options/exam/parcel` follows parcels from the shop to the customer. A parcel is being
+        packed, in transit with a tracking code, delivered on a day, or returned. Its transition function `next`
+        is `todo!()`. Write it:
+
+        - a parcel being packed that is shipped goes in transit, with the event's tracking code;
+        - a parcel in transit that is delivered becomes delivered, on the event's day;
+        - a parcel in transit that the customer refuses is returned;
+        - any other event leaves the parcel as it was.
+
+        The program should print:
+
+        ```text
+        parcel 1
+          being packed
+          on its way, tracking RX-41
+          on its way, tracking RX-41
+          delivered on day 5
+        parcel 2
+          on its way, tracking RX-50
+          returned to the shop
+          returned to the shop
+        ```
+
+        with no warnings.
+      hints:
+        - "Match on both: `match (parcel, event) { ... }`, with one arm for each of the three transitions."
+        - "`(Parcel::Packing, Event::Ship(tracking)) => Parcel::InTransit { tracking },` moves the code from the event into the new state."
+        - "End with `(parcel, _) => parcel,` for every event that changes nothing."
+      folder: /home/learner/lab/enums-and-options/exam/parcel
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Both parcels move through the right states
+          run: sy-run /home/learner/lab/enums-and-options/exam/parcel
+          expect: |-
+            parcel 1
+              being packed
+              on its way, tracking RX-41
+              on its way, tracking RX-41
+              delivered on day 5
+            parcel 2
+              on its way, tracking RX-50
+              returned to the shop
+              returned to the shop
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/enums-and-options/exam/parcel
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/enums-and-options/exam/parcel
+        cat > src/main.rs <<'RS'
+        enum Parcel {
+            Packing,
+            InTransit { tracking: String },
+            Delivered { day: u32 },
+            Returned,
+        }
+
+        enum Event {
+            Ship(String),
+            Deliver(u32),
+            Refuse,
+        }
+
+        impl Parcel {
+            fn describe(&self) -> String {
+                match self {
+                    Parcel::Packing => String::from("being packed"),
+                    Parcel::InTransit { tracking } => format!("on its way, tracking {}", tracking),
+                    Parcel::Delivered { day } => format!("delivered on day {}", day),
+                    Parcel::Returned => String::from("returned to the shop"),
+                }
+            }
+        }
+
+        // the parcel after an event; an event that cannot happen leaves the parcel as it was
+        fn next(parcel: Parcel, event: Event) -> Parcel {
+            match (parcel, event) {
+                (Parcel::Packing, Event::Ship(tracking)) => Parcel::InTransit { tracking },
+                (Parcel::InTransit { .. }, Event::Deliver(day)) => Parcel::Delivered { day },
+                (Parcel::InTransit { .. }, Event::Refuse) => Parcel::Returned,
+                (parcel, _) => parcel,
+            }
+        }
+
+        fn track(name: &str, events: Vec<Event>) {
+            println!("{}", name);
+            let mut parcel = Parcel::Packing;
+            for event in events {
+                parcel = next(parcel, event);
+                println!("  {}", parcel.describe());
+            }
+        }
+
+        fn main() {
+            track(
+                "parcel 1",
+                vec![
+                    Event::Deliver(3),
+                    Event::Ship(String::from("RX-41")),
+                    Event::Ship(String::from("RX-99")),
+                    Event::Deliver(5),
+                ],
+            );
+            track(
+                "parcel 2",
+                vec![Event::Ship(String::from("RX-50")), Event::Refuse, Event::Deliver(8)],
+            );
+        }
+        RS
+        cargo run

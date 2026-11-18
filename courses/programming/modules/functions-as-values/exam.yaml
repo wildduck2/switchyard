@@ -1,0 +1,740 @@
+id: functions-as-values-exam
+title: "[[functions-as-values]] exam: Functions as values"
+intro: |
+  The questions ask what programs with closures, iterators, chains, folds, generic functions and traits print, and what rustc says about them. The practical part asks you to fix a class report with four mistakes, write four library functions as chains, and keep a promise for two kinds of café order.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-capture-bonus
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let bonus = 5;
+          let add_bonus = |m: u32| m + bonus;
+          println!("{}", add_bonus(70) + add_bonus(20));
+      }
+      ```
+    options:
+      - text: "`100`"
+        correct: true
+      - "`90`"
+      - "`95`"
+      - "It does not build: a closure cannot use `bonus`"
+    explain: "The closure captures `bonus`, 5, and adds it each time: 75 + 25."
+
+  - id: e-fn-cannot-capture
+    question: "Inside `main`, after `let pass = 50;`, a test is written as `fn passed(m: u32) -> bool { m >= pass }`. What does rustc say?"
+    options:
+      - text: "E0434: can't capture dynamic environment in a fn item, with a help to use a closure"
+        correct: true
+      - "Nothing; a `fn` written inside `main` can use `main`'s variables"
+      - "E0425: cannot find value `pass` in this scope, with no help"
+      - "E0596: cannot borrow `pass` as mutable"
+    explain: "Only a closure can capture: `let passed = |m: u32| m >= pass;`."
+
+  - id: e-pass-a-function
+    question: |
+      What does this program print?
+
+      ```rust
+      fn double(n: i32) -> i32 {
+          n * 2
+      }
+
+      fn apply(f: impl Fn(i32) -> i32, x: i32) -> i32 {
+          f(x) + 1
+      }
+
+      fn main() {
+          println!("{}", apply(double, 5));
+      }
+      ```
+    options:
+      - text: "`11`"
+        correct: true
+      - "`12`"
+      - "`10`"
+      - "It does not build: `apply` needs a closure, not a function"
+    explain: "A function's name, without brackets, is a value that keeps `Fn(i32) -> i32` too. `double(5)` is 10, and `apply` adds 1."
+
+  - id: e-mut-closure
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let mut count = 0;
+          let mut tick = || count += 1;
+          tick();
+          tick();
+          tick();
+          println!("{}", count);
+      }
+      ```
+    options:
+      - text: "`3`"
+        correct: true
+      - "`0`"
+      - "`1`"
+      - "It does not build: a closure cannot change a captured variable"
+    explain: "The closure changes `count` each time it runs, which is why it is `let mut tick`. Three calls, 3."
+
+  - id: e-next-runs-out
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let mut it = [10, 20].iter();
+          println!("{:?} {:?} {:?}", it.next(), it.next(), it.next());
+      }
+      ```
+    options:
+      - text: "`Some(10) Some(20) None`"
+        correct: true
+      - "`10 20 None`"
+      - "`Some(10) Some(10) Some(10)`"
+      - "It panics on the third call to `next`"
+    explain: "Each `next` hands out one item in `Some` and moves on; once the items are gone it answers `None`."
+
+  - id: e-collect-the-rest
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let v = vec!['a', 'b', 'c', 'd'];
+          let mut it = v.iter();
+          it.next();
+          let rest: String = it.collect();
+          println!("{}", rest);
+      }
+      ```
+    options:
+      - text: "`bcd`"
+        correct: true
+      - "`abcd`"
+      - "`a`"
+      - "`['b', 'c', 'd']`"
+    explain: "The iterator remembers its place: `next` used up `a`, and `collect` gathers the rest into a `String`."
+
+  - id: e-skip-step-take
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          for n in (10..20).skip(2).step_by(3).take(2) {
+              print!("{} ", n);
+          }
+          println!();
+      }
+      ```
+    options:
+      - text: "`12 15`"
+        correct: true
+      - "`10 13`"
+      - "`12 13`"
+      - "`12 15 18`"
+    explain: "`skip(2)` starts at 12, `step_by(3)` hands out 12, 15, 18, and `take(2)` stops after two."
+
+  - id: e-rev-enumerate
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          for (i, c) in "abc".chars().rev().enumerate() {
+              print!("{}{} ", i, c);
+          }
+          println!();
+      }
+      ```
+    options:
+      - text: "`0c 1b 2a`"
+        correct: true
+      - "`2c 1b 0a`"
+      - "`0a 1b 2c`"
+      - "`2a 1b 0c`"
+    explain: "`rev` comes first, so `enumerate` numbers the reversed characters from 0."
+
+  - id: e-map-lengths
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let words = vec!["hi", "there"];
+          let lens: Vec<usize> = words.iter().map(|w| w.len()).collect();
+          println!("{:?}", lens);
+      }
+      ```
+    options:
+      - text: "`[2, 5]`"
+        correct: true
+      - "`[\"hi\", \"there\"]`"
+      - "`7`"
+      - "`[5, 2]`"
+    explain: "`map` changes each word into its length, and `collect` keeps them in order."
+
+  - id: e-filter-stars
+    question: "`let dear: Vec<i32> = prices.iter().filter(|p| p > 100).copied().collect();`, where `prices` is a `Vec` of whole numbers. What does rustc say?"
+    options:
+      - text: "E0308, mismatched types: expected `&&_`, found integer"
+        correct: true
+      - "Nothing; it keeps the prices above 100"
+      - "E0614: type `i32` cannot be dereferenced"
+      - "E0283: type annotations needed"
+    explain: "After `iter()`, `filter` lends each `&i32` to the test, so `p` is `&&i32`. Write `**p > 100`."
+
+  - id: e-filter-then-map
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let v = vec![1, 2, 3, 4, 5, 6];
+          let r: Vec<i32> = v.iter().filter(|n| **n % 3 == 0).map(|n| n * n).collect();
+          println!("{:?}", r);
+      }
+      ```
+    options:
+      - text: "`[9, 36]`"
+        correct: true
+      - "`[3, 6]`"
+      - "`[1, 4, 9, 16, 25, 36]`"
+      - "`[9]`"
+    explain: "The filter keeps 3 and 6, the multiples of 3, and the map squares them."
+
+  - id: e-lazy-chain
+    question: |
+      What does this program print when it runs?
+
+      ```rust
+      fn main() {
+          let v = vec![1, 2, 3];
+          let doubled = v.iter().map(|n| {
+              println!("{}", n);
+              n * 2
+          });
+          println!("made it");
+      }
+      ```
+    options:
+      - text: "Only `made it`"
+        correct: true
+      - "`1`, `2`, `3`, then `made it`"
+      - "`2`, `4`, `6`, then `made it`"
+      - "Nothing; it does not build"
+    explain: "Iterators are lazy. Nothing asks the `map` for an item, so its closure never runs; rustc only warns that `doubled` is unused."
+
+  - id: e-one-at-a-time
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let v = vec![1, 2];
+          let r: Vec<i32> = v
+              .iter()
+              .map(|n| {
+                  print!("m{} ", n);
+                  n + 1
+              })
+              .filter(|n| {
+                  print!("f{} ", n);
+                  *n > 2
+              })
+              .collect();
+          println!("{:?}", r);
+      }
+      ```
+    options:
+      - text: "`m1 f2 m2 f3 [3]`"
+        correct: true
+      - "`m1 m2 f2 f3 [3]`"
+      - "`m1 f1 m2 f2 [2]`"
+      - "`m1 f2 m2 f3 [2, 3]`"
+    explain: "Each item goes through the whole chain before the next starts: 1 becomes 2 and is dropped, 2 becomes 3 and is kept."
+
+  - id: e-sum-needs-type
+    question: "`let total = marks.iter().sum();`, where `marks` is a `Vec<u32>`, and then `println!(\"{}\", total);`. What does rustc say?"
+    options:
+      - text: "E0283: type annotations needed, with a help to give `total` an explicit type"
+        correct: true
+      - "Nothing; `total` is a `u32`"
+      - "E0308: expected `u32`, found `Option<u32>`"
+      - "E0599: no method named `sum`"
+    explain: "`sum` can make many types of total. Write `let total: u32 = marks.iter().sum();`."
+
+  - id: e-any-all
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let temps = vec![3, -1, 4];
+          println!("{} {}", temps.iter().any(|t| *t < 0), temps.iter().all(|t| *t < 5));
+      }
+      ```
+    options:
+      - text: "`true true`"
+        correct: true
+      - "`true false`"
+      - "`false true`"
+      - "`false false`"
+    explain: "-1 is below 0, so `any` is `true`; 3, -1 and 4 are all below 5, so `all` is `true`."
+
+  - id: e-empty-all-any
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let v: Vec<i32> = Vec::new();
+          println!("{} {}", v.iter().all(|n| *n > 100), v.iter().any(|n| *n > 100));
+      }
+      ```
+    options:
+      - text: "`true false`"
+        correct: true
+      - "`false false`"
+      - "`true true`"
+      - "It panics, because the list is empty"
+    explain: "With no items, nothing breaks the rule, so `all` is `true`, and nothing passes, so `any` is `false`."
+
+  - id: e-find-none
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let v = vec![2, 4, 6];
+          println!("{:?}", v.iter().find(|n| **n % 2 == 1));
+      }
+      ```
+    options:
+      - text: "`None`"
+        correct: true
+      - "`Some(2)`"
+      - "`0`"
+      - "`[]`"
+    explain: "No number is odd, so `find` finds nothing and answers `None`."
+
+  - id: e-fold-trace
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let v = vec![1, 2, 3, 4];
+          println!("{}", v.iter().fold(0, |acc, n| acc * 2 + n));
+      }
+      ```
+    options:
+      - text: "`26`"
+        correct: true
+      - "`10`"
+      - "`20`"
+      - "`49`"
+    explain: "0 * 2 + 1 is 1, 1 * 2 + 2 is 4, 4 * 2 + 3 is 11, 11 * 2 + 4 is 26."
+
+  - id: e-max-empty
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let v: Vec<u32> = Vec::new();
+          println!("{}", v.iter().max().copied().unwrap_or(0));
+      }
+      ```
+    options:
+      - text: "`0`"
+        correct: true
+      - "`None`"
+      - "It panics, because the list is empty"
+      - "`Some(0)`"
+    explain: "`max` of no items is `None`, `copied` keeps it `None`, and `unwrap_or(0)` gives the fallback."
+
+  - id: e-max-decimals
+    question: "`let temps: Vec<f64> = vec![12.5, -3.0];` then `println!(\"{:?}\", temps.iter().max());`. What does rustc say?"
+    options:
+      - text: "E0277: the trait bound `f64: Ord` is not satisfied"
+        correct: true
+      - "Nothing; it prints `Some(12.5)`"
+      - "E0369: binary operation `>` cannot be applied to type `f64`"
+      - "E0283: type annotations needed"
+    explain: "Decimals keep `PartialOrd`, but not `Ord`, because of \"not a number\". A `fold` that keeps the bigger one works."
+
+  - id: e-min-by-key
+    question: |
+      What does this program print?
+
+      ```rust
+      struct Runner {
+          name: String,
+          minutes: u32,
+      }
+
+      fn main() {
+          let race = vec![
+              Runner { name: String::from("Ana"), minutes: 52 },
+              Runner { name: String::from("Ben"), minutes: 47 },
+              Runner { name: String::from("Cy"), minutes: 61 },
+          ];
+          match race.iter().min_by_key(|r| r.minutes) {
+              Some(r) => println!("{} won in {}", r.name, r.minutes),
+              None => println!("no runners"),
+          }
+      }
+      ```
+    options:
+      - text: "`Ben won in 47`"
+        correct: true
+      - "`Cy won in 61`"
+      - "`Ana won in 52`"
+      - "`no runners`"
+    explain: "`min_by_key` gives the whole runner whose `minutes` is smallest."
+
+  - id: e-loop-to-chain
+    question: "`let mut n = 0; for w in &words { if w.len() > 3 { n += 1; } }` counts the long words. Which chain gives the same `n`?"
+    options:
+      - text: "`words.iter().filter(|w| w.len() > 3).count()`"
+        correct: true
+      - "`words.iter().map(|w| w.len() > 3).count()`"
+      - "`words.iter().any(|w| w.len() > 3)`"
+      - "`words.iter().filter(|w| w.len() > 3).sum()`"
+    explain: "The `if` becomes a `filter` and `n += 1` becomes `count`. A `map` would count every word, and `any` gives only `true` or `false`."
+
+  - id: e-missing-bound
+    question: "`fn smallest<T>(list: &[T]) -> &T` compares two items with `<` in its body. What does rustc say?"
+    options:
+      - text: "E0369: binary operation `<` cannot be applied to type `&T`, with a help to restrict `T` with `PartialOrd`"
+        correct: true
+      - "Nothing; it builds, and fails only when called with a type that cannot be compared"
+      - "E0277: the trait bound `T: Display` is not satisfied"
+      - "E0046: not all trait items implemented"
+    explain: "A generic body is checked once, for every type `T` could be. `fn smallest<T: PartialOrd>` promises that `<` works."
+
+  - id: e-largest-text
+    question: |
+      What does this program print?
+
+      ```rust
+      fn largest<T: PartialOrd>(list: &[T]) -> &T {
+          let mut best = &list[0];
+          for item in list {
+              if item > best {
+                  best = item;
+              }
+          }
+          best
+      }
+
+      fn main() {
+          println!("{} {}", largest(&['x', 'b', 'q']), largest(&["Zoe", "adam", "Bea"]));
+      }
+      ```
+    options:
+      - text: "`x adam`"
+        correct: true
+      - "`x Zoe`"
+      - "`q adam`"
+      - "`x Bea`"
+    explain: "Characters compare by their numbers: lowercase `a` is 97, above uppercase `Z` at 90, so \"adam\" is the largest."
+
+  - id: e-trait-method
+    question: |
+      What does this program print?
+
+      ```rust
+      trait Label {
+          fn label(&self) -> String;
+      }
+
+      struct Parcel {
+          kg: u32,
+      }
+
+      impl Label for Parcel {
+          fn label(&self) -> String {
+              format!("{} kg", self.kg)
+          }
+      }
+
+      fn shout<T: Label>(item: &T) -> String {
+          item.label().to_uppercase()
+      }
+
+      fn main() {
+          let box_of_books = Parcel { kg: 3 };
+          println!("{} / {}", box_of_books.label(), shout(&box_of_books));
+      }
+      ```
+    options:
+      - text: "`3 kg / 3 KG`"
+        correct: true
+      - "`3 kg / 3 kg`"
+      - "`3 KG / 3 KG`"
+      - "It does not build: `shout` cannot call `label` on a `T`"
+    explain: "`Parcel` keeps `Label`, and the bound `T: Label` lets `shout` call `label` on any type that keeps it."
+
+practical:
+  intro: |
+    **Prepare the sandbox for this task** makes each task's package in `~/lab/functions-as-values/exam`, if it is not there yet.
+  tasks:
+    - id: p-fix-the-report
+      title: Four mistakes in a class report
+      goal: |
+        `~/lab/functions-as-values/exam/report` reports on a class's marks, but it has four mistakes, and rustc shows them a few at a time. A mark of 50 or more is a pass. Keep its chains, and make it print:
+
+            passed: ["Ada", "Cy", "Eve"]
+            average: 62
+            failed: 2
+
+        with no warnings.
+      hints:
+        - "`passed` is a `fn` that uses `pass`, a variable of `main`. Only a closure can do that."
+        - "`collect` and `sum` both need to be told what to make: give `names` and `total` their types."
+        - "The last `filter` is lent a reference to a reference: count the `*`s rustc asks for."
+      folder: /home/learner/lab/functions-as-values/exam/report
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the report
+          run: sy-run /home/learner/lab/functions-as-values/exam/report
+          expect: |-
+            passed: ["Ada", "Cy", "Eve"]
+            average: 62
+            failed: 2
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/functions-as-values/exam/report
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/functions-as-values/exam/report
+        cat > src/main.rs <<'RS'
+        struct Student {
+            name: String,
+            mark: u32,
+        }
+
+        fn main() {
+            let class = vec![
+                Student { name: String::from("Ada"), mark: 72 },
+                Student { name: String::from("Ben"), mark: 45 },
+                Student { name: String::from("Cy"), mark: 91 },
+                Student { name: String::from("Dee"), mark: 38 },
+                Student { name: String::from("Eve"), mark: 66 },
+            ];
+            let pass = 50;
+            let passed = |s: &Student| s.mark >= pass;
+            let names: Vec<String> = class.iter().filter(|s| passed(s)).map(|s| s.name.clone()).collect();
+            let marks: Vec<u32> = class.iter().map(|s| s.mark).collect();
+            let total: u32 = marks.iter().sum();
+            let failed = marks.iter().filter(|m| **m < pass).count();
+            println!("passed: {:?}", names);
+            println!("average: {}", total / marks.len() as u32);
+            println!("failed: {}", failed);
+        }
+        RS
+        cargo run
+
+    - id: p-library-chains
+      title: A library shelf with chains
+      goal: |
+        `~/lab/functions-as-values/exam/library` is a library with a `Book` struct and four functions whose bodies are `todo!()`. Write each one as a chain, with no loop, and with no warnings:
+
+        - `total_pages(shelf)` gives the pages of all the books added up;
+        - `titles_on_loan(shelf)` gives the titles of the books out on loan, in shelf order;
+        - `any_longer_than(shelf, limit)` says whether any book has more pages than `limit`;
+        - `most_pages(shelf)` gives the page count of the longest book, or `None` for an empty shelf.
+      hints:
+        - "A test that reads a field needs no `*`: `|book| book.on_loan`."
+        - "`map(|book| book.pages)` turns the shelf into page counts, and `sum` or `max` finishes the job."
+      folder: /home/learner/lab/functions-as-values/exam/library
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: total_pages and any_longer_than are right
+          run: |
+            sy-test /home/learner/lab/functions-as-values/exam/library <<'RS'
+            use library::{any_longer_than, total_pages, Book};
+
+            fn book(title: &str, pages: u32, on_loan: bool) -> Book {
+                Book { title: String::from(title), pages, on_loan }
+            }
+
+            #[test]
+            fn totals_and_long_books() {
+                let shelf = vec![book("Dune", 412, true), book("Matilda", 240, false), book("Middlemarch", 880, true)];
+                assert_eq!(total_pages(&shelf), 1532);
+                assert!(any_longer_than(&shelf, 800));
+                assert!(!any_longer_than(&shelf, 880));
+                let empty: Vec<Book> = Vec::new();
+                assert_eq!(total_pages(&empty), 0);
+                assert!(!any_longer_than(&empty, 0));
+            }
+            RS
+          expect: ok
+        - name: titles_on_loan and most_pages are right
+          run: |
+            sy-test /home/learner/lab/functions-as-values/exam/library <<'RS'
+            use library::{most_pages, titles_on_loan, Book};
+
+            fn book(title: &str, pages: u32, on_loan: bool) -> Book {
+                Book { title: String::from(title), pages, on_loan }
+            }
+
+            #[test]
+            fn loans_and_longest() {
+                let shelf = vec![book("Dune", 412, true), book("Matilda", 240, false), book("Middlemarch", 880, true)];
+                assert_eq!(titles_on_loan(&shelf), vec![String::from("Dune"), String::from("Middlemarch")]);
+                assert_eq!(most_pages(&shelf), Some(880));
+                let empty: Vec<Book> = Vec::new();
+                assert_eq!(titles_on_loan(&empty), Vec::<String>::new());
+                assert_eq!(most_pages(&empty), None);
+            }
+            RS
+          expect: ok
+        - name: src/lib.rs has no loop
+          run: grep -c -E '^[[:space:]]*(for|while|loop)[[:space:](]' /home/learner/lab/functions-as-values/exam/library/src/lib.rs
+          expect: "0"
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/functions-as-values/exam/library
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/functions-as-values/exam/library
+        cat > src/lib.rs <<'RS'
+        pub struct Book {
+            pub title: String,
+            pub pages: u32,
+            pub on_loan: bool,
+        }
+
+        // The pages of all the books added up.
+        pub fn total_pages(shelf: &[Book]) -> u32 {
+            shelf.iter().map(|book| book.pages).sum()
+        }
+
+        // The titles of the books that are out on loan, in the order they stand on the shelf.
+        pub fn titles_on_loan(shelf: &[Book]) -> Vec<String> {
+            shelf
+                .iter()
+                .filter(|book| book.on_loan)
+                .map(|book| book.title.clone())
+                .collect()
+        }
+
+        // Whether any book has more pages than the limit.
+        pub fn any_longer_than(shelf: &[Book], limit: u32) -> bool {
+            shelf.iter().any(|book| book.pages > limit)
+        }
+
+        // The page count of the longest book, or None for an empty shelf.
+        pub fn most_pages(shelf: &[Book]) -> Option<u32> {
+            shelf.iter().map(|book| book.pages).max()
+        }
+        RS
+        cargo build
+
+    - id: p-cafe-orders
+      title: Café orders keep a promise
+      goal: |
+        `~/lab/functions-as-values/exam/cafe` has a trait, `Priced`, and two structs, `Coffee` and `Cake`. A cup of coffee costs 250 cents and a slice of cake 320. With no warnings:
+
+        - keep `Priced` for both structs, so that `Coffee { cups: 2 }.price()` is 500 and `Cake { slices: 3 }.price()` is 960;
+        - write `pub fn total<T: Priced>(items: &[T]) -> u32`, the prices of the items added up;
+        - write `pub fn count_cheaper<T: Priced>(items: &[T], limit: u32) -> usize`, how many items cost less than `limit`.
+      hints:
+        - "`impl Priced for Coffee { fn price(&self) -> u32 { self.cups * 250 } }`, and the same for `Cake`."
+        - "Inside `total`, all you know about a `T` is its `price`: `items.iter().map(|item| item.price()).sum()`."
+      folder: /home/learner/lab/functions-as-values/exam/cafe
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Coffee and Cake keep Priced
+          run: |
+            sy-test /home/learner/lab/functions-as-values/exam/cafe <<'RS'
+            use cafe::{Cake, Coffee, Priced};
+
+            #[test]
+            fn prices() {
+                assert_eq!(Coffee { cups: 2 }.price(), 500);
+                assert_eq!(Cake { slices: 3 }.price(), 960);
+                assert_eq!(Coffee { cups: 0 }.price(), 0);
+            }
+            RS
+          expect: ok
+        - name: total and count_cheaper work for both kinds of order
+          run: |
+            sy-test /home/learner/lab/functions-as-values/exam/cafe <<'RS'
+            use cafe::{count_cheaper, total, Cake, Coffee};
+
+            #[test]
+            fn totals() {
+                let coffees = vec![Coffee { cups: 1 }, Coffee { cups: 3 }];
+                let cakes = vec![Cake { slices: 1 }, Cake { slices: 2 }, Cake { slices: 4 }];
+                assert_eq!(total(&coffees), 1000);
+                assert_eq!(total(&cakes), 2240);
+                assert_eq!(count_cheaper(&coffees, 500), 1);
+                assert_eq!(count_cheaper(&cakes, 1000), 2);
+                let none: Vec<Cake> = Vec::new();
+                assert_eq!(total(&none), 0);
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/functions-as-values/exam/cafe
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/functions-as-values/exam/cafe
+        cat > src/lib.rs <<'RS'
+        // A promise: a type that keeps it has a price, in cents.
+        pub trait Priced {
+            fn price(&self) -> u32;
+        }
+
+        // An order of coffee; each cup costs 250 cents.
+        pub struct Coffee {
+            pub cups: u32,
+        }
+
+        // An order of cake; each slice costs 320 cents.
+        pub struct Cake {
+            pub slices: u32,
+        }
+
+        impl Priced for Coffee {
+            fn price(&self) -> u32 {
+                self.cups * 250
+            }
+        }
+
+        impl Priced for Cake {
+            fn price(&self) -> u32 {
+                self.slices * 320
+            }
+        }
+
+        // The prices of the items added up.
+        pub fn total<T: Priced>(items: &[T]) -> u32 {
+            items.iter().map(|item| item.price()).sum()
+        }
+
+        // How many items cost less than the limit.
+        pub fn count_cheaper<T: Priced>(items: &[T], limit: u32) -> usize {
+            items.iter().filter(|item| item.price() < limit).count()
+        }
+        RS
+        cargo build

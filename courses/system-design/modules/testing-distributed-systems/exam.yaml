@@ -1,0 +1,488 @@
+id: testing-distributed-systems-exam
+title: "[[testing-distributed-systems]] exam: Testing distributed systems"
+intro: |
+  This module's lessons build the Jepsen-style loop -- a nemesis injects partitions, pauses and clock
+  skew while a workload runs, a history records what happened, and a checker asserts a property over the
+  record -- and then remove its one weakness with deterministic simulation, where the whole run is a pure
+  function of a seed. The practical part rebuilds the fault-injection half on the docker-and-netsim node:
+  it injects a partition, a pause and a clock skew against a tiny replicated register and asserts the
+  anomaly each one produces.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-four-parts
+    question: 'In the Jepsen-style loop, what is the history for, and why is it kept separate from the checker?'
+    options:
+      - text: 'The history is the recorded sequence of every operation''s invocation and completion; the checker reads it afterwards and tests it against a property, so correctness is judged on a stable record rather than in the middle of the live race'
+        correct: true
+      - 'The history is a log for humans to read later; the checker ignores it and watches the system live'
+      - 'The history is the list of faults the nemesis injected, and the checker replays them'
+      - 'There is no real separation; the history is just the checker''s internal state'
+    explain: 'The point is to separate observing what happened from deciding whether it was correct. Checking live would race the system and grade nondeterministically. The history is the single source of truth, written as operations happen, and the checker is a pure function from that record to a verdict -- the capture-then-assert discipline the whole course uses.'
+
+  - id: e-generator-nemesis
+    question: 'What do the generator and the nemesis each contribute to a fault-injection test?'
+    options:
+      - text: 'The generator issues a concurrent workload of reads and writes so the system is under real load, and the nemesis injects faults -- partitions, pauses, clock skew -- on a schedule interleaved with that load'
+        correct: true
+      - 'The generator injects the faults and the nemesis records the history'
+      - 'The generator picks the property to check and the nemesis proves it'
+      - 'Both issue the workload; the faults come from the real network by chance'
+    explain: 'The generator is the workload -- several clients issuing operations at once so the system is genuinely under concurrent load when a fault lands. The nemesis is the fault injector that partitions, pauses, skews and heals on a schedule interleaved with that workload. The history records the result and the checker judges it.'
+
+  - id: e-pause-vs-partition
+    question: 'Why is injecting a pause with `docker pause` a different and often nastier fault than a network partition?'
+    options:
+      - text: 'A partition visibly drops messages, but a paused node is frozen and then resumes exactly where it left off with no knowledge that time passed, so it can serve stale data or still believe it holds a lease it lost'
+        correct: true
+      - 'A pause deletes the container''s data, while a partition leaves it intact'
+      - 'A partition is permanent and a pause is temporary, so a pause is always easier to recover from'
+      - 'There is no difference; docker pause is just a slower way to partition a node'
+    explain: 'docker pause freezes the processes with SIGSTOP, modelling a stop-the-world GC pause or the kernel descheduling a process. The node does not die and refuses nothing -- it simply stops, and on waking it has no idea it was gone, so it serves whatever it last held and, if it was a leader, may act on a lease that expired. A partition fails messages visibly; a pause fails silently and then lies by omission.'
+
+  - id: e-clock-skew-userspace
+    question: 'You want to inject clock skew to test a last-write-wins register. Why skew the clock in userspace rather than with `date -s`, and what anomaly are you after?'
+    options:
+      - text: 'date -s moves the shared kernel clock for the whole machine, breaking far more than the test; skewing in userspace affects only the program under test. The anomaly is a lost update -- a node with a fast clock stamps an older write with a larger timestamp and it overwrites a genuinely newer one'
+        correct: true
+      - 'date -s is slower; the anomaly you want is a partition'
+      - 'Userspace skew is only for display; the anomaly is a crash of the register'
+      - 'There is no reason to prefer userspace; the anomaly is a stale read caused by the network'
+    explain: 'The sandbox shares the Docker VM''s kernel clock, so date -s moves time for everything, not just the test -- which is why the sandbox forbids it. Real harnesses skew in userspace so only the system under test sees the lie. Under last-write-wins a fast clock makes an older write carry the larger timestamp, so it wins the conflict and the newer write disappears with nothing recording the loss.'
+
+  - id: e-repro-gap
+    question: 'A fault-injection run found a real read-your-writes violation. Why can you not count on reproducing it, and what fixes that?'
+    options:
+      - text: 'The violation depended on the exact timing of write, fault and read, which came from real threads and wall-clock timers you do not control, so rerunning rarely recreates it; driving the whole world from one seeded PRNG makes a run a pure function of its seed, so a failing seed reproduces exactly'
+        correct: true
+      - 'The violation was not real; a second run proving green shows it was a false positive'
+      - 'You can always reproduce it by running the test more times; there is nothing to fix'
+      - 'Reproduction requires faster hardware so the timings line up'
+    explain: 'A fault found by a real-timing nemesis is genuine, but the schedule that produced it is gone the instant the run ends. Rerunning samples a different schedule and usually passes, which proves nothing. The fix is to remove real time and real concurrency: make every nondeterministic choice a draw from one seeded generator, so the run is a deterministic function of the seed and a failing seed replays the identical schedule every time.'
+
+  - id: e-capture-discipline
+    question: 'Why does the lab capture each replica''s value with `cap` and assert over the evidence instead of having a check read the live nodes after the fault?'
+    options:
+      - text: 'Whether a given read is stale depends on the exact instant it runs relative to the fault, so a live check races the nemesis and grades at random; capturing each value as it happens records a stable fact to assert against'
+        correct: true
+      - 'Checks cannot run docker, only read evidence files'
+      - 'The capture releases the partition, which the check needs healed'
+      - 'assert-evidence is faster than docker exec, so the check finishes sooner'
+    explain: 'The anomaly is transient -- its effect depends on the interleaving of write, fault and read -- so observing it live grades on luck. The evidence contract records each operation''s result as it occurs and then asserts a stable invariant over the history, which does not move even though the moment it recorded did.'
+
+  - id: e-stale-read-partition
+    question: 'A partition cuts n1 from n2; a client writes v2 to n1, sees it acknowledged, then reads n2 and gets v1. What property did that violate?'
+    options:
+      - text: 'Read-your-writes: after a write completes, a read should return that write or something newer, never an older value -- and n2 returning v1 after v2 was acknowledged is exactly the stale read a quorum prevents and a naive two-replica scheme does not'
+        correct: true
+      - 'Nothing -- two replicas are allowed to disagree, so this is expected behaviour'
+      - 'Linearizability of writes, but read-your-writes still held'
+      - 'Durability -- the write v2 was lost, which is why n2 shows v1'
+    explain: 'The write to n1 landed and was acknowledged; the write to n2 could not be delivered across the partition, so n2 still holds v1. A client that completed the v2 write and then reads v1 has read older than its own completed write -- a read-your-writes violation. The write was not lost (n1 has it); the replicas simply disagree, which the naive scheme never resolves.'
+
+  - id: e-pause-sigstop
+    question: 'What does `docker pause` actually do to a container, and why does that model a GC pause well?'
+    options:
+      - text: 'It freezes the container''s processes with SIGSTOP -- they are frozen, not killed -- so the node answers nothing, its clock does not advance, and it later resumes exactly where it left off, just like a process coming out of a stop-the-world pause'
+        correct: true
+      - 'It sends SIGKILL to the main process, so the container restarts cleanly from v1'
+      - 'It disconnects the container from the network while leaving it running'
+      - 'It slows the container''s CPU so operations take longer but never stop'
+    explain: 'docker pause sends SIGSTOP, so the processes are suspended in place without being killed. That is precisely a stop-the-world GC pause or a descheduled process: no CPU, no clock advance, no replies, and then a resume mid-operation with no awareness that time passed -- which is why a paused node is dangerous rather than merely slow.'
+
+  - id: e-pure-function-seed
+    question: 'What does it mean that a deterministic simulation run is "a pure function of its seed", and why does it matter?'
+    options:
+      - text: 'Given the same seed the run produces the identical history -- every delivery, pause, clock value and random choice the same -- on any machine, so a seed that finds a bug reproduces it exactly and a fix can be proven against that seed'
+        correct: true
+      - 'The seed is random, so each run explores a new history and nothing is repeatable'
+      - 'The simulation uses no randomness at all, so every seed gives the same single history'
+      - 'The seed controls only the random number generator, while timing still comes from the real clock'
+    explain: 'Pure means the output depends only on the input: feed the same seed and you get the same run, bit for bit, regardless of machine, load or time of day. Bugs become seeds -- found by searching seeds, reproduced by replaying a seed, fixed by re-running the formerly-failing seed. It holds only if every nondeterministic choice, timing and I/O and task interleaving included, comes from that one seed.'
+
+  - id: e-remove-nondeterminism
+    question: 'Which of these must be removed or controlled for a run to be a function of its seed?'
+    options:
+      - text: 'Real threads (run single-threaded with a seeded scheduler), wall-clock time (use a logical clock), real network and disk I/O (simulate them), unseeded randomness (one seeded generator), and address-dependent behaviour like hash-map iteration order'
+        correct: true
+      - 'Only the random number generator; threads and clocks do not affect determinism'
+      - 'Only the network; the clock and threads can stay real as long as the network is simulated'
+      - 'Nothing special -- any program is already deterministic if you pass it a seed'
+    explain: 'Determinism is bought by closing every door the real world could come through. Threads go, because the OS scheduler is nondeterministic. Wall-clock time becomes a logical clock. Real I/O becomes simulated network and disk the seed controls. All randomness comes from one seeded generator. And ambient, address-dependent behaviour -- notably hash-map iteration order, which depends on a per-process seed -- is replaced by an order the seed controls.'
+
+  - id: e-hashmap-order
+    question: 'Why is hash-map iteration order a sneaky source of nondeterminism in a simulation?'
+    options:
+      - text: 'In Rust and Go a hash map''s iteration order depends on a per-process random seed and on pointer addresses, so the same logical state iterates differently across runs; if any decision depends on that order, the seed no longer determines the run'
+        correct: true
+      - 'Hash maps are slower than sorted structures, so they make the simulation miss its deadlines'
+      - 'Hash maps drop entries under load, so the state itself changes between runs'
+      - 'Iteration order is fixed, so it is actually the one safe source of ordering'
+    explain: 'A hash map visits entries in an order tied to a per-process seed and to addresses, so the same logical state produces different orders on different runs. If a decision reads that order, the machine''s state has leaked into the run and the seed is no longer a complete description. The fix is to sort before iterating, use an ordered structure, or drive the order from the seed.'
+
+  - id: e-fdb-tb
+    question: 'What do FoundationDB''s "buggify" and "swarm testing", and TigerBeetle''s "VOPR", have in common?'
+    options:
+      - text: 'They all widen or vary the space of behaviours the seeded simulation explores -- buggify flips unlikely-but-legal behaviours on, swarm testing varies which faults are enabled per seed, the VOPR runs the whole seeded cluster continuously -- while keeping each run reproducible from its seed'
+        correct: true
+      - 'They are all ways to make the simulation run faster by skipping faults'
+      - 'They all replace the seeded generator with real randomness to find more bugs'
+      - 'They are unrelated; only the VOPR is a simulation technique'
+    explain: 'All three explore more of the space of valid-but-nasty behaviours without giving up reproducibility. Buggify turns unlikely-but-legal behaviours on with a seeded probability; swarm testing varies which faults are even enabled so an always-on fault cannot mask bugs that need it off; the VOPR is TigerBeetle''s always-running seeded simulator of a whole cluster and its storage. Every run is still fully described by its seed.'
+
+  - id: e-dst-leak
+    question: 'A simulation uses a seeded RNG for message order but calls `SystemTime::now()` to decide whether to drop a message. What breaks, and why?'
+    options:
+      - text: 'Reproducibility breaks: the drop decisions depend on real time, so the same seed run twice can produce different traces, and a failing seed may not reproduce -- making any counterexample worthless'
+        correct: true
+      - 'Nothing breaks, because the message order is still seeded'
+      - 'Performance breaks, but reproducibility is fine'
+      - 'The RNG breaks and starts returning the same number every call'
+    explain: 'The run is a function of the seed only if every decision comes from the seed. The moment the drop is drawn from the real clock, the run depends on when it happened, so running the same seed twice can differ. That destroys the one guarantee DST exists to provide; the fix is to route the drop through the same seeded generator.'
+
+  - id: e-sim-speed
+    question: 'Why does a seeded simulation explore vastly more schedules than a slow real-timing test?'
+    options:
+      - text: 'It advances a logical clock by fiat with no real round-trips or sleeps, so it runs millions of varied schedules an hour -- including ones real hardware would almost never produce -- while a real-timing test runs a handful close to what the hardware happened to do'
+        correct: true
+      - 'It uses faster hardware, so the same schedules complete sooner'
+      - 'It skips the faults, so each run is shorter'
+      - 'It runs the real system in parallel across many machines with real time'
+    explain: 'A real-timing test waits for real network round-trips and real timeouts, so it runs few schedules an hour, all near what the hardware does. A seeded simulation has no real time to wait on -- it advances a logical clock itself -- so it runs enormous numbers of varied schedules, which is the whole point of removing real time.'
+
+  - id: e-born-simulable
+    question: 'Why is a Raft Node written as a pure state machine "simulable by construction", while one that opens its own sockets and reads the wall clock is not?'
+    options:
+      - text: 'The pure Node takes ticks and messages and returns messages, with no threads, sockets or wall-clock reads, so a seeded driver can be the whole network and clock and the run is a function of the seed; a Node that does its own I/O and timing pulls in nondeterminism the seed cannot control'
+        correct: true
+      - 'Because the Node is written in Rust, which is deterministic, whereas socket code in any language is not'
+      - 'Because the Node stores less state, so there is less to simulate'
+      - 'There is no difference; any Raft can be simulated by passing it a seed'
+    explain: 'Deterministic simulation needs the clock, the concurrency and the I/O injectable with nothing ambient leaking in. The pure Node pushed all of that out: it advances a logical clock only when you call tick, and it sends and receives only through the envelopes you hand it. So a seeded simulator supplies the time and network and the cluster becomes a function of the seed. A Node that opens sockets and reads the wall clock does its own nondeterministic I/O that no seed controls.'
+
+  - id: e-one-leader-per-term
+    question: 'The Raft simulator checks "at most one leader per term" and explicitly allows two leaders in different terms. Why is that distinction essential?'
+    options:
+      - text: 'Two leaders in the same term is split brain, which Raft must prevent; two leaders in different terms is normal -- an old leader partitioned away still thinks it leads its old term while a new one leads the new term -- so forbidding it would make the checker fail on healthy runs'
+        correct: true
+      - 'There is no real distinction; the checker allows different terms only to run faster'
+      - 'Different-term leaders are also a bug, but a rarer one the checker ignores for simplicity'
+      - 'Raft never has two leaders at all, so the distinction never arises'
+    explain: 'Election safety is per term: at most one leader in any given term. A stale leader partitioned off keeps believing it leads its term until it hears a higher term, so at any instant two nodes can legitimately be Leader as long as their terms differ -- it resolves itself. A checker that flagged different-term leaders would cry wolf on healthy runs; the only forbidden case is two leaders sharing one term.'
+
+  - id: e-one-vote
+    question: 'Removing the guard so a node grants a vote even if it already voted this term lets the simulator find two leaders in one term. Why does that one change break election safety?'
+    options:
+      - text: 'Election safety rests on each node voting at most once per term: any two majorities in a term share a node, and a node that voted once cannot be in both; let a node vote twice and two candidates can each gather a majority in the same term, so both become leader'
+        correct: true
+      - 'The guard was what counted votes, so removing it makes vote counts random'
+      - 'Removing the guard makes the node skip incrementing its term, so terms collide'
+      - 'It breaks the logical clock, so timeouts fire at the wrong time'
+    explain: 'The proof is a counting argument: any two majorities overlap in at least one node, and if every node grants at most one vote per term, that shared node cannot have voted for both candidates. The single guard -- grant only if you have not already voted for someone else this term -- is what makes that true. Delete it and a node votes for every asker, both candidates clear a majority, and both lead the same term.'
+
+  - id: e-replay-seed
+    question: 'The search prints a failing seed and replaying it twice reaches the violation at the identical step. What has that bought you over a flaky failure in a real-timing test?'
+    options:
+      - text: 'The seed is a complete, portable description of the failing run: it reproduces on demand on any machine, so you can debug by replaying to the violating step, hand it to a colleague, and keep it as a regression test that proves the fix forever'
+        correct: true
+      - 'Nothing concrete; printing the seed is just for logging'
+      - 'It makes the test run faster, but the failure is still as hard to reproduce'
+      - 'It proves the bug is in the simulator rather than the node'
+    explain: 'A real-timing failure leaves a schedule you cannot recreate, so you guess and rerun in hope. A deterministic simulation gives you the seed, and the seed is the run: feed it back for the identical failure, step for step, everywhere. Debugging becomes replaying to the violating step, reproduction becomes a one-liner you can hand off, and the fix is proven by checking the formerly-failing seed now passes.'
+
+  - id: e-check-every-event
+    question: 'Why does the Raft simulator check the safety property after every event rather than only at the end of the run?'
+    options:
+      - text: 'A violation can appear and then heal -- two leaders share a term for a few events until one hears a higher term and steps down -- so checking only at the end misses transient violations, which are still bugs; checking after every step catches the instant it breaks and records the step index'
+        correct: true
+      - 'Checking at the end is impossible because the final state is always healthy'
+      - 'Per-event checking is only for performance; it finds the same bugs as an end check'
+      - 'The property can only be evaluated mid-run, never on the final state'
+    explain: 'Two leaders can share a term briefly and then resolve as the stale leader learns a higher term. That transient is a real safety violation, but an end-of-run check would see a healthy final state and miss it. Checking after every step catches the moment it breaks and gives you the exact step index to replay to.'
+
+  - id: e-green-not-proof
+    question: 'A seed search over a correct Raft finds no safety violation. What has that actually told you?'
+    options:
+      - text: 'That no seed in the range you tried, with the faults you modelled and the property you checked, produced a violation -- strong evidence, not a proof; you widen the seed range, model more faults, and check more properties to raise confidence further'
+        correct: true
+      - 'That the Raft is proven correct and no further testing is needed'
+      - 'That the simulator is broken, since a correct search should always find something'
+      - 'That the property is wrong, because a right property always fails some seed'
+    explain: 'A search that finds nothing has only shown that the seeds, faults and property you tried produced no violation. That is strong evidence and a great deal more than a real-timing test gives, but it is not a proof. Simulation testing raises confidence continuously -- wider seed ranges, more faults via swarm testing, buggify points, more properties -- it does not end.'
+
+  - id: e-save-the-seed
+    question: 'A mistake the module warns against is finding a failing seed and not saving it. Why is the seed the most valuable output of the run?'
+    options:
+      - text: 'Because a bug is a seed: the failing seed is both the reproduction and the regression test, so losing it drops you back to an unreproducible failure, having paid the full cost of determinism for none of the benefit'
+        correct: true
+      - 'Because the seed is needed to restart the simulator after a crash'
+      - 'Because the seed encrypts the history so others cannot read it'
+      - 'Because a larger seed finds more bugs, so you keep it to reuse the number'
+    explain: 'The whole payoff of DST is that a failure reduces to a seed you can replay on demand, share, and keep as a regression test that proves the fix forever. Treat a failure whose seed you did not capture, or that does not reproduce from its seed, as a bug in the harness -- the seed being a complete description of the run is the entire value proposition.'
+
+  - id: e-lost-update-mechanism
+    question: 'A last-write-wins register takes `new` stamped at the true clock, then `old` stamped by a clock 100000 seconds fast. What does the register end up holding, and what is the name for it?'
+    options:
+      - text: 'It holds `old`, because `old` carries the larger timestamp and last-write-wins keeps the larger one, so the genuinely current write is silently overwritten -- a lost update, with nothing recording that a write was discarded'
+        correct: true
+      - 'It holds `new`, because `new` was written first and first-write-wins'
+      - 'It holds both, because the register keeps conflicting writes as siblings'
+      - 'It rejects `old`, because its timestamp is implausibly far in the future'
+    explain: 'Last-write-wins keeps whichever write has the larger timestamp. The fast clock stamps `old` with a time 100000 seconds ahead, so `old` beats `new` even though `new` is the current value, and the register ends holding `old`. Nothing logs the discarded write, which is what makes clock-skew corruption so hard to find in the field.'
+
+  - id: e-healthy-network-tells-nothing
+    question: 'Why does a test that passes only on a healthy network tell you almost nothing about a distributed system?'
+    options:
+      - text: 'A healthy network is the one case the system was obviously built to handle; the behaviour that matters -- stale reads, lost updates, split brain -- only appears under faults, so a green run without a nemesis is weak evidence'
+        correct: true
+      - 'A healthy network is impossible to set up, so the test never really ran'
+      - 'Healthy-network tests are too slow, so they time out before finding bugs'
+      - 'The system behaves identically under faults, so the healthy test already covers them'
+    explain: 'The interesting behaviour of a distributed system lives in the faults -- the partition, the pause, the clock that disagrees. A healthy network is the case it was plainly designed for, so passing there proves little. You have to inject the partition, the pause and the clock skew on purpose, which is the whole reason fault injection exists.'
+
+  - id: e-flow-language
+    question: 'FoundationDB wrote its own language, Flow, to get determinism. What did that buy them?'
+    options:
+      - text: 'The exact same code runs single-threaded under the simulator and multi-threaded in production, because Flow''s scheduler is one the simulator can drive -- so determinism is a property of the whole codebase, not a harness bolted on the side'
+        correct: true
+      - 'Flow made the database run faster in production, which is unrelated to testing'
+      - 'Flow replaced the seeded generator with a faster one, so more seeds could be searched'
+      - 'Flow let them skip simulation entirely by proving the code correct at compile time'
+    explain: 'Flow is an actor dialect of C++ whose scheduler the simulator can drive, so the same code runs single-threaded under simulation and multi-threaded in production. That makes determinism a property of the codebase itself rather than a test harness added later, which is why FoundationDB could run centuries of simulated cluster-time before shipping.'
+
+  - id: e-elle-counterexample
+    question: 'When a checker reads the history and finds the property does not hold, what does it produce, and why does that beat a flaky red light?'
+    options:
+      - text: 'A counterexample -- the specific recorded operations that violate the property -- which you can study, rather than a nondeterministic pass or fail observed while the system was running'
+        correct: true
+      - 'A patch that fixes the bug automatically, since the checker knows the property'
+      - 'A probability that the system is buggy, with no specific operations named'
+      - 'Only a pass or fail bit, which is why checking is kept separate from the history'
+    explain: 'The checker is a pure function from the recorded history to a verdict, and when the property fails it yields the concrete operations that break it -- a counterexample you can read and reason about. That is the payoff of recording and checking afterwards rather than judging live: the result is an artifact to study, not a flaky light that depends on the exact instant you looked.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `reg` that the two replicated-register nodes share.'
+    accept:
+      - docker network create reg
+    pattern: '^docker network create reg$'
+    explain: 'The two register nodes sit on one user-defined network so they can be partitioned from each other with netsim.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for node `n1` to be ready by polling that its value file `/d/val` can be read, rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec n1 cat /d/val" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec n1 cat /d/val"'
+    pattern: '^wait-for ("docker exec n1 cat /d/val" --timeout 30|--timeout 30 "docker exec n1 cat /d/val")$'
+    explain: 'A fixed sleep bets on how fast the node starts; wait-for polls the condition and fails loudly if it never becomes true instead of hanging.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut traffic in both directions between nodes `n1` and `n2` with the netsim helper.'
+    accept:
+      - netsim partition n1 n2
+    pattern: '^netsim partition n1 n2$'
+    explain: 'netsim partition drops packets both ways between just those two containers, leaving everything else alone -- the network fault that produces a stale read.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Heal the partition between `n1` and `n2` so the next step starts from a clean network.'
+    accept:
+      - netsim heal n1 n2
+    pattern: '^netsim heal n1 n2$'
+    explain: 'netsim heal restores the link; healing between faults keeps each injection starting from an intact network.'
+
+  - id: e-cmd-pause
+    kind: command
+    question: 'Freeze node `n2` so its processes stop without being killed, the way the pause fault is injected.'
+    accept:
+      - docker pause n2
+    pattern: '^docker pause n2$'
+    explain: 'docker pause sends SIGSTOP to the container''s processes: frozen, not dead, so the node misses writes while it sleeps.'
+
+  - id: e-cmd-unpause
+    kind: command
+    question: 'Thaw the frozen node `n2` so it resumes exactly where it stopped.'
+    accept:
+      - docker unpause n2
+    pattern: '^docker unpause n2$'
+    explain: 'The thawed node resumes mid-operation with no idea time passed, so it serves whatever value it last held.'
+
+  - id: e-cmd-write
+    kind: command
+    question: 'Write the value `v2` to node `n1` by overwriting its value file `/d/val`.'
+    accept:
+      - docker exec n1 sh -c 'echo v2 > /d/val'
+    pattern: '^docker exec n1 sh -c ''echo v2 > /d/val''$'
+    explain: 'A write in this tiny register is overwriting /d/val on a node; while n2 is partitioned or paused, this write reaches n1 only.'
+
+  - id: e-cmd-read
+    kind: command
+    question: 'Read the value node `n2` currently holds from its value file `/d/val`.'
+    accept:
+      - docker exec n2 cat /d/val
+    pattern: '^docker exec n2 cat /d/val$'
+    explain: 'A read is reading /d/val from one node; reading n2 after the fault is how the stale value is observed.'
+
+  - id: e-cmd-cap
+    kind: command
+    question: 'Capture node n2''s value as evidence event `read_n2` with field `val=v1`.'
+    accept:
+      - cap read_n2 val=v1
+    pattern: '^cap read_n2 val=v1$'
+    explain: 'The read is captured to the history as one evidence line so the checker can assert the stale value on a stable record rather than racing the fault.'
+
+  - id: e-cmd-assert
+    kind: command
+    question: 'Assert that the captured `read_n1` event holds the value `v2`.'
+    accept:
+      - assert-evidence read_n1 --where val=v2
+    pattern: '^assert-evidence read_n1 --where val=v2$'
+    explain: 'assert-evidence reads the history back and succeeds only if a read_n1 line with val=v2 is present -- the write-landed half of the read-your-writes violation.'
+
+practical:
+  intro: |
+    Each task is the fault-injection loop in miniature on the docker-and-netsim node: you are the nemesis
+    and the checker. Inject one fault against a tiny replicated register, capture what each replica held
+    with `cap`, and let the checks assert the anomaly it produced rather than racing the live fault.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-partition-stale
+      title: "A partition and a stale read"
+      goal: |
+        The setup has built a two-node replicated register on network `reg`: containers `n1` and `n2`, each
+        holding `v1` in `/d/val`, network intact. You are the nemesis and the checker.
+
+        1. Partition `n1` from `n2` with `netsim partition`.
+        2. Write `v2` to `n1` only (the partition stands in for the write to `n2` being dropped).
+        3. Read the value each node now holds. Capture `n1`''s value as event `read_n1` with `val=<value>`
+           and `n2`''s as `read_n2` with `val=<value>`.
+        4. Heal the network with `netsim heal` so the final check can reach both nodes.
+
+        The values are transient and depend on when you read relative to the partition, so capture them to
+        evidence rather than letting the checks race the live nodes.
+      hints:
+        - "`netsim partition n1 n2` cuts both directions between just those two containers."
+        - "Write with `docker exec n1 sh -c 'echo v2 > /d/val'`; read with `docker exec n2 cat /d/val`."
+        - "`cap read_n2 val=$(docker exec n2 cat /d/val)` records whatever n2 held; `netsim heal n1 n2` restores the link at the end."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 >/dev/null 2>&1 || true
+        docker network rm reg >/dev/null 2>&1 || true
+        docker network create reg >/dev/null
+        docker run -d --name n1 --network reg --cap-add NET_ADMIN -w /d nicolaka/netshoot:v0.13 sh -c 'echo v1 > val; tail -f /dev/null' >/dev/null
+        docker run -d --name n2 --network reg --cap-add NET_ADMIN -w /d nicolaka/netshoot:v0.13 sh -c 'echo v1 > val; tail -f /dev/null' >/dev/null
+        wait-for 'docker exec n1 cat /d/val' --timeout 30
+        wait-for 'docker exec n2 cat /d/val' --timeout 30
+      checks:
+        - name: "n1 took the write while partitioned"
+          run: assert-evidence read_n1 --where val=v2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "n2 missed it and held the older value -- the read-your-writes violation"
+          run: assert-evidence read_n2 --where val=v1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the network is healed and both nodes are reachable again"
+          run: docker exec n2 cat /d/val
+          expect: v1
+          within: 15
+      solution: |
+        netsim partition n1 n2
+        docker exec n1 sh -c 'echo v2 > /d/val'
+        cap read_n1 val=$(docker exec n1 cat /d/val)
+        cap read_n2 val=$(docker exec n2 cat /d/val)
+        netsim heal n1 n2
+
+    - id: p-pause-missed
+      title: "A pause and a node that resumes stale"
+      goal: |
+        The setup has built the same two-node register on network `reg`: containers `n1` and `n2`, each
+        holding `v1` in `/d/val`, network intact. A pause freezes a node without killing it, so it misses
+        whatever is written while frozen and serves stale data when it resumes.
+
+        1. Freeze `n2` with `docker pause n2`.
+        2. Write `v3` to the running `n1` while `n2` is frozen.
+        3. Thaw `n2` with `docker unpause n2`.
+        4. Read each node. Capture `n1`''s value as event `read_n1` with `val=<value>` and `n2`''s as
+           `read_n2` with `val=<value>`.
+
+        The resumed node''s staleness is the invariant; capture each value rather than racing the resume.
+      hints:
+        - "`docker pause n2` sends SIGSTOP; `docker unpause n2` resumes it exactly where it stopped."
+        - "Write only to n1 while n2 is frozen: `docker exec n1 sh -c 'echo v3 > /d/val'`."
+        - "`cap read_n2 val=$(docker exec n2 cat /d/val)` after the unpause records the stale value n2 woke holding."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 >/dev/null 2>&1 || true
+        docker network rm reg >/dev/null 2>&1 || true
+        docker network create reg >/dev/null
+        docker run -d --name n1 --network reg --cap-add NET_ADMIN -w /d nicolaka/netshoot:v0.13 sh -c 'echo v1 > val; tail -f /dev/null' >/dev/null
+        docker run -d --name n2 --network reg --cap-add NET_ADMIN -w /d nicolaka/netshoot:v0.13 sh -c 'echo v1 > val; tail -f /dev/null' >/dev/null
+        wait-for 'docker exec n1 cat /d/val' --timeout 30
+        wait-for 'docker exec n2 cat /d/val' --timeout 30
+      checks:
+        - name: "n1 took the write while n2 was frozen"
+          run: assert-evidence read_n1 --where val=v3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "n2 resumed holding the value it had before the pause -- it missed the write"
+          run: assert-evidence read_n2 --where val=v1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "n2 is alive, not dead -- it answers again after the unpause"
+          run: docker exec n2 cat /d/val
+          expect: v1
+          within: 15
+      solution: |
+        docker pause n2
+        docker exec n1 sh -c 'echo v3 > /d/val'
+        docker unpause n2
+        cap read_n1 val=$(docker exec n1 cat /d/val)
+        cap read_n2 val=$(docker exec n2 cat /d/val)
+
+    - id: p-skew-lost-update
+      title: "A fast clock and a lost update"
+      goal: |
+        The setup has written a last-write-wins register helper to `/tmp/put.sh` and left a fresh evidence
+        file. The register lives at `/tmp/reg` and stores `value|timestamp`; a write keeps its value only if
+        its timestamp is at least the current one. `put.sh <value> <skew-seconds>` stamps the write with the
+        true clock plus the skew, which is how clock skew is injected in userspace. Reproduce the lost
+        update a fast clock causes.
+
+        1. Write `new` at the true clock: `sh /tmp/put.sh new 0`.
+        2. Write `old` with a clock 100000 seconds fast: `sh /tmp/put.sh old 100000`.
+        3. Capture the register''s final value as `cap final value=<the value in /tmp/reg>`.
+
+        The register ends holding `old` because the fast clock gave it the larger timestamp, overwriting the
+        genuinely current `new` with nothing recording the loss. Capture the result and assert the invariant.
+      hints:
+        - "Read the stored value with `cut -d'|' -f1 /tmp/reg`."
+        - "`cap final value=$(cut -d'|' -f1 /tmp/reg)` records whatever last-write-wins kept."
+        - "The order of the two writes does not save `new`: the fast clock makes `old`'s timestamp larger, so it wins regardless."
+      setup: |
+        : > /tmp/evidence.jsonl
+        rm -f /tmp/reg
+        cat > /tmp/put.sh <<'PUTEOF'
+        #!/bin/sh
+        REG=/tmp/reg
+        v="$1"; skew="$2"
+        ts=$(( $(date +%s) + skew ))
+        cur=$(cut -d'|' -f2 "$REG" 2>/dev/null); cur=${cur:--1}
+        if [ "$ts" -ge "$cur" ]; then printf '%s|%s\n' "$v" "$ts" > "$REG"; fi
+        PUTEOF
+        chmod +x /tmp/put.sh
+      checks:
+        - name: "last-write-wins kept the fast-clock write"
+          run: assert-evidence final --where value=old >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the register file holds the stale write"
+          run: cut -d'|' -f1 /tmp/reg
+          expect: "old"
+          within: 15
+        - name: "the genuinely current write was lost"
+          run: grep -c new /tmp/reg 2>/dev/null
+          expect: "0"
+      solution: |
+        sh /tmp/put.sh new 0
+        sh /tmp/put.sh old 100000
+        cap final value=$(cut -d'|' -f1 /tmp/reg)

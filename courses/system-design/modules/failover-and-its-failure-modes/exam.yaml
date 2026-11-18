@@ -1,0 +1,578 @@
+id: failover-and-its-failure-modes-exam
+title: "[[failover-and-its-failure-modes]] exam: Failover and its failure modes"
+intro: |
+  This module walks the three steps of failover -- detect, choose, redirect -- and then the two ways it
+  goes wrong: an acknowledged write lost when a follower that never received it is promoted, and split
+  brain when a returning old leader still takes writes. The practical part promotes the follower that is
+  furthest ahead, reproduces a lost write and a split brain, and fences a returning old leader with a
+  monotonic token.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-three-steps
+    question: 'Failover from a dead single leader is which three steps, in order?'
+    options:
+      - text: 'Detect that the leader is gone, choose which follower to promote, and redirect writers (and remaining followers) to the new leader'
+        correct: true
+      - 'Redirect writers to a follower, then detect the leader is gone, then choose a replacement'
+      - 'Choose a follower at random, promote it, and let clients discover it by trial and error'
+      - 'Stop all followers, rebuild the leader from backup, and restart replication'
+    explain: 'Detection comes first and is a guess built on a timeout, because nothing announces a crash. Choosing is a real decision because asynchronous followers sit at different log positions. Redirecting closes the loop: writers and surviving followers must treat the new node as the leader, or a straggler keeps writing to a leader that is dead or about to return.'
+
+  - id: e-which-follower
+    question: 'Two followers are at different replay positions when the leader dies. Which do you promote, and why?'
+    options:
+      - text: 'The one furthest ahead in the log, because every write the dead leader made that a follower never received is lost when that follower becomes leader; the furthest-ahead follower lost the fewest'
+        correct: true
+      - 'The one furthest behind, so it has the least to replay and comes up fastest'
+      - 'Either one, since both are exact copies of the leader'
+      - 'Whichever has the lower container id, to make the choice deterministic'
+    explain: 'The gap between a follower and the dead leader is exactly the set of writes that follower never saw, and promoting it makes that gap permanent loss. The follower furthest ahead has the smallest gap, so it loses the least. pg_last_wal_replay_lsn() is the number you compare; the larger one wins.'
+
+  - id: e-detect-timeout
+    question: 'Why is the detection step of failover inherently risky?'
+    options:
+      - text: 'A crashed leader and a slow (or GC-paused) leader produce the same silence, so detection rests on a timeout that can declare a live leader dead'
+        correct: true
+      - 'PostgreSQL has no way to check whether a server is up, so detection is pure guesswork with no signal at all'
+      - 'Detection requires stopping all writes first, which always causes an outage'
+      - 'The leader sends a shutdown message when it dies, but the message is often corrupted'
+    explain: 'Nothing distinguishes a dead leader from one paused in a long garbage collection or stuck behind a congested link, so the failure detector waits for a timeout and then assumes. Too short fails over a live leader, which creates split brain; too long leaves the system read-only while a truly dead leader is mourned.'
+
+  - id: e-promote-result
+    question: 'After SELECT pg_promote() succeeds on follower1, what is true?'
+    options:
+      - text: 'follower1 has left recovery (pg_is_in_recovery() is false), is a read-write primary on a new timeline, and accepts writes'
+        correct: true
+      - 'follower1 is still a read-only standby but now also forwards writes to the old leader'
+      - 'follower1 replays nothing further and discards any WAL it had already received'
+      - 'follower1 and the old leader share one timeline, so the old leader can rejoin as a follower with no extra work'
+    explain: 'Promotion makes the standby finish replaying the WAL it already received, then come up as a primary that can take writes; pg_is_in_recovery() flips to false. It starts a new timeline, recording that history forked at the promotion point -- which is why the old leader and other followers cannot simply rejoin, and the hook the fencing lesson uses.'
+
+  - id: e-receive-vs-replay
+    question: 'A PostgreSQL standby keeps two positions, received and replayed. Why does that distinction matter for choosing which follower to promote?'
+    options:
+      - text: 'The WAL receiver appends incoming bytes (received) while the startup process applies them (replayed); a follower that has received and can replay the most of the dead leader''s log is the furthest ahead, which is the one to promote'
+        correct: true
+      - 'Received and replayed are always equal, so the distinction never affects the choice'
+      - 'You promote the follower whose received position is highest regardless of replay, because receiving is what counts'
+      - 'The replayed position moves backwards on a busy follower, so you compare received positions only'
+    explain: 'Normally the two chase each other within milliseconds, but they can diverge -- a paused or congested follower receives WAL it has not yet applied. The furthest-ahead follower is the one that has the most of the dead leader''s log, which minimises the writes lost when it is promoted.'
+
+  - id: e-lost-write
+    question: 'A client gets INSERT 0 1 back for (2,''B'') on the leader, the leader crashes before the asynchronous follower receives it, and the follower is promoted. Where is (2,''B'')?'
+    options:
+      - text: 'Gone. It was committed and acknowledged only on the leader, never reached the follower, and the follower is now the sole leader -- no node has the row, though the client has a receipt'
+        correct: true
+      - 'Safe on the new leader, because pg_promote replays all writes the old leader ever made'
+      - 'Recoverable from the new leader''s WAL, which always contains every write the old leader committed'
+      - 'Still on the old leader''s disk and automatically re-applied when it rejoins as a follower'
+    explain: 'Asynchronous commit tells the client done as soon as the write is durable on the leader, before the follower has it. A crash inside that window leaves the write only on the dead leader, and promoting a follower that never received it makes the loss permanent. The client''s acknowledgement is now a lie.'
+
+  - id: e-sync-tradeoff
+    question: 'What would a synchronous follower have changed about the lost write?'
+    options:
+      - text: 'The leader would not have acknowledged (2,''B'') until the follower had it, so either the client never got a receipt or the write survived the failover'
+        correct: true
+      - 'Nothing; synchronous and asynchronous replication lose the same writes on failover'
+      - 'The write would have been lost faster, because synchronous replication skips the leader''s own log'
+      - 'The follower would have rejected the promotion entirely, keeping the system read-only forever'
+    explain: 'Synchronous replication puts the follower''s acknowledgement on the commit path, so a write that was acknowledged provably reached the follower and survives its promotion. The cost is latency on every commit and the risk a slow follower stalls commits, which is why production usually runs one synchronous follower plus asynchronous ones.'
+
+  - id: e-split-brain
+    question: 'Why does split brain (two leaders taking writes) corrupt data in a way a clean crash does not?'
+    options:
+      - text: 'Both leaders accept new, contradictory writes to the same keys with neither aware of the other, so two real histories diverge and there is no automatic correct merge'
+        correct: true
+      - 'Split brain physically damages the disk, whereas a crash only loses memory'
+      - 'A clean crash corrupts every table, while split brain corrupts only one'
+      - 'There is no real difference; both are repaired by promoting a third node'
+    explain: 'A clean crash loses the writes that had not replicated -- bounded, and no conflicting truth was created. Split brain is worse because both nodes keep taking legitimate writes to the same keys, building two divergent histories; the longer it runs the more irreconcilable they get, and reconciliation means a human choosing which real writes to discard.'
+
+  - id: e-split-brain-cause
+    question: 'What turns a failed-over cluster into split brain?'
+    options:
+      - text: 'The old leader was only unreachable, not dead; nothing told it to stop leading, so when it returns it still believes it is the leader and takes writes while the promoted follower also does'
+        correct: true
+      - 'The new leader forgets it was promoted and demotes itself back to a follower'
+      - 'Two followers are promoted at the same instant by competing operators'
+      - 'The clients cache the old leader''s address and cannot be updated'
+    explain: 'Promotion changes the follower; it does nothing to the old leader. If the detector was wrong and the old leader was merely paused or partitioned, it comes back as a primary in its own mind. Now two nodes take writes to the same keys, which is split brain.'
+
+  - id: e-capture-why
+    question: 'The lost-write lesson cuts the link before the write and captures the outcome rather than timing a crash against live replication. Why?'
+    options:
+      - text: 'The lost write depends on the exact instant the leader dies relative to replication; making the follower provably miss the write first turns a race into a certainty, and capturing it lets a check assert the invariant instead of racing the stream'
+        correct: true
+      - 'Cutting the link is required before any INSERT on a PostgreSQL leader'
+      - 'Capturing to evidence heals the link, which the check needs'
+      - 'A live crash would never lose the write, so cutting the link is only cosmetic'
+    explain: 'Without making the follower miss the write, whether it received the write before the crash is a race decided by milliseconds, and a check observing it live would pass or fail at random. Making the miss deterministic and capturing the result with cap gives a stable record the check asserts a fixed invariant against.'
+
+  - id: e-fencing-idea
+    question: 'What does fencing do, and how does it make a wrong failover guess survivable?'
+    options:
+      - text: 'It refuses the old leader''s late writes at the storage, so even if the old leader returns believing it still leads, its writes bounce and there is nothing to reconcile'
+        correct: true
+      - 'It kills the old leader over the network the moment a follower is promoted, every time'
+      - 'It makes the old leader politely decline to write by checking its own clock'
+      - 'It replicates synchronously so the old leader always has the latest writes'
+    explain: 'Fencing removes the second half of split brain -- the old leader''s ability to write -- not by trusting the old leader to know it is stale, but by having the storage reject its writes. A wrong detection guess then costs at most a brief read-only window instead of corruption.'
+
+  - id: e-lease-alone
+    question: 'A leader holds a time-bounded lease from a lock service. Why does the lease alone not stop it from writing stale data after a long GC pause?'
+    options:
+      - text: 'The leader can pause past the lease''s expiry and wake still believing it holds the lease, and it does not re-check the lock service before writing, so the lock service''s knowledge that the lease moved is never consulted at the write'
+        correct: true
+      - 'Leases are advisory in every lock service, so no node is ever actually bound by one'
+      - 'The lease expires on the storage, not on the leader, so the storage keeps honouring it'
+      - 'A GC pause cancels the lease immediately, so the leader never had one to begin with'
+    explain: 'From inside a pause no time passes for the paused process: it wakes with the same beliefs, including that its lease is valid, while the lease really expired and a new leader took a fresh one. The lease is enforced by one component (the lock service) and the write is received by another (the storage), and nothing carries the truth between them.'
+
+  - id: e-token-rule
+    question: 'What is the single rule a storage resource enforces to make a fencing token work?'
+    options:
+      - text: 'It remembers the highest token it has ever accepted and refuses any write carrying a lower token'
+        correct: true
+      - 'It accepts only writes whose token exactly equals the current lease number held by the lock service'
+      - 'It accepts the first write for each token and refuses duplicates of the same token'
+      - 'It refuses any write until the lock service confirms the token over a separate connection'
+    explain: 'The token is monotonic -- each leadership grant gets a strictly larger integer -- so a later leader always carries a bigger token. The storage tracks the maximum it has seen and rejects anything below it. A stale old leader necessarily carries a lower token than the current leader, so its write is refused automatically, with no call back to the lock service.'
+
+  - id: e-where-checked
+    question: 'Where must the fencing token be checked, and why there?'
+    options:
+      - text: 'At the storage that persists the data, because it is the final authority on the write and is reachable at the moment of the write even when the old leader is not'
+        correct: true
+      - 'In the leader''s own code, since each leader knows its own token'
+      - 'At the lock service, because it issued the token'
+      - 'At the client, which should refuse to send a write with a stale token'
+    explain: 'The leader''s own code cannot be trusted -- a paused leader runs stale code with stale beliefs. The lock service knows the truth but is not in the write path. Only the storage both receives the write and can independently reject it, so the rule lives there.'
+
+  - id: e-stonith
+    question: 'How does fencing with tokens differ from STONITH, and why is it more robust under a partition?'
+    options:
+      - text: 'STONITH kills the old leader and so needs to reach it; fencing refuses its writes at the storage and needs no reachability, so a partition that hides the old leader cannot defeat it'
+        correct: true
+      - 'STONITH is a software token while fencing physically powers off the node, which always works'
+      - 'They are the same mechanism under two names'
+      - 'Fencing requires the old leader to cooperate, whereas STONITH does not'
+    explain: 'STONITH is effective only if you can reach the node to destroy it -- and during a partition, the case you most need it, you may not. Fencing does not touch the old leader at all; it refuses the resulting writes at the storage using the token, so a partition cannot bypass it. Robust systems do both.'
+
+  - id: e-timeline-token
+    question: 'How does PostgreSQL realise the fencing idea, and what brings a returned old primary back safely?'
+    options:
+      - text: 'A promoted standby starts a new timeline whose id increments; an old primary on the previous timeline is refused by a correctly configured system, and pg_rewind rewinds it to the fork point so it can follow the new leader'
+        correct: true
+      - 'PostgreSQL has no equivalent; you must build fencing entirely by hand'
+      - 'The old primary rejoins by a plain restart as a standby, with no rewind needed'
+      - 'The timeline id decreases on promotion, so the old primary''s higher id wins'
+    explain: 'The timeline id is PostgreSQL''s monotonic token: it increments on promotion, so an old primary on the lower timeline is on the wrong side of the fence. pg_rewind is the controlled path back -- it rewinds the diverged old primary to where the timelines split and lets it stream forward from the new leader.'
+
+  - id: e-async-root
+    question: 'The two costs of failover -- the lost write and split brain -- share which two roots?'
+    options:
+      - text: 'The followers are asynchronous (so a committed write may not have reached one) and the failure detector is a guess (so the old leader may not be dead)'
+        correct: true
+      - 'A slow disk and a corrupt WAL, both of which a base backup fixes'
+      - 'Too many followers and too few replication slots'
+      - 'Synchronous replication and an overlong timeout, both of which are configuration errors'
+    explain: 'Asynchronous replication is why a follower can be missing an acknowledged write, giving the lost write. A timeout-based detector is why the old leader may be merely paused rather than dead, giving split brain. Promoting the furthest-ahead follower shrinks the first; only fencing closes the second.'
+
+  - id: e-redirect-step
+    question: 'The third failover step is redirect. What must be redirected, and what goes wrong if a client is missed?'
+    options:
+      - text: 'Writers and the surviving followers must treat the new node as the leader; a client that keeps pointing at the old node writes to a leader that is dead or, worse, about to come back and conflict'
+        correct: true
+      - 'Only the monitoring dashboards need updating; clients find the new leader automatically'
+      - 'Only the followers are redirected; clients always reach the right leader through the lock service'
+      - 'Nothing is redirected; the new leader broadcasts its address to every client on promotion'
+    explain: 'Redirecting closes the loop. Writers reconnect to the new leader and the other followers begin streaming from it instead of the corpse. A missed client keeps writing to the old leader, which is exactly the straggler that turns a returning old leader into split brain.'
+
+  - id: e-repoint-rewind
+    question: 'After failover, why can a surviving follower not simply stream from the new leader without rewinding?'
+    options:
+      - text: 'The new leader forked onto a new timeline at the promotion point, so a follower ahead of that point has WAL the new leader never wrote; it needs pg_rewind to the fork point or a fresh base backup'
+        correct: true
+      - 'The follower''s password changed during the promotion and must be reset first'
+      - 'The new leader refuses all followers for sixty seconds after promotion'
+      - 'Streaming works fine without any rewind; the follower just resumes where it left off'
+    explain: 'Promotion forks history onto a new timeline. A surviving follower that had replayed past the promotion point holds WAL the new leader did not produce, so it cannot just stream forward -- pg_rewind rewinds it to the divergence point, or you rebuild it from a base backup. Skipping this leaves a follower that silently refuses to catch up.'
+
+  - id: e-merge-impossible
+    question: 'After a split brain has run for a while, why is there usually no correct way to merge the two histories?'
+    options:
+      - text: 'Both sides accepted real writes to overlapping keys from clients that were told the writes succeeded, so any merge discards some client''s durable-looking data'
+        correct: true
+      - 'The two histories are byte-identical, so merging is trivial and never needed'
+      - 'PostgreSQL merges them automatically on the next checkpoint'
+      - 'Only one side took writes, so you keep that side and discard the empty one'
+    explain: 'Each side holds legitimate writes someone expects to be durable, and they conflict on the same keys. There is no rule that picks the right winner, so reconciliation means a human throwing away real data. The engineering answer is to make split brain impossible with fencing or a quorum, not to get good at reconciling it.'
+
+  - id: e-short-timeout
+    question: 'Why is setting the failure-detector timeout very short, to fail over quickly, a dangerous choice?'
+    options:
+      - text: 'A short timeout fails over a leader that was only paused -- a long GC or a brief network stall -- while it is still alive and about to answer, which is the direct cause of split brain'
+        correct: true
+      - 'A short timeout makes the new leader start on the old timeline, corrupting the WAL'
+      - 'A short timeout prevents any follower from ever being promoted'
+      - 'A short timeout forces synchronous replication, which stalls all commits'
+    explain: 'The timeout trades a longer read-only window against the risk of a false death. Tuned too aggressively it promotes a follower while a merely-slow leader is alive, giving two writers. Tune it to the real GC pauses and network stalls of your leader, and pair aggressive detection with fencing so a wrong guess cannot corrupt data.'
+
+  - id: e-token-source
+    question: 'Real coordination systems supply the monotonic fencing token for you. Which values are used exactly this way?'
+    options:
+      - text: 'ZooKeeper''s zxid or a znode''s cversion, and etcd''s mod_revision -- numbers that only ever increase on every change'
+        correct: true
+      - 'A random UUID minted per leader, because uniqueness is all a fence needs'
+      - 'The leader''s wall-clock timestamp, synchronized by NTP across all nodes'
+      - 'The TCP sequence number of the write connection'
+    explain: 'A fence needs a number that never repeats and never goes backward across leadership changes. ZooKeeper''s zxid and znode cversion and etcd''s mod_revision are monotonic counters backed by consensus, so they serve as fencing tokens directly. A UUID is unique but not ordered, and a wall clock can go backward.'
+
+  - id: e-fence-no-cooperation
+    question: 'Does fencing require the returning old leader to realise it has been superseded?'
+    options:
+      - text: 'No: the old leader writes with full confidence, and the storage refuses it purely by comparing its token to the highest it has seen -- no clock, recheck, or cooperation from the old leader is needed'
+        correct: true
+      - 'Yes: the storage signals the old leader, which must re-read the lock service and abort its own write'
+      - 'Yes: the old leader must compare its token to the current lease before writing'
+      - 'No, but only because the old leader''s lease already expired, which it detects on resume'
+    explain: 'That the old leader needs to know nothing is the point. The ordering of the tokens carries all the information the storage needs. The old leader has no idea a newer leader exists, and the storage catches it from the token alone.'
+
+  - id: e-reads-survive
+    question: 'The single leader dies. Before any failover, what still works and what stops?'
+    options:
+      - text: 'Reads survive -- the followers keep serving them -- but writes stop, because the one node allowed to take writes is gone and nothing can take its place until a follower is promoted'
+        correct: true
+      - 'Both reads and writes stop immediately, because the followers depend on the leader to answer'
+      - 'Writes survive on the followers and only reads stop'
+      - 'Everything keeps working, because a follower is automatically promoted the instant the leader dies'
+    explain: 'A single leader is a single point of failure for writes only. The followers still answer reads from their own copies, so the system goes read-only rather than fully down, and stays that way until failover promotes a follower to take writes.'
+
+  - id: e-cmd-stop-leader
+    kind: command
+    question: 'Crash the leader cleanly by stopping its container named `leader`.'
+    accept:
+      - docker stop leader
+    pattern: '^docker stop leader$'
+    explain: 'docker stop ends the process with a clean shutdown; from the followers'' point of view the replication stream simply ends, and the cluster is read-only until a follower is promoted.'
+
+  - id: e-cmd-start-leader
+    kind: command
+    question: 'Bring the old leader back by starting its stopped container named `leader`.'
+    accept:
+      - docker start leader
+    pattern: '^docker start leader$'
+    explain: 'The old leader starts back up as the primary it always was; nothing told it to stop leading, so if a follower was already promoted you now have two leaders.'
+
+  - id: e-cmd-promote
+    kind: command
+    question: 'Promote the follower `follower1` to a primary with pg_promote.'
+    accept:
+      - 'docker exec -u postgres follower1 psql -c "SELECT pg_promote()"'
+    pattern: '^docker exec -u postgres follower1 psql -c ["'']SELECT pg_promote\(\)["'']$'
+    explain: 'pg_promote() tells the standby to finish replaying what it has and become a read-write primary on a new timeline; it returns t once the node has left recovery.'
+
+  - id: e-cmd-in-recovery
+    kind: command
+    question: 'Ask follower1 whether it has become a primary: read NOT pg_is_in_recovery() as a bare value.'
+    accept:
+      - 'docker exec -u postgres follower1 psql -tAc "SELECT NOT pg_is_in_recovery()"'
+    pattern: '^docker exec -u postgres follower1 psql -tAc ["'']SELECT NOT pg_is_in_recovery\(\)["'']$'
+    explain: 'pg_is_in_recovery() is true on a standby and false on a primary, so NOT pg_is_in_recovery() reads t once the node has been promoted and taken over as leader.'
+
+  - id: e-cmd-replay-lsn
+    kind: command
+    question: 'Read follower1''s replayed WAL position, the number you compare to choose the furthest-ahead follower.'
+    accept:
+      - 'docker exec -u postgres follower1 psql -tAc "SELECT pg_last_wal_replay_lsn()"'
+    pattern: '^docker exec -u postgres follower1 psql -tAc ["'']SELECT pg_last_wal_replay_lsn\(\)["'']$'
+    explain: 'The standby answers this even with the leader gone, because the position is its own. The follower with the larger replayed LSN is the furthest ahead and loses the fewest writes on promotion.'
+
+  - id: e-cmd-netsim-partition
+    kind: command
+    question: 'Cut the link between `leader` and `follower1` so the next write provably cannot reach the follower.'
+    accept:
+      - netsim partition leader follower1
+    pattern: '^netsim partition leader follower1$'
+    explain: 'netsim partition cuts both directions between the two containers, turning the lost-write race into a certainty: an asynchronous commit still returns, but the write cannot cross to the follower.'
+
+  - id: e-cmd-netsim-heal
+    kind: command
+    question: 'Restore the link between `leader` and `follower1`.'
+    accept:
+      - netsim heal leader follower1
+    pattern: '^netsim heal leader follower1$'
+    explain: 'netsim heal reconnects the two nodes; after a returning old leader is healed back onto the network, both it and the promoted follower can be seen taking writes -- the split brain.'
+
+  - id: e-cmd-store-naive
+    kind: command
+    question: 'Against the unfenced store, have the old leader write the value `old-leader` with token `33`.'
+    accept:
+      - ~/lab/fencing/store-naive write 33 old-leader
+    pattern: '^~/lab/fencing/store-naive write 33 old-leader$'
+    explain: 'The unfenced store takes every write in arrival order and ignores the token, so a later stale write with a lower token still clobbers the newer value.'
+
+  - id: e-cmd-store-fenced
+    kind: command
+    question: 'Against the fenced store, have the new leader write the value `new-leader` with token `34`.'
+    accept:
+      - ~/lab/fencing/store write 34 new-leader
+    pattern: '^~/lab/fencing/store write 34 new-leader$'
+    explain: 'Token 34 is higher than anything the fenced store has seen, so it is accepted and raises the high-water mark to 34, after which any stale write with token 33 is refused.'
+
+  - id: e-cmd-assert-fenced
+    kind: command
+    question: 'Assert from the captured evidence that the fenced store refused the stale write (event `fenced`, field `refused=1`).'
+    accept:
+      - assert-evidence fenced --where refused=1
+    pattern: '^assert-evidence fenced --where refused=1$'
+    explain: 'The refusal is a definite outcome of the token check, captured with cap; assert-evidence reads the evidence file back and confirms the invariant that the stale write was rejected.'
+
+practical:
+  intro: |
+    Each task rebuilds the module''s own lab -- a PostgreSQL leader with streaming followers, or the tiny
+    fenced and unfenced storage resources -- and captures the transient outcome with cap so the checks
+    assert an invariant rather than racing the live cluster.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-promote-the-ahead-one
+      title: "Promote the follower that is furthest ahead"
+      goal: |
+        The setup has built a container network `repl`, a PostgreSQL leader seeded with a table
+        `ledger (id int primary key, note text)`, and two streaming followers `follower1` and
+        `follower2`. It paused `follower2`''s replay, wrote a burst of rows so `follower1` is further
+        ahead, and then stopped the leader -- so you start from a dead leader and two followers at
+        different positions. It truncated `/tmp/evidence.jsonl`.
+
+        Carry out the failover by hand and capture the decisions.
+
+        1. Read `pg_last_wal_replay_lsn()` on both followers and decide which is furthest ahead. Capture
+           `cap chose name=<follower1|follower2>` with the one you will promote.
+        2. Promote that follower with `pg_promote()` and wait until it has left recovery.
+        3. Write a new row `(9001, 'resumed')` to the new leader, then read it back. Capture
+           `cap resumed ok=<1|0>`, 1 when the row reads back.
+
+        The follower is the right choice only if it is the one with the larger replay LSN -- do not guess.
+      hints:
+        - "`docker exec follower1 psql -U postgres -tAc \"SELECT pg_last_wal_replay_lsn()\"` prints the bare LSN; follower1 is the one kept caught up, so compare the two with `pg_wal_lsn_diff(a, b) > 0`."
+        - "`SELECT pg_promote()` returns t when done; follow it with `wait-for \"docker exec follower1 psql -U postgres -tAc 'SELECT NOT pg_is_in_recovery()' | grep -qx t\" --timeout 30`."
+        - "Capture the resume from the read-back: `v=$(docker exec follower1 psql -U postgres -tAc \"SELECT note FROM ledger WHERE id=9001\"); [ \"$v\" = resumed ] && cap resumed ok=1 || cap resumed ok=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f leader follower1 follower2 >/dev/null 2>&1
+        docker network rm repl >/dev/null 2>&1
+        docker network create repl >/dev/null
+        docker run -d --name leader --network repl \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres \
+          postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 -c wal_keep_size=512MB >/dev/null
+        wait-for --timeout 60 -- docker exec leader pg_isready -U postgres -q
+        docker exec leader sh -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"'
+        docker exec leader psql -U postgres -c "SELECT pg_reload_conf()" >/dev/null
+        docker exec leader psql -U postgres -c "CREATE TABLE ledger (id int PRIMARY KEY, note text); INSERT INTO ledger VALUES (1, 'one')" >/dev/null
+        for n in 1 2; do
+          docker run -d --name follower$n --network repl --entrypoint /bin/bash postgres:17 -c "
+            set -e
+            if [ ! -s \"\$PGDATA/PG_VERSION\" ]; then
+              until pg_isready -h leader -U postgres -q; do sleep 1; done
+              rm -rf \"\$PGDATA\"/*
+              gosu postgres pg_basebackup -h leader -U postgres -D \"\$PGDATA\" -Fp -Xs -R -C -S slot$n -w
+              chmod 0700 \"\$PGDATA\"
+            fi
+            exec gosu postgres postgres" >/dev/null
+          wait-for "docker exec follower$n psql -U postgres -tAc 'SELECT pg_is_in_recovery()' 2>/dev/null | grep -qx t" --timeout 120
+        done
+        wait-for 'docker exec leader psql -U postgres -tAc "SELECT count(*) FROM pg_stat_replication WHERE state = '"'"'streaming'"'"'" | grep -qx 2' --timeout 120
+        docker exec follower2 psql -U postgres -c "SELECT pg_wal_replay_pause()" >/dev/null
+        docker exec leader psql -U postgres -c "INSERT INTO ledger SELECT g, 'row ' || g FROM generate_series(2, 1000) g" >/dev/null
+        wait-for "docker exec follower1 psql -U postgres -tAc 'SELECT count(*) FROM ledger' | grep -qx 1000" --timeout 30
+        docker stop leader >/dev/null
+      checks:
+        - name: "you chose the follower that was furthest ahead"
+          run: assert-evidence chose --where name=follower1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the promoted node left recovery and is a primary"
+          run: docker exec follower1 psql -U postgres -tAc "SELECT NOT pg_is_in_recovery()"
+          expect: "t"
+          within: 20
+        - name: "writes resumed on the new leader"
+          run: assert-evidence resumed --where ok=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the new leader holds all 1000 original rows plus the resumed one"
+          run: docker exec follower1 psql -U postgres -tAc "SELECT count(*) FROM ledger"
+          expect: "1001"
+          within: 20
+      solution: |
+        a=$(docker exec follower1 psql -U postgres -tAc "SELECT pg_last_wal_replay_lsn()")
+        b=$(docker exec follower2 psql -U postgres -tAc "SELECT pg_last_wal_replay_lsn()")
+        ahead=$(docker exec follower1 psql -U postgres -tAc "SELECT pg_wal_lsn_diff('$a','$b') > 0")
+        if [ "$ahead" = t ]; then cap chose name=follower1; else cap chose name=follower2; fi
+        docker exec follower1 psql -U postgres -c "SELECT pg_promote()"
+        wait-for "docker exec follower1 psql -U postgres -tAc 'SELECT NOT pg_is_in_recovery()' | grep -qx t" --timeout 30
+        docker exec follower1 psql -U postgres -c "INSERT INTO ledger VALUES (9001, 'resumed')"
+        v=$(docker exec follower1 psql -U postgres -tAc "SELECT note FROM ledger WHERE id = 9001")
+        [ "$v" = resumed ] && cap resumed ok=1 || cap resumed ok=0
+
+    - id: p-lose-it-and-split-it
+      title: "Lose an acknowledged write, then make two leaders"
+      goal: |
+        The setup has built a container network `repl`, a PostgreSQL leader seeded with a table
+        `kv (k int primary key, v text)` holding `(1, 'A')`, and one streaming follower `follower1` that
+        already has the row. Both are running. It truncated `/tmp/evidence.jsonl`.
+
+        Reproduce both failure modes and capture them.
+
+        1. Take `follower1` out of the stream with `docker stop follower1`, then write `(2, 'B')` to the
+           leader -- the asynchronous commit is acknowledged. Crash the leader with `docker stop leader`,
+           then `docker start follower1`, wait for it, and promote it.
+        2. On the new leader, count rows with `k = 2`. Capture `cap lost present=<that count>` -- it
+           should be `0`, the acknowledged write that did not survive.
+        3. Bring the old leader back with `docker start leader` and wait for it. Both nodes are now
+           primaries. Write `(3, 'from-old')` to the old leader and `(3, 'from-new')` to the new leader.
+        4. Read `k = 3` from each node. Capture `cap split old=<old leader's value> new=<new leader's value>`.
+
+        Capture each transient outcome with `cap` rather than letting the checks race the live cluster.
+      hints:
+        - "Stopping `follower1` before the write guarantees it never receives `(2,'B')`; the async INSERT on the leader still returns INSERT 0 1 because it does not wait for the follower."
+        - "After `docker stop leader`, bring the follower back with `docker start follower1`, wait for it to answer, then `docker exec follower1 psql -U postgres -c \"SELECT pg_promote()\"` and wait for `NOT pg_is_in_recovery()` to be t."
+        - "`n=$(docker exec follower1 psql -U postgres -tAc \"SELECT count(*) FROM kv WHERE k=2\"); cap lost present=$n` records the loss; after both are primaries, `cap split old=$o new=$nw` with the two values you read back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f leader follower1 >/dev/null 2>&1
+        docker network rm repl >/dev/null 2>&1
+        docker network create repl >/dev/null
+        docker run -d --name leader --network repl \
+          -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=postgres \
+          postgres:17 -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 >/dev/null
+        wait-for --timeout 60 -- docker exec leader pg_isready -U postgres -q
+        docker exec leader sh -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"'
+        docker exec leader psql -U postgres -c "SELECT pg_reload_conf()" >/dev/null
+        docker exec leader psql -U postgres -c "CREATE TABLE kv (k int PRIMARY KEY, v text); INSERT INTO kv VALUES (1, 'A')" >/dev/null
+        docker run -d --name follower1 --network repl --entrypoint /bin/bash postgres:17 -c '
+          set -e
+          if [ ! -s "$PGDATA/PG_VERSION" ]; then
+            until pg_isready -h leader -U postgres -q; do sleep 1; done
+            rm -rf "$PGDATA"/*
+            gosu postgres pg_basebackup -h leader -U postgres -D "$PGDATA" -Fp -Xs -R -C -S f1slot -w
+            chmod 0700 "$PGDATA"
+          fi
+          exec gosu postgres postgres' >/dev/null
+        wait-for 'docker exec follower1 psql -U postgres -tAc "SELECT pg_is_in_recovery()" 2>/dev/null | grep -qx t' --timeout 90
+        wait-for 'docker exec leader psql -U postgres -tAc "SELECT count(*) FROM pg_stat_replication" | grep -qx 1' --timeout 90
+        wait-for 'docker exec follower1 psql -U postgres -tAc "SELECT v FROM kv WHERE k = 1" | grep -qx A' --timeout 30
+      checks:
+        - name: "the acknowledged write (2,'B') did not survive the failover"
+          run: assert-evidence lost --where present=0 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "both nodes are primaries -- split brain"
+          run: docker exec leader psql -U postgres -tAc "SELECT NOT pg_is_in_recovery()" && docker exec follower1 psql -U postgres -tAc "SELECT NOT pg_is_in_recovery()"
+          expect: |
+            t
+            t
+          within: 20
+        - name: "the old leader recorded its own value for k=3"
+          run: assert-evidence split --where old=from-old >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the new leader recorded a different value for the same key"
+          run: assert-evidence split --where new=from-new >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+      solution: |
+        docker stop follower1
+        docker exec leader psql -U postgres -c "INSERT INTO kv VALUES (2, 'B')"
+        docker stop leader
+        docker start follower1
+        wait-for 'docker exec follower1 psql -U postgres -tAc "SELECT 1" 2>/dev/null | grep -qx 1' --timeout 90
+        docker exec follower1 psql -U postgres -c "SELECT pg_promote()"
+        wait-for "docker exec follower1 psql -U postgres -tAc 'SELECT NOT pg_is_in_recovery()' | grep -qx t" --timeout 30
+        n=$(docker exec follower1 psql -U postgres -tAc "SELECT count(*) FROM kv WHERE k = 2")
+        cap lost present=$n
+        docker start leader
+        wait-for --timeout 60 -- docker exec leader pg_isready -U postgres -q
+        docker exec leader psql -U postgres -c "INSERT INTO kv VALUES (3, 'from-old')"
+        docker exec follower1 psql -U postgres -c "INSERT INTO kv VALUES (3, 'from-new')"
+        o=$(docker exec leader psql -U postgres -tAc "SELECT v FROM kv WHERE k = 3")
+        nw=$(docker exec follower1 psql -U postgres -tAc "SELECT v FROM kv WHERE k = 3")
+        cap split old=$o new=$nw
+
+    - id: p-fence-the-stale-write
+      title: "Fence a returning old leader"
+      goal: |
+        The setup has built two storage resources in `/home/learner/lab/fencing`: `store` (which enforces
+        a fencing token) and `store-naive` (which ignores it). Each understands `write <token> <value>`
+        and `read`. It reset their data directories and truncated `/tmp/evidence.jsonl`.
+
+        Replay the paused-leader attack against both and capture what each resource ends up holding.
+
+        The sequence, against each store in turn: the old leader (token `33`) writes `old-leader`, the new
+        leader (token `34`) writes `new-leader`, then the old leader wakes and writes `stale-old` with its
+        stale token `33`.
+
+        1. Run the sequence against `store-naive`, then `read` it. Capture `cap naive final=<value read>`.
+        2. Run the sequence against `store`. The stale write will be refused; capture
+           `cap fenced refused=1` when that third write exits non-zero (and `refused=0` if it unexpectedly
+           succeeds). Then `read` the fenced store and capture `cap fenced final=<value read>`.
+
+        The refusal is a definite outcome of the token check, not a race, but capture it so the checks
+        read a stable record.
+      hints:
+        - "`~/lab/fencing/store-naive write 33 old-leader` and so on; the naive store always takes the write, so its final read is whatever was written last."
+        - "For the fenced store, branch on the exit status of the stale write: `~/lab/fencing/store write 33 stale-old && cap fenced refused=0 || cap fenced refused=1`."
+        - "Read a store into a variable and capture it: `f=$(~/lab/fencing/store read); cap fenced final=$f`."
+      setup: |
+        mkdir -p /home/learner/lab/fencing
+        rm -rf /home/learner/lab/fencing/data /home/learner/lab/fencing/data-naive
+        cat > /home/learner/lab/fencing/store-naive <<'EOF'
+        #!/bin/sh
+        set -u
+        d=${STORE_DIR:-$HOME/lab/fencing/data-naive}
+        mkdir -p "$d"; v="$d/value"
+        case "${1:-}" in
+          write) t=$2; val=$3; printf '%s\n' "$val" > "$v"; echo "OK (unfenced) token=$t value=$val" ;;
+          read)  cat "$v" 2>/dev/null ;;
+          *)     echo "usage" >&2; exit 2 ;;
+        esac
+        EOF
+        cat > /home/learner/lab/fencing/store <<'EOF'
+        #!/bin/sh
+        set -u
+        d=${STORE_DIR:-$HOME/lab/fencing/data}
+        mkdir -p "$d"; seen="$d/seen"; v="$d/value"
+        [ -f "$seen" ] || echo 0 > "$seen"
+        case "${1:-}" in
+          write)
+            t=$2; val=$3; cur=$(cat "$seen")
+            if [ "$t" -lt "$cur" ]; then echo "REFUSED token=$t (seen $cur)"; exit 1; fi
+            echo "$t" > "$seen"; printf '%s\n' "$val" > "$v"; echo "OK token=$t value=$val" ;;
+          read)  cat "$v" 2>/dev/null ;;
+          *)     echo "usage" >&2; exit 2 ;;
+        esac
+        EOF
+        chmod +x /home/learner/lab/fencing/store /home/learner/lab/fencing/store-naive
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the unfenced store was corrupted by the stale write"
+          run: assert-evidence naive --where final=stale-old >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the fenced store refused the stale write"
+          run: assert-evidence fenced --where refused=1 >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the fenced store kept the new leader's value"
+          run: assert-evidence fenced --where final=new-leader >/dev/null 2>&1 && echo PASS
+          expect: "PASS"
+        - name: "the fenced store on disk really holds new-leader"
+          run: /home/learner/lab/fencing/store read
+          expect: "new-leader"
+      solution: |
+        cd /home/learner/lab/fencing
+        ./store-naive write 33 old-leader
+        ./store-naive write 34 new-leader
+        ./store-naive write 33 stale-old
+        n=$(./store-naive read)
+        cap naive final=$n
+        ./store write 33 old-leader
+        ./store write 34 new-leader
+        ./store write 33 stale-old && cap fenced refused=0 || cap fenced refused=1
+        f=$(./store read)
+        cap fenced final=$f

@@ -1,0 +1,509 @@
+id: privacy-and-data-ethics-exam
+title: "[[privacy-and-data-ethics]] exam: Privacy and data ethics"
+intro: |
+  This module's lessons treat collected data as a liability as well as an asset, tie collection to
+  consent and minimization, and trace real privacy harms back to the design decision behind each. The
+  practical part rebuilds the module's own labs: a breach-and-retention sweep over a minimized store, a
+  per-purpose consent gate that honours a withdrawal, and a linkage attack that re-identifies a
+  supposedly anonymous record.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-liability-both-sides
+    question: 'A schema review books a new column as an asset. What is the other half of the entry the review usually leaves unsaid?'
+    options:
+      - text: 'Every stored row is also a liability: it can be breached, subpoenaed, quietly repurposed, and must be secured for as long as it is held -- costs that land when things go wrong, not when they go well'
+        correct: true
+      - 'Nothing: a column is purely an asset, and the only cost is the disk it occupies'
+      - 'The query cost: more columns always slow every read, which is the hidden half'
+      - 'The depreciation the column adds to the balance sheet, which complicates the accounting'
+    explain: 'The asset side is real but it is only half the entry. A stored row simultaneously carries breach exposure, legal compulsion, the risk of a later secondary use, and the ongoing cost of securing it -- all paid merely for holding the data, and all surfacing during incidents.'
+
+  - id: e-four-liabilities
+    question: 'The lesson names four distinct liabilities a stored row carries at once. Which set is it?'
+    options:
+      - text: 'Breach, compulsion (a subpoena or forced handover), mission creep (a later secondary use), and the cost of care (securing it for as long as it is held)'
+        correct: true
+      - 'Disk cost, index cost, backup cost, and replication cost'
+      - 'Latency, throughput, consistency, and availability'
+      - 'Encryption, hashing, tokenization, and aggregation'
+    explain: 'The four do not overlap, so you pay all of them at once, and none depends on the data ever being used -- they are the cost of it merely being held.'
+
+  - id: e-liability-product
+    question: 'Modelling liability as P(breach) x harm-per-row x rows x time-held, which two terms do you actually control, and how far?'
+    options:
+      - text: 'Rows and time-held, both of which you can drive to zero -- a field never collected and a row already deleted contribute nothing to any future breach'
+        correct: true
+      - 'P(breach) and harm-per-row, both of which hardening drives to zero'
+      - 'harm-per-row and rows, by making each record both smaller and less sensitive'
+      - 'P(breach) and time-held, the two terms security engineering removes entirely'
+    explain: 'P(breach) you can only shrink, never zero; harm-per-row is mostly fixed by what the data is. Collecting fewer rows and holding them for less time are the two levers you own, and both can reach zero.'
+
+  - id: e-minimization-beats-hardening
+    question: 'Why does data minimization beat hardening as a strategy for reducing breach cost?'
+    options:
+      - text: 'Hardening works only on P(breach), which you can shrink but never reach zero; minimization works on rows and time-held, which you can drive to zero, and it reduces all four liabilities at once'
+        correct: true
+      - 'Hardening costs more to implement than minimization, so minimization wins on budget alone'
+      - 'Minimization makes each remaining row less sensitive, which lowers harm-per-row directly'
+      - 'They are the same strategy; minimization is just hardening applied to the schema'
+    explain: 'A column that does not exist cannot leak, ever, and a row deleted last week cannot be in next week''s dump -- those are zeros, not reductions. Hardening only ever shrinks one uncertain term.'
+
+  - id: e-forever-is-choice
+    question: 'In a store that takes its liability seriously, what is the default lifecycle of a record and how is it enforced cheaply?'
+    options:
+      - text: 'Every record is written with a retention TTL so it deletes itself when its usefulness ends; keeping something forever becomes the exception you must justify'
+        correct: true
+      - 'Records are kept forever by default and swept by a manual annual cleanup'
+      - 'Records are deleted only when a user explicitly asks, since nothing else is required'
+      - 'Records are moved to cold storage, which removes the liability because cold storage cannot be breached'
+    explain: '"Forever" is what you get when nobody decides, and it maximizes time-held. A TTL set at write time is a deletion workflow you implement once and never run by hand; the store sweeps the record itself.'
+
+  - id: e-schema-sets-blast-radius
+    question: 'In the breach lab the minimized records handed the attacker nothing while the collect-everything records handed over real emails, IPs and GPS fixes. What decided that difference?'
+    options:
+      - text: 'The schema, chosen long before the incident: the minimized records stored only an opaque token, so there was no direct identifier to leak no matter when the breach landed'
+        correct: true
+      - 'The timing of the breach: the attacker happened to read the minimized keys only after they had expired'
+      - 'The encryption on the minimized records, which the attacker could not decrypt'
+      - 'The access controls on the minimized keys, which refused the attacker''s reads'
+    explain: 'The blast radius is a function of what the schema holds, decided the day you chose it, not the day of the incident. You cannot leak a field you never collected.'
+
+  - id: e-retention-ttl-cheap
+    question: 'Why is attaching a retention TTL at write time cheaper than a deletion job you run later?'
+    options:
+      - text: 'The store sweeps the record itself when the TTL fires, so it is a deletion workflow you implement once and never have to staff, remember or run by hand'
+        correct: true
+      - 'A TTL compresses the record, so expired data costs less disk than a manual delete would free'
+      - 'A TTL encrypts the record once it expires, so it no longer counts as data you hold'
+      - 'A manual deletion job is forbidden by regulation, so the TTL is the only legal option'
+    explain: 'Deletion as a manual job is work you will skip, so data accumulates. A per-key TTL is the smallest honest retention policy: the data deletes itself when its usefulness ends.'
+
+  - id: e-only-for-x
+    question: 'A team bounds a dataset''s risk with "we will only ever use it for X." Why is that not a real bound?'
+    options:
+      - text: 'It is a promise about present intentions, not a property of the data; ownership changes, teams change, and courts compel, so the only durable guard against a use you would not choose is not holding the data'
+        correct: true
+      - 'It is a real bound, as long as the promise is written into the privacy policy'
+      - 'It is not a bound only because X is usually defined too vaguely to enforce'
+      - 'It bounds breach but not compulsion, which a TTL would fix'
+    explain: 'Mission creep and compulsion both turn data collected for a benign reason into data used for a reason you would never have chosen. Intentions do not travel with the bytes; the data does.'
+
+  - id: e-consent-four-properties
+    question: 'What are the four properties that make consent mean something?'
+    options:
+      - text: 'Specific, informed, freely given, and revocable -- with a revocation that actually stops the downstream use'
+        correct: true
+      - 'Written, witnessed, timestamped, and stored, so there is proof it was given'
+      - 'Broad, permanent, bundled, and irrevocable, so the system can rely on it'
+      - 'Encrypted, hashed, audited, and replicated, so it cannot be forged'
+    explain: 'A single agree button fails each one. The property systems break most often is revocable: they record the withdrawal and keep processing, because the flag and the processing code were never wired together.'
+
+  - id: e-single-button-violates
+    question: 'Which property of real consent does a single agree button most clearly violate, and what does that cost the system?'
+    options:
+      - text: 'Specificity: one button collapses every purpose into one undifferentiated yes, so the system cannot tell which purposes were agreed to and cannot honour a withdrawal of just one'
+        correct: true
+      - 'Nothing: one button satisfies all four as long as the terms are available to read'
+      - 'Timeliness: consent must be re-collected on every request, which one click cannot do'
+      - 'Durability: the agreed flag can be lost on a crash, which is the real failure'
+    explain: 'With only "agreed," there is nothing finer than the whole to take back, so the blanket design cannot express "stop marketing but keep my receipts." The data model has no place to record one purpose agreed and another not.'
+
+  - id: e-purpose-limitation-flashlight
+    question: 'A flashlight app''s manifest requests location. What do purpose limitation and minimization tell you?'
+    options:
+      - text: 'The stated purpose -- turn on the torch -- needs no location, so the request is for some other, unstated purpose; naming the purpose and its required fields flags it in a schema review rather than after a breach'
+        correct: true
+      - 'Nothing suspicious: location can improve any app, so collecting it is always justified'
+      - 'The app is fine as long as it shows a consent dialog for location before using it'
+      - 'Location is low-harm data, so it raises no minimization concern'
+    explain: 'Purpose limitation starts from the stated purpose and lists the fields it strictly needs. A request beyond that list is the signature of an unstated secondary use. A consent dialog does not fix it: consent for a field the service has no need of is not freely given.'
+
+  - id: e-real-withdrawal
+    question: 'A user withdraws marketing consent. What makes the withdrawal real rather than cosmetic?'
+    options:
+      - text: 'The system flips the consent flag and stops the downstream use -- deleting the data that existed only for marketing -- while leaving the core service and its data working'
+        correct: true
+      - 'The system records the withdrawal in an audit log so there is proof the user asked'
+      - 'The system deletes the user''s entire account, since consent underpins everything'
+      - 'The system flips the flag and schedules a review to decide later whether to stop'
+    explain: 'The common bug is recording the withdrawal while the processing code keeps running. A real withdrawal stops the use immediately and removes the derived data that existed only because that consent existed, without touching the core purpose.'
+
+  - id: e-withdrawal-bug
+    question: 'What is the specific bug in a consent system that "records the withdrawal and keeps processing anyway"?'
+    options:
+      - text: 'The consent flag and the processing code were never wired together, so flipping the flag changes a value nothing reads -- the gate in front of each use is missing'
+        correct: true
+      - 'The withdrawal was written to a replica that had not yet caught up to the primary'
+      - 'The flag was flipped but the derived data was re-created by a nightly job'
+      - 'The withdrawal timed out because the deletion workflow was too slow'
+    explain: 'A flag the processing never reads is cosmetic. The fix is a gate in front of every use that reads the purpose''s consent and refuses when it is absent, plus deleting the data that existed only for the withdrawn purpose.'
+
+  - id: e-blanket-cannot-partial
+    question: 'Why can a blanket "agreed = true" design not honour "stop the newsletter but keep sending me receipts"?'
+    options:
+      - text: 'It records only one undifferentiated yes, so the only way to withdraw marketing is to withdraw everything and lose the service -- which is why, in practice, nobody withdraws'
+        correct: true
+      - 'It can honour it, by adding a second flag at withdrawal time without changing the model'
+      - 'Receipts and newsletters share a database row, so neither can be changed alone'
+      - 'The service re-reads the agreement on every send, so a partial change never takes effect'
+    explain: 'Per-purpose consent makes a partial withdrawal a normal operation: marketing off, receipts still arriving. The blanket design''s all-or-nothing withdrawal is the design''s actual goal, since it means almost nobody opts out.'
+
+  - id: e-aol-decision
+    question: 'AOL released search logs with each username replaced by a random number, and reporters re-identified a specific person within days. Which design decision caused the harm?'
+    options:
+      - text: 'Believing a pseudonymous ID is anonymous -- the content of a person''s own searches (their name, town, ailments) identifies them, so swapping the identifier changed nothing'
+        correct: true
+      - 'Encrypting the queries with a cipher the reporters were able to break'
+      - 'Leaving the real usernames in a few rows by mistake'
+      - 'Releasing the logs before an ethics review had approved them'
+    explain: 'The content was the identifier. A random number per user hides the account name but not the searches, and a person''s searches are a fingerprint. Pseudonymous IDs do not make per-person data safe to publish.'
+
+  - id: e-netflix-decision
+    question: 'The Netflix Prize ratings were de-anonymized by linking them to public IMDb ratings. Which design decision caused it?'
+    options:
+      - text: 'Believing sparse, high-dimensional per-person data -- each user''s set of ratings -- could be anonymized by dropping the username, when a handful of ratings is already a near-unique fingerprint'
+        correct: true
+      - 'Encrypting the ratings with a weak cipher that researchers broke'
+      - 'Including the subscribers'' real names in the dataset by accident'
+      - 'Releasing the data without a research ethics approval'
+    explain: 'A person''s rated films, especially the obscure ones with rough dates, are almost unique, so they identify even with no name attached. For high-dimensional per-person data there is no name-removal that survives a linkage attack.'
+
+  - id: e-strava-decision
+    question: 'Strava published an aggregate heatmap of everyone''s routes, reasoning an aggregate of millions reveals no one, yet it exposed secret military bases. Why?'
+    options:
+      - text: 'Aggregation only hides a person inside a crowd; on a remote base the only runners are the soldiers, so the aggregate was their patrol routes, with no crowd to hide in'
+        correct: true
+      - 'The heatmap accidentally printed individual usernames next to each route'
+      - 'Soldiers had disabled a privacy setting that would have anonymized the aggregate'
+      - 'The aggregate was fine; the exposure came from a separate breach of Strava''s servers'
+    explain: 'Aggregation protects an individual only where the population is dense. Where the crowd is thin, the aggregate is the sensitive fact directly. The fix is a minimum-crowd threshold that suppresses any cell below some count.'
+
+  - id: e-quasi-identifier
+    question: 'What is a quasi-identifier, and what did Sweeney show about ZIP, date of birth and sex together?'
+    options:
+      - text: 'A field that is not an identifier alone but becomes one in combination; the trio of 5-digit ZIP, full date of birth and sex uniquely identifies roughly 87% of the US population'
+        correct: true
+      - 'A field that directly names a person, such as an SSN; the trio identifies about 10% of people'
+      - 'A hashed identifier that is reversible; the trio is safe once hashed'
+      - 'A field that only identifies within a single dataset; across datasets it is harmless'
+    explain: 'None of ZIP, date of birth or sex names you; together they very nearly do. Almost everyone is a row of one under that combination, which is exactly what makes a linkage attack work.'
+
+  - id: e-linkage-attack
+    question: 'What is a linkage attack, as the lab performs it?'
+    options:
+      - text: 'Joining a release that stripped names against a public dataset that has names, on the shared quasi-identifiers, so every row whose quasi-identifier is unique is handed a name attached to its private record'
+        correct: true
+      - 'Brute-forcing the hash that replaced each name until the plaintext is recovered'
+      - 'Correlating two columns within the same release to infer a third'
+      - 'Intercepting the release in transit and decrypting it with a stolen key'
+    explain: 'Neither file alone is alarming -- the release has no names, the voter roll has no diagnoses. The attack is the join on the quasi-identifiers, which belongs to neither owner and which nobody consented to.'
+
+  - id: e-removing-names-not-anon
+    question: 'A hospital releases records with names and SSNs removed but keeps ZIP, date of birth and sex. Is the release anonymous?'
+    options:
+      - text: 'No: those three are quasi-identifiers that together pick out most people, so joining the release with a public named dataset re-identifies every row whose quasi-identifier is unique'
+        correct: true
+      - 'Yes: once direct identifiers like name and SSN are gone, nothing left can identify anyone'
+      - 'Yes, as long as the release goes only to trusted researchers under an agreement'
+      - 'Only if the dataset has more than a few thousand rows, which makes searching hard'
+    explain: 'Identity lives in the combination of attributes, not in the name field. Removing direct identifiers does not anonymize data that still carries quasi-identifiers; a formal method like k-anonymity or differential privacy is required.'
+
+  - id: e-k-anonymity
+    question: 'What does k-anonymity guarantee, and how does it relate to the 02139 record the lab''s join could not pin down?'
+    options:
+      - text: 'It guarantees every released row shares its quasi-identifiers with at least k-1 others, so no row is a crowd of one; the 02139 record was protected only by luck -- two people shared its quasi-identifier -- which k-anonymity makes deliberate'
+        correct: true
+      - 'It guarantees each row is encrypted with a key of length k, so k controls the strength'
+      - 'It guarantees at most k rows are ever released, so small releases are automatically safe'
+      - 'It guarantees the k most sensitive columns are dropped before release'
+    explain: 'The 02139 join was ambiguous because two rows shared the quasi-identifier -- accidental protection. k-anonymity turns that accident into a guarantee by coarsening quasi-identifiers until every row has at least k-1 companions.'
+
+  - id: e-prevent-each
+    question: 'Which set of fixes correctly maps to the failures of AOL, Netflix, Strava and the Sweeney-style release?'
+    options:
+      - text: 'A row-level quasi-identifier release: coarsen the quasi-identifiers or add calibrated noise so each row is one of many; a sparse per-person release: add differential-privacy noise or do not release row-level data; an aggregate: suppress any cell below a minimum crowd'
+        correct: true
+      - 'Encrypt the release at rest, which prevents all four by making the data unreadable'
+      - 'Share the release only under a legal agreement, which removes the need for any technical method'
+      - 'Replace each direct identifier with a longer random pseudonym, which fixes all four'
+    explain: 'The fixes are not exotic and each maps to the decision that failed. A longer pseudonym or encryption at rest does nothing against a linkage attack or a thin-crowd aggregate; the methods that work change what is released, not how it is stored.'
+
+  - id: e-evaluate-against-outside
+    question: 'Why is it wrong to judge a de-identification only against the dataset you are releasing?'
+    options:
+      - text: 'Re-identification uses outside datasets you do not control -- voter rolls, IMDb, social media -- so the right test is whether a row survives a join against plausible public data, not whether it looks anonymous in isolation'
+        correct: true
+      - 'Because the release might be leaked, and a leaked dataset is automatically re-identifiable'
+      - 'Because the dataset you release is always smaller than the one an attacker holds'
+      - 'Because anonymity is a legal judgment, not a technical one, so self-evaluation is invalid'
+    explain: 'A row can look anonymous on its own and still be a row of one once joined to a public named dataset. The attacker brings data you never see, which is why evaluating in isolation misses the attack.'
+
+  - id: e-cold-storage
+    question: 'A team proposes moving old personal data to cold storage to "remove the liability." Does it?'
+    options:
+      - text: 'No: cold storage still holds the data, so it can still be compelled or breached; only a shorter lifetime -- deleting the data -- actually reduces the liability'
+        correct: true
+      - 'Yes: cold storage is offline, so it cannot be breached and the liability is gone'
+      - 'Yes: data in cold storage is outside the scope of privacy regulation'
+      - 'Partly: cold storage removes the breach liability but not the cost of care'
+    explain: 'The liability scales with rows and time-held. Cold storage changes neither -- the rows still exist and the clock still runs. A TTL that deletes the data is what shrinks the exposure.'
+
+  - id: e-cmd-run-vault
+    kind: command
+    question: 'Start the breach lab''s store: a detached Redis named `vault` from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name vault redis:7-alpine
+    pattern: '^docker run -d --name vault redis:7-alpine$'
+    explain: 'The store runs the same `redis:7-alpine` image the lessons use, detached with -d so the command returns and the lab can go on.'
+
+  - id: e-cmd-wait-vault
+    kind: command
+    question: 'Before using `vault`, wait up to 30 seconds for Redis to answer PING, polling rather than sleeping a fixed time.'
+    accept:
+      - wait-for --timeout 30 -- docker exec vault redis-cli PING
+      - 'wait-for "docker exec vault redis-cli PING" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec vault redis-cli PING|"docker exec vault redis-cli PING" --timeout 30)$'
+    explain: 'A fixed sleep is a bet on how fast Redis starts; wait-for polls the condition and fails loudly if it never becomes true, instead of racing a half-started container.'
+
+  - id: e-cmd-expire
+    kind: command
+    question: 'Give the minimized record at key `min:user:1` a retention TTL of 3 seconds so it deletes itself.'
+    accept:
+      - docker exec vault redis-cli EXPIRE min:user:1 3
+    pattern: '^docker exec vault redis-cli EXPIRE min:user:1 3$'
+    explain: 'EXPIRE attaches a per-key timer; when it fires, Redis removes the key on its own, which is the cheapest honest retention policy.'
+
+  - id: e-cmd-hget-email
+    kind: command
+    question: 'Simulate a breach read: fetch the `email` field of the collect-everything record at key `max:user:1`.'
+    accept:
+      - docker exec vault redis-cli HGET max:user:1 email
+    pattern: '^docker exec vault redis-cli HGET max:user:1 email$'
+    explain: 'The breach is just a dump of what is there; a non-empty email is a direct identifier the hoarding schema exposed.'
+
+  - id: e-cmd-exists-min
+    kind: command
+    question: 'Count how many of the three minimized keys `min:user:1`, `min:user:2` and `min:user:3` still exist.'
+    accept:
+      - docker exec vault redis-cli EXISTS min:user:1 min:user:2 min:user:3
+    pattern: '^docker exec vault redis-cli EXISTS min:user:1 min:user:2 min:user:3$'
+    explain: 'EXISTS returns how many of the listed keys are present; a 0 means retention swept all three, which is the invariant the lab asserts.'
+
+  - id: e-cmd-rm-vault
+    kind: command
+    question: 'Tear down the breach lab by force-removing the `vault` container.'
+    accept:
+      - docker rm -f vault
+    pattern: '^docker rm -f vault$'
+    explain: 'One heavy container per lab, torn down before the next; -f removes it even while it is running.'
+
+  - id: e-cmd-hset-consent
+    kind: command
+    question: 'Record user `u1`''s per-purpose consents in one call: a hash at `consent:u1` with field `core` set to 1 and field `marketing` set to 1.'
+    accept:
+      - docker exec consent redis-cli HSET consent:u1 core 1 marketing 1
+    pattern: '^docker exec consent redis-cli HSET consent:u1 core 1 marketing 1$'
+    explain: 'One field per purpose is what lets the gate check each use on its own consent and lets a withdrawal touch one purpose without the others.'
+
+  - id: e-cmd-hget-marketing
+    kind: command
+    question: 'Run the gate check for the marketing purpose: read the `marketing` field of `consent:u1`.'
+    accept:
+      - docker exec consent redis-cli HGET consent:u1 marketing
+    pattern: '^docker exec consent redis-cli HGET consent:u1 marketing$'
+    explain: 'The gate allows the purpose only when this returns 1; any other value means processing for marketing is refused.'
+
+  - id: e-cmd-withdraw-marketing
+    kind: command
+    question: 'Withdraw marketing consent by setting the `marketing` field of `consent:u1` to 0.'
+    accept:
+      - docker exec consent redis-cli HSET consent:u1 marketing 0
+    pattern: '^docker exec consent redis-cli HSET consent:u1 marketing 0$'
+    explain: 'Flipping the flag is only half a real withdrawal; it must be paired with deleting the data that existed only for marketing.'
+
+  - id: e-cmd-del-mktg
+    kind: command
+    question: 'Complete the withdrawal by deleting the marketing-derived profile stored at key `mktg:u1`.'
+    accept:
+      - docker exec consent redis-cli DEL mktg:u1
+    pattern: '^docker exec consent redis-cli DEL mktg:u1$'
+    explain: 'A real withdrawal stops the downstream use, so the derived data that existed only because marketing consent existed is removed, not just the flag flipped.'
+
+  - id: e-cmd-count-unique
+    kind: command
+    question: 'In `/tmp/reident`, count how many rows of `release.csv` match the target quasi-identifier ZIP 02138, born 1945-07-31, sex M -- the uniqueness that makes the re-identification certain.'
+    accept:
+      - 'awk -F, ''FNR>1 && $1=="02138" && $2=="1945-07-31" && $3=="M"'' release.csv | wc -l'
+    pattern: '^awk -F, ''FNR>1 && \$1=="02138" && \$2=="1945-07-31" && \$3=="M"'' release\.csv \| wc -l$'
+    explain: 'A result of 1 means the quasi-identifier is a row of one in the release, so the join against the voter roll re-identifies it cleanly rather than guessing among several.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- a Redis store for the breach-and-retention and consent
+    labs, and two CSV files for the linkage attack -- and captures the transient result with `cap` so the
+    checks assert an invariant rather than racing the live state.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-shrink-the-blast-radius
+      title: "Shrink the blast radius"
+      goal: |
+        A Redis container `vault` is running and reachable, and empty. Store the same three users two ways
+        and prove that minimization and retention shrink what a breach can take.
+
+        1. Store three "collect everything" records under keys `max:user:1..3`, each a hash with fields
+           `email`, `ip`, `gps` and `device`, and no expiry.
+        2. Store three "minimized" records under keys `min:user:1..3`, each a hash holding only a `token`
+           field, and give each a retention TTL of 3 seconds with `EXPIRE`.
+        3. Simulate a breach dump: count how many records in each set expose an `email`. Capture
+           `breach_max` with `leaked=1` if any `max` record exposed one (else `leaked=0`), and `breach_min`
+           with `leaked=1`/`leaked=0` the same way for the `min` records.
+        4. Wait for the minimized records to expire on their own, then capture `retention_min` with
+           `expired=1` if none of `min:user:1..3` still exist (else `expired=0`), and `retention_max` with
+           `expired=1`/`expired=0` the same way for the `max` records.
+
+        The breach outcome and the retention sweep are transient, so capture each with `cap` and let the
+        checks assert the invariant over the evidence rather than racing the live store.
+      hints:
+        - "`docker exec vault redis-cli HSET max:user:1 email u1@example.com ip 10.0.0.1 gps 51.5,-0.12 device dev-1` writes one hash in one call."
+        - "`docker exec vault redis-cli EXPIRE min:user:1 3` attaches the timer; `EXISTS k1 k2 k3` returns how many of those keys still exist."
+        - "`wait-for --timeout 15 -- sh -c '[ \"$(docker exec vault redis-cli EXISTS min:user:1 min:user:2 min:user:3)\" = 0 ]'` blocks until retention has swept them."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f vault >/dev/null 2>&1 || true
+        docker run -d --name vault redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec vault redis-cli PING
+        docker exec vault redis-cli FLUSHALL >/dev/null
+      checks:
+        - name: "the collect-everything store leaked a direct identifier"
+          run: assert-evidence breach_max --where leaked=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the minimized store leaked no direct identifier"
+          run: assert-evidence breach_min --where leaked=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "retention expired the minimized records on its own"
+          run: assert-evidence retention_min --where expired=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the hoarded records are still there -- liability you kept"
+          run: assert-evidence retention_max --where expired=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        for i in 1 2 3; do
+          docker exec vault redis-cli HSET max:user:$i email "u$i@example.com" ip "10.0.0.$i" gps "51.5,-0.12" device "dev-$i" >/dev/null
+        done
+        for i in 1 2 3; do
+          docker exec vault redis-cli HSET min:user:$i token "t-$i" >/dev/null
+          docker exec vault redis-cli EXPIRE min:user:$i 3 >/dev/null
+        done
+        mx=0; for i in 1 2 3; do [ -n "$(docker exec vault redis-cli HGET max:user:$i email)" ] && mx=$((mx+1)); done
+        mn=0; for i in 1 2 3; do [ -n "$(docker exec vault redis-cli HGET min:user:$i email)" ] && mn=$((mn+1)); done
+        [ "$mx" -gt 0 ] && cap breach_max leaked=1 || cap breach_max leaked=0
+        [ "$mn" -gt 0 ] && cap breach_min leaked=1 || cap breach_min leaked=0
+        wait-for --timeout 15 -- sh -c '[ "$(docker exec vault redis-cli EXISTS min:user:1 min:user:2 min:user:3)" = 0 ]'
+        alive_min=$(docker exec vault redis-cli EXISTS min:user:1 min:user:2 min:user:3)
+        alive_max=$(docker exec vault redis-cli EXISTS max:user:1 max:user:2 max:user:3)
+        [ "$alive_min" = 0 ] && cap retention_min expired=1 || cap retention_min expired=0
+        [ "$alive_max" = 0 ] && cap retention_max expired=1 || cap retention_max expired=0
+
+    - id: p-consent-that-can-be-withdrawn
+      title: "Consent that can be withdrawn"
+      goal: |
+        A Redis container `consent` is running and reachable, holding one user `u1` who has consented to the
+        `core` and `marketing` purposes (hash `consent:u1`), plus a marketing-derived profile at key
+        `mktg:u1`. Build the gate, exercise it, then honour a withdrawal.
+
+        1. Through a gate that allows a purpose only when `HGET consent:u1 <purpose>` returns `1`, run the
+           `core` and `marketing` uses while both are still consented. Capture each as `before_core` and
+           `before_marketing` with `allowed=1` if the gate allowed it (else `allowed=0`).
+        2. Withdraw marketing consent: set `marketing` to `0` and delete the marketing-derived data at
+           `mktg:u1`, because a real withdrawal stops the downstream use, not just the flag.
+        3. Run both uses again through the same gate. Capture them as `after_core` and `after_marketing`
+           with `allowed=1`/`allowed=0` as the gate decides.
+
+        Each gate decision is transient, so capture it with `cap` and let the checks assert the invariant
+        over the evidence.
+      hints:
+        - "A gate is one check: `[ \"$(docker exec consent redis-cli HGET consent:u1 marketing)\" = 1 ] && cap after_marketing allowed=1 || cap after_marketing allowed=0`."
+        - "Withdraw with `docker exec consent redis-cli HSET consent:u1 marketing 0` and `docker exec consent redis-cli DEL mktg:u1`."
+        - "The core purpose is never withdrawn here, so its gate should still allow after the marketing withdrawal; `EXISTS mktg:u1` returns 0 once the derived data is deleted."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f consent >/dev/null 2>&1 || true
+        docker run -d --name consent redis:7-alpine >/dev/null
+        wait-for --timeout 30 -- docker exec consent redis-cli PING
+        docker exec consent redis-cli FLUSHALL >/dev/null
+        docker exec consent redis-cli HSET consent:u1 core 1 marketing 1 >/dev/null
+        docker exec consent redis-cli SET mktg:u1 "newsletter-segment-A" >/dev/null
+      checks:
+        - name: "both purposes were allowed while both were consented"
+          run: assert-evidence before_marketing --where allowed=1 >/dev/null && assert-evidence before_core --where allowed=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the withdrawn purpose is refused after withdrawal"
+          run: assert-evidence after_marketing --where allowed=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the core service still works after the withdrawal"
+          run: assert-evidence after_core --where allowed=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the withdrawal actually deleted the marketing-derived data"
+          run: docker exec consent sh -c '[ "$(redis-cli EXISTS mktg:u1)" = 0 ]' && echo GONE
+          expect: GONE
+          within: 15
+      solution: |
+        gate() { [ "$(docker exec consent redis-cli HGET consent:u1 "$1")" = 1 ] && echo 1 || echo 0; }
+        [ "$(gate core)" = 1 ] && cap before_core allowed=1 || cap before_core allowed=0
+        [ "$(gate marketing)" = 1 ] && cap before_marketing allowed=1 || cap before_marketing allowed=0
+        docker exec consent redis-cli HSET consent:u1 marketing 0 >/dev/null
+        docker exec consent redis-cli DEL mktg:u1 >/dev/null
+        [ "$(gate core)" = 1 ] && cap after_core allowed=1 || cap after_core allowed=0
+        [ "$(gate marketing)" = 1 ] && cap after_marketing allowed=1 || cap after_marketing allowed=0
+
+    - id: p-re-identify-the-record
+      title: "Re-identify the anonymous record"
+      goal: |
+        The setup has written two files in `/tmp/reident`. `release.csv` is a medical dataset with the
+        names removed -- columns `zip,dob,sex,diagnosis` -- that its publisher believes is anonymous.
+        `voters.csv` is a public list with columns `name,zip,dob,sex` and no medical data. Run the linkage
+        attack and prove the release is not anonymous.
+
+        1. Join the two files on the quasi-identifier `(zip, dob, sex)` to pair each re-identifiable release
+           record with the name from the voter list.
+        2. The record for ZIP `02138`, born `1945-07-31`, sex `M` is unique in the release, so it
+           re-identifies to exactly one person. Find that person''s name and their diagnosis.
+        3. Capture the result as `reident` with fields `person=<name>`, `dx=<diagnosis>`, and `unique=1` if
+           that quasi-identifier matches exactly one row in the release (else `unique=0`).
+
+        Capture the re-identification with `cap` and let the checks assert the invariant that a supposedly
+        anonymous record maps to exactly one named person.
+      hints:
+        - "Load the voter names into a map keyed by the quasi-identifier, then stream the release: `awk -F, 'NR==FNR{if(FNR>1)v[$2\",\"$3\",\"$4]=$1;next} FNR>1{k=$1\",\"$2\",\"$3; if(k in v) print v[k]\",\"$4}' voters.csv release.csv`."
+        - "The target name comes from the row whose diagnosis is prostate-cancer; filter the awk on `$4==\"prostate-cancer\"`."
+        - "Count uniqueness in the release: `awk -F, 'FNR>1 && $1==\"02138\" && $2==\"1945-07-31\" && $3==\"M\"' release.csv | wc -l`; keep the name a single token with no spaces, e.g. `cap reident person=W.Weld dx=prostate-cancer unique=1`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /tmp/reident
+        printf 'zip,dob,sex,diagnosis\n02138,1945-07-31,M,prostate-cancer\n02139,1960-01-02,F,flu\n02139,1960-01-02,F,flu\n02141,1988-11-05,M,anxiety\n' > /tmp/reident/release.csv
+        printf 'name,zip,dob,sex\nW.Weld,02138,1945-07-31,M\nJ.Doe,02139,1960-01-02,F\nJ.Roe,02141,1988-11-05,M\n' > /tmp/reident/voters.csv
+      checks:
+        - name: "a released record was re-identified to exactly one named person"
+          run: assert-evidence reident --where unique=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the re-identified person is the one the unique quasi-identifier points to"
+          run: assert-evidence reident --where person=W.Weld >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "and their private diagnosis was exposed"
+          run: assert-evidence reident --where dx=prostate-cancer >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the target quasi-identifier really is unique in the release"
+          run: cd /tmp/reident && awk -F, 'FNR>1 && $1=="02138" && $2=="1945-07-31" && $3=="M"' release.csv | wc -l | tr -d ' '
+          expect: "1"
+      solution: |
+        cd /tmp/reident
+        name=$(awk -F, 'NR==FNR{if(FNR>1)v[$2","$3","$4]=$1;next} FNR>1 && $4=="prostate-cancer"{k=$1","$2","$3; if(k in v) print v[k]}' voters.csv release.csv)
+        n=$(awk -F, 'FNR>1 && $1=="02138" && $2=="1945-07-31" && $3=="M"' release.csv | wc -l | tr -d ' ')
+        if [ "$name" = "W.Weld" ] && [ "$n" = 1 ]; then
+          cap reident person="$name" dx=prostate-cancer unique=1
+        else
+          cap reident person="$name" dx=prostate-cancer unique=0
+        fi

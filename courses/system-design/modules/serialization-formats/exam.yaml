@@ -1,0 +1,517 @@
+id: serialization-formats-exam
+title: "[[serialization-formats]] exam: Serialization formats"
+intro: |
+  This module's lessons weigh the formats that turn an object into bytes and back: the textual ones that
+  are readable and universal but lie about big integers, bytes and CSV columns; the binary ones that
+  drop the field names off the wire once a schema is shared, for a smaller and far faster decode; and a
+  language's built-in serializer, whose convenience hides language lock-in, code execution on decode and
+  breakage across versions. The practical part rebuilds the labs: measure a schema-driven binary layout
+  against JSON, reproduce the three textual sharp edges, and spring the three pickle traps.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-text
+    question: 'What is the genuine, lasting advantage of textual formats like JSON that keeps them the default for service APIs?'
+    options:
+      - text: 'They are human-readable and language-independent, so a debugging session is curl and a scroll, and teams in different languages can share an interface without sharing a runtime'
+        correct: true
+      - 'They are the most compact encoding, so they minimise bandwidth'
+      - 'They guarantee type safety, including exact numbers and a binary type'
+      - 'They are the fastest to parse, because text is simple'
+    explain: 'Readability and language-independence are the point and they are worth real money. Textual formats are not compact (field names repeat, everything is text), not type-safe (numbers are ambiguous, there is no byte type), and not fast (tokenizing text is slower than reading a binary layout) -- those are what the binary formats trade readability to fix.'
+
+  - id: e-bigint
+    question: 'A service returns an order ID of 10000000000000001 as a JSON number, and a JavaScript client reads it. What happens, and what is the fix?'
+    options:
+      - text: 'It is parsed as an IEEE 754 double and rounds to 10000000000000000, silently; send 64-bit IDs as JSON strings instead'
+        correct: true
+      - 'The client throws a parse error on integers above 2^53'
+      - 'Nothing; JSON numbers are always exact integers'
+      - 'The ID is truncated to 32 bits'
+    explain: 'JSON does not specify number precision, and JavaScript parses every JSON number into a double with 53 bits of integer precision. An integer above 2^53 rounds to the nearest representable value with no error, so the last digits change and two different IDs can collapse onto one. The durable rule: any 64-bit identifier in JSON travels as a string.'
+
+  - id: e-base64
+    question: 'You need to put a 900 KB thumbnail inside a JSON document. What is true?'
+    options:
+      - text: 'JSON has no byte type, so you Base64-encode it, which inflates it by about a third and relies on the reader knowing out of band that the field is Base64'
+        correct: true
+      - 'JSON has a native binary type, so the bytes go in directly'
+      - 'You can embed the raw bytes as a string with no size change'
+      - 'Base64 compresses the image, so it gets smaller'
+    explain: 'Text formats hold only text, so arbitrary bytes are re-expressed in a safe ASCII alphabet, and Base64''s four-chars-per-three-bytes ratio adds about 33%. Base64 is a convention, not a type: nothing in the JSON marks the string as bytes, so the reader must know to decode it. A mostly-binary payload is a sign to use a binary format.'
+
+  - id: e-csv-comma
+    question: 'A CSV row is `1,"Smith, John",tokyo` and you parse it with `line.split('','')`. What goes wrong?'
+    options:
+      - text: 'The split finds four fields and tears the quoted name in two, because it ignores the quoting that protects the embedded comma'
+        correct: true
+      - 'Nothing; split handles quoted commas correctly'
+      - 'It raises an error because the row is malformed'
+      - 'It returns three fields but drops the quotes silently, which is correct'
+    explain: 'The separator can appear inside a value, and the only defence is quoting, which split knows nothing about -- so Smith, John becomes two fields and the row has four instead of three. A real CSV parser honours the quotes. Always use a library and never split.'
+
+  - id: e-csv-no-schema
+    question: 'Beyond the quoting problem, what does CSV fundamentally lack?'
+    options:
+      - text: 'A schema and any types -- nothing records what the columns are, and every field arrives as a string the reader must interpret, so 007, a date and true are yours to get right'
+        correct: true
+      - 'A way to separate rows, so newlines are ambiguous between tools only'
+      - 'The ability to hold more than one column'
+      - 'A header row, which the format forbids'
+    explain: 'CSV has no schema, so nothing records the columns or their types; the reader hardcodes that knowledge, and every value arrives as a string. Combined with quoting that is vague folklore each tool implements differently, this makes CSV the most error-prone of the textual formats for anything but the simplest tables.'
+
+  - id: e-xml
+    question: 'How does XML compare with JSON for service-to-service data?'
+    options:
+      - text: 'XML is verbose, wrapping every value in open and close tags, but has the most powerful schema and validation ecosystem; it shares JSON''s number ambiguity and lack of a byte type, and JSON has displaced it for service data by being lighter'
+        correct: true
+      - 'XML is more compact than JSON and has exact numbers, so it is strictly better'
+      - 'XML has a native binary type that JSON lacks, so it needs no Base64'
+      - 'XML and JSON are byte-for-byte identical once whitespace is removed'
+    explain: 'XML''s strength is its schema and validation and its element/attribute distinction, but it is heavy on the wire and carries the same number ambiguity and missing byte type. Outside configuration and a few enterprise and document domains, JSON won service data by being lighter and mapping more directly onto the objects and arrays programs already hold.'
+
+  - id: e-binary-two-overheads
+    question: 'What two overheads does a binary encoding remove that a textual format like JSON always pays?'
+    options:
+      - text: 'Repeating field names on every record, and tokenizing text -- scanning characters to find delimiters and converting ASCII digits into machine numbers'
+        correct: true
+      - 'Encryption and compression, which text always applies'
+      - 'Network round trips and TCP handshakes'
+      - 'Schema validation and type checking'
+    explain: 'A textual record carries its field names every time and stores numbers as ASCII the reader must parse digit by digit; both are pure overhead carrying none of your data. Binary formats pack the structure into tag bytes and store numbers in their native width, and schema-driven ones drop the field names entirely.'
+
+  - id: e-self-describing
+    question: 'MessagePack encodes the sample record in 66 bytes versus JSON''s 81. Why is the win only modest?'
+    options:
+      - text: 'MessagePack is self-describing, so the field names (userName, favoriteNumber, interests) are still on the wire and make up most of the bytes'
+        correct: true
+      - 'MessagePack stores numbers as ASCII, like JSON'
+      - 'MessagePack adds a large header that eats most of the saving'
+      - 'The record is too small for any binary format to help'
+    explain: 'Self-describing binary formats keep JSON''s data model and let a reader decode with no schema, which means the field names must stay in the bytes. The punctuation collapses into tag bytes and the number shrinks, but the three names dominate the 66 bytes. Dropping them needs a schema both sides share.'
+
+  - id: e-schema-driven
+    question: 'A schema-driven binary format (Protobuf, Thrift, Avro) is smaller than a self-describing one mainly because:'
+    options:
+      - text: 'The reader and writer share the schema, so field names are replaced by tiny tags or positions and need not appear on the wire at all'
+        correct: true
+      - 'It compresses the data with gzip automatically'
+      - 'It stores only the fields that changed since the last record'
+      - 'It uses 4-bit numbers instead of 8-bit bytes'
+    explain: 'If both sides already know a record is a string then an int then a list, the writer emits just the values in that order with small tags, and the reader reconstructs the fields from the shared schema. The field names -- the bulk of a self-describing encoding -- disappear from every record. That shared schema is the coupling the evolution modules are about.'
+
+  - id: e-parse-speed
+    question: 'Why does decoding a schema-driven binary layout beat json.loads on speed, even when both parsers are written in C?'
+    options:
+      - text: 'The schema gives the reader the shape in advance, so decoding is essentially a memory copy with no tokenizing or ASCII-number conversion'
+        correct: true
+      - 'Binary parsers skip error checking, which is what makes them fast'
+      - 'C is inherently faster than the C that json.loads is written in'
+      - 'The binary is smaller, and parse time depends only on byte count'
+    explain: 'json.loads must discover the structure from the bytes every time -- find each delimiter and convert every run of ASCII digits -- while a struct.unpack against a known layout copies bytes straight into typed values. The win is the absence of tokenizing. This parse-cost saving, more than the size, is why high-throughput internal paths use Protobuf or Avro.'
+
+  - id: e-struct-fmt
+    question: 'The batch of readings packs as exactly 12 bytes per reading with the format `<Id`. What does each part of `<Id` mean?'
+    options:
+      - text: '< is little-endian with standard sizes and no alignment padding, I is a 32-bit unsigned integer (4 bytes), d is a 64-bit double (8 bytes) -- 4 + 8 = 12, with the schema supplying all the framing'
+        correct: true
+      - '< marks the start of a record, I is any integer, d is a decimal string'
+      - '< selects big-endian, I is 64-bit, d is 32-bit, so each reading is 12 bytes by coincidence'
+      - '< enables compression, I and d are two compressed columns'
+    explain: 'The leading < fixes little-endian byte order and standard sizes with no padding, so the reading is exactly 4 + 8 = 12 bytes. Without a byte-order prefix, native mode aligns fields, can insert padding and uses the machine''s byte order, making the encoding non-portable and larger.'
+
+  - id: e-msgpack-breakdown
+    question: 'In the MessagePack encoding, the number 1337 appears as the three bytes `cd 05 39`. What are those bytes?'
+    options:
+      - text: 'cd is a tag meaning "a 16-bit unsigned integer", and 05 39 is 0x0539 = 1337 -- the number in two bytes instead of the four ASCII characters 1337'
+        correct: true
+      - 'cd is the field name''s length and 05 39 is the field name'
+      - 'cd 05 39 is the string "1337" stored as three ASCII bytes'
+      - 'cd is a checksum and 05 39 is the record length'
+    explain: 'MessagePack tags each value with its type: cd says a 16-bit unsigned integer follows, and 0x0539 is 1337. That is where a binary format saves on a number -- two bytes against four ASCII digits -- while the field names, stored in full, are where it does not.'
+
+  - id: e-native-padding
+    question: 'Why must a portable struct layout prefix its format with `<` (or `>`) rather than using native packing?'
+    options:
+      - text: 'Native mode aligns fields and can insert padding and uses the machine''s byte order, making the encoding larger and non-portable; < gives standard sizes, no padding and a fixed byte order both ends agree on'
+        correct: true
+      - 'Native mode stores numbers as ASCII, which < turns into binary'
+      - '< is only a comment and has no effect on the bytes'
+      - 'Native mode compresses the data, which breaks on other machines'
+    explain: 'The default native mode (@) aligns fields for the local CPU, which can pad the layout and uses the host''s byte order, so the bytes differ machine to machine and are larger than needed. Prefixing < or > selects standard sizes with no padding and a fixed byte order, which is why the batch comes out to exactly 12 bytes times the count.'
+
+  - id: e-pickle-convenience
+    question: 'What does a language''s built-in serializer -- pickle, Java Serializable, Ruby Marshal -- do, and why is it tempting?'
+    options:
+      - text: 'It turns any in-memory object into bytes and back in one line, with no schema to write and nothing to map, which feels like the problem solved'
+        correct: true
+      - 'It converts objects into JSON with a guaranteed schema'
+      - 'It compresses objects to the smallest possible binary form'
+      - 'It validates every object against a type system before encoding'
+    explain: 'pickle.dumps and pickle.loads handle a nested dict, list and boolean with no field list and no mapping code. For a cache your own process writes and reads back minutes later it is genuinely right. The trouble begins the instant the bytes outlive the exact program that made them.'
+
+  - id: e-trap1
+    question: 'Why is a language''s built-in serialization a poor choice for data sent between services?'
+    options:
+      - text: 'The bytes are tied to one language''s object model -- a pickle literally names the Python module and class to rebuild -- so a service in another language cannot decode them at all'
+        correct: true
+      - 'It is always slower than writing the bytes out by hand'
+      - 'It cannot represent nested objects or lists'
+      - 'It requires you to write a schema file first, which is extra work'
+    explain: 'These serializers encode the producing language''s types and class references directly: the bytes contain the literal strings __main__ and Order. Another language has no such class and no such decoder, so the bytes are noise to it. Distributing a system usually means multiple languages, which this rules out before you weigh speed or size.'
+
+  - id: e-trap2
+    question: 'A web endpoint accepts a pickle from the client and calls `pickle.loads` on it. What is the risk?'
+    options:
+      - text: 'Remote code execution: decoding can invoke callables the bytes name, so a crafted __reduce__ runs the sender''s code -- the same shape behind a decade of Java deserialization CVEs and why .NET deprecated BinaryFormatter'
+        correct: true
+      - 'None, because loads only copies data into fields and never runs code'
+      - 'Only a denial of service from a very large payload'
+      - 'The data might be slightly out of date'
+    explain: 'Decoding these formats is allowed to call functions to reconstruct objects, and the bytes choose the functions -- pickle''s __reduce__ can name os.system. The loader never cooperates knowingly; it just calls loads on attacker-supplied bytes. Never decode these formats from a source you do not fully control.'
+
+  - id: e-trap3
+    question: 'You pickled objects of class Order last release, and this release renames the class. What happens when old bytes are loaded by the new code?'
+    options:
+      - text: 'The load fails because the bytes name a class (Order) that no longer exists; renaming a field instead can let the load succeed and silently restore stale data'
+        correct: true
+      - 'Pickle automatically maps the old class to the new one'
+      - 'Nothing changes; pickle stores only field values, not class names'
+      - 'The new code refuses to start until the old pickles are deleted'
+    explain: 'The bytes carry the class and module name and ask the decoder to find them, so a rename or move raises AttributeError. A field rename is sneakier: the load succeeds and restores the old attribute name, so new code reading the new name gets nothing. These serializers treat your class layout as the schema and have no story for it changing.'
+
+  - id: e-pickle-when-ok
+    question: 'When is reaching for a built-in serializer like pickle actually reasonable?'
+    options:
+      - text: 'When the bytes stay inside one process and one code version and never come from an untrusted source'
+        correct: true
+      - 'Whenever the data is small, since the traps only matter at scale'
+      - 'For any internal service, since internal traffic is trusted by definition'
+      - 'Never -- it should be removed from every language'
+    explain: 'The traps are language lock-in, code execution on decode, and breakage across versions. Where none can fire -- a short-lived local cache your own program rewrites, objects copied between threads, a test fixture -- the convenience is a genuine win. Size is irrelevant to the traps, and internal traffic still crosses languages and versions.'
+
+  - id: e-base64-ratio
+    question: 'Base64-encoding 9 raw bytes yields 12 characters. What ratio does that reflect?'
+    options:
+      - text: 'Four Base64 characters encode three bytes, so the encoded form is about a third larger than the raw bytes'
+        correct: true
+      - 'Each byte becomes two characters, doubling the size'
+      - 'Base64 halves the data, so 9 bytes become about 4 characters'
+      - 'The ratio is random and depends on the byte values'
+    explain: 'Base64 re-expresses bytes in a 64-character alphabet, four characters per three bytes, a fixed 33% inflation. Nine bytes become twelve characters; a megabyte image becomes about 1.33 MB on the wire. For a field or two that is fine; for a mostly-binary payload it signals the wrong container.'
+
+  - id: e-twitter
+    question: 'Twitter''s tweet IDs crossed 2^53 and JavaScript clients began mangling them. What was the fix, and what rule does it teach?'
+    options:
+      - text: 'They added the ID a second time as a string field (id_str) that any language parses without a double; the rule is to send any 64-bit identifier in JSON as a string'
+        correct: true
+      - 'They capped tweet IDs at 2^53 so no client could overflow'
+      - 'They switched the whole API to XML, which has exact numbers'
+      - 'They told clients to round every ID to the nearest thousand'
+    explain: 'Once tweet IDs passed 2^53, double-based parsers rounded the low digits away. The fix put the ID in the JSON twice -- a number for old clients and a string id_str that no parser puts through a double. Any identifier you compare for equality -- account, order, snowflake -- travels as a string.'
+
+  - id: e-coupling-cost
+    question: 'What is the price a schema-driven binary format charges for being smaller and faster?'
+    options:
+      - text: 'Coupling: the reader must hold the schema the writer used, and the schema drifts as the system evolves, so you must learn to change it without breaking readers and writers already running'
+        correct: true
+      - 'Nothing; a schema-driven format has no downsides over text'
+      - 'It can only encode numbers, never strings or lists'
+      - 'It must re-download the whole dataset whenever the schema changes'
+    explain: 'Dropping the field names means the reader reconstructs them from a shared schema, so the writer and reader are coupled through it, and in a real system they are routinely different versions -- a message sits in a queue while you deploy, a row was written last year. Managing that version skew is the whole subject of the schema-evolution modules.'
+
+  - id: e-mostly-binary
+    question: 'A payload is a batch of images -- mostly raw bytes. What does that signal about the container format?'
+    options:
+      - text: 'A textual format is the wrong container: Base64 taxes every byte by a third and the reader must know out of band to decode it, so a binary format belongs there instead'
+        correct: true
+      - 'JSON is ideal, because Base64 compresses images'
+      - 'CSV is best, since it has no schema to get in the way'
+      - 'The format does not matter for binary payloads'
+    explain: 'For a field or two, Base64 inside JSON is fine and standard. For a payload that is mostly binary -- a batch of images, a column of embeddings -- the 33% tax and the decode cost add up, and nothing in the JSON even marks the string as bytes. That is the signal to move to a binary container.'
+
+  - id: e-readable-not-typesafe
+    question: 'Why is "you can read it" not the same as "it means what you think" for JSON, XML and CSV?'
+    options:
+      - text: 'Readability does not give you exact numbers, a binary type, or (for JSON and CSV) a schema -- the reader still has to know the types and conventions out of band'
+        correct: true
+      - 'Readable formats are always encrypted, so the text you see is not the data'
+      - 'The three formats store data in a hidden binary section the editor does not show'
+      - 'Reading a format guarantees it is self-describing and type-safe'
+    explain: 'You can open all three in an editor, but JSON and XML numbers are ambiguous past 2^53, none has a byte type, and JSON and CSV carry no schema, so the reader must supply the types and conventions. Pair a textual format with a schema or a strict convention, or move to a schema-based binary format where the types are explicit.'
+
+  - id: e-xml-vs-json
+    question: 'Why did JSON displace XML for service-to-service data?'
+    options:
+      - text: 'JSON is lighter on the wire and maps more directly onto the objects and arrays programs already have, where XML wraps every value in open and close tags'
+        correct: true
+      - 'XML cannot represent nested data, which JSON can'
+      - 'JSON has a schema language and XML does not'
+      - 'XML numbers are exact and JSON''s are not, which made XML unpopular'
+    explain: 'XML keeps the strongest schema and validation ecosystem and still rules configuration and some document and enterprise domains, but for service data its verbosity and weaker fit to program data structures lost to JSON, which is lighter and maps straight onto objects and arrays. Both share the number ambiguity and the missing byte type.'
+
+  - id: e-cmd-parse-int-float
+    kind: command
+    question: 'Using the json module, write the call that parses a string named `data` while turning every JSON integer into a Python float -- the behaviour that loses large-integer precision.'
+    accept:
+      - json.loads(data, parse_int=float)
+      - json.loads(data, parse_int = float)
+    pattern: '^json\.loads\(data, parse_int ?= ?float\)$'
+    explain: 'parse_int is the hook json.loads calls for every integer literal; handing it float reproduces what a double-based parser like JavaScript''s does to the bytes, so an ID above 2^53 comes back with its low digits rounded away.'
+
+  - id: e-cmd-json-loads
+    kind: command
+    question: 'Write the json call that decodes a JSON string named `text` back into Python objects -- the decode the lesson times against the binary one.'
+    accept:
+      - json.loads(text)
+    pattern: '^json\.loads\(text\)$'
+    explain: 'json.loads must tokenize the text and convert every run of ASCII digits into a number, so it is the slow side of the parse-cost comparison against a struct.unpack that copies a known layout.'
+
+  - id: e-cmd-struct-fmt
+    kind: command
+    question: 'Write the Python struct format string that packs one reading as an unsigned 32-bit integer then a 64-bit double, little-endian with no padding.'
+    accept:
+      - "<Id"
+      - "'<Id'"
+      - '"<Id"'
+    pattern: '^("<Id"|''<Id''|<Id)$'
+    explain: '< selects little-endian and standard sizes with no alignment padding, I is a 32-bit unsigned integer and d is a 64-bit double, so one reading is exactly 4 + 8 = 12 bytes. The absence of padding is why the batch is exactly 12 bytes times the count.'
+
+  - id: e-cmd-struct-unpack
+    kind: command
+    question: 'Write the struct call that decodes the packed bytes `blob` back into numbers using the known layout `fmt`.'
+    accept:
+      - struct.unpack(fmt, blob)
+    pattern: '^struct\.unpack\(fmt, blob\)$'
+    explain: 'Because the reader already knows the layout, unpack copies the bytes straight into typed values with no scanning -- the memory-copy decode that beats json.loads on speed.'
+
+  - id: e-cmd-b64encode
+    kind: command
+    question: 'Write the base64 call that encodes a bytes object named `raw` so it can ride inside JSON.'
+    accept:
+      - base64.b64encode(raw)
+    pattern: '^base64\.b64encode\(raw\)$'
+    explain: 'JSON has no byte type, so bytes must be re-expressed in Base64''s safe ASCII alphabet, four characters per three bytes -- about a third larger, and a convention the reader must know to reverse.'
+
+  - id: e-cmd-row-split
+    kind: command
+    question: 'Write the naive Python that splits a CSV `row` on commas -- the parse that miscounts a quoted field.'
+    accept:
+      - 'row.split(",")'
+    pattern: '^row\.split\(","\)$'
+    explain: 'split knows nothing about quoting, so a comma inside a quoted value tears the field in two and the row comes back with too many fields. It is exactly what you must not use to parse CSV.'
+
+  - id: e-cmd-csv-reader
+    kind: command
+    question: 'Write the Python that parses a single CSV `row` correctly with the csv module, honouring the quotes (read it from an in-memory string).'
+    accept:
+      - csv.reader(io.StringIO(row))
+    pattern: '^csv\.reader\(io\.StringIO\(row\)\)$'
+    explain: 'csv.reader implements the quoting rules, so a comma inside a quoted field stays in one field; io.StringIO feeds the single row to the reader as if it were a file. next() on it yields the correctly split fields.'
+
+  - id: e-cmd-pickle-dumps
+    kind: command
+    question: 'Write the pickle call that serializes an object named `o` into a bytes object (not to a file).'
+    accept:
+      - pickle.dumps(o)
+      - pickle.dumps(o, protocol=pickle.HIGHEST_PROTOCOL)
+      - pickle.dumps(o, pickle.HIGHEST_PROTOCOL)
+    pattern: '^pickle\.dumps\(o(, (protocol=)?pickle\.HIGHEST_PROTOCOL)?\)$'
+    explain: 'dumps returns the bytes; dump writes them to a file object. Those bytes are a Python-only, code-executing, version-fragile artefact, so dumps is for a local cache, not a wire.'
+
+  - id: e-cmd-pickle-loads
+    kind: command
+    question: 'Write the pickle call that decodes a bytes object named `payload` back into an object -- the call that runs the sender''s code on a hostile input.'
+    accept:
+      - pickle.loads(payload)
+    pattern: '^pickle\.loads\(payload\)$'
+    explain: 'loads reconstructs the object, and reconstruction may call functions the bytes name through __reduce__, so loading attacker-supplied bytes is remote code execution. Never call it on data you did not produce.'
+
+  - id: e-cmd-exc-name
+    kind: command
+    question: 'Given an exception bound to `e`, write the Python expression that gives its bare type name, such as `AttributeError`.'
+    accept:
+      - type(e).__name__
+    pattern: '^type\(e\)\.__name__$'
+    explain: 'type(e) is the exception''s class and __name__ is its unqualified name, which is what the pickle-trap task writes to break.txt when loading old bytes without the class fails.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from the lessons as files in its own directory, written by a short Python
+    program. The checks read those files back and assert a relationship or a reproduced value -- the
+    binary layout is smaller and faster, the big integer lost a digit, the pickle ran the sender's code
+    -- rather than a raw timing that wobbles between runs.
+  tasks:
+    - id: p-binary-measure
+      title: "Encode one record two ways and measure both"
+      goal: |
+        Work in `/home/learner/lab/exam-serialize/binary`. The setup makes the directory and nothing else.
+
+        Build a batch of `N = 5000` sensor readings, each a pair `(1700000000 + i, i * 0.5)` for i from 0
+        to 4999. Encode the batch two ways and measure it, writing three files:
+
+        1. `bytes.txt`: the size in bytes of the schema-driven binary encoding -- each reading packed as a
+           little-endian unsigned 32-bit integer then a 64-bit double, no padding. It must be exactly
+           `60000` (12 bytes per reading, nothing else).
+        2. `smaller.txt`: the word `true` if that binary encoding is smaller than the same batch as
+           compact JSON (`json.dumps` with no spaces), else `false`.
+        3. `faster.txt`: the word `true` if decoding the binary (one `struct.unpack`) is faster than
+           `json.loads` on the JSON, timed over at least a few hundred iterations, else `false`.
+
+        Assert relationships, not timings: `smaller` and `faster` hold on any box while the raw
+        milliseconds wobble, so write the verdict, not the numbers.
+      folder: /home/learner/lab/exam-serialize/binary
+      hints:
+        - "The pack format for one reading is '<Id' -- < is little-endian with standard sizes, I is uint32, d is double; repeat it N times with '<' + 'Id' * N."
+        - "Flatten the pairs before packing: [x for r in readings for x in r], then struct.pack(fmt, *flat)."
+        - "Time with time.perf_counter() around a loop of json.loads(text) and a loop of struct.unpack(fmt, blob); write true/false from the comparisons, not the raw timings."
+      setup: |
+        mkdir -p /home/learner/lab/exam-serialize/binary
+        rm -f /home/learner/lab/exam-serialize/binary/*.txt
+      checks:
+        - name: "the binary layout is exactly 12 bytes per reading"
+          run: cd /home/learner/lab/exam-serialize/binary && test -s bytes.txt && cat bytes.txt
+          expect: "60000"
+        - name: "the binary encoding is smaller than the JSON"
+          run: cd /home/learner/lab/exam-serialize/binary && test -s smaller.txt && cat smaller.txt
+          expect: "true"
+        - name: "the binary parse is faster than json.loads"
+          run: cd /home/learner/lab/exam-serialize/binary && test -s faster.txt && cat faster.txt
+          expect: "true"
+      solution: |
+        cd /home/learner/lab/exam-serialize/binary
+        python3 - <<'PY'
+        import json, struct, time
+        N = 5000
+        readings = [(1700000000 + i, i * 0.5) for i in range(N)]
+        text = json.dumps(readings, separators=(',', ':'))
+        fmt = '<' + 'Id' * N
+        blob = struct.pack(fmt, *[x for r in readings for x in r])
+        open("bytes.txt", "w").write(str(len(blob)) + "\n")
+        open("smaller.txt", "w").write(("true" if len(blob) < len(text) else "false") + "\n")
+        K = 400
+        t = time.perf_counter()
+        for _ in range(K): json.loads(text)
+        jt = time.perf_counter() - t
+        t = time.perf_counter()
+        for _ in range(K): struct.unpack(fmt, blob)
+        bt = time.perf_counter() - t
+        open("faster.txt", "w").write(("true" if bt < jt else "false") + "\n")
+        PY
+
+    - id: p-textual-edges
+      title: "Reproduce the three sharp edges"
+      goal: |
+        Work in `/home/learner/lab/exam-serialize/text`. The setup makes the directory and nothing else.
+
+        Write a Python program (a `python3` heredoc is fine) that reproduces each textual edge and writes
+        three files:
+
+        1. `bigint.txt`: parse the JSON `{"id": 10000000000000001}` the way a double-based parser does
+           (turn integers into floats), convert back to an int, and write that value on one line. It will
+           be `10000000000000000` -- the original ended in 1, and the 1 is gone.
+        2. `b64.txt`: take the 9 raw bytes `bytes(range(9))`, Base64-encode them, and write the single
+           line `9 12` -- the raw length and the encoded length.
+        3. `csv.txt`: parse the row `1,"Smith, John",tokyo` two ways and write the single line `4 3` --
+           the field count from a naive comma split, then from a real CSV reader.
+
+        Let the program compute every value; do not type the numbers in yourself.
+      folder: /home/learner/lab/exam-serialize/text
+      hints:
+        - "json.loads(doc, parse_int=float) makes every integer a float, which is how a double-based parser loses precision; int(...) then shows the rounded value."
+        - "base64.b64encode returns bytes; len() both the raw and the encoded form."
+        - "For the CSV counts use row.split(',') for the naive one and next(csv.reader(io.StringIO(row))) for the correct one."
+      setup: |
+        mkdir -p /home/learner/lab/exam-serialize/text
+        rm -f /home/learner/lab/exam-serialize/text/*.txt
+      checks:
+        - name: "the big integer lost its last digit through a double"
+          run: cd /home/learner/lab/exam-serialize/text && test -s bigint.txt && cat bigint.txt
+          expect: "10000000000000000"
+        - name: "base64 inflated 9 bytes to 12 characters"
+          run: cd /home/learner/lab/exam-serialize/text && test -s b64.txt && cat b64.txt
+          expect: "9 12"
+        - name: "the naive split miscounts the fields, the real parser does not"
+          run: cd /home/learner/lab/exam-serialize/text && test -s csv.txt && cat csv.txt
+          expect: "4 3"
+      solution: |
+        cd /home/learner/lab/exam-serialize/text
+        python3 - <<'PY'
+        import json, base64, csv, io
+        v = int(json.loads('{"id": 10000000000000001}', parse_int=float)["id"])
+        open("bigint.txt", "w").write(str(v) + "\n")
+        raw = bytes(range(9)); enc = base64.b64encode(raw)
+        open("b64.txt", "w").write("%d %d\n" % (len(raw), len(enc)))
+        row = '1,"Smith, John",tokyo'
+        naive = len(row.split(","))
+        proper = len(next(csv.reader(io.StringIO(row))))
+        open("csv.txt", "w").write("%d %d\n" % (naive, proper))
+        PY
+
+    - id: p-pickle-traps
+      title: "Spring all three pickle traps"
+      goal: |
+        Work in `/home/learner/lab/exam-serialize/trap`. The setup makes the directory and nothing else.
+
+        Write a short Python program (a `python3` heredoc is fine) that demonstrates each trap and leaves
+        four files behind:
+
+        1. `coupling.txt`: pickle an instance of a class you define called `Order`, read the raw bytes
+           back, and write the single line `Order __main__` if the bytes contain both the class name
+           `Order` and the module name `__main__` (they will). This is the language lock-in.
+        2. `exec.txt`: build a pickle whose `__reduce__` asks for `os.system("echo code-ran > exec.txt")`,
+           then `loads` it in a scope that does not define the malicious class. Loading it must create
+           `exec.txt` holding `code-ran`. This is the code-execution trap.
+        3. `order.pkl`: the pickled `Order` instance from step 1, saved to disk.
+        4. `break.txt`: in a scope where `Order` is not defined, try to `pickle.load` the saved file,
+           catch the exception, and write the exception's type name (it will be `AttributeError`). This
+           is the versioning trap.
+
+        Record nothing by hand; let the program write every file.
+      folder: /home/learner/lab/exam-serialize/trap
+      hints:
+        - "__reduce__ returns a (callable, args) tuple; return (os.system, (\"echo code-ran > exec.txt\",)) and the loader calls it."
+        - "To simulate the class being gone, del the class name before pickle.load; read raw bytes with open(path,'rb').read() and test b'Order' in data."
+        - "type(e).__name__ gives the bare exception name, which is what break.txt should contain."
+      setup: |
+        mkdir -p /home/learner/lab/exam-serialize/trap
+        rm -f /home/learner/lab/exam-serialize/trap/*.txt /home/learner/lab/exam-serialize/trap/*.pkl
+      checks:
+        - name: "the bytes name Python's own module and class"
+          run: cd /home/learner/lab/exam-serialize/trap && test -s coupling.txt && cat coupling.txt
+          expect: "Order __main__"
+        - name: "loading the payload executed code"
+          run: cd /home/learner/lab/exam-serialize/trap && test -s exec.txt && cat exec.txt
+          expect: "code-ran"
+        - name: "a pickle file was written"
+          run: cd /home/learner/lab/exam-serialize/trap && test -s order.pkl && echo PRESENT
+          expect: "PRESENT"
+        - name: "loading old bytes without the class fails with AttributeError"
+          run: cd /home/learner/lab/exam-serialize/trap && test -s break.txt && cat break.txt
+          expect: "AttributeError"
+      solution: |
+        cd /home/learner/lab/exam-serialize/trap
+        python3 - <<'PY'
+        import os, pickle
+        class Order:
+            def __init__(self, qty): self.qty = qty
+        blob = pickle.dumps(Order(3))
+        open("order.pkl", "wb").write(blob)
+        data = open("order.pkl", "rb").read()
+        if b"Order" in data and b"__main__" in data:
+            open("coupling.txt", "w").write("Order __main__\n")
+        class Evil:
+            def __reduce__(self):
+                return (os.system, ("echo code-ran > exec.txt",))
+        payload = pickle.dumps(Evil())
+        del Evil
+        pickle.loads(payload)
+        del Order
+        try:
+            pickle.load(open("order.pkl", "rb"))
+            open("break.txt", "w").write("loaded\n")
+        except Exception as e:
+            open("break.txt", "w").write(type(e).__name__ + "\n")
+        PY

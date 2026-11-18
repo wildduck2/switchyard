@@ -1,0 +1,513 @@
+id: bulkheads-exam
+title: "[[bulkheads]] exam: Bulkheads"
+intro: |
+  This module's lessons show why a single shared pool couples unrelated work, so one slow caller holds
+  every slot while a fast one starves, and how a bulkhead -- a separate pool per class -- contains the
+  failure instead. The practical part rebuilds the lock-slot pool, drains a shared pool with a dark
+  dependency to take a healthy path down with it, then gives each path its own pool and proves the
+  healthy path keeps serving at the same instant.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-is-bulkhead
+    question: 'A bulkhead in software is named for the watertight compartments of a ship. What does it actually do?'
+    options:
+      - text: 'It partitions a scarce shared resource -- threads, connections, slots -- so that work overloading one partition cannot starve the others, capping the blast radius of any one class of work at its own share'
+        correct: true
+      - 'It makes the service unsinkable by adding redundant copies of every resource so no single failure can exhaust them'
+      - 'It retries failed work against a second pool so a request that cannot get a resource the first time still succeeds'
+      - 'It detects a slow dependency and automatically enlarges the shared pool until every caller can get a slot'
+    explain: 'A ship survives a breach because the hull is divided into compartments, so one flooded compartment does not sink it. A bulkhead gives each class of work its own slice of a scarce resource, so when one slice is exhausted the others are untouched. It does not make failure impossible; it puts a limit on how far one failure can spread.'
+
+  - id: e-shared-pool-coupling
+    question: 'A service shares one pool of 20 database connections between a fast checkout path and a slow reporting path. The reporting query degrades and 20 reports arrive together, and checkout goes down. Why?'
+    options:
+      - text: 'Each slow report holds a connection for the length of the query, so 20 of them drain the whole 20-connection pool; checkout then asks for a connection, finds none, and blocks until it times out -- though nothing is wrong with checkout itself'
+        correct: true
+      - 'The database crashes under the reporting query, so no path can reach it'
+      - 'Reporting and checkout contend for CPU and the scheduler favours reporting'
+      - 'The pool closes all its connections as a safety response to the slow query'
+    explain: 'The only shared thing that failed is the pool. A connection held for a 30-second report is a connection checkout cannot have, and 20 of them empty a 20-connection pool. Checkout, the database and the checkout query are all healthy; the shared pool is the hidden coupling that let a report nobody was watching take the whole service down.'
+
+  - id: e-slow-not-failed
+    question: 'In the shared-pool outage, the reporting dependency never crashed or refused connections. What was enough to cause the full outage?'
+    options:
+      - text: 'It only had to get slow: a dependency that answers slowly holds its slots for the length of each call, and enough slow calls park every slot in the shared pool so unrelated work is rejected'
+        correct: true
+      - 'It had to return errors, which the pool counted until it tripped a breaker and closed'
+      - 'It had to crash, because a running-but-slow dependency cannot exhaust a pool'
+      - 'It had to leak connections it never released, which a healthy-but-slow dependency does not do'
+    explain: 'A slow dependency is worse than a dead one here. It keeps answering, so nothing marks it failed, but each call holds its slot longer, and the shared pool does the rest. The degraded dependency did not have to fail -- getting slow was enough to drain the pool and starve everything that shared it.'
+
+  - id: e-what-partitions
+    question: 'Which resources are the usual candidates to partition with a bulkhead?'
+    options:
+      - text: 'Thread pools, connection pools, queues or in-flight semaphores, and at the coarsest grain whole instances or cells -- anything scarce and shared that gets held for the length of a slow operation'
+        correct: true
+      - 'Only thread pools, since a bulkhead is defined as one thread pool per dependency'
+      - 'CPU cores and memory pages, which the kernel partitions on the service''s behalf'
+      - 'Only database connections, because connections are the single resource a slow query holds'
+    explain: 'The resource you partition is whatever is scarce, shared, and held for the duration of a slow operation: a thread pool per dependency, a connection pool per database or tenant, a bounded queue or semaphore per class, or at the coarsest grain a set of instances or a whole cell. The grain is a design choice; the shape is the same.'
+
+  - id: e-cell-architecture
+    question: 'What is cell-based architecture as a bulkhead?'
+    options:
+      - text: 'The compartment is a complete stack: you give each class of traffic or each tenant its own full copy of the service, so the blast radius of a bad deploy or a poison request is one cell, not the whole service'
+        correct: true
+      - 'A single large pool is divided into cells of equal size that any request may draw from'
+      - 'Each request is tagged with a cell id so the load balancer can retry it against another cell on failure'
+      - 'The database is sharded into cells while the application tier stays shared across all of them'
+    explain: 'Cell-based architecture is a bulkhead at the coarsest grain, where the partition is a whole stack rather than a pool inside one. A bad deploy or a poison request is contained to the one cell it lands in, so it cannot take down the whole service -- the same containment idea as a connection pool, scaled up to entire copies of the system.'
+
+  - id: e-pool-as-slots
+    question: 'The lessons model a pool of N slots as a directory of lock subdirectories. Why is `mkdir` the right primitive for acquiring a slot?'
+    options:
+      - text: '`mkdir` is atomic: two callers racing to create the same slot name, exactly one wins and the other gets an error, which is precisely the mutual exclusion a permit needs'
+        correct: true
+      - '`mkdir` is faster than writing a lock file, so the pool can serve more acquisitions per second'
+      - '`mkdir` blocks the second caller until the first releases the slot, queueing them in order'
+      - '`mkdir` succeeds for every caller, so the pool never rejects, which is what a bulkhead wants'
+    explain: 'Acquiring a slot has to be a race exactly one caller can win. `mkdir slotN` is atomic -- the filesystem lets only one creation of a given name succeed -- so it models a permit cleanly: the winner holds the slot and releases it with `rmdir`, and a caller that cannot create any of the N names within its deadline is starved.'
+
+  - id: e-starved-meaning
+    question: 'In the starve-the-pool experiment, a fast request is willing to wait one second but both slots are held by slow work for three seconds. What does "starved" mean here, and why is it certain?'
+    options:
+      - text: 'Starved means it could not acquire any slot within its deadline; it is certain because the pool is structurally full for the whole second it waits, so it gives up having touched none of the slow work it was blocked by'
+        correct: true
+      - 'Starved means the slow work actively refused it a slot; it is certain because the slow work holds a lock the fast request needs'
+      - 'Starved means the fast request timed out talking to the backend; it is certain because the backend is slow'
+      - 'Starved means the fast request was rejected at random; it is certain only about half the time'
+    explain: 'The fast request never reaches any backend. It simply cannot get a slot, because both slots are held for three seconds and it waits only one, so the pool is full for its entire deadline. It fails without having anything to do with the slow work it shares a pool with -- which is the coupling the bulkhead removes.'
+
+  - id: e-thread-pool-isolation
+    question: 'You need a bulkhead around a network call to a downstream that sometimes hangs indefinitely. Why is thread-pool isolation the right fit?'
+    options:
+      - text: 'The call runs on a thread from the dependency''s own pool, so a hung call occupies only that pool, and the caller waits on a future with a timeout and can walk away from the thread that is never coming back'
+        correct: true
+      - 'A semaphore is lighter, and lower overhead matters most for a network call'
+      - 'Thread-pool and semaphore isolation behave identically, so either one works'
+      - 'A hanging dependency can only be handled with a circuit breaker, never a bulkhead'
+    explain: 'Semaphore isolation runs the call on the caller''s own thread, so a hanging dependency ties up that thread for the full timeout -- a semaphore cannot interrupt a call it did not place on a thread of its own. Thread-pool isolation runs the call on the dependency''s dedicated pool, so the hung call consumes only that pool and the caller can abandon its future. The cost is a thread hand-off per call, worth paying when the call can hang.'
+
+  - id: e-semaphore-isolation
+    question: 'What is semaphore isolation, and when is it the better choice?'
+    options:
+      - text: 'A permit counter the caller takes before running the call on its own thread and returns when done; with no thread hand-off it is almost free, which makes it right for cheap in-process work where you only need to cap concurrency and nothing can hang'
+        correct: true
+      - 'A separate pool of threads per dependency, which is cheaper than a counter because threads are pooled'
+      - 'A circuit breaker that counts failures and opens, used instead of a bulkhead for in-process work'
+      - 'A queue that parks rejected callers until a permit frees, so no caller is ever turned away'
+    explain: 'Semaphore isolation is just a counter: take a permit before the call, return it after, reject when permits run out. It caps concurrency with almost no overhead, which is why it suits fast in-process work. Its limit is that the call runs on the caller''s thread, so it cannot interrupt a hang -- the lock-slot pools in these labs are semaphore bulkheads.'
+
+  - id: e-utilisation-cost
+    question: 'Splitting one shared pool of 20 into two bulkhead pools of 10 each buys containment. What does it cost?'
+    options:
+      - text: 'Utilisation: a single pool could put all 20 behind whichever class needs them now, but two pools of 10 cannot, so when one class is busy and the other idle the idle pool''s slots sit unused next to a class that could use them'
+        correct: true
+      - 'Nothing: two pools of 10 serve exactly the same throughput as one pool of 20 in every situation'
+      - 'Correctness: a split pool can route a request to the wrong database'
+      - 'Latency alone: each request is slower, but total capacity is unchanged'
+    explain: 'The price of a wall is that capacity reserved for one class is wasted while another class starves for it, because neither can borrow from the other. You trade peak efficiency for a floor on availability -- usually the right trade for anything user-facing, and the wrong one for a single-class batch system where there is nothing to contain.'
+
+  - id: e-sizing-arithmetic
+    question: 'How do you size a bulkhead pool, and why does making it very large defeat the point?'
+    options:
+      - text: 'A pool of N slots each held a mean time T serves about N/T requests per second before it saturates, so you size it from the throughput and latency that class actually needs; a pool big enough to hold all the slow work is a pool that never contains it'
+        correct: true
+      - 'You size every pool to the same number so the partitions are symmetric and easy to reason about'
+      - 'You make each pool as large as memory allows, because a larger pool rejects less and rejection is always bad'
+      - 'You size the pool to the total traffic of the whole service, then divide it evenly among classes'
+    explain: 'Sizing a bulkhead is the same queueing arithmetic as any capacity question: N slots held for mean time T give roughly N/T requests per second. Too small and you reject work you could serve; too large and the partition is only nominal, because a pool that can absorb all the slow work no longer caps it. You size from the class''s real need, with headroom, and accept rejection past it.'
+
+  - id: e-when-not-to
+    question: 'When is a bulkhead the wrong tool?'
+    options:
+      - text: 'A single-class batch system: there is only one kind of work, so isolation buys no containment and only costs utilisation and tuning'
+        correct: true
+      - 'A user-facing service, because the lost utilisation always outweighs the availability it buys'
+      - 'Any system with more than two classes of work, because the tuning becomes intractable'
+      - 'A system with a slow dependency, because a bulkhead cannot help once a dependency is slow'
+    explain: 'A bulkhead contains a failure in one class from spreading to another, so it is only worth its cost where there is more than one class to protect. A batch system with a single class of work has nothing to contain -- isolation there buys you lower utilisation and a tuning problem for no gain, which is exactly the case to skip it.'
+
+  - id: e-shared-kills-healthy
+    question: 'With one shared pool feeding two paths, two report requests hang on a dark dependency and hold both slots. An order request to an instant, healthy `orders` service is then shed. What does this show?'
+    options:
+      - text: 'Without a wall, a dark dependency takes the healthy path down with it: the order request fails not because `orders` is sick but because the two hung reports hold the only slots it could have used'
+        correct: true
+      - 'The order request fails because `orders` was also partitioned by the same fault'
+      - 'The shared pool correctly prioritised the reports because they arrived first'
+      - 'The order request fails because the shared pool is too small and should be enlarged'
+    explain: 'This is the shared-pool coupling with real HTTP behind it. `orders` is instant and healthy, but it shares a pool with the dark `reports`, and the two hung report calls hold every slot the order request needed. A healthy service was taken down by a dependency it never calls -- the exact failure the bulkhead exists to prevent.'
+
+  - id: e-bulkhead-contains
+    question: 'With a separate pool per path, two report requests hang on a dark `reports` dependency while an order request succeeds at the same instant. What has the bulkhead done?'
+    options:
+      - text: 'Confined the failure to the report path''s own pool, so the saturation drains only reportpool and the order request draws a slot from the untouched orderpool'
+        correct: true
+      - 'Repaired the reports dependency so its requests eventually succeed'
+      - 'Shared the capacity between the two paths more evenly'
+      - 'Detected the dark dependency and rerouted the report traffic to orders'
+    explain: 'The bulkhead changes nothing about the dependency -- reports is still dark and its calls still fail. What it changes is the blast radius: the hung reports can take at most the two slots in their own pool, so orderpool is never touched and the order request is served at once. The only difference from the shared-pool version that starved the order request is the wall.'
+
+  - id: e-rejection-is-success
+    question: 'When the report path''s pool saturates and new report requests are rejected immediately, how should you read that rejection?'
+    options:
+      - text: 'As the bulkhead working: the dependency is genuinely unresponsive, so a report request is going to fail anyway, and failing it fast releases its slot instead of piling up and spreading'
+        correct: true
+      - 'As a second failure the bulkhead introduced, to be fixed by enlarging the pool until rejections stop'
+      - 'As a sign the pool is misconfigured, since a correct pool never rejects'
+      - 'As proof the bulkhead failed, because any rejected request is an outage'
+    explain: 'No amount of pooling makes a dark dependency answer. The only real choice is whether the report path fails fast in its own compartment or drags the whole service down, and fast rejection is the bulkhead choosing the first. Enlarging the pool until rejections stop is the opposite of a bulkhead, because a pool big enough to hold every hung call no longer contains it.'
+
+  - id: e-enlarge-defeats
+    question: 'Someone proposes ending the report-path rejections by making its pool much bigger. What is wrong with that?'
+    options:
+      - text: 'A pool large enough to hold all the hung report calls is a pool that no longer contains them, so the saturation and its resource cost spread again -- enlarging the pool until rejections stop undoes the bulkhead'
+        correct: true
+      - 'Nothing is wrong; a bigger pool is the correct fix because rejections are always failures'
+      - 'A bigger pool would route reports to the order path, mixing the two classes'
+      - 'A bigger pool would make the dark dependency answer, which is undesirable'
+    explain: 'Rejection when the report pool is full is the wall holding the water in one compartment. If you keep growing the pool to avoid rejecting, you eventually hold every hung call at once, which is the same as having no bound -- the compartment fills and overflows into the rest of the ship. The point of the pool is the cap, not its absence.'
+
+  - id: e-compose-patterns
+    question: 'How does a bulkhead let a circuit breaker and load shedding act locally on one class of work?'
+    options:
+      - text: 'Because each class has its own pool, a breaker on the report path trips on that pool''s fast failures without touching orders, and shedding the report load frees that pool''s resources without freeing anyone else''s -- the compartments make each pattern local'
+        correct: true
+      - 'A bulkhead replaces the breaker and the shedder, so the other patterns are not needed'
+      - 'The bulkhead forwards the breaker and shedder decisions to every pool at once, keeping them consistent'
+      - 'The patterns compose only if they share a single pool, which the bulkhead provides'
+    explain: 'Fast, cheap rejection in a saturated pool is what the other stability patterns build on. A breaker in front of the report path sees those fast failures, trips, and stops trying -- without reaching into orders. Shedding drops the report path''s lowest-priority work and frees only that pool. The wall is what keeps each pattern acting on one class instead of across all of them.'
+
+  - id: e-heal-recovers
+    question: 'After the dark `reports` dependency is healed, what does the report path require to come back?'
+    options:
+      - text: 'Nothing: with the dependency reachable again, calls to reports succeed and the path recovers on its own, because the bulkhead never changed anything but which pool the failures were confined to'
+        correct: true
+      - 'A restart of the report pool to clear the slots that saturated during the outage'
+      - 'A manual replay of the requests that were rejected while the dependency was dark'
+      - 'A resize of the pool back down from the larger size used during the incident'
+    explain: 'The bulkhead did not disable or reconfigure anything; it only contained the failures to the report pool while the dependency was dark. Heal the dependency and the next report call simply succeeds, with nothing to restart or replay. Containment is passive -- it caps the spread without leaving state to unwind.'
+
+  - id: e-grain-tradeoff
+    question: 'The lessons call the grain of a bulkhead a design choice with the same trade at every grain. What is the trade?'
+    options:
+      - text: 'Finer partitions contain failure better but waste more of the resource, because a slot reserved for one class sits idle when that class is quiet even though another class is starving for it'
+        correct: true
+      - 'Finer partitions are always better, because more walls can only mean more containment at no cost'
+      - 'Coarser partitions contain failure better, because a bigger compartment holds more water'
+      - 'The grain has no effect on containment, only on how hard the pools are to name'
+    explain: 'Every grain -- thread, connection, queue, instance, cell -- trades the same two things. More partitions mean a tighter cap on any one failure, and more wasted capacity, because a slot held for one class cannot be lent to another that needs it. You choose the grain by how much containment you need against how much idle capacity you can afford.'
+
+  - id: e-tenant-allowance
+    question: 'In a multi-tenant system, how does a per-tenant connection allowance act as a bulkhead?'
+    options:
+      - text: 'Each tenant gets its own slice of the connection pool, so one noisy tenant can drain only its own allowance and cannot exhaust the shared pool and starve every other tenant'
+        correct: true
+      - 'All tenants share one pool, and the busiest tenant is given priority so its work finishes first'
+      - 'Each tenant''s connections are encrypted separately so one tenant cannot read another''s queries'
+      - 'The pool grows automatically whenever any tenant needs more connections, so none ever starves'
+    explain: 'Giving each tenant its own connection allowance partitions the pool by tenant, which is a bulkhead where the class of work is "this tenant''s traffic". A tenant that suddenly floods the system can consume only its own slice, so its noise is contained and the other tenants keep the connections reserved for them.'
+
+  - id: e-capture-not-race
+    question: 'Why does the containment experiment record each path''s outcome with `cap` and assert with `assert-evidence`, instead of a check requesting orders live during the saturation?'
+    options:
+      - text: 'Whether the order request wins its slot depends on the exact instant it runs relative to the hung reports taking theirs, so a live check would race the pool and grade at random; the capture is a stable record to assert the invariant against'
+        correct: true
+      - '`assert-evidence` is faster than a live request, so the check finishes sooner'
+      - 'Checks are forbidden from running docker commands, so they must read a file instead'
+      - '`cap` heals the partition automatically, which the final check depends on'
+    explain: 'The outcome is timing-dependent: the order request is served only because it takes an orderpool slot while the reports hold the reportpool slots, and watching that live passes or fails nondeterministically. Each path records what it saw as one JSON line while it happened, and the checks assert a stable invariant over the records -- orders served, reports contained. The record does not move even though the moment it captured was a race.'
+
+  - id: e-partition-hangs
+    question: 'The lab makes the `reports` dependency degraded with `netsim partition gateway reports` rather than stopping the container. Why model it as a hang instead of a crash?'
+    options:
+      - text: 'A partition drops traffic in both directions so calls hang until they time out, which is the hard case: a crashed dependency refuses fast and frees its slot, while a hung one holds the slot for the whole timeout and is what actually drains a pool'
+        correct: true
+      - 'A crash cannot be reproduced in the sandbox, so a partition is the only option'
+      - 'A partition is gentler on the backend, so the container survives to be reused'
+      - 'A partition and a crash are identical to the caller, so the choice does not matter'
+    explain: 'A crashed dependency refuses connections immediately, releasing the slot fast, which is the easy failure. A partition makes every call hang until its timeout, holding the slot the whole time -- the degraded, swallow-the-traffic failure that drains a shared pool. Modelling the hang is what makes the bulkhead''s containment worth demonstrating.'
+
+  - id: e-refuse-instead-of-spread
+    question: 'A report request that is going to fail anyway -- the dependency is dark -- can either fail fast when the pool is full or pile up waiting. Why is fast failure the better outcome?'
+    options:
+      - text: 'A fast rejection releases the slot at once so it is not tied up behind a dependency that is not coming back, and it lets the caller fall back or degrade immediately instead of holding a connection open to be disappointed later'
+        correct: true
+      - 'A fast rejection retries the request against the dependency until it answers'
+      - 'Piling up is better, because a queued request might still succeed when the dependency recovers'
+      - 'There is no difference, because either way the request eventually fails'
+    explain: 'A request that cannot succeed should cost as little as possible. Failing it fast frees its slot immediately, so the resource is not held behind a dead dependency, and it hands the caller a prompt answer it can act on -- fall back, degrade, back off. Piling up spends resources on work that will fail anyway and delays the moment the caller learns to do something else.'
+
+  - id: e-sickness-local
+    question: 'A bulkhead is run in front of a genuinely sick dependency. What does it change, and what does it leave alone?'
+    options:
+      - text: 'It does not make the sick dependency well -- nothing does -- it makes the sickness local: the failure is confined to that dependency''s own compartment while every other class of work keeps serving'
+        correct: true
+      - 'It repairs the dependency by rerouting its traffic until it recovers'
+      - 'It makes every class of work a little slower so that none fails outright'
+      - 'It removes the dependency from the request path so the sickness cannot occur'
+    explain: 'A bulkhead has no power over the dependency''s health -- a dark or slow dependency stays that way. What it changes is the blast radius: the failure is walled into the one compartment it belongs to, so the rest of the ship stays dry. The value is not a cure; it is that the system degrades one feature at a time instead of all at once.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `cell` that the two backends and the gateway share.'
+    accept:
+      - docker network create cell
+    pattern: '^docker network create cell$'
+    explain: 'The lab puts orders, reports and the gateway on one user-defined network so the gateway can reach each backend by name.'
+
+  - id: e-cmd-run-gateway
+    kind: command
+    question: 'Start the `gateway` container in the background on the `cell` network from `alpine:3.21`, idling so the command returns.'
+    accept:
+      - docker run -d --name gateway --network cell alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name gateway --network cell alpine:3\.21 tail -f /dev/null$'
+    explain: 'The gateway makes the HTTP calls so the pool logic can live on the node; -d detaches it and `tail -f /dev/null` keeps it alive without doing work.'
+
+  - id: e-cmd-wait-orders
+    kind: command
+    question: 'Before using the backends, wait up to 30 seconds for `orders` to answer through the gateway, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec gateway wget -q -T 2 -O- http://orders/" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec gateway wget -q -T 2 -O- http://orders/"'
+    pattern: '^wait-for ("docker exec gateway wget -q -T 2 -O- http://orders/" --timeout 30|--timeout 30 "docker exec gateway wget -q -T 2 -O- http://orders/")$'
+    explain: 'A fixed sleep is a bet on how fast the backend starts; wait-for polls for a real HTTP answer and fails loudly if it never comes.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Make `reports` unresponsive to the gateway the way the lesson does, dropping traffic in both directions between them.'
+    accept:
+      - netsim partition gateway reports
+    pattern: '^netsim partition gateway reports$'
+    explain: 'netsim partition blocks traffic both ways, so every call from the gateway to reports hangs until it times out -- the degraded dependency the bulkhead contains.'
+
+  - id: e-cmd-wget-orders
+    kind: command
+    question: 'From the gateway, fetch the `orders` service over HTTP with a 2-second timeout, printing the body.'
+    accept:
+      - docker exec gateway wget -q -T 2 -O- http://orders/
+    pattern: '^docker exec gateway wget -q -T 2 -O- http://orders/$'
+    explain: 'The gateway reaches orders by name on the shared network; -q is quiet, -T 2 is the timeout, -O- writes the body to stdout.'
+
+  - id: e-cmd-mkdir-slot
+    kind: command
+    question: 'Acquire a slot in the pool directory `pool` by creating the marker `slot1`, the atomic way the lessons model a permit.'
+    accept:
+      - mkdir pool/slot1
+    pattern: '^mkdir pool/slot1$'
+    explain: 'mkdir is atomic, so exactly one caller can create slot1; the winner holds the slot until it releases it with rmdir.'
+
+  - id: e-cmd-rmdir-slot
+    kind: command
+    question: 'Release the slot `slot1` in the pool directory `pool`.'
+    accept:
+      - rmdir pool/slot1
+    pattern: '^rmdir pool/slot1$'
+    explain: 'rmdir removes the marker subdirectory, returning the permit to the pool so another caller can acquire it.'
+
+  - id: e-cmd-cap-orders
+    kind: command
+    question: 'Capture evidence that the order path was served: event `reach_orders` with field `ok=1`.'
+    accept:
+      - cap reach_orders ok=1
+    pattern: '^cap reach_orders ok=1$'
+    explain: 'cap appends one JSON line per event to /tmp/evidence.jsonl, so the transient outcome is recorded as it happens for the checks to assert over.'
+
+  - id: e-cmd-assert-reports
+    kind: command
+    question: 'Assert from the evidence that the report path was contained: event `reach_reports` where `ok=0`.'
+    accept:
+      - assert-evidence reach_reports --where ok=0
+    pattern: '^assert-evidence reach_reports --where ok=0$'
+    explain: 'assert-evidence reads the captured record rather than racing the live pool, and confirms the report path failed inside its own compartment.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Heal the partition between the gateway and `reports` so the report path can recover.'
+    accept:
+      - netsim heal gateway reports
+    pattern: '^netsim heal gateway reports$'
+    explain: 'netsim heal removes the drop rules, and because the bulkhead only contained the failures, the report path answers again on its own.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- a pool modelled as lock directories, two HTTP backends
+    behind a gateway with a dark dependency -- and captures the transient moment with `cap` so the checks
+    assert an invariant rather than racing the pool.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-starve-shared-pool
+      title: "Starve a shared pool"
+      goal: |
+        Model a shared pool of two slots as two lock directories under
+        `/home/learner/lab/exam-bulkheads/starve/shared`, the way the lesson did. Take both slots with
+        slow work that releases them only after three seconds, then have a fast request try to acquire
+        any slot within a one-second deadline.
+
+        Capture what the fast request saw as the event `fast_pool`: field `ok=0` if it was starved (could
+        not get a slot in time), `ok=1` if it got one. Because both slots are held for the full three
+        seconds and the fast request waits only one, it must be starved -- that is the shared-pool
+        coupling this module removes. The result is transient, so record it with `cap` and let the check
+        assert over the evidence.
+      hints:
+        - "A pool of N slots is a directory holding at most N marker subdirectories; `mkdir slotN` is an atomic acquire and `rmdir slotN` a release."
+        - "Take both slots directly, then background `( sleep 3; rmdir slot )` for each so they free only after the fast request has given up."
+        - "`cap fast_pool ok=0` appends one JSON line to /tmp/evidence.jsonl; `assert-evidence fast_pool --where ok=0` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        rm -rf /home/learner/lab/exam-bulkheads/starve
+        mkdir -p /home/learner/lab/exam-bulkheads/starve
+      checks:
+        - name: "the fast request was starved by the full shared pool"
+          run: assert-evidence fast_pool --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        POOL=/home/learner/lab/exam-bulkheads/starve/shared; N=2
+        rm -rf "$POOL"; mkdir -p "$POOL"
+        mkdir "$POOL/slot1" "$POOL/slot2"
+        ( sleep 3; rmdir "$POOL/slot1" ) &
+        ( sleep 3; rmdir "$POOL/slot2" ) &
+        got=; end=$(( $(date +%s) + 1 ))
+        while [ "$(date +%s)" -lt "$end" ]; do
+          i=1
+          while [ "$i" -le "$N" ]; do
+            if mkdir "$POOL/slot$i" 2>/dev/null; then got="$POOL/slot$i"; break; fi
+            i=$((i+1))
+          done
+          [ -n "$got" ] && break
+          sleep 0.2
+        done
+        if [ -n "$got" ]; then cap fast_pool ok=1; rmdir "$got"; else cap fast_pool ok=0; fi
+        wait
+
+    - id: p-shared-pool-kills-healthy
+      title: "The shared pool takes the healthy path down"
+      goal: |
+        The setup has built a network `cell` with two healthy HTTP services -- `orders` and `reports` --
+        and a `gateway` container that can reach both, with `reports` already partitioned from the gateway
+        so every call to it hangs until it times out. Reproduce the shared-pool coupling with real HTTP.
+
+        Model ONE shared pool of two slots (two lock directories). Take both slots with two report
+        requests that hang on the dark dependency, then have one order request try to get a slot from the
+        SAME pool within a two-second deadline. Because both slots are held by the hung reports, the order
+        request is starved before it ever reaches the instant, healthy `orders` service.
+
+        Capture the order request as `orders_shared` with `ok=1` if it got a slot and `orders` answered,
+        `ok=0` if it was starved. The outcome is transient, so record it with `cap` and let the checks
+        assert over the evidence.
+      hints:
+        - "One pool directory with two `slotN` subdirectories; `mkdir` acquires, `rmdir` releases."
+        - "Take both slots and background a hung `docker exec gateway wget -q -T 6 -O- http://reports/` for each that frees its slot when the call returns."
+        - "The order request polls for a slot within a 2s deadline; if it never gets one, `cap orders_shared ok=0`. End the script with `wait`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f orders reports gateway >/dev/null 2>&1 || true
+        docker network rm cell >/dev/null 2>&1 || true
+        docker network create cell >/dev/null
+        docker run -d --name orders  --network cell -w /www alpine:3.21 \
+          sh -c 'echo "orders ok" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name reports --network cell -w /www alpine:3.21 \
+          sh -c 'echo "reports ok" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name gateway --network cell alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec gateway wget -q -T 2 -O- http://orders/"  --timeout 30
+        wait-for "docker exec gateway wget -q -T 2 -O- http://reports/" --timeout 30
+        netsim partition gateway reports
+      checks:
+        - name: "the order request was starved by the shared pool the reports drained"
+          run: assert-evidence orders_shared --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "orders itself was never down -- it still serves now"
+          run: docker exec gateway wget -q -T 3 -O- http://orders/
+          expect: orders ok
+          within: 15
+      solution: |
+        POOL=/home/learner/lab/exam-bulkheads/shared/pool; N=2
+        rm -rf "$POOL"; mkdir -p "$POOL"
+        for s in 1 2; do
+          mkdir "$POOL/slot$s"
+          ( docker exec gateway wget -q -T 6 -O- http://reports/ >/dev/null 2>&1; rmdir "$POOL/slot$s" ) &
+        done
+        got=; end=$(( $(date +%s) + 2 ))
+        while [ "$(date +%s)" -lt "$end" ]; do
+          i=1
+          while [ "$i" -le "$N" ]; do
+            if mkdir "$POOL/slot$i" 2>/dev/null; then got="$POOL/slot$i"; break; fi
+            i=$((i+1))
+          done
+          [ -n "$got" ] && break
+          sleep 0.2
+        done
+        if [ -n "$got" ]; then
+          docker exec gateway wget -q -T 2 -O- http://orders/ >/dev/null 2>&1 && cap orders_shared ok=1 || cap orders_shared ok=0
+          rmdir "$got"
+        else
+          cap orders_shared ok=0
+        fi
+        wait
+
+    - id: p-bulkhead-contains
+      title: "A bulkhead contains the failure"
+      goal: |
+        The setup has built a network `cell` with two healthy HTTP services -- `orders` and `reports` --
+        and a `gateway` that reaches both, with `reports` already partitioned from the gateway so every
+        call to it hangs. Build the wall and prove it holds.
+
+        Give each path its own pool of two slots: `reportpool` and `orderpool` (two lock directories
+        each). Saturate `reportpool` with two report requests that hang on the dark dependency, and at the
+        same moment send one order request through `orderpool`, which nothing is holding.
+
+        Capture each path's outcome: the order request as `reach_orders` with `ok=1` if `orders` answered
+        and `ok=0` if it did not; each report request as `reach_reports` with `ok=0` on the expected
+        timeout and `ok=1` if it somehow succeeded. Because the pools are separate, the hung reports drain
+        only `reportpool` and the order request draws from the untouched `orderpool`, so `orders` is served
+        while `reports` is contained. Record with `cap` and let the checks assert over the evidence.
+      hints:
+        - "Two pools: `reportpool` and `orderpool`, each a directory of at most two `slotN` subdirectories."
+        - "Saturate reportpool by taking both slots and backgrounding a hung `docker exec gateway wget -q -T 6 -O- http://reports/` per slot that caps its own result and frees its slot."
+        - "The order request acquires from orderpool within a 2s deadline, then `docker exec gateway wget -q -T 2 -O- http://orders/` and caps reach_orders; orderpool is free, so it succeeds. End with `wait`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f orders reports gateway >/dev/null 2>&1 || true
+        docker network rm cell >/dev/null 2>&1 || true
+        docker network create cell >/dev/null
+        docker run -d --name orders  --network cell -w /www alpine:3.21 \
+          sh -c 'echo "orders ok" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name reports --network cell -w /www alpine:3.21 \
+          sh -c 'echo "reports ok" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name gateway --network cell alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec gateway wget -q -T 2 -O- http://orders/"  --timeout 30
+        wait-for "docker exec gateway wget -q -T 2 -O- http://reports/" --timeout 30
+        netsim partition gateway reports
+      checks:
+        - name: "orders was served while reports was dark"
+          run: assert-evidence reach_orders --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the report path failed, contained to its own pool"
+          run: assert-evidence reach_reports --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "orders itself was never down -- it still serves now"
+          run: docker exec gateway wget -q -T 3 -O- http://orders/
+          expect: orders ok
+          within: 15
+      solution: |
+        RP=/home/learner/lab/exam-bulkheads/contained/reportpool
+        OP=/home/learner/lab/exam-bulkheads/contained/orderpool
+        N=2
+        rm -rf "$RP" "$OP"; mkdir -p "$RP" "$OP"
+        for s in 1 2; do
+          mkdir "$RP/slot$s"
+          ( docker exec gateway wget -q -T 6 -O- http://reports/ >/dev/null 2>&1 \
+              && cap reach_reports ok=1 || cap reach_reports ok=0
+            rmdir "$RP/slot$s" ) &
+        done
+        got=; end=$(( $(date +%s) + 2 )); while [ "$(date +%s)" -lt "$end" ]; do i=1; while [ "$i" -le "$N" ]; do if mkdir "$OP/slot$i" 2>/dev/null; then got="$OP/slot$i"; break; fi; i=$((i+1)); done; [ -n "$got" ] && break; sleep 0.2; done
+        if [ -n "$got" ]; then
+          docker exec gateway wget -q -T 2 -O- http://orders/ >/dev/null 2>&1 && cap reach_orders ok=1 || cap reach_orders ok=0
+          rmdir "$got"
+        else
+          cap reach_orders ok=0
+        fi
+        wait

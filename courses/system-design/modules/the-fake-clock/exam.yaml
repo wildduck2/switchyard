@@ -1,0 +1,472 @@
+id: the-fake-clock-exam
+title: "[[the-fake-clock]] exam: The fake clock"
+intro: |
+  This module's lessons move a container's clock without ever touching the host: a per-process
+  libfaketime shim, a persistently skewed node that wins a last-write-wins merge, a frozen container
+  that wakes to find real time jumped, and the wall that stops an ordinary container setting the kernel
+  clock. The practical part rebuilds those labs -- a faked process that leaves the real clock alone, a
+  skew that steers the merge, and a pause that outruns a lease.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-fake-not-set
+    question: 'Why does this course fake a container''s clock with libfaketime instead of setting the clock inside the container?'
+    options:
+      - text: 'A container has no clock of its own -- it reads the host''s single kernel CLOCK_REALTIME, so setting it would move time for the host and every other container at once'
+        correct: true
+      - 'Setting a container''s clock is slower than preloading a library, so libfaketime is a performance optimisation'
+      - 'libfaketime can only move time forward, and setting the clock can also move it backward, which the labs need'
+      - 'Docker forbids reading the clock from inside a container, so an external library is required'
+    explain: 'There is one kernel on the box and one CLOCK_REALTIME in it, shared by the host and every container. "Set the clock in node-b" is really "set the one kernel clock", which moves time everywhere -- wrong for an experiment that needs one node skewed and dangerous for a shared sandbox. libfaketime never writes the clock; it intercepts one process''s time calls and adds an offset on the way back.'
+
+  - id: e-ld-preload
+    question: 'What does LD_PRELOAD do that makes libfaketime work, and how wide is its effect?'
+    options:
+      - text: 'It inserts libfaketime ahead of glibc for one process, so that process''s time calls reach the shim first; a process started without the preload is unaffected'
+        correct: true
+      - 'It replaces glibc system-wide, so every process on the host picks up the faked time until it is unset'
+      - 'It patches the kernel''s clock_gettime syscall, affecting every container that shares the kernel'
+      - 'It schedules the process on a separate CPU with its own timer, giving it an independent clock'
+    explain: 'LD_PRELOAD is a per-process linker setting: the libraries it names are searched before the normal ones, but only for the process launched with that environment. libfaketime defines clock_gettime and gettimeofday, so a preloaded process reaches those first and gets the offset. Nothing in the kernel changes, and any sibling started without the preload reads the true time.'
+
+  - id: e-read-not-written
+    question: 'libfaketime is safe because of two facts about what it touches. What are they?'
+    options:
+      - text: 'The kernel clock is read but never written -- the shim does arithmetic on the way back, it does not call clock_settime -- and the shim lives in one process''s address space, so a process started without the preload reads the true time'
+        correct: true
+      - 'It writes the kernel clock but only inside the container''s namespace, and it resets the clock when the process exits'
+      - 'It runs as root so it can set the clock, but it limits the change to one cgroup'
+      - 'It copies the kernel clock into the container at start and keeps the copy in sync, so the original is never at risk'
+    explain: 'libfaketime calls the real clock_gettime underneath and adds the FAKETIME offset to the result; it never calls clock_settime, so the one kernel value is untouched. And because the shim is loaded into just the preloaded process''s address space, the fake is as narrow as a single exec -- another process in the same container reads the kernel clock straight.'
+
+  - id: e-faketime-wrapper
+    question: 'The faketime wrapper is a convenience. What two things does it set underneath?'
+    options:
+      - text: 'LD_PRELOAD, pointing at libfaketime.so, and FAKETIME, carrying the offset (a signed relative shift, or an absolute time with a leading @)'
+        correct: true
+      - 'The TZ timezone variable and the system locale, which together move the displayed time'
+      - 'A kernel boot parameter and a cgroup limit that together virtualise the clock'
+      - 'CLOCK_MONOTONIC and CLOCK_BOOTTIME offsets via a time namespace'
+    explain: 'faketime sets LD_PRELOAD so the shim is loaded and FAKETIME so the shim knows how far to shift. FAKETIME takes a relative offset like "+2 hours" or "-1 day", or an absolute instant. Because both are environment variables, you can set them with docker run -e to skew every process in a container, which is how a persistently skewed node is built.'
+
+  - id: e-faketime-syntax
+    question: 'You want node-a to think it is two hours ahead rather than pinned to a fixed date. Which FAKETIME value does that?'
+    options:
+      - text: 'A relative offset, ''+2 hours'', so every time call in that process returns the true time plus two hours'
+        correct: true
+      - 'An absolute instant, ''2032-06-01 00:00:00'', which pins the clock rather than offsetting it'
+      - 'The number 7200, interpreted as a Unix timestamp two hours into 1970'
+      - 'TZ=UTC+2, which shifts the displayed timezone by two hours'
+    explain: 'FAKETIME takes a signed relative offset like "+2 hours" or "-1 day" to shift the clock by a fixed amount, or an absolute instant to pin it to a specific time. A relative offset is how you usually express skew -- "this node is two hours fast" rather than "this node thinks it is a specific date". A timezone change only moves the display, not the underlying time.'
+
+  - id: e-sibling-reads-true
+    question: 'node-a runs one command under faketime pinned to 2032, then a second command with no wrapper. What does the second command read?'
+    options:
+      - text: 'The true present time, because the fake lived only in the first process''s address space and that process has exited'
+        correct: true
+      - 'Still 2032, because the container''s clock was changed and stays changed until reset'
+      - 'An error, because the clock was left in an inconsistent state by the first command'
+      - '1970, because unsetting FAKETIME resets the clock to the epoch'
+    explain: 'The fake is per-process and per-exec: the wrapped command loaded the shim, saw 2032, and exited. The next command has no LD_PRELOAD, so it reaches glibc and the kernel clock directly and reads the real now. The clock never moved; one process was lied to and then it was gone.'
+
+  - id: e-image-glibc
+    question: 'The lab builds its node image from debian:bookworm-slim with the faketime package. Why a glibc-based image rather than, say, alpine?'
+    options:
+      - text: 'libfaketime is a C library that intercepts glibc''s time functions, so it has to be preloaded into a glibc process; the real systems faked later (Postgres, etcd) are glibc too'
+        correct: true
+      - 'Alpine does not have a clock, so there is nothing to fake'
+      - 'Debian runs its own kernel, which alpine cannot do, and the fake needs that kernel'
+      - 'The faketime package is only published for alpine''s musl, so debian must compile it from source'
+    explain: 'libfaketime works by sitting in front of glibc''s clock_gettime and gettimeofday, which means the process it preloads into must be linked against glibc. Alpine uses musl, so the shim built for glibc would not slot in. The course builds a small Debian image carrying the shim and its wrapper once and reuses it.'
+
+  - id: e-skew-merge
+    question: 'node-b''s wall clock is a fixed 45 seconds ahead of node-a''s. Under a last-write-wins merge that keeps the larger timestamp, what goes wrong?'
+    options:
+      - text: 'The merge follows node-b''s clock rather than the order of the writes -- node-b''s write is kept because its clock stamps a larger number, even if node-a wrote more recently'
+        correct: true
+      - 'Nothing: a 45-second skew is within normal tolerance and timestamps stay comparable'
+      - 'The merge rejects both writes because their timestamps disagree by more than a second'
+      - 'node-a''s write always wins, because the system corrects for known skew automatically'
+    explain: 'Last-write-wins compares timestamps as if they came from one clock, but they came from two that disagree. node-b''s faster clock stamps a larger number on every write, so the merge keeps node-b''s value regardless of which write actually happened later -- silent data loss with no error anywhere.'
+
+  - id: e-truetime
+    question: 'DDIA calls last-write-wins a recipe for silent data loss. How did Spanner''s TrueTime address the clock-uncertainty problem instead of pretending a timestamp is exact?'
+    options:
+      - text: 'It reports the time as an interval -- "somewhere between these two instants" -- and makes a transaction wait out the uncertainty before committing, rather than trusting a single exact timestamp'
+        correct: true
+      - 'It synchronises every node''s clock to the microsecond with NTP, so timestamps become directly comparable'
+      - 'It abandons wall-clock timestamps and orders every write by a single global counter on one node'
+      - 'It rounds all timestamps to the nearest second, which hides the skew'
+    explain: 'TrueTime turns clock uncertainty into an explicit interval and waits it out before committing, so a transaction is only acknowledged once its timestamp is unambiguously in the past. That is a different design from "trust the number", built on atomic clocks you do not have in the sandbox. The sandbox lesson is to distrust cross-node timestamps, not to fix them.'
+
+  - id: e-skew-is-steady
+    question: 'A +45 seconds FAKETIME makes node-b what, relative to node-a?'
+    options:
+      - text: 'Steadily 45 seconds fast -- a fixed offset that does not drift, applied to every time call the container makes'
+        correct: true
+      - 'Fast by an amount that grows 45 seconds every minute, a drift rather than an offset'
+      - 'Fast only for the first 45 seconds after start, then back in sync'
+      - 'Random, within a 45-second band, different on each read'
+    explain: 'A relative FAKETIME offset is a constant added to the real time on every call, so node-b reads exactly 45 seconds ahead at all times -- an offset, not a drift. That is the clean, reproducible skew the lab wants: two nodes that disagree about the time by a known, fixed amount.'
+
+  - id: e-pause-vs-crash
+    question: 'A container is frozen with docker pause for six seconds, then unpaused. What does it observe about time, and why does it matter for a lease?'
+    options:
+      - text: 'It ran no code during the freeze, yet the clock it reads on resume has jumped about six seconds forward, so a short lease can expire during a pause the node never noticed'
+        correct: true
+      - 'Its clock is frozen along with it, so on resume it sees no time passed and the lease is still valid'
+      - 'The pause is rolled back on resume, so from the container''s view the six seconds never happened'
+      - 'Only a monotonic clock jumps; the wall clock stays frozen with the process'
+    explain: 'docker pause stops the processes while the kernel clock keeps running, so on resume the container reads a time roughly six seconds later than when it froze. It executed nothing in between, so any deadline it was tracking passed without a check firing. A three-second lease would be long gone, and for a moment two nodes could both believe they are leader.'
+
+  - id: e-pause-freezer
+    question: 'What mechanism does docker pause use, and why does that make it a faithful model of a real process pause?'
+    options:
+      - text: 'The kernel''s freezer cgroup, which stops every process in the container without killing it -- exactly what a hypervisor or an overloaded OS does when it deschedules a process'
+        correct: true
+      - 'It sends SIGKILL and then restarts the container, which models a crash and recovery'
+      - 'It disconnects the container from the network, so the process blocks on I/O'
+      - 'It lowers the container''s CPU quota to zero temporarily, which throttles but does not stop it'
+    explain: 'docker pause uses the freezer cgroup to freeze the processes in place -- frozen, not dead. That is precisely the state a garbage-collection pause, a hypervisor migrating a VM, or a starved scheduler produces: the process runs no instruction while real time keeps moving, and it has no idea any time passed when it wakes.'
+
+  - id: e-pause-defeats-monotonic
+    question: 'A node computes its lease deadline with a monotonic clock, the one you are told to use for elapsed time. Why does a pause still blow through the deadline?'
+    options:
+      - text: 'During the freeze the node measured nothing at all -- it ran no code -- so the elapsed-time check it would have made never fired; a monotonic clock does not help a process that is not running'
+        correct: true
+      - 'The monotonic clock is reset to zero on unpause, so the elapsed time reads as negative'
+      - 'docker pause advances the monotonic clock faster than real time to compensate'
+      - 'A monotonic clock measures wall time during a pause, which is where the skew comes from'
+    explain: 'The monotonic clock is the right tool for measuring an interval when the process is running, but a pause freezes the process itself. It measured no elapsed time because it measured nothing, and the deadline check never ran. That is why a lease has to be judged by the grantor''s clock and a resumed zombie''s writes have to be fenced off.'
+
+  - id: e-lease-enforcement
+    question: 'Given that any node may pause for an unbounded interval, how are leases kept safe against a resumed holder?'
+    options:
+      - text: 'The lease is enforced by the grantor''s clock, not the holder''s, and a fencing token rejects the writes of a holder that resumed after its lease expired'
+        correct: true
+      - 'The holder renews the lease from its own monotonic clock, which a pause cannot affect'
+      - 'The lease is made long enough that no pause can outlast it'
+      - 'The holder checks the wall clock one more time just before each write, which closes the gap'
+    explain: 'A frozen holder cannot be trusted to notice its lease expired, so safety has to live outside it: the grantor decides when the lease is over by its own clock, and a monotonically increasing fencing token lets the resource reject a stale holder''s write. Those mechanisms are built later in the course; this module just makes you see the gap.'
+
+  - id: e-host-one-clock
+    question: 'Why does setting the host clock, unlike libfaketime, affect every container on the box?'
+    options:
+      - text: 'There is one kernel keeping one CLOCK_REALTIME that all containers and the host read; setting it writes that single value, while libfaketime only adjusts one process''s view on the way out'
+        correct: true
+      - 'Docker replicates the host clock into every container, so a change propagates to all of them'
+      - 'Containers poll the host clock once a second, so they pick up a change on the next poll'
+      - 'Setting the clock restarts the Docker daemon, which resets every container''s clock with it'
+    explain: 'A container does not have its own kernel clock; it reads the host kernel''s single CLOCK_REALTIME, as does the host and Docker itself. clock_settime writes that one value, so the change is visible everywhere the next time anything reads the time -- not propagation or polling, one shared number. libfaketime never writes it.'
+
+  - id: e-what-breaks
+    question: 'A sudden host-clock jump throws no obvious error. Which list is the kind of machinery it quietly breaks all at once?'
+    options:
+      - text: 'TLS certificate validity, build and cache freshness by mtime, cron and timers, log ordering, and on this sandbox the Docker VM itself'
+        correct: true
+      - 'Only the display of the date in a terminal; nothing functional depends on the wall clock'
+      - 'Only processes that were started after the jump; running ones keep their old time'
+      - 'Only the container whose clock was set, since the change is scoped to it'
+    explain: 'A clock jump makes time-dependent machinery wrong together: TLS handshakes fail as expired or not-yet-valid, mtime comparisons poison build caches, cron skips or stampedes, logs fold over themselves, and the shared Docker VM has been crashed by exactly this before. None of that is the one-node skew experiment you wanted -- it is all damage and none of the experiment.'
+
+  - id: e-cap-sys-time
+    question: 'You run docker run --rm debian:bookworm-slim date -s ''2030-01-01'' in an ordinary container. What happens?'
+    options:
+      - text: 'The kernel refuses with a permission error because the container lacks CAP_SYS_TIME; the host clock is unchanged'
+        correct: true
+      - 'The container''s clock jumps to 2030 but the host''s stays correct, because the container has its own clock'
+      - 'Both the container and the host jump to 2030, corrupting time across the box'
+      - 'The command is silently ignored and returns success without doing anything'
+    explain: 'Setting the system clock requires CAP_SYS_TIME, and a container started the normal way does not hold it, so clock_settime returns EPERM and date prints "cannot set date: Operation not permitted". Nothing changes -- which is exactly why the check is safe to run. A container can read the kernel clock but not write it.'
+
+  - id: e-who-holds-cap
+    question: 'Some paths in the sandbox can write the clock. What are they, and what does the course do about it?'
+    options:
+      - text: '--privileged or --cap-add SYS_TIME on a container, and the full-capability execution path -- and the course deliberately never points any of them at the clock, because the blast radius is the whole shared box'
+        correct: true
+      - 'Only the Docker daemon can, and the course uses it to set per-container clocks safely'
+      - 'Any container can, once it installs the faketime package, which grants the capability'
+      - 'No path can; CAP_SYS_TIME does not exist on this kernel, which is why faking is needed'
+    explain: 'The capability exists and a few trusted paths carry it -- --privileged, --cap-add SYS_TIME, and the unbounded full-capability path -- but the course''s rule is that none of them ever runs date -s, because moving the one kernel clock hits the whole box and the shared VM. The power is kept away from the clock on purpose.'
+
+  - id: e-cap-add-netadmin
+    question: 'When a later lesson reaches for --cap-add, what is it for, and why is that scoped where moving the clock is not?'
+    options:
+      - text: 'A network capability like NET_ADMIN so tc can shape one container''s own link -- scoped to that container''s traffic -- never SYS_TIME, because a clock write would reach the whole shared box'
+        correct: true
+      - 'SYS_TIME, so the lesson can set that container''s clock without affecting others'
+      - 'SYS_ADMIN, which is needed to read the clock at all from inside a container'
+      - 'It is never used; the course forbids --cap-add entirely'
+    explain: 'A capability like NET_ADMIN lets tc shape the one container''s network, and that effect stays inside that container''s own traffic. A clock write has no such scope -- CLOCK_REALTIME is shared -- so the course adds capabilities for network shaping but never for time.'
+
+  - id: e-time-namespace
+    question: 'Linux has a time namespace that gives a container its own clock offsets. Why does this course still use libfaketime for clock skew?'
+    options:
+      - text: 'A time namespace offsets CLOCK_MONOTONIC and CLOCK_BOOTTIME but deliberately does not virtualise CLOCK_REALTIME, so it cannot fake wall-clock skew -- the thing that breaks timestamp ordering'
+        correct: true
+      - 'Time namespaces are not available in Docker, so there is no way to use them'
+      - 'libfaketime is faster than a time namespace, so it is preferred for performance'
+      - 'A time namespace affects the host clock too, so it is just as dangerous as date -s'
+    explain: 'The time namespace was added for checkpoint/restore of the monotonic and boot clocks, and by design it leaves CLOCK_REALTIME alone -- the wall clock stays shared. Last-write-wins, lease expiry by wall time and cross-node timestamp ordering all turn on CLOCK_REALTIME, so the one clock a time namespace will not fake is precisely the one these labs need to skew.'
+
+  - id: e-set-not-perprocess
+    question: 'Faking is per-process. Why can setting the clock never be made per-process in the same way?'
+    options:
+      - text: 'A fake is arithmetic in one process''s address space, but clock_settime writes the single kernel value, and that write is felt everywhere the next time anything asks what time it is'
+        correct: true
+      - 'Setting the clock is per-process by default; the course just chooses not to use it'
+      - 'clock_settime takes a process id argument that the sandbox refuses to supply'
+      - 'The kernel keeps a separate clock per process but only lets libfaketime reach it'
+    explain: 'libfaketime adds an offset on the way back from the real call, so its effect is confined to the one process that loaded it. clock_settime has no such confinement: it writes the one shared CLOCK_REALTIME, so there is no per-process version of it to use. That asymmetry is the whole reason skew is faked in user space.'
+
+  - id: e-why-capture
+    question: 'Why do the tasks capture the skew result and the pause jump with cap and then assert with assert-evidence, instead of having the checks read the clocks live?'
+    options:
+      - text: 'Each outcome is tied to a transient moment -- a reading at an instant, a jump across a freeze -- so re-running it in a check could land differently; capturing makes a stable record to assert an invariant against'
+        correct: true
+      - 'assert-evidence is the only command allowed to read a container''s clock'
+      - 'cap restores the clock to the true time, which the check needs before it runs'
+      - 'Reading the clock twice would itself change the clock, so it must be captured once'
+    explain: 'The merge winner depends on the two timestamps at the instant you read them, and the pause jump exists only across the freeze; a check that tried to reproduce either would be racing timing it cannot control and would grade nondeterministically. The evidence contract captures the transient finding while it is true, then asserts a stable invariant over the record.'
+
+  - id: e-tls-expiry
+    question: 'Why do TLS handshakes across the box start failing the instant the wall clock jumps forward past a certificate''s expiry?'
+    options:
+      - text: 'Every certificate carries a "not before" and "not after", and a clock past the "not after" makes every handshake read the cert as expired, taking package mirrors, registries and any HTTPS call down together'
+        correct: true
+      - 'TLS re-fetches certificates on every handshake, and the jump makes the fetch time out'
+      - 'The clock jump rotates the private keys, which invalidates the certificates'
+      - 'TLS uses the monotonic clock, which a wall-clock jump corrupts'
+    explain: 'Certificate validity is a wall-clock window: not-before to not-after. Move the clock past not-after and every TLS peer on the box judges the cert expired; move it before not-before and they judge it not-yet-valid. Either way HTTPS to mirrors and registries fails all at once, which is one of the concrete reasons the host clock stays untouched.'
+
+  - id: e-second-container-unmoved
+    question: 'While node-a''s wrapped date reads 2032, a second container from the same image runs date with no FAKETIME. What does it read, and what does that prove?'
+    options:
+      - text: 'The true present time -- proving libfaketime reached no global clock; there is one kernel clock, untouched, and a shim that adjusted only one process''s view of it'
+        correct: true
+      - 'Also 2032, proving the image carries a baked-in clock offset'
+      - 'An error, proving the two containers cannot run from one image at once'
+      - 'A time halfway between the two, proving the fake leaks partially between containers'
+    explain: 'The second container, started without the preload, reads the real now at the same moment node-a''s wrapped process reads 2032. That is the isolation a real cluster of separate machines gives for free, reconstructed on one box with a preloaded library: no shared clock was moved, because none was written.'
+
+  - id: e-cmd-run-node
+    kind: command
+    question: 'Start a long-lived node `node-a` from the `faketime-node` image in the background, running `sleep infinity`.'
+    accept:
+      - docker run -d --name node-a faketime-node sleep infinity
+    pattern: '^docker run -d --name node-a faketime-node sleep infinity$'
+    explain: 'The container is detached with -d and kept alive by sleep infinity so you can exec faked and unfaked commands into it; the image carries libfaketime and the faketime wrapper.'
+
+  - id: e-cmd-fake-absolute
+    kind: command
+    question: 'From `node-a`, run `date` under `faketime` with the clock pinned to the absolute instant `2032-06-01 00:00:00`.'
+    accept:
+      - 'docker exec node-a faketime ''2032-06-01 00:00:00'' date'
+      - 'docker exec node-a faketime "2032-06-01 00:00:00" date'
+    pattern: '^docker exec node-a faketime (''2032-06-01 00:00:00''|"2032-06-01 00:00:00") date$'
+    explain: 'The wrapper sets LD_PRELOAD and FAKETIME for this one process, so its date reads the pinned 2032 instant; the very next unwrapped command is back in the present.'
+
+  - id: e-cmd-fake-relative
+    kind: command
+    question: 'From `node-a`, run `date` under `faketime` with a relative offset that makes the clock two hours fast.'
+    accept:
+      - 'docker exec node-a faketime ''+2 hours'' date'
+      - 'docker exec node-a faketime "+2 hours" date'
+    pattern: '^docker exec node-a faketime (''\+2 hours''|"\+2 hours") date$'
+    explain: 'A relative offset expresses skew the way you usually want it -- "this node is two hours fast" -- rather than pinning an absolute date; FAKETIME adds the offset to the true time on every call in that process.'
+
+  - id: e-cmd-read-year
+    kind: command
+    question: 'From `node-a`, print just the year its real clock shows (no faketime wrapper).'
+    accept:
+      - docker exec node-a date +%Y
+    pattern: '^docker exec node-a date \+%Y$'
+    explain: 'With nothing preloaded the exec reads the kernel clock straight, so the year it prints is the true present -- the proof that faking one process left the container''s own clock alone.'
+
+  - id: e-cmd-host-refuse
+    kind: command
+    question: 'Show the kernel walls off the clock: run a throwaway `debian:bookworm-slim` container, removed afterwards, that tries to set the date to the first of January 2030.'
+    accept:
+      - 'docker run --rm debian:bookworm-slim date -s ''2030-01-01 00:00:00'''
+      - 'docker run --rm debian:bookworm-slim date -s "2030-01-01 00:00:00"'
+      - 'docker run --rm debian:bookworm-slim date -s ''2030-01-01'''
+    pattern: '^docker run --rm \S+ date -s .+$'
+    explain: 'The container lacks CAP_SYS_TIME, so clock_settime returns EPERM and date prints "cannot set date: Operation not permitted"; nothing on the host changes, which is why the attempt is safe to run.'
+
+  - id: e-cmd-pause
+    kind: command
+    question: 'Freeze `node-a` so every process in it stops without being killed, the way the lesson triggers a pause.'
+    accept:
+      - docker pause node-a
+    pattern: '^docker pause node-a$'
+    explain: 'docker pause uses the freezer cgroup to stop the container''s processes: frozen, not dead, while the kernel clock keeps moving -- exactly the state that expires a lease behind a leader''s back.'
+
+  - id: e-cmd-unpause
+    kind: command
+    question: 'Thaw the frozen `node-a` so its processes resume where they stopped.'
+    accept:
+      - docker unpause node-a
+    pattern: '^docker unpause node-a$'
+    explain: 'On resume the container reads the clock again and discovers time jumped forward, having run no code in between -- the gap that a monotonic clock cannot save it from, because it measured nothing.'
+
+  - id: e-cmd-skew-node
+    kind: command
+    question: 'Start a second node `node-b` from `faketime-node`, running `sleep infinity`, with a whole-container 45-second-fast skew: set `LD_PRELOAD` to the libfaketime shim at /usr/lib/$(uname -m)-linux-gnu/faketime/libfaketime.so.1 and `FAKETIME` to ''+45s'' in its environment.'
+    accept:
+      - 'docker run -d --name node-b -e LD_PRELOAD=/usr/lib/$(uname -m)-linux-gnu/faketime/libfaketime.so.1 -e FAKETIME=''+45s'' faketime-node sleep infinity'
+    pattern: '^docker run -d --name node-b -e LD_PRELOAD=/usr/lib/\$\(uname -m\)-linux-gnu/faketime/libfaketime\.so\.1 -e FAKETIME=(''\+45s''|"\+45s") faketime-node sleep infinity$'
+    explain: 'Setting LD_PRELOAD and FAKETIME on the container with -e makes every process in it, including every exec, read a clock 45 seconds fast -- a persistent skew rather than a one-command fake.'
+
+  - id: e-cmd-read-unix
+    kind: command
+    question: 'From the skewed `node-b`, print its current Unix time in seconds.'
+    accept:
+      - docker exec node-b date +%s
+    pattern: '^docker exec node-b date \+%s$'
+    explain: 'Because FAKETIME is set on the whole container, this exec already reads the skewed clock, so node-b''s seconds come out about 45 ahead of node-a''s -- the larger timestamp a last-write-wins merge would keep.'
+
+  - id: e-cmd-cap-year
+    kind: command
+    question: 'Record the faked year 2032 to the evidence file as event `clock_faked` with field `year` set to 2032.'
+    accept:
+      - cap clock_faked year=2032
+    pattern: '^cap clock_faked year=2032$'
+    explain: 'cap appends one JSON line to /tmp/evidence.jsonl; assert-evidence clock_faked --where year=2032 reads it back, so the transient faked reading is asserted against a stable record.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- the per-process fake, the persistent skew, the frozen
+    pause -- all from the `faketime-node` image, and captures the transient reading with `cap` so the
+    checks assert an invariant rather than racing the clock.
+  setup: |
+    printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends faketime && rm -rf /var/lib/apt/lists/*\n' | docker build -t faketime-node - >/dev/null
+  tasks:
+    - id: p-fake-one-process
+      title: "Fake one process, leave the rest"
+      goal: |
+        The setup has built the `faketime-node` image (libfaketime plus the `faketime` wrapper) and
+        started a container `node-a` from it. Shift the clock one process in `node-a` sees to the year
+        2032 and prove the fake is local.
+
+        1. Run a command in `node-a`, under `faketime`, pinned to `2032-06-01 00:00:00`, read the year it
+           reports (`date +%Y`), and capture it as event `clock_faked` with field `year` set to what that
+           process saw.
+        2. Run `date +%Y` in `node-a` with no wrapper to read its real year, and capture `clock_real`
+           with `matches=1` if that year equals the host''s year (`date +%Y` on the sandbox), `matches=0`
+           otherwise.
+
+        The year a preloaded process sees is transient, so capture it with `cap` rather than leaving the
+        check to re-run the faked command.
+      hints:
+        - "`faketime '2032-06-01 00:00:00' date +%Y` prints 2032 for that one process; capture it with `Y=$(docker exec node-a faketime '2032-06-01 00:00:00' date +%Y)` then `cap clock_faked year=$Y`."
+        - "The unfaked exec reads the kernel clock: `R=$(docker exec node-a date +%Y)`; compare it to the host with `[ \"$R\" = \"$(date +%Y)\" ]`."
+        - "`cap <event> k=v` appends one JSON line to /tmp/evidence.jsonl; `assert-evidence <event> --where k=v` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f node-a >/dev/null 2>&1 || true
+        printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends faketime && rm -rf /var/lib/apt/lists/*\n' | docker build -t faketime-node - >/dev/null
+        docker run -d --name node-a faketime-node sleep infinity >/dev/null
+        wait-for "docker exec node-a true" --timeout 30
+      checks:
+        - name: "a preloaded process reported the faked year 2032"
+          run: assert-evidence clock_faked --where year=2032 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the container's unfaked clock still matches the host"
+          run: assert-evidence clock_real --where matches=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "node-a's real clock really does still agree with the host"
+          run: test "$(docker exec node-a date +%Y)" = "$(date +%Y)" && echo CONFIRMED
+          expect: CONFIRMED
+          within: 15
+      solution: |
+        Y=$(docker exec node-a faketime '2032-06-01 00:00:00' date +%Y)
+        cap clock_faked year=$Y
+        R=$(docker exec node-a date +%Y)
+        if [ "$R" = "$(date +%Y)" ]; then cap clock_real matches=1; else cap clock_real matches=0; fi
+
+    - id: p-skew-merge
+      title: "A faster clock wins the merge"
+      goal: |
+        The setup has started two containers from `faketime-node`: `node-a` on the true clock, and
+        `node-b` built with a persistent `+45 seconds` skew in its environment, so every process in it
+        reads a clock 45 seconds fast.
+
+        Show that a last-write-wins merge, which keeps the write with the larger wall-clock timestamp,
+        follows node-b''s clock.
+
+        1. Read each node''s current Unix time (`date +%s`). node-b''s will be about 45 seconds ahead.
+           Capture the pair as event `stamps` with fields `a` and `b`.
+        2. Decide which node''s timestamp is larger -- that is the write a latest-timestamp merge keeps --
+           and capture event `merge_winner` with field `node` set to that node''s name.
+
+        The reading is an instant, so capture the result rather than letting the check re-read the clocks.
+      hints:
+        - "`docker exec node-b date +%s` already reads the skewed clock, because FAKETIME is set on the whole container."
+        - "Compare the two integers in the shell: `[ \"$B_TS\" -gt \"$A_TS\" ]` is true when node-b's stamp is larger."
+        - "`cap merge_winner node=node-b` records the finding; `assert-evidence merge_winner --where node=node-b` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f node-a node-b >/dev/null 2>&1 || true
+        printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends faketime && rm -rf /var/lib/apt/lists/*\n' | docker build -t faketime-node - >/dev/null
+        docker run -d --name node-a faketime-node sleep infinity >/dev/null
+        docker run -d --name node-b -e LD_PRELOAD=/usr/lib/$(uname -m)-linux-gnu/faketime/libfaketime.so.1 -e FAKETIME='+45s' faketime-node sleep infinity >/dev/null
+        wait-for "docker exec node-a true" --timeout 30
+        wait-for "docker exec node-b true" --timeout 30
+      checks:
+        - name: "the two clock readings were captured"
+          run: assert-evidence stamps >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a latest-timestamp merge keeps node-b's write"
+          run: assert-evidence merge_winner --where node=node-b >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "node-b's clock is really about 45 seconds ahead of node-a's"
+          run: D=$(( $(docker exec node-b date +%s) - $(docker exec node-a date +%s) )); [ "$D" -ge 40 ] && [ "$D" -le 60 ] && echo CONFIRMED
+          expect: CONFIRMED
+          within: 15
+      solution: |
+        A_TS=$(docker exec node-a date +%s)
+        B_TS=$(docker exec node-b date +%s)
+        cap stamps a=$A_TS b=$B_TS
+        if [ "$B_TS" -gt "$A_TS" ]; then cap merge_winner node=node-b; else cap merge_winner node=node-a; fi
+
+    - id: p-pause-jumps-clock
+      title: "A pause the node never saw"
+      goal: |
+        The setup has started a container `node-a`. Freeze it and show that real time passed while it ran
+        no code -- the gap that expires a lease behind a leader''s back.
+
+        1. Read node-a''s Unix time and remember it.
+        2. Freeze node-a with `docker pause`, let six real seconds pass, then thaw it with `docker unpause`.
+        3. Read node-a''s Unix time again. The difference is how much time jumped while node-a executed
+           nothing.
+        4. Capture event `pause_jump` with field `overran=1` if the jump is at least five seconds (a
+           three-second lease would have expired), or `overran=0` if it is not.
+
+        The jump exists only across the freeze, so capture it; do not have the check reproduce the pause.
+      hints:
+        - "`docker pause node-a` freezes every process in the container; `docker unpause node-a` resumes them."
+        - "Read the timestamps inside the container with `docker exec node-a date +%s` to show node-a's own view jumping."
+        - "Compute the delta and branch: `[ \"$((T1 - T0))\" -ge 5 ] && cap pause_jump overran=1 || cap pause_jump overran=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f node-a >/dev/null 2>&1 || true
+        printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends faketime && rm -rf /var/lib/apt/lists/*\n' | docker build -t faketime-node - >/dev/null
+        docker run -d --name node-a faketime-node sleep infinity >/dev/null
+        wait-for "docker exec node-a true" --timeout 30
+      checks:
+        - name: "node-a observed at least five seconds pass while it was frozen"
+          run: assert-evidence pause_jump --where overran=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "node-a is running again at the end"
+          run: docker exec node-a echo ok
+          expect: ok
+          within: 15
+      solution: |
+        T0=$(docker exec node-a date +%s)
+        docker pause node-a
+        sleep 6
+        docker unpause node-a
+        T1=$(docker exec node-a date +%s)
+        if [ "$((T1 - T0))" -ge 5 ]; then cap pause_jump overran=1; else cap pause_jump overran=0; fi

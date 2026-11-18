@@ -1,0 +1,378 @@
+id: values-and-types-exam
+title: "[[values-and-types]] exam: Values and types"
+intro: |
+  The theory part draws 15 questions from a pool of 25, most of them asking what a short program prints or what the compiler says about it. The practical part asks you to fix a weather report, line up a bakery's price board and work out a library's answers.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-type-of-quoted
+    question: "What is the type of the value `\"3.5\"`, with the double quotes?"
+    options:
+      - text: "`&str`, text"
+        correct: true
+      - "`f64`, a decimal number"
+      - "`char`, a character"
+      - "`i32`, a whole number"
+    explain: "Double quotes make text, whatever is inside. `3.5` without quotes would be an `f64`."
+
+  - id: e-default-int
+    question: "A program prints `42`, and nothing in it says which integer type that is. Which type does Rust pick?"
+    options:
+      - text: "`i32`"
+        correct: true
+      - "`u8`, the smallest that fits"
+      - "`i64`"
+      - "`usize`"
+    explain: "With nothing to decide otherwise, a whole number is an `i32`, and a decimal is an `f64`."
+
+  - id: e-pick-signed
+    question: "Which of these types can hold the number -200?"
+    options:
+      - text: "`i16`"
+        correct: true
+      - "`i8`"
+      - "`u8`"
+      - "`u16`"
+    explain: "A negative number needs a signed type, and `i8` stops at -128. `i16` goes down to -32768."
+
+  - id: e-out-of-range
+    question: "What does the compiler say about `println!(\"{}\", 256_u8);`?"
+    options:
+      - text: "error: literal out of range for `u8`"
+        correct: true
+      - "Nothing; it prints 256"
+      - "Nothing; it prints 0"
+      - "error[E0600]: cannot apply unary operator"
+    explain: "A `u8` holds 0 to 255. The `overflowing_literals` lint is set to deny, so this is an error."
+
+  - id: e-negative-unsigned
+    question: "What does the compiler say about `println!(\"{}\", -1_u16);`?"
+    options:
+      - text: "error[E0600]: cannot apply unary operator `-` to type `u16`"
+        correct: true
+      - "error: literal out of range for `u16`"
+      - "Nothing; it prints 65535"
+      - "Nothing; it prints -1"
+    explain: "Unsigned values cannot be negated. Use a signed type, such as `i16`."
+
+  - id: e-underscores
+    question: "What does `println!(\"{}\", 2_500_000);` print?"
+    options:
+      - text: "`2500000`"
+        correct: true
+      - "`2_500_000`"
+      - "`2,500,000`"
+      - "It does not build"
+    explain: "Underscores between digits are only for reading the code."
+
+  - id: e-min-i16
+    question: "What does `println!(\"{}\", i16::MIN);` print?"
+    options:
+      - text: "`-32768`"
+        correct: true
+      - "`-32767`"
+      - "`0`"
+      - "`-65535`"
+    explain: "An `i16` has 65536 numbers, from -32768 to 32767: one more below zero than above it."
+
+  - id: e-float-display
+    question: "What does `println!(\"{} {:?}\", 5.0, 5.0);` print?"
+    options:
+      - text: "`5 5.0`"
+        correct: true
+      - "`5.0 5.0`"
+      - "`5 5`"
+      - "`5.0 5`"
+    explain: "`{}` leaves off a `.0`; the debug view `{:?}` keeps it, so you can see the value is a float."
+
+  - id: e-float-sum
+    question: "What does `println!(\"{}\", 0.1 + 0.2 == 0.3);` print?"
+    options:
+      - text: "`false`"
+        correct: true
+      - "`true`"
+      - "`0.3`"
+      - "It does not build"
+    explain: "0.1 and 0.2 are both stored a tiny bit off, and their sum is 0.30000000000000004, not the stored 0.3."
+
+  - id: e-money
+    question: "A shop's program adds up prices. What is the safe way to store each price?"
+    options:
+      - text: "As a whole number of cents, in an integer type"
+        correct: true
+      - "As an `f64` in dollars, such as 2.40"
+      - "As an `f32` in dollars, such as 2.40"
+      - "As text, such as \"2.40\""
+    explain: "Integers are exact and floats are not, so count money in cents and add the point only when printing."
+
+  - id: e-f32-digits
+    question: "What does `println!(\"{}\", 3.14159265358979_f32);` print?"
+    options:
+      - text: "`3.1415927`"
+        correct: true
+      - "`3.14159265358979`"
+      - "`3.14`"
+      - "It does not build"
+    explain: "An `f32` keeps only about 7 correct digits. Without the suffix, as an `f64`, every digit would print."
+
+  - id: e-mix
+    question: "What does the compiler say about `println!(\"{}\", 1 + 0.5);`?"
+    options:
+      - text: "error[E0277]: cannot add a float to an integer"
+        correct: true
+      - "Nothing; it prints 1.5"
+      - "Nothing; it prints 1"
+      - "error: float literals must have an integer part"
+    explain: "`1` is an integer and `0.5` a float, and Rust does not turn one into the other by itself. Write `1.0 + 0.5`."
+
+  - id: e-char-vs-string
+    question: "What does `println!(\"{:?} {:?}\", 'a', \"a\");` print?"
+    options:
+      - text: "`'a' \"a\"`"
+        correct: true
+      - "`a a`"
+      - "`\"a\" \"a\"`"
+      - "`'a' 'a'`"
+    explain: "The debug view shows the quotes each value was written with: single for a `char`, double for text."
+
+  - id: e-escapes
+    question: "What does `println!(\"\\\"Hi\\\"\\nBye\");` print?"
+    options:
+      - text: "`\"Hi\"` on one line, then `Bye` on the next"
+        correct: true
+      - "`\\\"Hi\\\"\\nBye` on one line"
+      - "`\"Hi\" Bye` on one line"
+      - "It does not build"
+    explain: "`\\\"` is a double quote inside text, and `\\n` starts a new line."
+
+  - id: e-backslash
+    question: "What does `println!(\"C:\\\\Books\");` print?"
+    options:
+      - text: "`C:\\Books`"
+        correct: true
+      - "`C:\\\\Books`"
+      - "`C:Books`"
+      - "It does not build"
+    explain: "`\\\\` stands for one backslash."
+
+  - id: e-two-chars
+    question: "What does the compiler say about `println!(\"{}\", 'ok');`?"
+    options:
+      - text: "error: character literal may only contain one codepoint"
+        correct: true
+      - "Nothing; it prints ok"
+      - "Nothing; it prints o"
+      - "error[E0425]: cannot find value `ok`"
+    explain: "A `char` holds exactly one character. The help suggests double quotes, `\"ok\"`, for text."
+
+  - id: e-compare-text
+    question: "What does `println!(\"{}\", \"Dune\" == \"dune\");` print?"
+    options:
+      - text: "`false`"
+        correct: true
+      - "`true`"
+      - "It does not build"
+      - "`Dune`"
+    explain: "Text is compared character by character, and `'D'` is not `'d'`."
+
+  - id: e-compare-chars
+    question: "What does `println!(\"{}\", 'B' < 'a');` print?"
+    options:
+      - text: "`true`"
+        correct: true
+      - "`false`"
+      - "It does not build"
+      - "`B`"
+    explain: "Characters are ordered by their Unicode numbers, which put the capitals A to Z before the small letters a to z."
+
+  - id: e-method
+    question: "What does `println!(\"{}\", \"report.txt\".ends_with(\".txt\"));` print?"
+    options:
+      - text: "`true`"
+        correct: true
+      - "`false`"
+      - "`.txt`"
+      - "It does not build"
+    explain: "`ends_with` asks whether the text ends with the text in its brackets, and answers with a `bool`."
+
+  - id: e-single-equals
+    question: "Why does `println!(\"{}\", 7 = 7);` not build?"
+    options:
+      - text: "A single `=` is not a comparison; the question \"are they equal?\" is `==`"
+        correct: true
+      - "Two numbers cannot be compared"
+      - "`println!` cannot print a `bool`"
+      - "The numbers need a type suffix"
+    explain: "The compiler says error[E0070]: invalid left-hand side of assignment."
+
+  - id: e-width
+    question: "What does `println!(\"[{:>6}]\", \"tea\");` print?"
+    options:
+      - text: "`[   tea]`"
+        correct: true
+      - "`[tea   ]`"
+      - "`[ tea  ]`"
+      - "`[tea]`"
+    explain: "A width of 6 pads the three letters with three spaces, and `>` puts the padding on the left."
+
+  - id: e-precision
+    question: "What does `println!(\"{:.1}\", 2.46);` print?"
+    options:
+      - text: "`2.5`"
+        correct: true
+      - "`2.4`"
+      - "`2.46`"
+      - "`2.0`"
+    explain: "`.1` rounds to one digit after the point, and 2.46 is closer to 2.5 than to 2.4."
+
+  - id: e-zero-pad
+    question: "What does `println!(\"{:04}\", 42);` print?"
+    options:
+      - text: "`0042`"
+        correct: true
+      - "`42.00`"
+      - "`  42`"
+      - "`4200`"
+    explain: "A `0` before the width pads a number with zeros on the left."
+
+  - id: e-cmd-explain
+    question: "Print the long explanation of error E0600 in the terminal."
+    accept: [rustc --explain E0600]
+    pattern: '^rustc --explain E0600$'
+    explain: "`rustc --explain` prints the same text as the error's page in the online error index."
+
+  - id: e-cmd-max
+    question: "Write the value that is the largest number an `i64` can hold, using the type's name rather than its digits."
+    accept: [i64::MAX]
+    pattern: '^i64::MAX$'
+    explain: "`i64::MAX` is 9223372036854775807. Every integer type has a `MIN` and a `MAX`."
+
+practical:
+  intro: |
+    Each task's project is in `~/lab/values-and-types/exam`, and **Open in the editor** opens it. Run `cargo run` in the project's folder to see what the compiler says and what the program prints.
+  tasks:
+    - id: p-weather-report
+      title: Fix the weather report
+      goal: |
+        `~/lab/values-and-types/exam/weather_report` does not build. Fix every value in it, so that it prints `Weather for Harbour Town`, `Temperature: 18.5 C`, `Visibility: 12000 m`, `Lowest tonight: -4 C` and `Rain expected: true`, with no warnings. Keep a type suffix on the visibility and on the lowest temperature, choosing types that fit, and make "rain expected" a `bool`.
+      hints:
+        - "Fix the errors from the top, and run `cargo run` again after each: new ones can appear once the first are gone."
+        - "Text goes in double quotes, and a decimal point is a dot."
+        - "12000 does not fit in a `u8`, and -4 needs a signed type."
+      folder: /home/learner/lab/values-and-types/exam/weather_report
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the report
+          run: sy-run /home/learner/lab/values-and-types/exam/weather_report
+          expect: |-
+            Weather for Harbour Town
+            Temperature: 18.5 C
+            Visibility: 12000 m
+            Lowest tonight: -4 C
+            Rain expected: true
+        - name: It builds, two numbers keep a suffix, and rain expected is the bool true
+          run: |
+            sy-build /home/learner/lab/values-and-types/exam/weather_report
+            grep -c -E '[0-9]_?[iu](8|16|32|64|128|size)\)' /home/learner/lab/values-and-types/exam/weather_report/src/main.rs
+            grep -c -E ',[[:space:]]*true[[:space:]]*\)' /home/learner/lab/values-and-types/exam/weather_report/src/main.rs
+          expect: |-
+            ok
+            2
+            1
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/values-and-types/exam/weather_report
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/values-and-types/exam/weather_report
+        cat > src/main.rs <<'RS'
+        fn main() {
+            println!("Weather for {}", "Harbour Town");
+            println!("Temperature: {} C", 18.5);
+            println!("Visibility: {} m", 12_000_u16);
+            println!("Lowest tonight: {} C", -4_i8);
+            println!("Rain expected: {}", true);
+        }
+        RS
+        cargo run
+
+    - id: p-price-board
+      title: Line up the price board
+      goal: |
+        `~/lab/values-and-types/exam/price_board` prints a bakery's price board with no layout at all. Change its placeholders, not its values, so that each line is: the code as three digits with leading zeros, then three spaces, then the item left-aligned in 12 characters, then the price right-aligned in 8 characters with two decimal places. The header is `Code` left-aligned in 6 characters, `Item` left-aligned in 12 and `Price` right-aligned in 8. The program then prints:
+
+            Code  Item           Price
+            007   Bread           2.40
+            042   Croissant       1.15
+            120   Cake slice      3.50
+      hints:
+        - "Leading zeros come from a `0` before the width: `{:03}`."
+        - "The three spaces after the code can be typed into the format string: `\"{:03}   {:<12}{:>8.2}\"`."
+      folder: /home/learner/lab/values-and-types/exam/price_board
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The board lines up
+          run: sy-run /home/learner/lab/values-and-types/exam/price_board
+          expect: |-
+            Code  Item           Price
+            007   Bread           2.40
+            042   Croissant       1.15
+            120   Cake slice      3.50
+        - name: The codes and prices are still numbers, formatted by their placeholders
+          run: |
+            grep -c -F ':03}' /home/learner/lab/values-and-types/exam/price_board/src/main.rs
+            grep -c -F '.2}' /home/learner/lab/values-and-types/exam/price_board/src/main.rs
+          expect: |-
+            3
+            3
+      solution: |
+        cd /home/learner/lab/values-and-types/exam/price_board
+        cat > src/main.rs <<'RS'
+        fn main() {
+            println!("{:<6}{:<12}{:>8}", "Code", "Item", "Price");
+            println!("{:03}   {:<12}{:>8.2}", 7, "Bread", 2.4);
+            println!("{:03}   {:<12}{:>8.2}", 42, "Croissant", 1.15);
+            println!("{:03}   {:<12}{:>8.2}", 120, "Cake slice", 3.5);
+        }
+        RS
+        cargo run
+
+    - id: p-library-answers
+      title: Work out the library's answers
+      goal: |
+        `~/lab/values-and-types/exam/library_answers` asks five questions with answers typed in by hand, and four of them are wrong. Replace every typed `true` and `false` with a comparison or a method that works the answer out, so that no `true` or `false` is left in `src/main.rs` and the program prints `true`, `true`, `true`, `false` and `true`.
+      hints:
+        - "A capital letter: `is_uppercase()`. Text inside text: `contains(...)`. The end of text: `ends_with(...)`."
+        - "Two pieces of text are compared with `==`, character by character."
+      folder: /home/learner/lab/values-and-types/exam/library_answers
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the five right answers
+          run: sy-run /home/learner/lab/values-and-types/exam/library_answers
+          expect: |-
+            Is the shelf letter 'K' a capital? true
+            Does "Middlemarch" contain "march"? true
+            Is a loan of 21 days longer than 14? true
+            Is the call number "823.8" the same text as "823.80"? false
+            Does "Emma" end with "ma"? true
+        - name: No true or false is typed in src/main.rs
+          run: grep -c -w -E 'true|false' /home/learner/lab/values-and-types/exam/library_answers/src/main.rs
+          expect: "0"
+      solution: |
+        cd /home/learner/lab/values-and-types/exam/library_answers
+        cat > src/main.rs <<'RS'
+        fn main() {
+            println!("Is the shelf letter 'K' a capital? {}", 'K'.is_uppercase());
+            println!("Does \"Middlemarch\" contain \"march\"? {}", "Middlemarch".contains("march"));
+            println!("Is a loan of 21 days longer than 14? {}", 21 > 14);
+            println!("Is the call number \"823.8\" the same text as \"823.80\"? {}", "823.8" == "823.80");
+            println!("Does \"Emma\" end with \"ma\"? {}", "Emma".ends_with("ma"));
+        }
+        RS
+        cargo run

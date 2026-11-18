@@ -1,0 +1,614 @@
+id: partitioned-secondary-indexes-exam
+title: "[[partitioned-secondary-indexes]] exam: Partitioned secondary indexes"
+intro: |
+  This module's lessons show the two ways to partition a secondary index and the opposite trades they
+  make: a local (document-partitioned) index keeps writes on one partition but scatters every read
+  across all of them, and a global (term-partitioned) index reads in one hop but pays a 1+K write
+  amplification. The practical part rebuilds the socat partition labs -- measure a local index's
+  fan-out, read a term from a single global index partition, and count the physical writes one insert
+  costs under a global index.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-not-primary-key
+    question: 'Why can a secondary index not be partitioned by the same key as the primary data?'
+    options:
+      - text: 'The value you search for -- a color, a city -- says nothing about where its documents live, because the documents were placed by the primary key; so matches can land on any partition and no single partition holds the whole answer'
+        correct: true
+      - 'A secondary index is too large to fit on the partition that holds the document'
+      - 'The primary key is already in use, so the index must pick a different one at random'
+      - 'Secondary indexes are always stored encrypted, which the primary key cannot do'
+    explain: 'Partitioning was done by id; the search is by value; the two are unrelated. A red car can have any id and so can sit on any partition, which is exactly why there is no one partition you can visit and be sure you found every match.'
+
+  - id: e-local-definition
+    question: 'What is a local (document-partitioned) secondary index?'
+    options:
+      - text: 'Each partition maintains an index over only its own documents, so partition 0''s index knows about partition 0''s matches and nothing about the others'''
+        correct: true
+      - 'A single index partition that every query routes through'
+      - 'An index partitioned by the indexed value rather than by the document'
+      - 'A full copy of the whole index stored on every partition'
+    explain: 'The index lives next to the documents it indexes. No partition has the whole picture for any value, because each one indexes only the slice of documents it happens to hold.'
+
+  - id: e-local-write-cost
+    question: 'In a local-index design, how many partitions does a single document write touch, and why is that the design''s main attraction?'
+    options:
+      - text: 'One: the document and its index entry live on the same partition and are updated together, so nothing else in the cluster is involved and writes do not fan out'
+        correct: true
+      - 'All of them, because every partition''s index must stay consistent with every write'
+      - 'Two: one for the document and one for a shared index partition'
+      - 'It depends on the indexed value, which selects an index partition to update'
+    explain: 'Because the index is local, the partition that owns the document also owns that document''s index entries, so the write and the index update happen in one place with no coordination. The price is paid on the read side.'
+
+  - id: e-scatter-gather
+    question: 'Why must a query on a local secondary index visit every partition?'
+    options:
+      - text: 'The matching documents were placed by the primary key, which is unrelated to the value, so matches sit on any partition and each partition''s index sees only its own; the query must ask everyone and merge -- scatter-gather'
+        correct: true
+      - 'The index is stored on one partition and every query must route through it'
+      - 'Local indexes are unsorted, so each partition must be rescanned per query'
+      - 'The coordinator does not know which partition owns the value until it asks all of them once'
+    explain: 'No single partition holds, or even knows about, the full answer for a value, so the coordinator scatters the question to all partitions and gathers the fragments. With three partitions a color query is three queries; with a thousand it is a thousand.'
+
+  - id: e-read-amplification
+    question: 'What is the read amplification of a local-index query, and how does it grow?'
+    options:
+      - text: 'It does N partition reads to answer one query, where a primary-key lookup did one, and it grows with the number of partitions'
+        correct: true
+      - 'It stays at one read regardless of partition count, because the coordinator caches results'
+      - 'It is proportional to the number of matching documents, not the partition count'
+      - 'It halves each time you add a partition, because the work is spread wider'
+    explain: 'One logical query becomes N partition reads, so a system that partitions a thousand ways to spread its writes has turned every secondary-index query into a thousand-way fan-out. That is why local-index search clusters watch their partition count.'
+
+  - id: e-tail-latency
+    question: 'A scatter-gather query fans out to 100 partitions; 99 answer in 5 ms and one answers in 400 ms. How long does the query take, and what does it illustrate?'
+    options:
+      - text: 'About 400 ms: the query cannot return until the slowest partition answers, so the slowest partition''s tail becomes the whole query''s latency -- tail latency amplification'
+        correct: true
+      - 'About 5 ms: the coordinator returns as soon as a majority answer'
+      - 'About 9 ms: the average of the partition latencies'
+      - 'About 40 ms: the coordinator times out the slow partition and returns the rest'
+    explain: 'A scatter-gather result is incomplete until every partition reports, because an unanswered one might hold matches, so the latency is the maximum, not the average. The wider you fan out, the more likely at least one partition is momentarily slow.'
+
+  - id: e-tail-at-scale
+    question: 'Why does wide fan-out turn a rare per-partition slowdown into a common whole-query slowdown?'
+    options:
+      - text: 'A query touching one partition is slow only when that partition is slow, but a query touching many is slow whenever any one of them is slow, and with enough partitions at least one almost always is'
+        correct: true
+      - 'Each extra partition adds its full latency to the total, so the times sum'
+      - 'The coordinator rescans a slow partition, doubling its contribution'
+      - 'Fan-out forces every partition into a garbage-collection pause at once'
+    explain: 'This is the point of The Tail at Scale: fanning out trades a rare bad case for a common one. A garbage collection, a disk hiccup, or a busy neighbour on any single partition drags the whole query, and there are more chances for that the more partitions you touch.'
+
+  - id: e-netsim-link
+    question: 'In the lab, `netsim link coord p2 --delay 300` is used to show the tail. What does it do?'
+    options:
+      - text: 'It shapes the link between the coord and p2 in both directions with a 300 ms delay, so p2 answers 300 ms late while p0 and p1 answer immediately and the merged result waits on p2'
+        correct: true
+      - 'It drops every packet between coord and p2 so the query fails'
+      - 'It delays only the coord-to-p2 direction, leaving replies instant'
+      - 'It adds 300 ms of delay to all links in the network at once'
+    explain: 'netsim link shapes both directions between two containers, with the delay in milliseconds. Adding it to one link makes one partition the slow one, and because the query waits for every partition, the whole fan-out inherits that partition''s latency.'
+
+  - id: e-global-definition
+    question: 'What does it mean for a global secondary index to be term-partitioned?'
+    options:
+      - text: 'The index is partitioned by the indexed value -- the term -- so all entries for a given value live on the one index partition that owns it, regardless of which data partition holds the documents'
+        correct: true
+      - 'The index is partitioned the same way as the data, so each entry sits on its document''s partition'
+      - 'The index is stored in full on every partition so any partition can answer'
+      - 'The index is split by document id ranges, one range per index partition'
+    explain: 'A term-partitioned index is cut by value, not by document. Every entry for red is on the one partition that owns red, even though the red documents are scattered across many data partitions by their primary key.'
+
+  - id: e-global-one-hop
+    question: 'A cluster has 50 data partitions and a global index on color. How many index partitions does a query for all red cars read, and why?'
+    options:
+      - text: 'One: the term red is owned by a single index partition holding the complete posting list, so the query reads it and is done, independent of the data partition count'
+        correct: true
+      - 'Fifty: the query must still check each data partition for red documents'
+      - 'Twenty-five: a quorum of the index partitions'
+      - 'One per matching document, so as many as there are red cars'
+    explain: 'A global index concentrates each term''s entries on one partition, so the full posting list for red is in one place. Fifty or five thousand data partitions, a red query still reads a single index partition -- the single-hop read is the whole reason to choose global.'
+
+  - id: e-global-vs-local-read
+    question: 'The red postings for term `red` describe documents on three different data partitions, yet a global-index read touches only one partition. How is that consistent?'
+    options:
+      - text: 'The posting list is a cross-partition fact but it is stored in one place, so it is read in one place; the index read never touches a data partition to find matches, only afterwards to fetch the documents'
+        correct: true
+      - 'The one index partition replicates the documents from the three data partitions'
+      - 'The read secretly scatters to the three data partitions and merges, like a local index'
+      - 'The documents were moved to the index partition when they were indexed'
+    explain: 'The local index spreads a term''s answer across every partition so you must gather it; the global index concentrates a term''s answer on one partition so you can read it. The documents stay where their id put them; only the posting list is concentrated.'
+
+  - id: e-two-partitionings
+    question: 'A global-index cluster runs two independent partition schemes at once. What are they, and where does a document''s own index entry usually land?'
+    options:
+      - text: 'Data partitions cut by document id and index partitions cut by term; a document and its own index entry usually land on different partitions, and that is the point, not an accident'
+        correct: true
+      - 'Both schemes cut by id, so a document and its index entry always share a partition'
+      - 'Data by term and index by id, the reverse of the local design'
+      - 'A single scheme cut by id, with the index duplicated onto every node'
+    explain: 'The data partition is chosen by id and the index partition by value, so the two generally differ. That separation is exactly what lets a term read hit one place while the documents stay spread by their primary key.'
+
+  - id: e-dynamodb-gsi
+    question: 'How does DynamoDB''s Global Secondary Index realize the one-hop read?'
+    options:
+      - text: 'A GSI is itself a table sharded by its own key, so a query on it reads a single partition while a full scan reads them all'
+        correct: true
+      - 'A GSI stores a copy of the base table on every partition'
+      - 'A GSI routes every query through the base table''s primary partition'
+      - 'A GSI keeps its entries in memory on the coordinator, avoiding partitions entirely'
+    explain: 'The GSI is a term-partitioned index in production form: sharded by the indexed value, so a query on it goes to one partition and returns the posting list, which is why a GSI query reads a single partition and a scan reads every one.'
+
+  - id: e-write-amplification-factor
+    question: 'A document has two fields indexed by a global index. How many physical writes does one insert cost, and why?'
+    options:
+      - text: 'Three: one for the document on its data partition, plus one posting on each of the two indexed fields'' term partitions, which are generally on different nodes -- the factor is 1 + K'
+        correct: true
+      - 'One: the document and all its index entries are written together on the document''s partition'
+      - 'Two: one per indexed field, with the document write folded into the first'
+      - 'Five: each field is written to two index partitions for redundancy'
+    explain: 'The write amplification of a global index is 1 + K, where K is the number of global-indexed fields. Two indexed fields give three writes, usually to three different nodes; five fields give six. A local index stays at one write because every index entry is on the document''s own partition.'
+
+  - id: e-local-write-constant
+    question: 'Under a local index, how does the number of physical writes per insert change as you index more fields?'
+    options:
+      - text: 'It stays at one, no matter how many fields are indexed, because every index entry lives on the document''s own partition and is written with it'
+        correct: true
+      - 'It grows as 1 + K, the same as a global index'
+      - 'It grows as 2K, two writes per indexed field'
+      - 'It doubles with each additional indexed field'
+    explain: 'A local index keeps the document and all its index entries together, so one partition does all the work in one place regardless of how many fields are indexed. That is the cheap-write side of the trade, paid for by scatter-gather on reads.'
+
+  - id: e-why-async
+    question: 'Why do production global indexes, like DynamoDB GSIs, update the index asynchronously rather than in lockstep with the document write?'
+    options:
+      - text: 'Keeping the document and its remote index writes atomic would need a distributed transaction on every write -- slow, and it stalls if any index partition is unreachable; async keeps writes cheap at the cost of a brief window where a new document is not yet findable by value'
+        correct: true
+      - 'Asynchronous updates make the index strongly consistent, which synchronous ones cannot'
+      - 'The index partitions cannot accept writes while a data partition is being written'
+      - 'It is a historical accident with no real trade-off behind it'
+    explain: 'The document and its postings live on different nodes, so making them consistent at once means a multi-node atomic commit on the write path. Async updates avoid that latency and that blocking, accepting eventual consistency on the index instead.'
+
+  - id: e-staleness-window
+    question: 'In the lab, after `PUT 100 teal audi` the `GET 100` returns the document but `LOOKUP teal` comes back empty. What does that window show?'
+    options:
+      - text: 'The staleness window of an asynchronous global index: the document is stored and findable by id, but its posting has not been applied yet, so for that moment it exists and is not findable by its value'
+        correct: true
+      - 'A bug: the write to the data partition failed and only the id was stored'
+      - 'That the term teal is owned by a different index partition than the one queried'
+      - 'That LOOKUP only works after the data partition is restarted'
+    explain: 'The data write is synchronous and the index write catches up a moment later, so there is a gap where "I just wrote it" and "I can find it by value" are separated. Applying the posting with INDEX closes the gap and the LOOKUP then returns the id.'
+
+  - id: e-ratio-decides
+    question: 'The whole module reduces to one question that picks the design. What is it?'
+    options:
+      - text: 'For the field you want to index, do you read by it far more than you write it -- the read-to-write ratio decides between a global and a local index'
+        correct: true
+      - 'How many total documents the system stores'
+      - 'Whether the database supports distributed transactions'
+      - 'How many bytes each document takes on disk'
+    explain: 'A global index wins when reads by value dominate and writes are rare, so the one-hop read pays back the 1+K write amplification. A local index wins when writes dominate or K is large. The right choice is a fact about your workload, not the database.'
+
+  - id: e-choose-write-heavy
+    question: 'You index a field that is written constantly and queried by value only rarely. Which design fits, and why?'
+    options:
+      - text: 'A local index: writes stay one-per-document, and the rare query can afford to scatter-gather across partitions'
+        correct: true
+      - 'A global index, because single-hop reads are always better regardless of workload'
+      - 'A global index, because write amplification only matters for reads'
+      - 'Neither; a field written constantly cannot be indexed'
+    explain: 'Here writes dominate, so a global index''s 1 + K amplification would multiply the heaviest part of the workload while its one-hop read is almost never used. The local index keeps every write on one partition and pays a scatter-gather only on the rare query.'
+
+  - id: e-choose-read-heavy
+    question: 'A product catalog is searched by color on nearly every request and restocked only occasionally. Which index earns its keep?'
+    options:
+      - text: 'A global index: the one-hop read happens millions of times and the 1 + K write happens seldom, so the amplification is cheap in aggregate'
+        correct: true
+      - 'A local index, because scatter-gather is fine when reads dominate'
+      - 'A local index, because catalogs have too many fields for a global index'
+      - 'Neither; a read-heavy workload should not be indexed at all'
+    explain: 'When the secondary-index query is the hot path and writes are comparatively rare, the global index''s single-hop read is used constantly and the write amplification is paid rarely, so it comes out ahead -- the mirror image of the write-heavy case.'
+
+  - id: e-distributed-txn
+    question: 'What would it take to keep a global index''s document write and its index writes consistent at the same instant?'
+    options:
+      - text: 'A distributed transaction -- a multi-node atomic commit across the data partition and the index partitions -- so either all the writes happen or none do, at the cost of two-phase-commit latency and stalling if any participant is down'
+        correct: true
+      - 'A single lock on the coordinator held for the duration of the write'
+      - 'Storing all three writes on the same partition after all'
+      - 'Retrying the index writes until they eventually succeed, with no coordination'
+    explain: 'Because the writes land on different nodes, making them one atomic unit means a distributed transaction on every write. That is possible but expensive, which is why almost no production global index pays it and instead updates the index asynchronously.'
+
+  - id: e-capture-the-hit
+    question: 'Why do the labs capture each partition or index hit with `cap` and assert over the evidence, instead of timing the query?'
+    options:
+      - text: 'The invariant that defines each design is which partitions a write and a read touch -- one versus all for a local index, one index partition for a global read -- so capturing each hit records that structural fact stably, where a timing measurement would vary with sandbox load'
+        correct: true
+      - 'Timing is impossible to measure inside a container'
+      - 'cap is required to send the request to the partition'
+      - 'assert-evidence cannot read a timestamp'
+    explain: 'A time is noisy and sandbox-dependent; the fan-out count is the real fact the lesson is about. Capturing one hit per partition touched and asserting the count is the same capture-then-assert discipline the whole course uses.'
+
+  - id: e-elasticsearch-local
+    question: 'Elasticsearch runs a search on every shard and a coordinating node merges the results. Which of this module''s designs is that, and what does it cost?'
+    options:
+      - text: 'A local (document-partitioned) index: each shard indexes only its own documents, so the search scatters to every shard and the coordinating node gathers and merges -- read amplification that grows with the shard count'
+        correct: true
+      - 'A global index, because one coordinating node ends up holding the whole answer'
+      - 'A global index, because the merge happens in a single place'
+      - 'Neither; Elasticsearch keeps a full copy of the index on every shard'
+    explain: 'A per-shard index that the query runs on every shard and a coordinator merges is the textbook local index. It keeps writes on one shard but turns every search into a scatter-gather whose fan-out is the shard count.'
+
+  - id: e-coordinator-two-rules
+    question: 'On a global-index write the coordinator routes the document by id mod 3 and the term by its first letter, independently. Why do the two usually land on different nodes?'
+    options:
+      - text: 'The document''s partition is chosen by its id and the index entry''s partition by the indexed value, and nothing lines the two up, so in general they hit different nodes -- the extra work a global write pays'
+        correct: true
+      - 'They always land on the same node, because the coordinator keeps them together for consistency'
+      - 'The term is always routed to the document''s own partition, so they differ only on a hash collision'
+      - 'The coordinator picks the index node at random, so they differ purely by chance'
+    explain: 'The id picks the data partition and the value picks the index partition, and those are unrelated, so a document and its posting generally sit on different nodes. That is why one logical write becomes a document write plus a remote index write.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `pnet` that the data partitions and the coordinator share.'
+    accept:
+      - docker network create pnet
+    pattern: '^docker network create pnet$'
+    explain: 'The partitions and coordinator sit on one user-defined network so the coordinator can reach each partition by name on port 9000.'
+
+  - id: e-cmd-run-partition
+    kind: command
+    question: 'Start partition `p0` in the background on `pnet` from `nicolaka/netshoot:v0.13` with `--cap-add NET_ADMIN`, running `sleep infinity`.'
+    accept:
+      - docker run -d --name p0 --network pnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name p0 --network pnet --cap-add NET_ADMIN nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'netshoot carries tc and iptables so netsim can shape the links later; NET_ADMIN lets those tools run, and sleep infinity keeps the container alive as a node.'
+
+  - id: e-cmd-cp-handler
+    kind: command
+    question: 'Copy the partition handler script `/tmp/part.sh` into container `p0` at `/part.sh`.'
+    accept:
+      - docker cp /tmp/part.sh p0:/part.sh
+    pattern: '^docker cp /tmp/part\.sh p0:/part\.sh$'
+    explain: 'The handler turns one line on the TCP port into a PUT, FINDLOCAL, or GET; it is copied in before the socat server is started to run it per connection.'
+
+  - id: e-cmd-start-socat
+    kind: command
+    question: 'In the background inside `p0`, start a `socat` server that listens on TCP 9000, reuses the address, forks per connection, and runs `/part.sh`.'
+    accept:
+      - docker exec -d p0 socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/part.sh
+    pattern: '^docker exec -d p0 socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/part\.sh$'
+    explain: 'socat forks a fresh handler per connection, turning the partition into a tiny line-oriented service; -d runs it in the background so the command returns.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before using the partitions, wait up to 30 seconds for `p0` to answer a `GET 0` from the coordinator, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec coord sh -c ''echo GET 0 | timeout 3 socat -t1 - TCP:p0:9000''" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec coord sh -c ''echo GET 0 | timeout 3 socat -t1 - TCP:p0:9000''"'
+    pattern: '^wait-for ("docker exec coord sh -c ''echo GET 0 \| timeout 3 socat -t1 - TCP:p0:9000''" --timeout 30|--timeout 30 "docker exec coord sh -c ''echo GET 0 \| timeout 3 socat -t1 - TCP:p0:9000''")$'
+    explain: 'A fixed sleep bets on how fast socat starts; wait-for polls the condition and fails loudly if the partition never answers instead of hanging.'
+
+  - id: e-cmd-put
+    kind: command
+    question: 'From the coordinator, write the document `PUT 1 red` to partition `p1` over its socat port, with a 1 second socat timeout and a 3 second command timeout.'
+    accept:
+      - 'docker exec coord sh -c "echo ''PUT 1 red'' | timeout 3 socat -t1 - TCP:p1:9000"'
+    pattern: '^docker exec coord sh -c "echo ''PUT 1 red'' \| timeout 3 socat -t1 - TCP:p1:9000"$'
+    explain: 'The coordinator routes a document to its data partition by id mod 3; id 1 maps to p1, and PUT appends the id and color to that partition''s store.'
+
+  - id: e-cmd-findlocal
+    kind: command
+    question: 'From the coordinator, run the local-index lookup `FINDLOCAL red` against partition `p0`.'
+    accept:
+      - 'docker exec coord sh -c "echo ''FINDLOCAL red'' | timeout 3 socat -t1 - TCP:p0:9000"'
+    pattern: '^docker exec coord sh -c "echo ''FINDLOCAL red'' \| timeout 3 socat -t1 - TCP:p0:9000"$'
+    explain: 'FINDLOCAL returns the ids of this partition''s own red documents and nothing about any other partition, which is why answering the full query means scattering to every partition.'
+
+  - id: e-cmd-lookup
+    kind: command
+    question: 'From the coordinator, run the global-index lookup `LOOKUP red` against the index partition `gi2` that owns the term.'
+    accept:
+      - 'docker exec coord sh -c "echo ''LOOKUP red'' | timeout 3 socat -t1 - TCP:gi2:9000"'
+    pattern: '^docker exec coord sh -c "echo ''LOOKUP red'' \| timeout 3 socat -t1 - TCP:gi2:9000"$'
+    explain: 'LOOKUP returns the whole posting list for the term from the one index partition that owns it, so a global-index read is a single hop that returns the complete answer.'
+
+  - id: e-cmd-netsim-link
+    kind: command
+    question: 'Add 300 ms of delay on the link between the coordinator and partition `p2`, to make it the slow partition in a scatter-gather.'
+    accept:
+      - netsim link coord p2 --delay 300
+    pattern: '^netsim link coord p2 --delay 300$'
+    explain: 'netsim link shapes both directions between the two containers; with p2 answering 300 ms late, the fan-out cannot return until p2 is in, which is tail latency amplification.'
+
+  - id: e-cmd-netsim-reset
+    kind: command
+    question: 'Heal every shaped link back to normal after the tail-latency demonstration.'
+    accept:
+      - netsim reset
+    pattern: '^netsim reset$'
+    explain: 'netsim reset removes all the delay and loss it added, returning the network to its clean state before the next step.'
+
+practical:
+  intro: |
+    Each task rebuilds a partition lab from this module on the one sandbox node: socat servers on the
+    netshoot image that store documents or postings and answer one line at a time, with a coordinator
+    that routes. The fan-out of a write or a read is captured with `cap`, so the checks assert the
+    structural invariant over the evidence rather than timing anything.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-local-scatter-gather
+      title: "Measure the fan-out of a local-index query"
+      goal: |
+        The setup has built a network `lxnet` with three data partitions `lp0`, `lp1`, `lp2` (each a
+        socat server storing `id color` documents) and a coordinator `lcoord`. It seeded three red cars,
+        one on each partition -- id 3 on `lp0`, id 1 on `lp1`, id 5 on `lp2` -- plus some non-red cars.
+        The evidence file is fresh.
+
+        Show the asymmetry between a write and a read on a local index.
+
+        1. Insert one more red car, id 10. Route it by `id mod 3` to the single partition that owns it,
+           and capture that write as `cap writehit p=<partition>` -- exactly one capture, because a
+           write touches one partition.
+        2. Run the color query for `red` as a scatter-gather: ask `lp0`, `lp1`, `lp2` in turn with
+           `FINDLOCAL red`, and for each partition you ask, capture `cap qhit p=<partition>`.
+        3. Merge the local answers into the full set of red ids and capture its size as
+           `cap redfound n=<count>`.
+
+        The write hitting one partition and the read hitting all three is the invariant that defines a
+        local index, so capture each hit rather than timing the query.
+      hints:
+        - "`p=$(( 10 % 3 ))` is 1, so car 10 is a `PUT` to `lp1` only: `docker exec lcoord sh -c \"echo 'PUT 10 red' | timeout 3 socat -t1 - TCP:lp1:9000\"`."
+        - "`cap writehit p=lp1` once for the write; then loop over `lp0 lp1 lp2` doing `FINDLOCAL red` and `cap qhit p=$p` on each, which is three captures."
+        - "Collect every partition's ids into one variable, then `echo $ids | tr ' ' '\\n' | sort -nu | grep -c .` counts the distinct ids; capture `cap redfound n=$count` (it is 4: ids 1, 3, 5, 10)."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f lp0 lp1 lp2 lcoord >/dev/null 2>&1 || true
+        docker network rm lxnet >/dev/null 2>&1 || true
+        cat > /tmp/lpart.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        cmd=$1; shift
+        case "$cmd" in
+          PUT)       echo "$1 $2" >> /data; echo OK ;;
+          FINDLOCAL) awk -v c="$1" '$2==c{print $1}' /data | sort -n | tr '\n' ' '; echo ;;
+          GET)       grep "^$1 " /data | head -1 || echo MISS ;;
+          *)         echo ERR ;;
+        esac
+        EOF
+        chmod +x /tmp/lpart.sh
+        docker network create lxnet >/dev/null
+        for p in lp0 lp1 lp2; do
+          docker run -d --name $p --network lxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/lpart.sh $p:/part.sh
+          docker exec $p sh -c ': > /data'
+          docker exec -d $p socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/part.sh
+        done
+        docker run -d --name lcoord --network lxnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for "docker exec lcoord sh -c 'echo GET 0 | timeout 3 socat -t1 - TCP:lp0:9000'" --timeout 30
+        docker exec lcoord sh -c "echo 'PUT 3 red'    | timeout 3 socat -t1 - TCP:lp0:9000" >/dev/null
+        docker exec lcoord sh -c "echo 'PUT 6 blue'   | timeout 3 socat -t1 - TCP:lp0:9000" >/dev/null
+        docker exec lcoord sh -c "echo 'PUT 1 red'    | timeout 3 socat -t1 - TCP:lp1:9000" >/dev/null
+        docker exec lcoord sh -c "echo 'PUT 4 silver' | timeout 3 socat -t1 - TCP:lp1:9000" >/dev/null
+        docker exec lcoord sh -c "echo 'PUT 5 red'    | timeout 3 socat -t1 - TCP:lp2:9000" >/dev/null
+        docker exec lcoord sh -c "echo 'PUT 2 blue'   | timeout 3 socat -t1 - TCP:lp2:9000" >/dev/null
+      checks:
+        - name: "the write touched exactly one partition"
+          run: assert-evidence writehit --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the color query scattered to all three partitions"
+          run: assert-evidence qhit --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the merged result holds every red car across the partitions"
+          run: assert-evidence redfound --where n=4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "partition lp1 really stored the new red car"
+          run: docker exec lcoord sh -c "echo 'FINDLOCAL red' | timeout 3 socat -t1 - TCP:lp1:9000"
+          expect: "1 10"
+          within: 15
+      solution: |
+        p=$(( 10 % 3 ))
+        docker exec lcoord sh -c "echo 'PUT 10 red' | timeout 3 socat -t1 - TCP:lp$p:9000" >/dev/null
+        cap writehit p=lp$p
+        ids=""
+        for p in lp0 lp1 lp2; do
+          local=$(docker exec lcoord sh -c "echo 'FINDLOCAL red' | timeout 3 socat -t1 - TCP:$p:9000" 2>/dev/null)
+          cap qhit p=$p
+          ids="$ids $local"
+        done
+        count=$(echo $ids | tr ' ' '\n' | sort -nu | grep -c .)
+        cap redfound n=$count
+
+    - id: p-global-one-hop
+      title: "Read a term from one index partition"
+      goal: |
+        The setup has built a network `gxnet` with three data partitions `gp0`, `gp1`, `gp2`, two
+        term-partitioned index partitions `gg1` (terms a-m) and `gg2` (terms n-z), and a coordinator
+        `gcoord`. It seeded seven cars and populated the global color index, so the red postings already
+        sit on `gg2` and the blue postings on `gg1`. The evidence file is fresh.
+
+        Show that a global-index read is a single hop that returns the full answer.
+
+        1. Route the term `red` to its owning index partition by first letter (`a`-`m` -> `gg1`, else
+           `gg2`), and do one `LOOKUP red` against that partition only. Capture the partition you asked
+           as `cap idxhit p=<partition>` -- exactly one capture, because a global read touches one index
+           partition.
+        2. Capture the size of the posting list that came back as `cap termfound n=<count>`.
+
+        A single index partition holding the complete cross-partition answer is the invariant that
+        defines a global index, so capture the one hit and the full count rather than timing the read.
+      hints:
+        - "`case red in [a-m]*) g=gg1 ;; *) g=gg2 ;; esac` sends `red` to `gg2`; capture it with `cap idxhit p=gg2`."
+        - "`docker exec gcoord sh -c \"echo 'LOOKUP red' | timeout 3 socat -t1 - TCP:gg2:9000\"` returns the ids space-separated; the posting list is `1 3 5 7`."
+        - "Count the ids with `echo $list | tr ' ' '\\n' | grep -c .` and capture `cap termfound n=$count` (it is 4)."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f gp0 gp1 gp2 gg1 gg2 gcoord >/dev/null 2>&1 || true
+        docker network rm gxnet >/dev/null 2>&1 || true
+        cat > /tmp/gdata.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        cmd=$1; shift
+        case "$cmd" in
+          PUT) echo "$1 $2" >> /data; echo OK ;;
+          GET) grep "^$1 " /data | head -1 || echo MISS ;;
+          *)   echo ERR ;;
+        esac
+        EOF
+        cat > /tmp/gindex.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        cmd=$1; shift
+        case "$cmd" in
+          INDEX)  echo "$1 $2" >> /idx; echo OK ;;
+          LOOKUP) awk -v t="$1" '$1==t{print $2}' /idx | sort -n | tr '\n' ' '; echo ;;
+          *)      echo ERR ;;
+        esac
+        EOF
+        chmod +x /tmp/gdata.sh /tmp/gindex.sh
+        docker network create gxnet >/dev/null
+        for p in gp0 gp1 gp2; do
+          docker run -d --name $p --network gxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/gdata.sh $p:/srv.sh
+          docker exec $p sh -c ': > /data'
+          docker exec -d $p socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/srv.sh
+        done
+        for g in gg1 gg2; do
+          docker run -d --name $g --network gxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/gindex.sh $g:/srv.sh
+          docker exec $g sh -c ': > /idx'
+          docker exec -d $g socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/srv.sh
+        done
+        docker run -d --name gcoord --network gxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for "docker exec gcoord sh -c 'echo GET 0 | timeout 3 socat -t1 - TCP:gp0:9000'" --timeout 30
+        wait-for "docker exec gcoord sh -c 'echo LOOKUP x | timeout 3 socat -t1 - TCP:gg1:9000'" --timeout 30
+        for doc in "1 red" "2 blue" "3 red" "4 silver" "5 red" "6 blue" "7 red"; do
+          set -- $doc; id=$1; color=$2
+          p=$(( id % 3 ))
+          case "$color" in [a-m]*) g=gg1 ;; *) g=gg2 ;; esac
+          docker exec gcoord sh -c "echo 'PUT $id $color'   | timeout 3 socat -t1 - TCP:gp$p:9000" >/dev/null
+          docker exec gcoord sh -c "echo 'INDEX $color $id' | timeout 3 socat -t1 - TCP:$g:9000"  >/dev/null
+        done
+      checks:
+        - name: "the read touched exactly one index partition"
+          run: assert-evidence idxhit --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "it was gg2, the partition that owns the term red"
+          run: assert-evidence idxhit --where p=gg2 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the single index partition returned the complete posting list"
+          run: assert-evidence termfound --where n=4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "gg2 really holds the full red posting list across data partitions"
+          run: docker exec gcoord sh -c "echo 'LOOKUP red' | timeout 3 socat -t1 - TCP:gg2:9000"
+          expect: "1 3 5 7"
+          within: 15
+      solution: |
+        color=red
+        case "$color" in [a-m]*) g=gg1 ;; *) g=gg2 ;; esac
+        list=$(docker exec gcoord sh -c "echo 'LOOKUP $color' | timeout 3 socat -t1 - TCP:$g:9000" 2>/dev/null)
+        cap idxhit p=$g
+        count=$(echo $list | tr ' ' '\n' | grep -c .)
+        cap termfound n=$count
+
+    - id: p-write-amplification
+      title: "Count the write amplification of one insert"
+      goal: |
+        The setup has built a network `wxnet` with three data partitions `wd0`, `wd1`, `wd2`, a
+        term-partitioned color index (`wc1` for terms a-m, `wc2` for n-z), a term-partitioned make index
+        (`wm1` for a-m, `wm2` for n-z), and a coordinator `wcoord`. The evidence file is fresh.
+
+        Insert one document -- id 42, color green, make honda -- the way a global index must, and capture
+        every physical write it costs.
+
+        1. Route the document by `id mod 3` and write it with `PUT 42 green honda` to that data
+           partition. Capture `cap pwrite kind=data`.
+        2. Route the color term `green` by first letter (`a`-`m` -> `wc1`, else `wc2`) and write
+           `INDEX green 42` to it. Capture `cap pwrite kind=color`.
+        3. Route the make term `honda` by first letter (`wm1`/`wm2`) and write `INDEX honda 42` to it.
+           Capture `cap pwrite kind=make`.
+
+        One logical insert costing three physical writes is the amplification invariant, so capture each
+        write by kind rather than timing anything.
+      hints:
+        - "`p=$(( 42 % 3 ))` is 0, so the document goes to `wd0`; `green` and `honda` both start in a-m, so they go to `wc1` and `wm1`."
+        - "Three captures, one per write: `cap pwrite kind=data`, `cap pwrite kind=color`, `cap pwrite kind=make`."
+        - "`assert-evidence pwrite --count 3` is the amplification factor 1 + K with K = 2; a local index would have captured one write."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f wd0 wd1 wd2 wc1 wc2 wm1 wm2 wcoord >/dev/null 2>&1 || true
+        docker network rm wxnet >/dev/null 2>&1 || true
+        cat > /tmp/wdata.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        cmd=$1; shift
+        case "$cmd" in
+          PUT) echo "$1 $2 $3" >> /data; echo OK ;;
+          GET) grep "^$1 " /data | head -1 || echo MISS ;;
+          *)   echo ERR ;;
+        esac
+        EOF
+        cat > /tmp/windex.sh <<'EOF'
+        #!/bin/sh
+        read line
+        set -- $line
+        cmd=$1; shift
+        case "$cmd" in
+          INDEX)  echo "$1 $2" >> /idx; echo OK ;;
+          LOOKUP) awk -v t="$1" '$1==t{print $2}' /idx | sort -n | tr '\n' ' '; echo ;;
+          *)      echo ERR ;;
+        esac
+        EOF
+        chmod +x /tmp/wdata.sh /tmp/windex.sh
+        docker network create wxnet >/dev/null
+        for p in wd0 wd1 wd2; do
+          docker run -d --name $p --network wxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/wdata.sh $p:/srv.sh
+          docker exec $p sh -c ': > /data'
+          docker exec -d $p socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/srv.sh
+        done
+        for g in wc1 wc2 wm1 wm2; do
+          docker run -d --name $g --network wxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker cp /tmp/windex.sh $g:/srv.sh
+          docker exec $g sh -c ': > /idx'
+          docker exec -d $g socat TCP-LISTEN:9000,reuseaddr,fork EXEC:/srv.sh
+        done
+        docker run -d --name wcoord --network wxnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for "docker exec wcoord sh -c 'echo GET 0 | timeout 3 socat -t1 - TCP:wd0:9000'" --timeout 30
+        wait-for "docker exec wcoord sh -c 'echo LOOKUP x | timeout 3 socat -t1 - TCP:wc1:9000'" --timeout 30
+      checks:
+        - name: "one insert cost three physical writes"
+          run: assert-evidence pwrite --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "one of them was the document itself"
+          run: assert-evidence pwrite --where kind=data --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "one was the color index posting"
+          run: assert-evidence pwrite --where kind=color --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "one was the make index posting"
+          run: assert-evidence pwrite --where kind=make --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the make index partition wm1 really holds the honda posting"
+          run: docker exec wcoord sh -c "echo 'LOOKUP honda' | timeout 3 socat -t1 - TCP:wm1:9000"
+          expect: "42"
+          within: 15
+      solution: |
+        id=42; color=green; make=honda
+        p=$(( id % 3 ))
+        case "$color" in [a-m]*) ci=wc1 ;; *) ci=wc2 ;; esac
+        case "$make"  in [a-m]*) mi=wm1 ;; *) mi=wm2 ;; esac
+        docker exec wcoord sh -c "echo 'PUT $id $color $make' | timeout 3 socat -t1 - TCP:wd$p:9000" >/dev/null
+        cap pwrite kind=data
+        docker exec wcoord sh -c "echo 'INDEX $color $id' | timeout 3 socat -t1 - TCP:$ci:9000" >/dev/null
+        cap pwrite kind=color
+        docker exec wcoord sh -c "echo 'INDEX $make $id' | timeout 3 socat -t1 - TCP:$mi:9000" >/dev/null
+        cap pwrite kind=make
