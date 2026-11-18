@@ -592,22 +592,22 @@ modules:
     lessons:
       - id: template-literal-type-syntax
         title: "The syntax"
-        objective: "Compose a string type from literals and unions, and see the cross product."
+        objective: "Build a string type from literals and unions and read the cross product."
       - id: intrinsic-string-helpers
         title: "Intrinsic string helpers"
-        objective: "Transform case with `Uppercase`, `Lowercase`, `Capitalize` and `Uncapitalize`."
+        objective: "Change the case of a literal with `Uppercase`, `Lowercase`, `Capitalize` and `Uncapitalize`."
       - id: pattern-matching-strings
         title: "Pattern-matching strings"
         objective: "Match and split string types with `infer` inside a template literal."
       - id: typed-names-and-paths
         title: "Typed names and paths"
-        objective: "Type event names and object paths from a template literal."
+        objective: "Type event names, handler names and object paths with template literals."
       - id: building-key-names
         title: "Building key names"
-        objective: "Generate key names for mapped types with template literals."
+        objective: "Generate and filter the keys of a mapped type with template literals."
       - id: the-limits-of-string-types
         title: "The limits of string types"
-        objective: "Know where string-type computation gets expensive or stops."
+        objective: "Know where computing string types gets expensive or stops."
   - id: recursive-and-variadic-types
     part: "The type system in depth"
     title: "Recursive and variadic types"
