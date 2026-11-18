@@ -118,17 +118,21 @@ apart stage by stage to show how the text became this.
 ## The standard the compiler speaks
 
 C has had several revisions over fifty years. This course is written for the newest,
-C23. Both compilers in the sandbox already use it without being told: a program can
-ask which standard is in effect through the macro `__STDC_VERSION__`.
+C23. A program can ask which standard is in effect through the macro
+`__STDC_VERSION__`, and the two compilers do not answer the same way by default:
 
 ```console
 $ gcc -dM -E hello.c | grep __STDC_VERSION__
 #define __STDC_VERSION__ 202311L
+$ clang -dM -E hello.c | grep __STDC_VERSION__
+#define __STDC_VERSION__ 201710L
 ```
 
-`202311L` is C23's number (the year and month it was finalized). You will still see
-`-std=c23` written out in later lessons, because being explicit protects a program
-from a compiler whose default is older than this one.
+`202311L` is C23's number (the year and month it was finalized); `201710L` is C17's.
+GCC 15 already defaults to C23, but Clang 21 still defaults to C17, so a C23-only
+feature such as `nullptr` is rejected by a bare `clang` until you ask for the newer
+standard. That is why later lessons and the grading commands write `-std=c23` out
+explicitly: it pins both compilers to the same language instead of trusting a default.
 
 ```quiz
 id: what-compiler-produces
