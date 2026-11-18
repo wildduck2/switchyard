@@ -1,0 +1,548 @@
+id: capstone-exam
+title: "[[capstone]] exam: Capstone"
+intro: |
+  The theory part draws 15 of a pool of 25 questions, each a situation from a front door like the one this module built, from the foundations to the alternatives to nginx. The practical part asks you to build a smaller front door for shop.example.test on a fresh node: HTTPS from Pebble with a redirect and HSTS, a balanced API with failover and a backup, then a cache, a per-client rate limit and a JSON access log.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-front-d
+    question: 'The HTTPS server ends with `include front.d/*.conf;`. A colleague adds `front.d/admin.conf` with a `location /admin/ { ... }`. What else has to change before it takes effect?'
+    options:
+      - text: 'Nothing in the other files: test and reload, and the server includes the new file with the rest'
+        correct: true
+      - 'nginx.conf must list the new file by name'
+      - 'The file must also be linked into sites-enabled'
+      - 'nginx must be restarted, since include is read only at start'
+    explain: 'An include with a wildcard reads every matching file each time the configuration is read, in a reload too.'
+
+  - id: e-add-header-level
+    question: 'The server adds HSTS, `X-Content-Type-Options` and `Referrer-Policy` with `add_header ... always`. A new location adds only `add_header Cache-Control no-store;`. Without `add_header_inherit merge`, which of these headers do its answers carry?'
+    options:
+      - text: 'Only Cache-Control'
+        correct: true
+      - 'All four'
+      - 'The three security headers, since `always` makes them win'
+      - 'None, since Cache-Control conflicts with HSTS'
+    explain: 'add_header directives are inherited from the level above only when the current level defines none.'
+
+  - id: e-expires-epoch
+    question: 'The site''s pages are served from `location /` with `expires epoch;`. What does that tell a browser?'
+    options:
+      - text: 'The page expired long ago and must be revalidated before every use: `Expires` in 1970 and `Cache-Control: no-cache`'
+        correct: true
+      - 'Never to store the page at all'
+      - 'To keep the page until the server restarts'
+      - 'Nothing, since epoch only applies to assets'
+    explain: 'epoch sets Expires to 1 January 1970 and Cache-Control to no-cache; the browser may store the page but asks again each time, and a 304 is cheap.'
+
+  - id: e-308
+    question: 'Why does the door''s port 80 answer `308` instead of `301`?'
+    options:
+      - text: 'A 308 tells the client to repeat the same method and body at the new URL, so a POST stays a POST'
+        correct: true
+      - 'A 301 cannot carry a Location header'
+      - 'Browsers do not follow a 301 to HTTPS'
+      - 'A 308 is cached forever and a 301 is never cached'
+    explain: 'Clients may turn a POST into a GET after a 301; 308 forbids it.'
+
+  - id: e-gzip-vary
+    question: 'The door compresses text with `gzip on` and `gzip_vary on`. What does `gzip_vary` protect?'
+    options:
+      - text: 'Shared caches between nginx and the client, which then keep the compressed and the plain copy apart, by Accept-Encoding'
+        correct: true
+      - 'nginx''s own proxy cache, which otherwise stores only compressed answers'
+      - 'Clients that send no Accept-Encoding, which would otherwise get an error'
+      - 'Nothing; it only changes the compression level'
+    explain: '`Vary: Accept-Encoding` tells every cache on the way that the answer depends on that request header.'
+
+  - id: e-alt-svc
+    question: 'A browser reaches the door for the first time, over TCP. What tells it that it may use HTTP/3 next time?'
+    options:
+      - text: 'The `Alt-Svc: h3=":443"` header on the answer'
+        correct: true
+      - 'The `listen 443 quic` line, which the browser reads during the TLS handshake'
+      - 'The ALPN list of the TCP handshake'
+      - 'HSTS, which implies HTTP/3'
+    explain: 'nginx does not advertise HTTP/3 by itself; the configuration adds Alt-Svc, with `always` so errors carry it too.'
+
+  - id: e-reuseport-quic
+    question: 'Why does the door''s QUIC listener say `listen 443 quic reuseport;`?'
+    options:
+      - text: 'So it works properly with several workers: each worker gets its own UDP socket on the port'
+        correct: true
+      - 'Because QUIC cannot share a port with TCP otherwise'
+      - 'To allow a second nginx to bind the same port'
+      - 'It turns on 0-RTT'
+    explain: 'The QUIC docs recommend reuseport with the quic parameter for more than one worker.'
+
+  - id: e-backup
+    question: 'The group has app1 and app2 with `max_fails=1 fail_timeout=10s`, and `server 127.0.0.1:8083 backup;`. When does app3 get requests?'
+    options:
+      - text: 'Only while both app1 and app2 are unavailable'
+        correct: true
+      - 'One request in three, at a lower weight'
+      - 'When either primary is slow'
+      - 'Never, unless health.sh marks it up'
+    explain: 'A backup server gets requests when the primary servers are unavailable.'
+
+  - id: e-post-retry
+    question: 'A POST to `/api/orders` reaches app1, which takes longer than `proxy_read_timeout`. The location has `proxy_next_upstream error timeout;`. What does nginx do?'
+    options:
+      - text: 'It answers 504 and does not send the POST to app2, since app1 may already have acted on it'
+        correct: true
+      - 'It sends the POST to app2, since timeout is in the list'
+      - 'It retries app1 once'
+      - 'It answers 502 at once'
+    explain: 'Since 1.9.13 a non-idempotent request is not passed to the next server once it was sent, unless `non_idempotent` is in the list.'
+
+  - id: e-sick-server
+    question: 'app2''s `/health` answers 503, because its database is gone, while its other URLs still answer 200 with stale data. What does open-source nginx do without help?'
+    options:
+      - text: 'It keeps sending app2 its share, since it only judges servers by the requests it proxies'
+        correct: true
+      - 'It stops using app2 after the first 503 from /health'
+      - 'It marks app2 down for fail_timeout'
+      - 'It moves app2''s requests to the backup'
+    explain: 'Active checks are NGINX Plus''s health_check; open source needs an outside script that rewrites the group and reloads.'
+
+  - id: e-count-miss
+    question: 'Every request to `/api/count` shows `X-Cache: MISS`, while `/api/cache?max_age=60` gets a HIT on the second request. The location has no `proxy_cache_valid`. Why?'
+    options:
+      - text: 'The count answer carries no caching headers, and without proxy_cache_valid nginx stores only what the back end allows'
+        correct: true
+      - 'nginx never caches URLs without a query string'
+      - 'The cache key leaves out the path'
+      - 'The zone is full'
+    explain: 'With no Cache-Control, Expires or X-Accel-Expires and no proxy_cache_valid, nothing is stored.'
+
+  - id: e-stale-or-502
+    question: 'Every back end is down. `proxy_cache_use_stale error timeout ...` is set. Which requests to `/api/` still get a 200?'
+    options:
+      - text: 'Those whose answer is in the cache, even expired, marked STALE; the rest get 502'
+        correct: true
+      - 'All of them, since the backup answers'
+      - 'Only those whose cached copy has not expired'
+      - 'None: stale copies are only served during an update'
+    explain: 'With nothing stored for a URL, there is nothing to serve.'
+
+  - id: e-cache-key-host
+    question: 'Two servers, www.example.test and api.example.test, both `proxy_pass http://api/` with `proxy_cache api_cache` and the default key. What can go wrong?'
+    options:
+      - text: 'The default key names the upstream, not the host, so the same path on both hosts shares one entry'
+        correct: true
+      - 'Nothing, since the default key contains $host'
+      - 'nginx refuses two servers on one cache zone'
+      - 'Each host gets its own copy, which doubles the disk use'
+    explain: 'The default proxy_cache_key is `$scheme$proxy_host$request_uri`; the door writes `$scheme://$host$request_uri`.'
+
+  - id: e-challenge-return
+    question: 'Port 80''s server is only `return 308 https://$host$request_uri;`. How does nginx''s ACME module still pass Pebble''s HTTP-01 challenge?'
+    options:
+      - text: 'It answers `/.well-known/acme-challenge/` requests itself, in a phase that runs before return'
+        correct: true
+      - 'Pebble follows the redirect to HTTPS'
+      - 'It does not; port 80 needs a location for the challenge'
+      - 'It uses TLS-ALPN-01 instead whenever port 80 redirects'
+    explain: 'The module handles the challenge before the rewrite phase where return runs.'
+
+  - id: e-return-before-limit
+    question: 'A location for a ping URL has `limit_req zone=api_rate;` and `return 200 "pong\n";`. A client far over the rate still gets 200 every time. Why?'
+    options:
+      - text: 'return runs in the rewrite phase, before limit_req''s phase, so the limit is never reached'
+        correct: true
+      - 'limit_req does not apply to return'
+      - 'The burst absorbs every request'
+      - 'limit_req only limits proxied requests'
+    explain: 'Answer from a named location that try_files passes to, so the limit runs first.'
+
+  - id: e-which-429
+    question: 'A client reports 429s from `/api/`. Both `limit_req` and `limit_conn` answer 429 on the door. Where do you see which one refused?'
+    options:
+      - text: 'The error log says `limiting requests` or `limiting connections`, and the JSON log''s limit_req and limit_conn fields say REJECTED for the one'
+        correct: true
+      - 'The 429 body names the limit'
+      - 'stub_status counts them separately'
+      - 'You cannot; both write the same line'
+    explain: 'Each module logs its own message, and $limit_req_status and $limit_conn_status record the decision per request.'
+
+  - id: e-stream-place
+    question: 'The door must also pass TCP port 5432 to a database for one admin tool. A `stream { server { ... } }` block is put in `/etc/nginx/conf.d/db.conf`, and `nginx -t` fails. Why?'
+    options:
+      - text: 'conf.d is included inside the http block, and stream must sit at the top level of nginx.conf'
+        correct: true
+      - 'stream needs a dynamic module that is never shipped'
+      - 'Port 5432 is reserved'
+      - 'stream servers cannot use listen'
+    explain: 'nginx.org''s package includes conf.d inside http; a stream block goes at the main level, or in a file included there.'
+
+  - id: e-grpc
+    question: 'The API team adds a gRPC service on 127.0.0.1:50051 behind the door, under `/greeter.Greeter/`. What does the location need?'
+    options:
+      - text: '`grpc_pass grpc://127.0.0.1:50051;`, on a server with HTTP/2 on'
+        correct: true
+      - '`proxy_pass http://127.0.0.1:50051;` with HTTP/1.1'
+      - '`fastcgi_pass 127.0.0.1:50051;`'
+      - 'A stream server, since gRPC is not HTTP'
+    explain: 'gRPC runs over HTTP/2; nginx proxies it with the grpc module.'
+
+  - id: e-upstream-status-list
+    question: 'A JSON log line has `"status":200`, `"request_time":5.004` and `"upstream_status":"504, 200"`. What happened?'
+    options:
+      - text: 'The first server timed out after about 5 seconds, and nginx passed the request to a second one, which answered'
+        correct: true
+      - 'The client got a 504, then retried'
+      - 'Two clients shared one log line'
+      - 'The cache answered 504 and the back end 200'
+    explain: 'The upstream variables list one entry per attempt; a timed-out attempt is recorded as 504.'
+
+  - id: e-usr2-relative
+    question: 'nginx was started by hand with `sudo nginx`, no path. A binary upgrade with USR2 starts no new master, and the error log has an execve failure. Why?'
+    options:
+      - text: 'The master runs its program again by the name it was started with, and `nginx` is not a path it can execute; start it as `/usr/sbin/nginx`'
+        correct: true
+      - 'USR2 works only under systemd'
+      - 'The new program must be at /usr/sbin/nginx.new'
+      - 'USR2 needs `master_process off`'
+    explain: 'The lab and the package start nginx by its full path for this reason.'
+
+  - id: e-container-stop
+    question: 'An orchestrator stops the door''s container with SIGTERM and waits 30 seconds before SIGKILL. What happens to requests in flight?'
+    options:
+      - text: 'nginx treats TERM as a fast shutdown and closes them at once; QUIT would let them finish, which is why the official image sets QUIT as its stop signal'
+        correct: true
+      - 'They finish, since TERM is nginx''s graceful shutdown'
+      - 'nginx ignores TERM and is killed after 30 seconds'
+      - 'nginx reloads instead of stopping'
+    explain: 'TERM and INT are fast shutdown; QUIT is graceful.'
+
+  - id: e-active-checks-elsewhere
+    question: 'A back end freezes: the kernel still accepts connections on its port, but the program answers nothing. Which setup notices from its own probes, with no script of yours, and stops sending it requests?'
+    options:
+      - text: 'HAProxy with `option httpchk` and `check` on each server line'
+        correct: true
+      - 'HAProxy with `check` alone on each server line'
+      - 'Open-source nginx with `max_fails=1`'
+      - 'Open-source nginx with a shorter `proxy_read_timeout`'
+    explain: 'An HTTP check sends a request and needs an answer in time. A plain `check` only opens a TCP connection, which the kernel completes for a frozen program. Open-source nginx learns only from the requests it proxies, so a user waits first.'
+
+  - id: e-behind-cdn
+    question: 'The door goes behind a CDN. `limit_req` is keyed on `$binary_remote_addr`. What must change so it still limits each visitor?'
+    options:
+      - text: 'The realip module: `set_real_ip_from` the CDN''s ranges and `real_ip_header` its client-address header, so $binary_remote_addr becomes the visitor''s'
+        correct: true
+      - 'Nothing; the CDN passes the visitor''s address in the TCP connection'
+      - 'Key the zone on $http_x_forwarded_for as received'
+      - 'Raise the rate by the number of CDN edges'
+    explain: 'Without realip every visitor behind one edge shares a bucket; trusting the header from any address would let clients forge it.'
+
+  - id: e-cmd-checkend
+    kind: command
+    question: 'With openssl, check whether the certificate in `/home/learner/lab/cert.pem` expires within 30 days (2592000 seconds).'
+    accept:
+      - openssl x509 -in /home/learner/lab/cert.pem -noout -checkend 2592000
+      - openssl x509 -in /home/learner/lab/cert.pem -checkend 2592000
+    pattern: '^openssl x509( -noout)?( -in (/home/learner|~)/lab/cert\.pem( -noout)? -checkend 2592000| -checkend 2592000( -noout)? -in (/home/learner|~)/lab/cert\.pem)( -noout)?$'
+    placeholder: openssl x509 …
+    explain: '`-checkend` prints whether the certificate will expire and exits 1 when it will, so a monitoring check can use it.'
+
+  - id: e-cmd-grep-zone
+    kind: command
+    question: '`nginx -t` says `zero size shared memory zone "api_burst"`, with no file or line. Search every file under `/etc/nginx` for `api_burst`, printing file names and line numbers.'
+    accept:
+      - grep -rn api_burst /etc/nginx
+      - sudo grep -rn api_burst /etc/nginx/
+    pattern: '^(sudo )?grep -(rn|nr|Rn|nR|r -n|n -r|R -n|n -R) (api_burst|''api_burst''|"api_burst") /etc/nginx/?$'
+    placeholder: grep …
+    explain: 'The message has no location because the zone is only checked when nginx creates the shared memory; the name finds the directive that uses it.'
+
+practical:
+  intro: |
+    Three tasks build one front door for `shop.example.test`, each on top of the one before. The setup started three back ends (app1, app2 and app3 on 127.0.0.1:8081 to 8083), Pebble with its DNS, saved Pebble's root to `/home/learner/lab/pebble-root.pem`, put the site in `/home/learner/lab/shop`, and added the ACME module's `load_module` line at the top of `nginx.conf`. Write your configuration in `/etc/nginx/conf.d/`, test it before every reload, and poll after a reload instead of trusting the first answer.
+  setup: |
+    mkdir -p /home/learner/lab/shop
+    printf '<html><head><title>shop</title></head><body><h1>shop front</h1></body></html>\n' > /home/learner/lab/shop/index.html
+    nlab backends 3 > /dev/null
+    curl -sS -m 5 -o /dev/null --cacert /etc/nlab/pebble/pebble.minica.pem https://localhost:14000/dir 2>/dev/null || nlab acme > /dev/null 2>&1
+    curl -sS -m 10 --cacert /etc/nlab/pebble/pebble.minica.pem -o /home/learner/lab/pebble-root.pem https://localhost:15000/roots/0
+    grep -q 'ngx_http_acme_module' /etc/nginx/nginx.conf || sudo sed -i '1i load_module modules/ngx_http_acme_module.so;' /etc/nginx/nginx.conf
+  tasks:
+    - id: p-https
+      title: HTTPS from Pebble, a redirect and HSTS
+      goal: |
+        Serve `/home/learner/lab/shop` at `https://shop.example.test/`:
+
+        - a certificate from Pebble through the ACME module (directory `https://localhost:14000/dir`, its API's root `/etc/nlab/pebble/pebble.minica.pem`, the `default` profile, and `resolver 127.0.0.1:8053;`);
+        - port 80 for `shop.example.test` redirects every request to the same URL over HTTPS, with a 301, 302, 307 or 308;
+        - every HTTPS answer, errors too, carries `Strict-Transport-Security: max-age=31536000`;
+        - `https://shop.example.test/healthz` answers `ok`, from nginx itself.
+      hints:
+        - "An `acme_issuer pebble { ... }` block with `uri`, `ssl_trusted_certificate`, `profile default` and `accept_terms_of_service`, then `acme_certificate pebble;` in the server with `ssl_certificate $acme_certificate;` and `ssl_certificate_key $acme_certificate_key;`."
+        - "The module answers Pebble's challenges on port 80 before a `return` runs."
+        - "`add_header ... always;` puts a header on error answers too."
+      checks:
+        - name: The certificate is issued by Pebble's intermediate
+          run: |
+            a=$(curl -sS -m 10 --cacert /etc/nlab/pebble/pebble.minica.pem https://localhost:15000/intermediates/0 2>&1 | openssl x509 -noout -subject 2>&1 | cut -d= -f2-)
+            b=$(timeout 10 openssl s_client -connect 127.0.0.1:443 -servername shop.example.test < /dev/null 2>/dev/null | openssl x509 -noout -issuer 2>&1 | cut -d= -f2-)
+            if [ -n "$a" ] && [ "$a" = "$b" ]; then echo "issued by Pebble"; else echo "served issuer: $b; Pebble's intermediate: $a"; fi
+          expect: issued by Pebble
+          within: 90
+        - name: Port 80 redirects to the same URL over HTTPS
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' 'http://shop.example.test/a/b?c=1' 2>&1
+          match: '30[1278] https://shop\.example\.test/a/b\?c=1'
+          within: 30
+        - name: HSTS on an error answer
+          run: |
+            curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem -D - -o /dev/null https://shop.example.test/nothing-here 2>&1 | tr -d '\r' | grep -ciE '^strict-transport-security: max-age=31536000'
+          expect: "1"
+          within: 30
+        - name: The site and the health page over HTTPS
+          run: echo "$(curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem https://shop.example.test/ 2>&1 | grep -c '<h1>shop front</h1>') $(curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem https://shop.example.test/healthz 2>&1)"
+          expect: 1 ok
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        resolver 127.0.0.1:8053;
+
+        acme_issuer pebble {
+            uri                     https://localhost:14000/dir;
+            ssl_trusted_certificate /etc/nlab/pebble/pebble.minica.pem;
+            profile                 default;
+            accept_terms_of_service;
+        }
+
+        acme_shared_zone zone=ngx_acme_shared:1M;
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+            return 308 https://$host$request_uri;
+        }
+
+        server {
+            listen 443 ssl;
+            server_name shop.example.test;
+
+            acme_certificate    pebble;
+            ssl_certificate     $acme_certificate;
+            ssl_certificate_key $acme_certificate_key;
+
+            add_header Strict-Transport-Security "max-age=31536000" always;
+
+            root /home/learner/lab/shop;
+
+            location = /healthz {
+                default_type text/plain;
+                return 200 "ok\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        i=0; until curl -fsS -m 5 -o /dev/null --cacert /home/learner/lab/pebble-root.pem https://shop.example.test/healthz 2>/dev/null || [ $i -ge 90 ]; do i=$((i+1)); sleep 1; done
+
+    - id: p-api
+      title: A balanced API with failover and a backup
+      goal: |
+        On the HTTPS server of the first task, pass `/api/` to app1 (`127.0.0.1:8081`) and app2 (`127.0.0.1:8082`) in turn, with the `/api` prefix removed (`/api/orders?id=7` reaches the back end as `/orders?id=7`). A refused connection or a timeout goes on to the other server, so users see `200` while one of them is down. app3 (`127.0.0.1:8083`) answers only while both app1 and app2 are down.
+      hints:
+        - "An `upstream` block with the two servers and `server 127.0.0.1:8083 backup;`."
+        - "`proxy_pass http://NAME/;` with the trailing slash replaces the matched `/api/`."
+        - "`proxy_next_upstream error timeout;` is the default; keep `proxy_connect_timeout` and `proxy_read_timeout` short."
+      checks:
+        - name: app1 and app2 answer /api/ in turn
+          run: for i in 1 2 3 4; do curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem https://shop.example.test/api/ 2>/dev/null | jq -r .app 2>/dev/null; done | sort -u | paste -sd ' ' -
+          expect: "app1 app2"
+          within: 60
+        - name: The back end sees the path without /api
+          run: curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem 'https://shop.example.test/api/orders?id=7' 2>&1 | jq -r '.path + " " + .query' 2>&1
+          expect: /orders id=7
+          within: 30
+        - name: With app1 down, every request still gets 200
+          run: |
+            nlab kill app1 > /dev/null 2>&1
+            r=$(for i in 1 2 3 4; do curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem -o /dev/null -w '%{http_code}\n' https://shop.example.test/api/ 2>/dev/null; done | paste -sd ' ' -)
+            nlab revive app1 > /dev/null 2>&1
+            echo "$r"
+          expect: 200 200 200 200
+          within: 60
+        - name: With app1 and app2 down, app3 answers
+          run: |
+            nlab kill app1 > /dev/null 2>&1; nlab kill app2 > /dev/null 2>&1
+            r=$(for i in 1 2 3; do curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem https://shop.example.test/api/ 2>/dev/null | jq -r .app 2>/dev/null; done | sort -u | paste -sd ' ' -)
+            nlab revive app1 > /dev/null 2>&1; nlab revive app2 > /dev/null 2>&1
+            echo "${r:-no answer}"
+          expect: app3
+          within: 60
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        resolver 127.0.0.1:8053;
+
+        acme_issuer pebble {
+            uri                     https://localhost:14000/dir;
+            ssl_trusted_certificate /etc/nlab/pebble/pebble.minica.pem;
+            profile                 default;
+            accept_terms_of_service;
+        }
+
+        acme_shared_zone zone=ngx_acme_shared:1M;
+
+        upstream shop_api {
+            zone shop_api 64k;
+            server 127.0.0.1:8081 max_fails=1 fail_timeout=10s;
+            server 127.0.0.1:8082 max_fails=1 fail_timeout=10s;
+            server 127.0.0.1:8083 backup;
+        }
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+            return 308 https://$host$request_uri;
+        }
+
+        server {
+            listen 443 ssl;
+            server_name shop.example.test;
+
+            acme_certificate    pebble;
+            ssl_certificate     $acme_certificate;
+            ssl_certificate_key $acme_certificate_key;
+
+            add_header Strict-Transport-Security "max-age=31536000" always;
+
+            root /home/learner/lab/shop;
+
+            location = /healthz {
+                default_type text/plain;
+                return 200 "ok\n";
+            }
+
+            location /api/ {
+                proxy_pass http://shop_api/;
+                proxy_set_header Host              $host;
+                proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+                proxy_connect_timeout 2s;
+                proxy_read_timeout    5s;
+                proxy_next_upstream   error timeout http_502 http_503 http_504;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        i=0; until [ -n "$(curl -sS -m 5 --cacert /home/learner/lab/pebble-root.pem https://shop.example.test/api/ 2>/dev/null | jq -r .app 2>/dev/null)" ] || [ $i -ge 90 ]; do i=$((i+1)); sleep 1; done
+
+    - id: p-cache-limit-log
+      title: A cache, a rate limit and a JSON log
+      goal: |
+        On the same door:
+
+        - cache the answers of `/api/` that the back end allows to be cached (`/api/cache?max_age=60` sets `Cache-Control: max-age=60`), and add `X-Cache` with the cache status to every `/api/` answer;
+        - limit each client to 5 requests a second on `/api/`, with a burst of 10 served without delay; over the limit, answer `429`;
+        - log every request of the HTTPS server to `/var/log/nginx/shop.json` as one JSON object per line, with at least the fields `status`, `uri`, `upstream_addr` and `cache` (the cache status).
+      hints:
+        - "`proxy_cache_path` and `limit_req_zone` go at the http level, which is where `conf.d` files are read."
+        - "`limit_req zone=NAME burst=10 nodelay;` and `limit_req_status 429;`."
+        - "`log_format NAME escape=json '{...}';` and `access_log /var/log/nginx/shop.json NAME;` in the server. `$upstream_cache_status` is the cache status."
+      checks:
+        - name: The second request for a cacheable answer is a HIT
+          run: |
+            u='https://shop.example.test/api/cache?max_age=60&check=hit'
+            curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem -o /dev/null "$u" 2>/dev/null
+            curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem -D - -o /dev/null "$u" 2>&1 | tr -d '\r' | grep -iE '^x-cache:|^curl' | tr 'A-Z' 'a-z' | paste -sd ' ' -
+          expect: "x-cache: hit"
+          within: 60
+        - name: The JSON log records status, uri, upstream_addr and the cache status
+          run: |
+            f=/var/log/nginx/shop.json
+            n=$(stat -c %s "$f" 2>/dev/null || echo 0)
+            u='https://shop.example.test/api/cache?max_age=60&check=log'
+            curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem -o /dev/null "$u" 2>/dev/null
+            curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem -o /dev/null "$u" 2>/dev/null
+            i=0; until [ "$(tail -c +$((n + 1)) "$f" 2>/dev/null | grep -c .)" -ge 2 ] || [ $i -ge 20 ]; do i=$((i+1)); sleep 0.25; done
+            tail -c +$((n + 1)) "$f" 2>&1 | tail -n 1 | jq -r '"\([has("status"), has("uri"), has("upstream_addr"), has("cache")] | all) \(.cache)"' 2>&1
+          expect: true HIT
+          within: 30
+        - name: A burst of requests over the limit gets 429
+          run: |
+            d=$(mktemp -d)
+            for i in $(seq 1 40); do curl -sS -m 10 --cacert /home/learner/lab/pebble-root.pem -o /dev/null -w '%{http_code}\n' 'https://shop.example.test/api/?check=limit' > "$d/$i" 2>/dev/null & done; wait
+            cat "$d"/* | sort -u | paste -sd ' ' -; rm -rf "$d"
+          expect: 200 429
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        resolver 127.0.0.1:8053;
+
+        acme_issuer pebble {
+            uri                     https://localhost:14000/dir;
+            ssl_trusted_certificate /etc/nlab/pebble/pebble.minica.pem;
+            profile                 default;
+            accept_terms_of_service;
+        }
+
+        acme_shared_zone zone=ngx_acme_shared:1M;
+
+        upstream shop_api {
+            zone shop_api 64k;
+            server 127.0.0.1:8081 max_fails=1 fail_timeout=10s;
+            server 127.0.0.1:8082 max_fails=1 fail_timeout=10s;
+            server 127.0.0.1:8083 backup;
+        }
+
+        proxy_cache_path /var/cache/nginx/shop levels=1:2 keys_zone=shop_cache:10m
+                         max_size=100m inactive=1h use_temp_path=off;
+
+        limit_req_zone $binary_remote_addr zone=shop_rate:10m rate=5r/s;
+
+        log_format shop_json escape=json
+            '{"status":$status,"uri":"$request_uri","upstream_addr":"$upstream_addr",'
+            '"upstream_status":"$upstream_status","cache":"$upstream_cache_status",'
+            '"request_time":$request_time}';
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+            return 308 https://$host$request_uri;
+        }
+
+        server {
+            listen 443 ssl;
+            server_name shop.example.test;
+
+            acme_certificate    pebble;
+            ssl_certificate     $acme_certificate;
+            ssl_certificate_key $acme_certificate_key;
+
+            access_log /var/log/nginx/shop.json shop_json;
+
+            add_header_inherit merge;
+            add_header Strict-Transport-Security "max-age=31536000" always;
+
+            root /home/learner/lab/shop;
+
+            location = /healthz {
+                default_type text/plain;
+                return 200 "ok\n";
+            }
+
+            location /api/ {
+                limit_req        zone=shop_rate burst=10 nodelay;
+                limit_req_status 429;
+
+                proxy_cache     shop_cache;
+                proxy_cache_key $scheme://$host$request_uri;
+                add_header X-Cache $upstream_cache_status always;
+
+                proxy_pass http://shop_api/;
+                proxy_set_header Host              $host;
+                proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+                proxy_connect_timeout 2s;
+                proxy_read_timeout    5s;
+                proxy_next_upstream   error timeout http_502 http_503 http_504;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        i=0; until curl -sS -m 5 --cacert /home/learner/lab/pebble-root.pem -D - -o /dev/null https://shop.example.test/api/ 2>/dev/null | grep -qi '^x-cache' || [ $i -ge 90 ]; do i=$((i+1)); sleep 1; done

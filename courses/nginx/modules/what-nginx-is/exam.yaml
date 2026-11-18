@@ -1,0 +1,352 @@
+id: what-nginx-is-exam
+title: "[[what-nginx-is]] exam: What nginx is"
+intro: |
+  The theory part asks about the C10K problem, nginx's processes, reloads, a worker's event loop, NGINX Plus and the forks, and where the other servers fit. The practical part asks you to change the workers with a reload, start the cache processes, and put nginx in front of an application.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-c10k
+    question: 'What does the C10K problem ask a server to do?'
+    options:
+      - 'Answer ten thousand requests per second'
+      - text: 'Hold ten thousand client connections open at the same time'
+        correct: true
+      - 'Serve ten thousand virtual hosts'
+      - 'Keep ten thousand files in its cache'
+    explain: 'Most of those connections are idle or slow at any moment.'
+
+  - id: e-thread-cost
+    question: 'Why does a server with a thread per connection run out before ten thousand clients?'
+    options:
+      - 'Threads cannot read sockets'
+      - text: 'Every waiting connection holds a thread, with its own stack, for the scheduler to manage'
+        correct: true
+      - 'The kernel allows one thread per port'
+      - 'Each thread opens its own listening socket'
+    explain: 'Python''s threaded server needed 201 threads for 200 idle connections; nginx needed none more.'
+
+  - id: e-kegel
+    question: 'Which of Dan Kegel''s I/O strategies does nginx use for its connections on Linux?'
+    options:
+      - 'One client per thread, with blocking I/O'
+      - 'Many clients per thread, with level-triggered select'
+      - text: 'Many clients per thread, with nonblocking I/O and readiness change notification'
+        correct: true
+      - 'Server code built into the kernel'
+    explain: 'Edge-triggered epoll: a socket is reported when its state changes.'
+
+  - id: e-apache-event
+    question: 'In Apache httpd''s event MPM, which of these still ties up a worker thread?'
+    options:
+      - 'A keep-alive connection waiting for its next request'
+      - text: 'Sending a proxied response to a slow client'
+        correct: true
+      - 'Accepting a connection'
+      - 'Nothing: event works exactly as nginx does'
+    explain: 'For proxied content "a worker thread has to finish its work before returning the control to the listener".'
+
+  - id: e-master-job
+    question: 'Which of these does nginx''s master process NOT do?'
+    options:
+      - 'Read and check the configuration'
+      - 'Open the listening sockets and the log files'
+      - 'Start the workers and replace one that dies'
+      - text: 'Serve client requests'
+        correct: true
+    explain: 'The workers do all of the work; the master waits for signals.'
+
+  - id: e-shared-socket
+    question: '`sudo ss -ltnp ''sport = :80''` shows one listening socket held by the master and both workers, under the same fd. Why?'
+    options:
+      - 'Each worker bound port 80 again with SO_REUSEPORT'
+      - text: 'The master opened it as root before forking, and the workers inherited it'
+        correct: true
+      - 'ss lists the socket once per thread'
+      - 'The master accepts each connection and hands it on'
+    explain: 'So the workers need no privilege to serve port 80, and the socket stays open across reloads.'
+
+  - id: e-respawn
+    question: 'A worker is killed with SIGKILL. What does the error log show?'
+    options:
+      - 'Nothing: the master does not notice'
+      - text: 'An alert from the master that the worker exited on signal 9, then the master starting a new worker'
+        correct: true
+      - 'An emerg, and nginx stops'
+      - 'A reload of the configuration'
+    explain: 'The master maintains the configured number of workers.'
+
+  - id: e-loader
+    question: 'What does the cache loader do?'
+    options:
+      - 'It writes new responses into the cache'
+      - text: 'About a minute after start, it reads what is already on disk into the keys zone, then exits'
+        correct: true
+      - 'It removes items over max_size, for as long as nginx runs'
+      - 'It fetches responses ahead of requests'
+    explain: 'The cache manager is the one that stays and enforces max_size, min_free and inactive.'
+
+  - id: e-auto
+    question: 'What does `worker_processes auto;` count?'
+    options:
+      - 'The CPU quota of the container'
+      - text: 'The CPUs online, so one worker per CPU'
+        correct: true
+      - 'The number of server blocks'
+      - 'Always 4'
+    explain: 'In a container with a CPU quota, set the number yourself.'
+
+  - id: e-s-reload-broken
+    question: 'A file in conf.d has an unknown directive, and you run `sudo nginx -s reload`. What happens?'
+    options:
+      - 'The master reloads and skips the bad line'
+      - 'nginx stops'
+      - text: 'The command parses the configuration first, prints the emerg and exits 1 without signalling'
+        correct: true
+      - 'The new workers start and crash'
+    explain: '`nginx -s` reads the configuration to find the pid file.'
+
+  - id: e-hup-broken
+    question: 'The master gets SIGHUP from kill while a file has an unknown directive. What happens?'
+    options:
+      - 'nginx stops serving until the file is fixed'
+      - text: 'The master logs an emerg under its own PID, rolls back, and keeps the old workers'
+        correct: true
+      - 'The master loads what it understood'
+      - 'The workers restart with the old configuration'
+    explain: 'A broken file never takes a running nginx down; it does stop a restart.'
+
+  - id: e-capacity
+    question: 'nginx runs 2 workers with worker_connections 2048 and proxies every request. About how many clients can it serve at once?'
+    options:
+      - '1024'
+      - text: '2048'
+        correct: true
+        why: '4096 connections in all, and each proxied request uses two.'
+      - '4096'
+      - '8192'
+    explain: 'worker_connections counts connections to back ends too.'
+
+  - id: e-blocks
+    question: 'Which of these can block an nginx worker, and every connection it holds?'
+    options:
+      - 'A client downloading at 1 KB a second'
+      - 'Ten thousand idle keep-alive connections'
+      - text: 'Reading a file that is not in the page cache'
+        correct: true
+      - 'A back end that takes ten seconds to answer'
+    explain: 'Network waits are events; a disk read is not. `aio threads` moves such reads to a thread pool.'
+
+  - id: e-header-timeout
+    question: 'A client connects and sends nothing. With the defaults, what does nginx do?'
+    options:
+      - 'Keeps the connection open for ever'
+      - text: 'Closes it when client_header_timeout, 60 s, runs out'
+        correct: true
+      - 'Closes it at once'
+      - 'Answers 400 after 75 s'
+    explain: 'A timer costs nothing while it waits; the worker logs "client timed out" at info.'
+
+  - id: e-branches
+    question: 'nginx 1.31.8 and 1.30.6 are current. Which is which?'
+    options:
+      - text: '1.31.8 is mainline, 1.30.6 is stable'
+        correct: true
+      - '1.31.8 is stable, 1.30.6 is mainline'
+      - 'Both are legacy'
+      - '1.30.6 is NGINX Plus'
+    explain: 'Odd second numbers are mainline, even ones stable.'
+
+  - id: e-plus-health
+    question: 'nginx -t says `unknown directive "health_check"`. What is the open-source way to the same goal?'
+    options:
+      - 'Load the health check module from /usr/lib/nginx/modules'
+      - text: 'Passive checks: max_fails and fail_timeout on the upstream servers'
+        correct: true
+      - 'Install NGINX Unit'
+      - 'There is none'
+    explain: 'Active health checks are NGINX Plus''s ngx_http_upstream_hc_module.'
+
+  - id: e-moved
+    question: 'Which of these moved from NGINX Plus into open-source nginx?'
+    options:
+      - text: 'sticky session affinity (1.29.6)'
+        correct: true
+      - text: 'least_time (1.31.0)'
+        correct: true
+      - text: 'resolve on upstream servers (1.27.3)'
+        correct: true
+      - 'The API module'
+    explain: 'Active health checks, the API, keyval, JWT and OIDC are still Plus-only.'
+
+  - id: e-mgmt
+    question: 'What is the mgmt block, with license_token and usage_report?'
+    options:
+      - 'The open-source status page'
+      - text: 'NGINX Plus''s licence verification and usage reporting, mandatory since 1.27.2 (R33)'
+        correct: true
+      - 'The ACME module''s account'
+      - 'A freenginx extension'
+    explain: 'Open-source nginx has no licence check; the BSD licence asks only that the notice travel with the code.'
+
+  - id: e-forks
+    question: 'Which pairing is right?'
+    options:
+      - text: 'freenginx: Maxim Dounin''s fork; Angie: a fork by former nginx developers; OpenResty: nginx with LuaJIT as a platform'
+        correct: true
+      - 'freenginx: F5''s free edition; Angie: a Rust proxy; OpenResty: a CDN'
+      - 'Tengine: F5''s Kubernetes controller'
+      - 'Angie: NGINX Plus renamed'
+    explain: 'Tengine is Taobao''s nginx-compatible server.'
+
+  - id: e-dynamic-config
+    question: 'Which server takes listeners, routes and clusters from a control plane over xDS while it runs?'
+    options:
+      - 'Apache httpd'
+      - 'nginx'
+      - 'Caddy'
+      - text: 'Envoy'
+        correct: true
+    explain: 'Traefik takes its routes from providers such as Docker and Kubernetes; Caddy from its admin API.'
+
+  - id: e-w3techs
+    question: 'Why do usage figures count Cloudflare Server above nginx without showing what runs behind Cloudflare?'
+    options:
+      - text: 'They read the Server header, and a site behind Cloudflare reports Cloudflare''s'
+        correct: true
+      - 'Cloudflare runs Apache'
+      - 'nginx hides its Server header by default'
+      - 'They count requests, not sites'
+    explain: 'Usage shows what is common, not what fits a job.'
+
+  - id: e-cmd-reload
+    kind: command
+    question: 'Test the configuration, and reload nginx only if the test passes.'
+    accept:
+      - sudo nginx -t && sudo nginx -s reload
+    pattern: '^(sudo )?nginx -t && (sudo )?nginx -s reload$'
+    explain: 'nginx -s reload sends SIGHUP to the master.'
+
+  - id: e-cmd-hup
+    kind: command
+    question: 'Send the master the reload signal with kill, taking its PID from /run/nginx.pid.'
+    accept:
+      - sudo kill -HUP $(cat /run/nginx.pid)
+      - sudo kill -HUP "$(cat /run/nginx.pid)"
+    pattern: '^(sudo )?kill (-HUP|-SIGHUP|-1|-s HUP|-s SIGHUP) ("\$\(cat /run/nginx\.pid\)"|\$\(cat /run/nginx\.pid\))$'
+    explain: 'Unlike nginx -s reload, kill does not check the files first.'
+
+practical:
+  intro: |
+    Each task starts from the lab's stock nginx. Test every change with `sudo nginx -t` and apply it with a reload, not a restart.
+  tasks:
+    - id: p-workers
+      title: Two workers, 2048 connections each
+      goal: |
+        Make nginx run exactly two workers, each allowed 2048 connections, without restarting it: the master must keep its PID, and the running workers must have the new settings.
+      setup: |
+        mkdir -p /home/learner/lab
+        cat /run/nginx.pid > /home/learner/lab/.master
+      hints:
+        - "`worker_processes` is in the main context, `worker_connections` in the `events` block of `/etc/nginx/nginx.conf`."
+        - "`sudo sed -i 's/^\\( *\\)worker_connections .*/\\1worker_connections 2048;/' /etc/nginx/nginx.conf`"
+      checks:
+        - name: nginx.conf asks for two workers and 2048 connections
+          run: sudo nginx -T 2>/dev/null | grep -E '^\s*(worker_processes|worker_connections)\s' | tr -s ' ' | sed 's/^ *//'
+          expect: |
+            worker_processes 2;
+            worker_connections 2048;
+        - name: Two workers run, none shutting down
+          run: |
+            m=$(cat /run/nginx.pid)
+            echo "$(ps --ppid "$m" -o args= | grep -cx 'nginx: worker process') workers, $(ps --ppid "$m" -o args= | grep -c 'shutting down') shutting down"
+          expect: 2 workers, 0 shutting down
+          within: 30
+        - name: The workers started after nginx.conf was changed
+          run: |
+            w=$(pgrep -n -P "$(cat /run/nginx.pid)" -f '[w]orker process')
+            s=$(( $(date +%s) - $(ps -o etimes= -p "${w:-0}" 2>/dev/null || echo 999999) ))
+            f=$(stat -c %Y /etc/nginx/nginx.conf)
+            [ "$s" -ge "$f" ] && echo reloaded || echo "the workers are older than nginx.conf: reload nginx"
+          expect: reloaded
+          within: 30
+        - name: The master is the one that was running before
+          run: |
+            [ "$(cat /run/nginx.pid)" = "$(cat /home/learner/lab/.master)" ] && echo same || echo "the master changed: reload instead of restarting"
+          expect: same
+      solution: |
+        sudo sed -i 's/^worker_processes .*/worker_processes 2;/' /etc/nginx/nginx.conf
+        sudo sed -i 's/^\( *\)worker_connections .*/\1worker_connections 2048;/' /etc/nginx/nginx.conf
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-cache
+      title: A cache for media
+      goal: |
+        In `/etc/nginx/conf.d/media-cache.conf`, declare a disk cache in `/var/cache/nginx/media` with two directory levels (`1:2`), a keys zone named `media` of 2 MiB, and items dropped after an hour unused. Apply it, so that a cache manager started for it runs.
+      hints:
+        - "`proxy_cache_path /var/cache/nginx/media levels=1:2 keys_zone=media:2m inactive=1h;`"
+      checks:
+        - name: The configuration declares the cache
+          run: sudo nginx -T 2>/dev/null | grep -E '^\s*proxy_cache_path\s+/var/cache/nginx/media\s' | grep -o -e 'levels=1:2' -e 'keys_zone=media:2m' -e 'inactive=1h'
+          expect: |
+            levels=1:2
+            keys_zone=media:2m
+            inactive=1h
+        - name: A cache manager runs as nginx, started after the file was written
+          run: |
+            m=$(cat /run/nginx.pid); c=$(pgrep -n -P "$m" -f '[c]ache manager')
+            f=$(stat -c %Y /etc/nginx/conf.d/media-cache.conf 2>/dev/null || echo 0)
+            if [ -z "$c" ]; then echo "no cache manager runs"; exit 0; fi
+            s=$(( $(date +%s) - $(ps -o etimes= -p "$c") ))
+            u=$(ps -o user= -p "$c" | tr -d ' ')
+            [ "$f" -gt 0 ] && [ "$s" -ge "$f" ] && echo "$u, after the file" || echo "$u, but the cache manager is older than media-cache.conf: reload nginx"
+          expect: nginx, after the file
+          within: 20
+        - name: The cache directory belongs to nginx, mode 700
+          run: sudo stat -c '%U %a' /var/cache/nginx/media 2>&1
+          expect: nginx 700
+          within: 20
+      solution: |
+        sudo tee /etc/nginx/conf.d/media-cache.conf > /dev/null <<'EOF'
+        proxy_cache_path /var/cache/nginx/media levels=1:2 keys_zone=media:2m inactive=1h;
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-front
+      title: In front of the API
+      goal: |
+        Three copies of the application run on 127.0.0.1:8081 to 8083. In `/etc/nginx/conf.d/api.conf`, give `api.example.test` a server on port 80 that serves everything under `/docs/` from files under `/usr/share/nginx/html` and passes every other request to the copy on port **8083**. Put a file at `/usr/share/nginx/html/docs/index.txt` containing the line `api docs`.
+      setup: |
+        nlab backends 3
+      hints:
+        - "`location /docs/ { root /usr/share/nginx/html; }` and `location / { proxy_pass http://127.0.0.1:8083; }`"
+      checks:
+        - name: /docs/index.txt comes from the file, not an application
+          run: |
+            h=$(curl -sS -m 10 -D - http://api.example.test/docs/index.txt 2>&1 | tr -d '\r')
+            echo "$h" | grep -qi '^x-app:' && echo "an application answered /docs/index.txt" || echo "$h" | tail -n 1
+          expect: api docs
+          within: 30
+        - name: Other paths go to the copy on port 8083
+          run: curl -sS -m 10 -D - -o /dev/null http://api.example.test/v1/items | tr -d '\r' | grep -i '^x-app:' | cut -d' ' -f2
+          expect: app3
+          within: 30
+      solution: |
+        sudo mkdir -p /usr/share/nginx/html/docs
+        echo 'api docs' | sudo tee /usr/share/nginx/html/docs/index.txt
+        sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            location /docs/ {
+                root /usr/share/nginx/html;
+            }
+
+            location / {
+                proxy_pass http://127.0.0.1:8083;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

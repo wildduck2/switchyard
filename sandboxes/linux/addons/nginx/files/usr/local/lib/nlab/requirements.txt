@@ -1,0 +1,10 @@
+# gixy-ng and crossplane for the nginx course, in /opt/nlab/venv, installed with
+# pip install --require-hashes --only-binary :all: so every machine gets these files exactly.
+# The hashes are PyPI's own for each wheel; MarkupSafe has one per architecture (aarch64, x86_64),
+# for CPython 3.14, Ubuntu 26.04's Python.
+gixy-ng==0.2.61 --hash=sha256:8a6738c141039c9fa0bc86bd68a81bec5e61137b8656d5659a9aab78bdd8d95e
+ngxparse==0.5.16 --hash=sha256:880309135b1d6eb064684d03b3d66e112a3c44e6e2d8e6722d1f289953898be3
+jinja2==3.1.6 --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
+markupsafe==3.0.4 --hash=sha256:1caa2fa5a6184fb233153b35f654e6687bd555476f6170f29d8ee9be1a8b0af9 --hash=sha256:a8e9f292fcda89b324f2f5c91d13f1424a153e40fc2756f38ee23b15835ff300
+configargparse==1.9.0 --hash=sha256:e4ecc54d821ca97c43e6152403f40e158aff79d809c3447746fa92b136dc1e31
+crossplane==0.5.8 --hash=sha256:ede8e83c9e3a58dfc37c69f5ee065d4b3adc44ae42749ced496962a0e7f545b7

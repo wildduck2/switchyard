@@ -1,0 +1,448 @@
+id: upstreams-and-load-balancing-exam
+title: "[[upstreams-and-load-balancing]] exam: Upstreams and load balancing"
+intro: |
+  The theory part asks how round robin and weights order requests, what backup and down do, why groups need a zone and what max_conns counts, how least_conn, least_time and random two choose, what ip_hash and hash use as their key and how many keys consistent hashing moves, how the keepalive pool behaves since 1.29.7, what resolve needs and does when DNS changes or fails, and how the other load balancers do the same. The practical part asks you to build a weighted group with a server in maintenance and a standby, a hashed tier of caches, and a pool that follows DNS and sends work to the least busy server.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-default
+    question: 'An `upstream` block lists three servers and nothing else. How does nginx spread requests over them?'
+    options:
+      - text: 'Weighted round robin'
+        correct: true
+      - 'Least connections'
+      - 'Random'
+      - 'By a hash of the client address'
+    explain: 'Round robin is the default; every server has weight 1 unless told otherwise.'
+
+  - id: e-smooth
+    question: 'A group has `server a weight=3; server b; server c;`. In what order does one worker send five requests, starting fresh?'
+    options:
+      - 'a a a b c'
+      - text: 'a b a c a'
+        correct: true
+      - 'a b c a a'
+      - 'b c a a a'
+    explain: 'Smooth weighted round robin adds each weight to a current weight, picks the highest and subtracts the total from it.'
+
+  - id: e-backup
+    question: 'When does a server marked `backup` receive requests?'
+    options:
+      - 'For every fifth request'
+      - text: 'When the primary servers are unavailable'
+        correct: true
+      - 'When a primary answers slowly'
+      - 'Never, until the backup flag is removed'
+    explain: 'nginx moves to the backups only when no primary server can be used: failed, down or at max_conns.'
+
+  - id: e-backup-hash
+    question: 'A group starts with `hash $request_uri;` and has a server marked `backup`. What does `nginx -t` say?'
+    options:
+      - 'Nothing: the backup is used when the hashed server fails'
+      - text: 'balancing method does not support parameter "backup"'
+        correct: true
+      - 'A warning, and the backup is ignored'
+      - 'load balancing method redefined'
+    explain: 'hash, ip_hash and random cannot be used with backup; error_page to a named location gives a standby instead.'
+
+  - id: e-down
+    question: 'An `ip_hash` group of four servers must lose one for a day. Why mark it `down` rather than delete its line?'
+    options:
+      - 'down is faster to reload'
+      - text: 'down keeps the hashing, so only that server''s clients move; a removed line changes the total and moves most clients'
+        correct: true
+      - 'A deleted line is refused by nginx -t'
+      - 'down lets the server finish its requests'
+    explain: 'The docs say exactly this for ip_hash, and the same holds for hash.'
+
+  - id: e-zone-why
+    question: 'Which of these do the workers share once a group has a `zone`? Choose all that apply.'
+    options:
+      - text: 'Where the round robin stands'
+        correct: true
+      - text: 'Each server''s active connections, for least_conn and max_conns'
+        correct: true
+      - text: 'Each server''s failures'
+        correct: true
+      - 'The idle connections of the keepalive pool'
+    explain: 'A zone shares the run-time state; open connections belong to a process, so the pools stay per worker either way.'
+
+  - id: e-zone-small
+    question: '`zone pool 16k;` on a machine with 4 KB pages. What happens?'
+    options:
+      - 'nginx rounds it up to 32k'
+      - text: '`nginx -t` fails: zone "pool" is too small'
+        correct: true
+      - 'It works until the zone fills'
+      - 'nginx uses 64k, the default'
+    explain: 'An upstream zone needs at least eight pages.'
+
+  - id: e-maxconns
+    question: 'A group with no zone, nginx with 4 workers, `server 127.0.0.1:8081 max_conns=2;`. How many requests can app1 have in progress at once?'
+    options:
+      - '2'
+      - text: 'Up to 8'
+        correct: true
+      - 'Unlimited'
+      - '4'
+    explain: 'Without shared memory the limit works per worker.'
+
+  - id: e-nolive
+    question: 'Every server of a group is at its max_conns, and there is no backup. What does the next client get?'
+    options:
+      - 'It waits for a free connection'
+      - text: 'A 502, and no live upstreams in the error log'
+        correct: true
+      - 'A 503 with Retry-After'
+      - 'The first server anyway'
+    explain: 'Open-source nginx has no queue; NGINX Plus''s queue directive holds such requests.'
+
+  - id: e-least-conn
+    question: 'What does `least_conn` compare?'
+    options:
+      - 'Requests served since the reload'
+      - text: 'Active connections per unit of weight, ties broken by weighted round robin'
+        correct: true
+      - 'Idle connections in the pool'
+      - 'Average response time'
+    explain: 'Idle pooled connections do not count; only connections carrying a request.'
+
+  - id: e-least-time
+    question: 'Which are true of `least_time` on nginx 1.31.8? Choose all that apply.'
+    options:
+      - text: 'It is open source since 1.31.0'
+        correct: true
+      - text: '`header` measures the time to the response header, `last_byte` to the full response'
+        correct: true
+      - text: '`inflight` counts requests still in progress'
+        correct: true
+      - 'It needs NGINX Plus'
+    explain: 'It appeared in 1.7.10 for the commercial subscription.'
+
+  - id: e-random-two
+    question: 'What does open-source nginx 1.31.8 do with `random two least_time=header;`?'
+    options:
+      - 'It works, since least_time is open source'
+      - text: 'nginx -t refuses it: invalid parameter "least_time=header"'
+        correct: true
+      - 'It falls back to least_conn with a warning'
+      - 'It works only with a zone'
+    explain: 'least_conn is the only open-source method for random two; the least_time methods are NGINX Plus.'
+
+  - id: e-herd
+    question: 'Why does random two suit several nginx instances in front of the same servers better than least_conn?'
+    options:
+      - 'It shares connection counts between instances'
+      - text: 'Each instance sees only its own connections, and with least_conn they all choose the same least-loaded server at once'
+        correct: true
+      - 'least_conn needs NGINX Plus there'
+      - 'random two is cheaper to compute'
+    explain: 'Random draws differ between instances, which avoids the herd behaviour.'
+
+  - id: e-ip-hash
+    question: 'What does `ip_hash` hash?'
+    options:
+      - 'The full IPv4 address and the port'
+      - text: 'The first three octets of an IPv4 address, or the whole IPv6 address'
+        correct: true
+      - 'The X-Forwarded-For header'
+      - 'The client''s TCP port'
+    explain: 'All of 198.51.100.0/24 shares a server.'
+
+  - id: e-hash-empty
+    question: '`hash $cookie_session consistent;` and a first-time visitor has no cookie. Where does the request go?'
+    options:
+      - 'To the first server'
+      - text: 'To a server chosen by round robin'
+        correct: true
+      - 'Nowhere: 502'
+      - 'To a random backup'
+    explain: 'An empty key makes the hash module fall back to round robin.'
+
+  - id: e-consistent
+    question: 'A tier of four caches with `hash $request_uri consistent;` gets a fifth. Which keys move?'
+    options:
+      - 'About four in five, between all five'
+      - text: 'About one in five, all to the new cache'
+        correct: true
+      - 'None, until the old caches are emptied'
+      - 'Every key'
+    explain: 'Ketama gives each server 160 points per unit of weight; the new server''s points take only the keys just before them.'
+
+  - id: e-keepalive-default
+    question: 'Since 1.29.7, what does a group with no `keepalive` line keep?'
+    options:
+      - 'Nothing: every request opens a connection'
+      - text: 'keepalive 32 local: up to 32 idle connections per worker, not shared between locations'
+        correct: true
+      - 'Up to 32 connections in total'
+      - 'Up to 32 idle connections shared by all workers'
+    explain: 'The same release made HTTP/1.1 the default proxy version and stopped sending Connection.'
+
+  - id: e-keepalive-local
+    question: 'A group has `keepalive 16;`. What changed from the default besides the number?'
+    options:
+      - 'Nothing'
+      - text: 'local is gone: idle connections are now shared between locations'
+        correct: true
+      - 'The pool is now shared between workers'
+      - 'keepalive_timeout drops to 16 seconds'
+    explain: 'Write keepalive 16 local; to keep connections per location.'
+
+  - id: e-keepalive-order
+    question: 'A back end closes idle connections after 5 seconds. What should its group set, and why?'
+    options:
+      - text: '`keepalive_timeout 4s;`, so nginx always closes an idle connection before the back end does'
+        correct: true
+      - '`keepalive_time 5s;`, so connections live as long as the back end allows'
+      - '`keepalive 0;`, since keepalive cannot work with it'
+      - '`keepalive_requests 5;`'
+    explain: 'A request sent just as the back end closes fails, and a POST already sent is not retried.'
+
+  - id: e-resolve
+    question: 'What does `server app.example.test:8081 resolve;` need to work? Choose all that apply.'
+    options:
+      - text: 'A zone in the group'
+        correct: true
+      - text: 'A resolver in the http block or in the group'
+        correct: true
+      - 'The name in /etc/hosts'
+      - 'NGINX Plus'
+    explain: 'Open source since 1.27.3; nginx -t names whichever is missing.'
+
+  - id: e-servfail
+    question: 'A resolve group''s DNS server starts answering SERVFAIL. What happens to the group?'
+    options:
+      - 'It empties, and clients get 502'
+      - text: 'nginx logs that the name could not be resolved and keeps the last addresses'
+        correct: true
+      - 'nginx reloads'
+      - 'nginx falls back to the system resolver'
+    explain: 'Only an answer that the name does not exist removes its servers.'
+
+  - id: e-service
+    question: 'Which SRV record does `server backend.example.com service=http resolve;` look up, and what becomes a backup?'
+    options:
+      - text: '_http._tcp.backend.example.com; the records with lower priority than the best are backups'
+        correct: true
+      - 'http.backend.example.com; none'
+      - '_http._tcp.backend.example.com; the records with the lowest weight'
+      - 'backend.example.com:http; the last record'
+    explain: 'The highest-priority records, those with the lowest priority number, are the primary servers.'
+
+  - id: e-plus
+    question: 'Which of these need NGINX Plus on 1.31.8? Choose all that apply.'
+    options:
+      - text: 'Adding a server to a running group through an API'
+        correct: true
+      - text: '`state` to keep a dynamically changed group across restarts'
+        correct: true
+      - text: '`slow_start=` on a server'
+        correct: true
+      - '`least_time` and `resolve`'
+    explain: 'least_time (1.31.0) and resolve (1.27.3) moved to open source; the upstream_conf module that preceded the API was discontinued in 1.13.10.'
+
+  - id: e-others
+    question: 'Which pairs name the same idea? Choose all that apply.'
+    options:
+      - text: 'HAProxy `hash-type consistent` and nginx `hash ... consistent`'
+        correct: true
+      - text: 'Envoy `LEAST_REQUEST` with equal weights and nginx `random two`'
+        correct: true
+      - text: 'Apache `bybusyness` and nginx `least_conn`'
+        correct: true
+      - 'AWS ALB weighted random and nginx `ip_hash`'
+    explain: 'Weighted random on ALB is random, with anomaly mitigation; it pins no client.'
+
+  - id: e-cmd-hash
+    kind: command
+    question: 'Write the directive that balances a group by the query argument `user`, keeping most users in place when a server is added.'
+    accept:
+      - hash $arg_user consistent;
+      - hash $arg_user consistent
+    pattern: '^hash \$arg_user consistent;?$'
+    explain: 'Ketama consistent hashing on $arg_user.'
+
+  - id: e-cmd-backup
+    kind: command
+    question: 'Write the server line that adds 127.0.0.1:8083 to a round-robin group as a standby, used only while the others are unavailable.'
+    accept:
+      - server 127.0.0.1:8083 backup;
+      - server 127.0.0.1:8083 backup
+    pattern: '^server 127\.0\.0\.1:8083 backup;?$'
+    explain: 'backup works with round robin, least_conn and least_time, not with the hashing methods or random.'
+
+practical:
+  intro: |
+    Each task starts from the stock configuration and starts the back ends it needs. Write the files the task names in `/etc/nginx/conf.d/`, test with `sudo nginx -t` as often as you like, and reload when the task says so. Every labapp answer carries `X-App: appK`, and `curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' 'http://NAME/r/[1-9]'` sends nine requests on one connection and prints who answered each. Some checks stop and start back ends to test standbys.
+  tasks:
+    - id: p-tiers
+      title: Weights, maintenance and a standby
+      goal: |
+        `app1` to `app4` run on 127.0.0.1:8081 to 8084. Write `/etc/nginx/conf.d/exam-shop.conf`: a group named `shop` and a server for `shop.example.test` on port 80 that passes every request to it, where
+
+        - app1 gets two requests for every one app2 gets;
+        - app3 is in the group but out for maintenance, and gets nothing although it runs;
+        - app4 is a standby that answers only while neither app1 nor app2 can.
+
+        Reload.
+      setup: |
+        nlab backends 4 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/exam-shop.conf
+        sudo nginx -s reload
+      hints:
+        - '`weight=2` on app1, `down` on app3, `backup` on app4.'
+      checks:
+        - name: with all four running, app1 answers 16 to 24 of 30, app2 the rest, app3 and app4 none
+          run: |
+            nlab revive app1 > /dev/null 2>&1; nlab revive app2 > /dev/null 2>&1; curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' 'http://shop.example.test/r/[1-30]' 2>&1 | sort | uniq -c | awk '{ n[$2] = $1 } END { a = n["app1"] + 0; b = n["app2"] + 0; o = n["app3"] + n["app4"]; printf "app1 %s, app2 %s, others %s\n", ((a >= 16 && a <= 24) ? "in range" : a), ((b >= 6 && b <= 14) ? "in range" : b), (o == 0 ? "none" : o) }'
+          expect: app1 in range, app2 in range, others none
+          within: 45
+        - name: with app1 and app2 stopped, every answer comes from app4
+          run: |
+            nlab kill app1 > /dev/null 2>&1; nlab kill app2 > /dev/null 2>&1; curl -sS -m 10 -o /dev/null -w '%{http_code} %header{x-app}\n' 'http://shop.example.test/r/[1-6]' 2>&1 | sort -u | paste -sd' ' -
+          expect: 200 app4
+          within: 30
+        - name: app3 is in the group, marked down
+          run: |
+            sudo nginx -T 2>/dev/null | grep -qE '^[[:space:]]*server[[:space:]]+127\.0\.0\.1:8083[^;]*[[:space:]]down([[:space:]][^;]*)?;' && echo "127.0.0.1:8083 is down" || echo "no server 127.0.0.1:8083 ... down; line"
+          expect: 127.0.0.1:8083 is down
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-shop.conf > /dev/null <<'EOF'
+        upstream shop {
+            server 127.0.0.1:8081 weight=2;
+            server 127.0.0.1:8082;
+            server 127.0.0.1:8083 down;
+            server 127.0.0.1:8084 backup;
+        }
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location / {
+                proxy_pass http://shop;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-edge
+      title: A tier of caches by URL
+      goal: |
+        `app1`, `app2` and `app3` run on 127.0.0.1:8081 to 8083, three caches. Write `/etc/nginx/conf.d/exam-edge.conf`: a group named `edge` of the three, and a server for `static.example.test` on port 80 passing to it, so that every URL, its path and query exactly as the client sent them, always reaches the same cache, and a fourth cache added later would take over as few URLs as possible. Reload.
+      setup: |
+        nlab backends 3 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/exam-edge.conf
+        sudo nginx -s reload
+      hints:
+        - 'The URL as the client sent it is `$request_uri`.'
+        - 'As few as possible moving: `consistent`.'
+      checks:
+        - name: each of ten URLs always reaches the same cache
+          run: |
+            for u in 1 2 3 4 5 6 7 8 9 10; do for r in 1 2 3; do curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' "http://static.example.test/img/$u.png?v=7" 2>&1; done | grep -E '^app[1-3]$' | sort -u | wc -l; done | sort | uniq -c | awk '{ printf "%s URL(s) on %s cache(s); ", $1, $2 } END { print "" }'
+          expect: 10 URL(s) on 1 cache(s);
+          within: 30
+        - name: thirty URLs are spread over all three caches
+          run: |
+            for u in $(seq 1 30); do curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' "http://static.example.test/page/$u" 2>&1; done | sort -u | paste -sd' ' -
+          expect: app1 app2 app3
+        - name: the group hashes $request_uri consistently
+          run: |
+            sudo nginx -T 2>/dev/null | grep -qE '^[[:space:]]*hash[[:space:]]+\$request_uri[[:space:]]+consistent[[:space:]]*;' && echo "hash \$request_uri consistent" || echo "no hash \$request_uri consistent; line"
+          expect: hash $request_uri consistent
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-edge.conf > /dev/null <<'EOF'
+        upstream edge {
+            hash $request_uri consistent;
+            server 127.0.0.1:8081;
+            server 127.0.0.1:8082;
+            server 127.0.0.1:8083;
+        }
+
+        server {
+            listen 80;
+            server_name static.example.test;
+
+            location / {
+                proxy_pass http://edge;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-jobs
+      title: A busy pool from DNS
+      goal: |
+        `app1`, `app2` and `app3` run, the lab DNS runs on 127.0.0.1:8053, and the setup writes `/etc/nginx/conf.d/exam-standins.conf`, which makes 127.0.0.2:8081 and 127.0.0.3:8081 answer as app2 and app3, and points `jobs.example.test` at 127.0.0.1, 127.0.0.2 and 127.0.0.3 in the lab DNS. Jobs take from milliseconds to seconds. Write `/etc/nginx/conf.d/exam-jobs.conf`: a group named `jobs` with the single server line `jobs.example.test:8081`, resolved through the lab DNS while nginx runs and asked again at least every 5 seconds, in which each request goes to the server with the fewest requests in progress, counted across all workers; and a server for `api.example.test` on port 80 passing to it. Reload once.
+      setup: |
+        nlab backends 3 > /dev/null
+        nlab dns > /dev/null
+        sudo tee /etc/nginx/conf.d/exam-standins.conf > /dev/null <<'EOF'
+        server {
+            listen 127.0.0.2:8081;
+
+            location / {
+                proxy_pass http://127.0.0.1:8082;
+            }
+        }
+        server {
+            listen 127.0.0.3:8081;
+
+            location / {
+                proxy_pass http://127.0.0.1:8083;
+            }
+        }
+        EOF
+        sudo rm -f /etc/nginx/conf.d/exam-jobs.conf
+        curl -sS -m 10 -o /dev/null -d '{"host":"jobs.example.test"}' http://127.0.0.1:8055/clear-a
+        curl -sS -m 10 -o /dev/null -d '{"host":"jobs.example.test","addresses":["127.0.0.1","127.0.0.2","127.0.0.3"]}' http://127.0.0.1:8055/add-a
+        sudo nginx -s reload
+      hints:
+        - '`server jobs.example.test:8081 resolve;` with `zone` and `resolver 127.0.0.1:8053 valid=5s ipv6=off;` in the group.'
+        - '`least_conn;` counts requests in progress, across workers once there is a zone.'
+      checks:
+        - name: all three addresses serve
+          run: |
+            nlab dns > /dev/null 2>&1; curl -sS -m 10 -o /dev/null -d '{"host":"jobs.example.test"}' http://127.0.0.1:8055/clear-a 2>&1; curl -sS -m 10 -o /dev/null -d '{"host":"jobs.example.test","addresses":["127.0.0.1","127.0.0.2","127.0.0.3"]}' http://127.0.0.1:8055/add-a 2>&1; curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' 'http://api.example.test/r/[1-12]' 2>&1 | sort -u | paste -sd' ' -
+          expect: app1 app2 app3
+          within: 45
+        - name: while one server is busy, quick requests go to the others
+          run: |
+            t=$(mktemp)
+            c() { for p in 8081 8082 8083; do curl -sS -m 5 "http://127.0.0.1:$p/count" 2>/dev/null | jq -r .count 2>/dev/null; done | awk '{ s += $1 } END { print s + 0 }'; }
+            b=$(c)
+            curl -sS -m 20 -o /dev/null -w '%header{x-app}' 'http://api.example.test/slow?s=6' > "$t" 2>&1 &
+            i=0; until [ "$(c)" -gt "$b" ] || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+            q=$(for i in 1 2 3 4 5 6 7 8 9; do curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' http://api.example.test/ 2>&1; done | sort -u | paste -sd' ' -)
+            wait
+            s=$(cat "$t"); rm -f "$t"
+            if [ -z "$s" ]; then echo "the slow request got no app"; else case " $q " in *" $s "*) echo "$s was busy and still got quick requests: $q" ;; *) echo "quick requests avoided the busy server" ;; esac; fi
+          expect: quick requests avoided the busy server
+          within: 60
+        - name: the group resolves its name at run time and has a zone
+          run: |
+            sudo nginx -T 2>/dev/null | awk '/^[[:space:]]*upstream[[:space:]]+jobs[[:space:]]*[{]/ { u = 1 } u && /^[[:space:]]*zone[[:space:]]/ { z = 1 } u && /^[[:space:]]*server[[:space:]]+jobs\.example\.test:8081[^;]*[[:space:]]resolve/ { r = 1 } u && /^[[:space:]]*[}]/ { u = 0 } END { print (z ? "zone" : "no zone"), (r ? "resolve" : "no resolve") }'
+          expect: zone resolve
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-jobs.conf > /dev/null <<'EOF'
+        upstream jobs {
+            zone jobs 64k;
+            least_conn;
+            resolver 127.0.0.1:8053 valid=5s ipv6=off;
+            server jobs.example.test:8081 resolve;
+        }
+
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            location / {
+                proxy_pass http://jobs;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

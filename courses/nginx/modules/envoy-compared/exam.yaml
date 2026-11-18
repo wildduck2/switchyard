@@ -1,0 +1,462 @@
+id: envoy-compared-exam
+title: "[[envoy-compared]] exam: Envoy compared"
+intro: |
+  The theory part draws 15 of a pool of 20 questions on Envoy's model and admin interface, listeners, routes and clusters, filters, resilience, xDS and service meshes, each next to what nginx does for the same job. The practical part asks you to build the same routes on nginx and on Envoy, keep a sick back end out and retry a failing answer on Envoy, and reweight a cluster through EDS without a restart.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-threads
+    question: "How does Envoy spread its work over the CPUs, compared with nginx?"
+    options:
+      - text: "One process: a main thread for configuration, the admin interface and statistics, and worker threads that each carry their own connections; nginx runs a master and worker processes"
+        correct: true
+      - "One process per connection, like Apache httpd's prefork"
+      - "A master process and worker processes, exactly like nginx"
+      - "One thread for everything, with one event loop"
+    explain: "`--concurrency` sets the number of worker threads, one per CPU by default. A connection stays on the worker that accepted it, as it stays on one nginx worker process."
+
+  - id: e-hot-restart
+    question: "What does Envoy's hot restart do?"
+    options:
+      - text: "A new Envoy process, started with a higher `--restart-epoch`, takes over the listen sockets from the old one, which drains its connections and exits"
+        correct: true
+      - "It re-reads the bootstrap inside the running process, like `nginx -s reload`"
+      - "It applies an xDS update"
+      - "It restarts the worker threads one at a time"
+    explain: "It is for a new binary or a new bootstrap; most changes arrive over xDS with no new process. nginx's nearest is the binary upgrade, started with USR2."
+
+  - id: e-validate
+    kind: command
+    question: "Check the bootstrap `~/lab/envoy/envoy.yaml` with Envoy itself, without starting a proxy."
+    accept:
+      - envoy --mode validate -c ~/lab/envoy/envoy.yaml
+      - envoy --mode validate -c /home/learner/lab/envoy/envoy.yaml
+      - envoy -c ~/lab/envoy/envoy.yaml --mode validate
+      - envoy --mode validate --config-path ~/lab/envoy/envoy.yaml
+    pattern: '^envoy (--mode validate (-c|--config-path) (~|/home/learner)/lab/envoy/envoy\.yaml|(-c|--config-path) (~|/home/learner)/lab/envoy/envoy\.yaml --mode validate)$'
+    placeholder: envoy …
+
+  - id: e-admin-loopback
+    question: "Why do the lessons bind Envoy's admin interface to 127.0.0.1?"
+    options:
+      - text: "It has no authentication, and its POST endpoints change log levels, drain listeners and stop the process"
+        correct: true
+      - "Envoy refuses any other address for it"
+      - "It speaks only over a Unix socket"
+      - "Prometheus can scrape only loopback addresses"
+    explain: "Whoever reaches it can read the whole configuration on /config_dump and change the running process, /quitquitquit included. nginx's stub_status shows seven numbers and changes nothing."
+
+  - id: e-ready
+    kind: command
+    question: "Ask the lab Envoy's admin interface on 127.0.0.1:8588 whether it is ready to serve, using curl with `-sS -m 10`."
+    accept:
+      - curl -sS -m 10 http://127.0.0.1:8588/ready
+      - curl -m 10 -sS http://127.0.0.1:8588/ready
+      - curl -sS -m 10 http://localhost:8588/ready
+    pattern: '^curl (-sS -m ?10|-m ?10 -sS|-sSm ?10) http://(127\.0\.0\.1|localhost):8588/ready$'
+    placeholder: curl -sS -m 10 …
+
+  - id: e-route-order
+    question: "A virtual host lists a route with `prefix: \"/\"` first and one with `path: \"/healthz\"` second. Which route takes `/healthz`?"
+    options:
+      - text: "The `prefix: \"/\"` route: Envoy takes the first route that matches, in the order written"
+        correct: true
+      - "The `/healthz` route, the more specific one, as nginx would choose"
+      - "Neither: Envoy refuses overlapping routes"
+      - "Both, one after the other"
+    explain: "nginx picks a location by its own rules: an exact match, then the longest prefix, then regular expressions in order. Envoy walks the list and stops at the first match, so specific routes go first."
+
+  - id: e-port-host
+    question: "A virtual host has `domains: [\"api.example.test\"]` and Envoy listens on 8580. `curl http://api.example.test:8580/` gets 404. Why?"
+    options:
+      - text: "The Host header is `api.example.test:8580`, which matches no domain; set `ignore_port_in_host_matching: true` or add the port to `domains`"
+        correct: true
+      - "Envoy cannot resolve the name without a DNS cluster"
+      - "A virtual host works only on port 80"
+      - "The route needs `prefix: \"\"`"
+    explain: "nginx's server_name ignores the port in Host. Envoy compares the whole value unless the route configuration says to strip the port."
+
+  - id: e-router-last
+    question: "Which HTTP filter must be the last one in `http_filters`?"
+    options:
+      - text: "`envoy.filters.http.router`, which sends the request to a cluster"
+        correct: true
+      - "`envoy.filters.http.ext_authz`"
+      - "`envoy.filters.http.lua`"
+      - "Any of them: Envoy sorts filters into phases, like nginx"
+    explain: "Filters run in the order listed, and the router ends the walk. nginx runs its modules in fixed phases whatever the order in the file."
+
+  - id: e-authz-headers
+    question: "An ext_authz filter asks an HTTP service, which checks a `session` cookie. Every request gets 401, though the client sends the cookie. Why?"
+    options:
+      - text: "An HTTP check request carries only Host, Method, Path, Content-Length and Authorization unless `allowed_headers` lists more; add `cookie`"
+        correct: true
+      - "ext_authz removes cookies from every request"
+      - "The service must answer 204 instead of 200"
+      - "Cookies can be read only from a Lua filter"
+    explain: "nginx's auth_request subrequest carries all of the client's headers. A gRPC ext_authz check sends every header too; the HTTP one is the stingy one."
+
+  - id: e-lacks
+    question: "Which job needs a web server beside Envoy?"
+    options:
+      - text: "Serving a directory of files and running PHP through FastCGI"
+        correct: true
+      - "Retrying a request on another back end"
+      - "Answering `/healthz` with a fixed body"
+      - "Checking back ends' health"
+    explain: "Envoy has no static file handler and no FastCGI. direct_response serves small fixed bodies, capped at 4 KiB by default."
+
+  - id: e-active-hc
+    question: "app2 answers `/` with 200 but `/health` with 503. Open-source nginx (`max_fails=3`) and Envoy (`health_checks` on `/health`) both balance over app1 and app2. What happens to app2?"
+    options:
+      - text: "Envoy stops sending it requests; nginx goes on, because no real request fails"
+        correct: true
+      - "Both stop after three requests"
+      - "nginx stops; Envoy goes on"
+      - "Neither stops, since `/` answers 200"
+    explain: "Open-source nginx checks passively, by failed real requests. Active checks are NGINX Plus's health_check. Envoy's active check got an unexpected status and marked the host unhealthy at once."
+
+  - id: e-percent
+    question: "Which `outlier_detection` setting lets Envoy eject one host of a two-host cluster?"
+    options:
+      - text: "`max_ejection_percent: 50`, or `always_eject_one_host: true`"
+        correct: true
+      - "`consecutive_5xx: 1`"
+      - "`base_ejection_time: 0s`"
+      - "`interval: 1s`"
+    explain: "An ejection must keep the ejected share at or below max_ejection_percent, 10% by default, and one of two hosts is 50%. nginx's max_fails can take every server out."
+
+  - id: e-overloaded
+    question: "A client gets 503 with `x-envoy-overloaded: true`. What happened?"
+    options:
+      - text: "One of the cluster's circuit breakers was full, so Envoy refused the request at once"
+        correct: true
+      - "Every host failed its health check"
+      - "The back end answered 503"
+      - "The route timeout ran out"
+    explain: "The cluster's upstream_rq_pending_overflow or upstream_cx_overflow counter rises. nginx's nearest is max_conns on a server, and NGINX Plus's queue."
+
+  - id: e-retry-default
+    question: "A route has no `retry_policy`, and a back end refuses the connection. What do Envoy and nginx's defaults do?"
+    options:
+      - text: "Envoy answers 503 without retrying; nginx's default `proxy_next_upstream error timeout` tries the next server"
+        correct: true
+      - "Both retry once on another back end"
+      - "Neither retries"
+      - "Envoy retries three times; nginx answers 502"
+    explain: "Envoy's retries are off until a retry_policy turns them on; nginx's are on until proxy_next_upstream off."
+
+  - id: e-route-timeout
+    question: "A route sets no `timeout`. How long may a back end's whole answer take before Envoy answers 504?"
+    options:
+      - text: "15 seconds, the default route timeout, counted until the answer is complete"
+        correct: true
+      - "60 seconds, like proxy_read_timeout"
+      - "No limit"
+      - "5 minutes"
+    explain: "nginx sets no limit on a whole answer; proxy_read_timeout, 60 s, is between two reads. A long stream through Envoy needs timeout: 0s and an idle_timeout."
+
+  - id: e-eds-move
+    question: "Envoy reads its endpoints from `~/lab/envoy/eds/apps.yaml`, with `watched_directory` set to `~/lab/envoy/eds`. A new version is in `~/lab/envoy/apps.next.yaml`. Which command makes Envoy take it?"
+    options:
+      - text: "`mv ~/lab/envoy/apps.next.yaml ~/lab/envoy/eds/apps.yaml`"
+        correct: true
+      - "`cp ~/lab/envoy/apps.next.yaml ~/lab/envoy/eds/apps.yaml`"
+      - "`cat ~/lab/envoy/apps.next.yaml > ~/lab/envoy/eds/apps.yaml`"
+      - "`kill -HUP` on the Envoy process"
+    explain: "Envoy watches the directory for files moved into it, because a rename on one file system is atomic. Writing the file in place triggers nothing."
+
+  - id: e-rejected
+    question: "A new EDS file lists an endpoint on port 70000. What does the running Envoy do?"
+    options:
+      - text: "Refuses the update, counts `update_rejected`, logs a warning and keeps the endpoints it had"
+        correct: true
+      - "Exits, so that a supervisor starts it again"
+      - "Removes every endpoint of the cluster"
+      - "Takes the valid endpoints and skips the bad one"
+    explain: "An update applies whole or not at all. Over gRPC, the control plane gets a NACK with the same error."
+
+  - id: e-draining
+    question: "An endpoint arrives over EDS with `health_status: DRAINING`. What does Envoy do with it?"
+    options:
+      - text: "Keeps it listed, flagged `/eds_status_draining`, and sends it no new requests"
+        correct: true
+      - "Removes it from the cluster at once"
+      - "Sends it requests until its health checks fail"
+      - "Closes its open connections"
+    explain: "A draining host is excluded from balancing while its requests finish. nginx's drain parameter, open source since 1.29.6, still sends a draining server the requests of clients bound to it by sticky, and nothing else."
+
+  - id: e-sds
+    question: "In Istio's sidecar mode, how does Envoy get the certificate it uses for mutual TLS?"
+    options:
+      - text: "Over SDS from the Istio agent in its pod, which had istiod's certificate authority sign a key it generated"
+        correct: true
+      - "From a file in the container image, read once at start"
+      - "From an ACME CA such as Let's Encrypt"
+      - "From the Kubernetes API, followed by a hot restart"
+    explain: "The agent renews the certificate before it expires and pushes the new secret; Envoy uses it for new connections without a restart. nginx reads certificate files at start and on reload."
+
+  - id: e-xff
+    question: "The back ends behind Envoy must see the client's address in X-Forwarded-For. What does Envoy need?"
+    options:
+      - text: "`use_remote_address: true` on the HTTP connection manager"
+        correct: true
+      - "Nothing: Envoy always appends it"
+      - "`ignore_port_in_host_matching: true`"
+      - "A Lua filter"
+    explain: "With use_remote_address false, the default, Envoy leaves X-Forwarded-For as it came. nginx needs proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for."
+
+practical:
+  intro: |
+    Starting the practical part starts `app1`, `app2` and `app3` on 127.0.0.1:8081-8083, with `app1` sick (its `/health` answers 503, though `/` works), and writes the lessons' helper `~/lab/envoy/apply FILE`, which checks FILE with `envoy --mode validate`, starts Envoy with it and waits until `/ready` answers `LIVE`. Envoy listens on 8580 with its admin interface on 127.0.0.1:8588, and runs one bootstrap at a time, so check each task before you start the next. For nginx, run `sudo nginx -t && sudo nginx -s reload`.
+  setup: |
+    nlab backends 3 > /dev/null
+    nlab sick app1 > /dev/null
+    @include shared/envoy-apply.sh
+  tasks:
+    - id: p-routes
+      title: The same routes on both
+      goal: |
+        Serve `shop.example.test` on nginx (port 80, in `/etc/nginx/conf.d/shop.conf`) and on Envoy (port 8580, from `~/lab/envoy/routes.yaml`), with the same routes on both:
+
+        - `/ping` answered by the proxy itself: `200`, body `pong`;
+        - paths under `/api/` to `app2` (127.0.0.1:8082) with `/api` removed, so `/api/items` arrives as `/items`, whatever the headers;
+        - any other request with the header `x-beta: 1` to `app3` (127.0.0.1:8083), and without it to `app2`.
+      hints:
+        - "nginx: `location = /ping` with `return`; `location /api/` with `proxy_pass http://127.0.0.1:8082/;` (the trailing slash replaces `/api/`); a `map $http_x_beta $pool` in front of the `server` and `proxy_pass http://$pool;` in `location /`. The map gives IP addresses, so this `proxy_pass` with a variable needs no `resolver`."
+        - "Envoy: routes in order, `path: \"/ping\"` with a `direct_response`, `prefix: \"/api/\"` with `prefix_rewrite: \"/\"`, `prefix: \"/\"` with a `headers` matcher, then a plain `prefix: \"/\"`; one cluster per back end; `ignore_port_in_host_matching: true`."
+      checks:
+        - name: Both proxies answer /ping themselves
+          run: |
+            for p in 80 8580; do c=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "http://shop.example.test:$p/ping" 2>&1); b=$(curl -sS -m 10 "http://shop.example.test:$p/ping" 2>&1 | head -n 1); echo "$p $c $b"; done | paste -sd ' ' -
+          expect: 80 200 pong 8580 200 pong
+          within: 30
+        - name: /api/items reaches app2 as /items on both
+          run: |
+            for p in 80 8580; do curl -sS -m 10 -H 'x-beta: 1' "http://shop.example.test:$p/api/items" 2>&1 | jq -r '"\(.app) \(.path)"' 2>&1 | head -n 1; done | paste -sd ' ' -
+          expect: app2 /items app2 /items
+          within: 30
+        - name: x-beta 1 picks app3, no header app2, on both
+          run: |
+            for p in 80 8580; do a=$(curl -sS -m 10 -H 'x-beta: 1' "http://shop.example.test:$p/home" 2>&1 | jq -r .app 2>&1 | head -n 1); b=$(curl -sS -m 10 "http://shop.example.test:$p/home" 2>&1 | jq -r .app 2>&1 | head -n 1); echo "$a $b"; done | paste -sd ' ' -
+          expect: app3 app2 app3 app2
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        map $http_x_beta $pool {
+            default 127.0.0.1:8082;
+            1       127.0.0.1:8083;
+        }
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location = /ping {
+                default_type text/plain;
+                return 200 "pong\n";
+            }
+            location /api/ {
+                proxy_pass http://127.0.0.1:8082/;
+            }
+            location / {
+                proxy_pass http://$pool;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        cat > ~/lab/envoy/routes.yaml <<'EOF'
+        admin:
+          address:
+            socket_address: { address: 127.0.0.1, port_value: 8588 }
+        static_resources:
+          listeners:
+          - name: web
+            address:
+              socket_address: { address: 0.0.0.0, port_value: 8580 }
+            filter_chains:
+            - filters:
+              - name: envoy.filters.network.http_connection_manager
+                typed_config:
+                  "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                  stat_prefix: web
+                  route_config:
+                    name: local
+                    ignore_port_in_host_matching: true
+                    virtual_hosts:
+                    - name: shop
+                      domains: ["shop.example.test"]
+                      routes:
+                      - match: { path: "/ping" }
+                        direct_response:
+                          status: 200
+                          body: { inline_string: "pong\n" }
+                      - match: { prefix: "/api/" }
+                        route: { cluster: app2, prefix_rewrite: "/" }
+                      - match:
+                          prefix: "/"
+                          headers:
+                          - name: x-beta
+                            string_match: { exact: "1" }
+                        route: { cluster: app3 }
+                      - match: { prefix: "/" }
+                        route: { cluster: app2 }
+                  http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+          clusters:
+          - name: app2
+            type: STATIC
+            connect_timeout: 1s
+            load_assignment:
+              cluster_name: app2
+              endpoints:
+              - lb_endpoints:
+                - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8082 } } }
+          - name: app3
+            type: STATIC
+            connect_timeout: 1s
+            load_assignment:
+              cluster_name: app3
+              endpoints:
+              - lb_endpoints:
+                - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8083 } } }
+        EOF
+        ~/lab/envoy/apply ~/lab/envoy/routes.yaml
+
+    - id: p-resilience
+      title: Keep a sick back end out and retry a failing answer
+      goal: |
+        Write `~/lab/envoy/resilience.yaml` and start it, so that Envoy serves `api.example.test` on 8580 (admin interface on 127.0.0.1:8588) and sends every request to one cluster of `app1`, `app2` and `app3`, with:
+
+        - an active health check of `/health`, so the sick `app1` gets nothing;
+        - one retry, on another host, when a back end answers **502**;
+        - the number of tries in an `x-envoy-attempt-count` header on every answer.
+
+        Open-source nginx could do the second, but not the first.
+      hints:
+        - "`health_checks` on the cluster needs `timeout`, `interval`, `unhealthy_threshold`, `healthy_threshold` and `http_health_check: { path: \"/health\" }`."
+        - "`retry_on: gateway-error` covers 502, 503 and 504; `num_retries: 1`; the `envoy.retry_host_predicates.previous_hosts` predicate picks another host."
+        - "`include_attempt_count_in_response: true` goes on the virtual host."
+      checks:
+        - name: The active check marks app1 unhealthy
+          run: |
+            curl -sS -m 10 http://127.0.0.1:8588/clusters 2>&1 | sed -n 's/^.*::127\.0\.0\.1:8081::health_flags:://p' | head -n 1
+          match: '.*/failed_active_hc.*'
+          within: 30
+        - name: Requests reach app2 and app3 only
+          run: |
+            for i in 1 2 3 4 5 6 7 8 9; do curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' http://api.example.test:8580/ 2>&1; done | sort -u | paste -sd ' ' -
+          expect: app2 app3
+          within: 60
+        - name: A 502 is tried twice
+          run: |
+            c=$(curl -sS -m 10 -o /dev/null -w '%{http_code} attempts=%header{x-envoy-attempt-count}' http://api.example.test:8580/status/502 2>&1)
+            for i in 1 2 3 4; do curl -sS -m 10 -o /dev/null http://api.example.test:8580/ 2>/dev/null; done
+            echo "$c"
+          expect: 502 attempts=2
+          within: 30
+      solution: |
+        cat > ~/lab/envoy/resilience.yaml <<'EOF'
+        admin:
+          address:
+            socket_address: { address: 127.0.0.1, port_value: 8588 }
+        static_resources:
+          listeners:
+          - name: web
+            address:
+              socket_address: { address: 0.0.0.0, port_value: 8580 }
+            filter_chains:
+            - filters:
+              - name: envoy.filters.network.http_connection_manager
+                typed_config:
+                  "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                  stat_prefix: web
+                  route_config:
+                    name: local
+                    ignore_port_in_host_matching: true
+                    virtual_hosts:
+                    - name: api
+                      domains: ["api.example.test"]
+                      include_attempt_count_in_response: true
+                      routes:
+                      - match: { prefix: "/" }
+                        route:
+                          cluster: apps
+                          retry_policy:
+                            retry_on: gateway-error
+                            num_retries: 1
+                            retry_host_predicate:
+                            - name: envoy.retry_host_predicates.previous_hosts
+                              typed_config:
+                                "@type": type.googleapis.com/envoy.extensions.retry.host.previous_hosts.v3.PreviousHostsPredicate
+                            host_selection_retry_max_attempts: 3
+                  http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+          clusters:
+          - name: apps
+            type: STATIC
+            connect_timeout: 1s
+            load_assignment:
+              cluster_name: apps
+              endpoints:
+              - lb_endpoints:
+                - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8081 } } }
+                - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8082 } } }
+                - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8083 } } }
+            health_checks:
+            - timeout: 1s
+              interval: 2s
+              no_traffic_interval: 2s
+              unhealthy_threshold: 2
+              healthy_threshold: 2
+              http_health_check: { path: "/health" }
+        EOF
+        ~/lab/envoy/apply ~/lab/envoy/resilience.yaml
+
+    - id: p-eds
+      title: Reweight a cluster through EDS, without a restart
+      goal: |
+        This task's setup started an Envoy from `~/lab/envoy/envoy.yaml` on 8580 whose cluster `apps` reads its endpoints from `~/lab/envoy/eds/apps.yaml`, watched through the directory `~/lab/envoy/eds`. It lists `app1` and `app2`.
+
+        Without starting Envoy again (the same process must keep running), make the cluster send requests to **`app2` and `app3` only**, with `app3` carrying **three times** `app2`'s weight.
+      hints:
+        - "An `lb_endpoints` entry takes `load_balancing_weight` next to `endpoint`; the default is 1."
+        - "Write the new file next to the directory, then `mv` it to `~/lab/envoy/eds/apps.yaml`: Envoy reacts to moves, not to writes in place."
+        - "`curl -sS -m 10 http://127.0.0.1:8588/clusters | grep -E 'weight|health_flags'` shows what Envoy has."
+      setup: |
+        @include shared/envoy-eds.sh
+        cat /var/lib/nlab/run/envoy.pid > /home/learner/lab/envoy/setup.pid
+      checks:
+        - name: The same Envoy has app2 at weight 1 and app3 at weight 3, and no app1
+          run: |
+            c=$(curl -sS -m 10 http://127.0.0.1:8588/clusters 2>&1)
+            p=restarted; [ "$(cat /var/lib/nlab/run/envoy.pid 2>/dev/null)" = "$(cat /home/learner/lab/envoy/setup.pid 2>/dev/null)" ] && p="same process"
+            w1=$(printf '%s\n' "$c" | sed -n 's/^apps::127\.0\.0\.1:8081::weight:://p')
+            w2=$(printf '%s\n' "$c" | sed -n 's/^apps::127\.0\.0\.1:8082::weight:://p')
+            w3=$(printf '%s\n' "$c" | sed -n 's/^apps::127\.0\.0\.1:8083::weight:://p')
+            echo "$p, app1 ${w1:-gone}, app2 weight ${w2:-none}, app3 weight ${w3:-none}"
+          expect: "same process, app1 gone, app2 weight 1, app3 weight 3"
+          within: 30
+        - name: Answers come from app2 and app3, never app1
+          run: |
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' http://api.example.test:8580/ 2>&1; done | sort -u | paste -sd ' ' -
+          match: '(app2 )?app3'
+          within: 30
+      solution: |
+        cat > ~/lab/envoy/apps.next.yaml <<'EOF'
+        resources:
+        - "@type": type.googleapis.com/envoy.config.endpoint.v3.ClusterLoadAssignment
+          cluster_name: apps
+          endpoints:
+          - lb_endpoints:
+            - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8082 } } }
+              load_balancing_weight: 1
+            - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8083 } } }
+              load_balancing_weight: 3
+        EOF
+        mv ~/lab/envoy/apps.next.yaml ~/lab/envoy/eds/apps.yaml

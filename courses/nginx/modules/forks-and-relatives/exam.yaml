@@ -1,0 +1,409 @@
+id: forks-and-relatives-exam
+title: "[[forks-and-relatives]] exam: Forks and relatives"
+intro: |
+  The theory part draws 15 of a pool of 20 questions on the nginx family (NGINX Plus, freenginx, Angie, OpenResty, NGINX Unit), running Angie beside nginx, its status API and metrics, sticky sessions with drain and slow start, its built-in ACME client, the relatives outside the family and the cost of leaving the mainstream. The practical part asks you to serve Angie's status API, drain a server on nginx and on Angie, and get a certificate from Pebble with Angie's own ACME client.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-freenginx
+    question: "nginx 1.31.5 and freenginx 1.31.5 both exist. What do they have in common?"
+    options:
+      - "The same code: freenginx renames nginx's releases"
+      - text: "The code up to February 2024; after that each has its own changes and fixes, so the equal numbers mean nothing"
+        correct: true
+      - "The same security fixes, published on the same day"
+      - "Nothing: freenginx was written from scratch"
+    explain: "freenginx kept nginx's numbering scheme but counts on its own. Read each project's own advisories."
+
+  - id: e-angie-base
+    question: "What does Angie 1.12.4's release note say about its nginx base?"
+    options:
+      - "It equals nginx 1.12.4"
+      - text: "It includes most capabilities of nginx 1.31.2"
+        correct: true
+      - "It tracks nginx's master branch daily"
+      - "It is based on freenginx"
+    explain: "Angie numbers its own releases; the nginx base is a separate fact, and nginx is at 1.31.8."
+
+  - id: e-unit
+    question: "Where does NGINX Unit stand?"
+    options:
+      - "It replaced NGINX Plus"
+      - "It is part of nginx 1.31 as the `unit` module"
+      - text: "F5 archived its repository in October 2025; it is read-only and may get no security fixes"
+        correct: true
+      - "It became NGINX One"
+    explain: "Applications on Unit belong behind nginx with their own application servers. NGINX One is a management service."
+
+  - id: e-openresty
+    question: "What is OpenResty?"
+    options:
+      - "A fork of Angie with a REST API"
+      - text: "nginx's core with patches, LuaJIT and the lua-nginx-module, released as one bundle; Kong and APISIX build on it"
+        correct: true
+      - "An nginx module that adds REST endpoints"
+      - "F5's commercial gateway"
+    explain: "Its version is nginx's with a fourth number, and its nginx core moves when its maintainers move it."
+
+  - id: e-test-config
+    kind: command
+    question: "Test the lab Angie configuration `~/lab/angie/angie.conf` without starting or reloading anything."
+    accept:
+      - angie -t -c ~/lab/angie/angie.conf
+      - angie -t -c /home/learner/lab/angie/angie.conf
+      - angie -c ~/lab/angie/angie.conf -t
+      - angie -t -q -c ~/lab/angie/angie.conf
+    pattern: '^angie (-t (-q )?-c (~|/home/learner)/lab/angie/angie\.conf|-c (~|/home/learner)/lab/angie/angie\.conf -t( -q)?)$'
+    placeholder: angie ...
+
+  - id: e-module-abi
+    question: "`load_module /usr/lib/nginx/modules/ngx_http_js_module.so;` in an Angie configuration fails. Why?"
+    options:
+      - "Angie has no JavaScript support"
+      - "The path must be relative"
+      - text: "The module was built for nginx 1.31.8 and Angie checks the version it was built against; Angie ships its own angie-module-njs package"
+        correct: true
+      - "Only root may load modules"
+    explain: "A dynamic module is built for one version of one product. Third-party nginx modules must be rebuilt for a fork."
+
+  - id: e-reload
+    kind: command
+    question: "Angie runs from `~/lab/angie/angie.conf`. Reload it after a change, the way the lessons did."
+    accept:
+      - angie -s reload -c ~/lab/angie/angie.conf
+      - angie -s reload -c /home/learner/lab/angie/angie.conf
+      - angie -c ~/lab/angie/angie.conf -s reload
+    pattern: '^angie (-s reload -c (~|/home/learner)/lab/angie/angie\.conf|-c (~|/home/learner)/lab/angie/angie\.conf -s reload)$'
+    placeholder: angie ...
+
+  - id: e-api-zone
+    question: "`api /status/;` works, but the upstream `shop_app` is missing from `/status/http/upstreams/`. What is the likely cause?"
+    options:
+      - "The API lists upstreams only in Angie PRO"
+      - text: "The upstream has no `zone`; the API lists only upstreams in shared memory"
+        correct: true
+      - "The upstream needs `status_zone`"
+      - "The API shows upstreams only after a restart"
+    explain: "status_zone is for servers and locations; upstreams appear when they have a zone."
+
+  - id: e-generation
+    question: "After `angie -s reload`, which value of the status API tells you the new configuration is the one running?"
+    options:
+      - text: "`generation` in `/status/angie`, which grows by one with each load"
+        correct: true
+      - "`version` in `/status/angie`"
+      - "`connections.accepted`"
+      - "The `Server` header"
+    explain: "Keep the old generation, reload, and poll until it is higher, with a bound."
+
+  - id: e-unavailable
+    question: "With `max_fails=1 fail_timeout=5s`, app2 refuses one connection. What does Angie's API show for its peer?"
+    options:
+      - "`down`, until the configuration changes"
+      - text: "`unavailable`, with `health.fails` counted and a `downstart` time; after 5 seconds a trial request can bring it back to `up`"
+        correct: true
+      - "`unhealthy`, from the passive check"
+      - "`up`, because the request was retried"
+    explain: "unhealthy and checking belong to Angie PRO's active probes; down is configured."
+
+  - id: e-sick
+    question: "app2's /health answers 503 while / answers 200. Open-source Angie proxies / to it. What happens with no other help?"
+    options:
+      - "Angie notices the 503 on /health and takes app2 out"
+      - text: "Nothing: app2 stays `up` and gets its share, because no request to it fails and open-source Angie sends no probes"
+        correct: true
+      - "Angie answers 503 to every client"
+      - "The API marks app2 `checking`"
+    explain: "Active checks are Angie PRO's upstream_probe and NGINX Plus's health_check. Open source can only count failures of real or outside-sent requests."
+
+  - id: e-prometheus
+    question: "What turns Angie's API tree into Prometheus metrics?"
+    options:
+      - "prometheus-nginx-exporter reading stub_status"
+      - text: "`prometheus all;` in a location, with the template `all` from the included prometheus_all.conf"
+        correct: true
+      - "Angie PRO's metrics module"
+      - "`api /metrics/;`"
+    explain: "Each template entry matches API paths and turns their values into metrics; maps turn states into numbers."
+
+  - id: e-sid-route
+    question: "Which pair names a server for sticky cookies in nginx 1.29.6 or later, and in Angie?"
+    options:
+      - "`route=b` in both"
+      - "`sid=b` in both"
+      - text: "nginx `server 127.0.0.1:8082 route=b;`, Angie `server 127.0.0.1:8082 sid=b;`"
+        correct: true
+      - "nginx `sid=b`, Angie `route=b`"
+    explain: "Without either, both use the MD5 of the address and port, so their default cookies are the same."
+
+  - id: e-drain
+    question: "A server is marked `drain` in a group with `sticky cookie`. What do new clients and bound clients see?"
+    options:
+      - "Both still reach it until the next reload"
+      - "Neither reaches it"
+      - text: "New clients never reach it; clients whose cookie binds them to it still do"
+        correct: true
+      - "Bound clients get 502"
+    explain: "That is the meaning in Angie and in nginx 1.29.6 and later. Angie's sticky_strict on would give 502 when a bound server is unavailable, not when it drains."
+
+  - id: e-slow-start
+    question: "Where is `slow_start=` on an upstream server line available?"
+    options:
+      - "In open-source nginx since 1.29.6"
+      - text: "In open-source Angie, and in nginx only with NGINX Plus"
+        correct: true
+      - "Only in Angie PRO"
+      - "Nowhere; it was removed"
+    explain: "While it ramps up, Angie's API shows the peer as recovering. It does not work with hash, ip_hash or random."
+
+  - id: e-acme-vars
+    question: "An Angie server has `acme pebble;`. Which lines serve the certificate the client `pebble` gets?"
+    options:
+      - "`ssl_certificate $acme_certificate; ssl_certificate_key $acme_certificate_key;`"
+      - text: "`ssl_certificate $acme_cert_pebble; ssl_certificate_key $acme_cert_key_pebble;`"
+        correct: true
+      - "`acme_certificate pebble;`"
+      - "None: acme pebble serves it by itself"
+    explain: "The first pair and acme_certificate belong to nginx's ngx_http_acme_module."
+
+  - id: e-wildcard
+    question: "You need `*.example.test` from an ACME CA, keeping nginx's configuration language. Which can get it by itself?"
+    options:
+      - "nginx's ACME module"
+      - text: "Angie's acme_client with `challenge=dns`"
+        correct: true
+      - "Angie's acme_client with the default challenge"
+      - "None of the family"
+    explain: "CAs offer only DNS challenges for wildcards; nginx's module has http-01 and tls-alpn-01, and Angie answers the CA's DNS queries itself."
+
+  - id: e-pingora
+    question: "Why can you not swap nginx for Pingora by editing a configuration file?"
+    options:
+      - "Pingora is closed source"
+      - text: "Pingora is a Rust library: you write and build a proxy program with it"
+        correct: true
+      - "Pingora runs only inside Cloudflare"
+      - "Pingora reads only Envoy's configuration"
+    explain: "Cloudflare built its proxy with it; River, the configurable server on top, is paused."
+
+  - id: e-cost
+    question: "Which is a real cost of running a fork instead of nginx from nginx.org?"
+    options:
+      - "Forks cannot read nginx's configuration language"
+      - text: "Watching another project's security advisories and package schedule, and rebuilding modules made for nginx"
+        correct: true
+      - "Forks must run as root"
+      - "Forks cannot use TLS"
+    explain: "Also: fewer answers written for it, and tools such as certbot's --nginx that must be told its paths and binary."
+
+  - id: e-slice
+    question: "Behind nginx, which sends copies of requests to a fork while clients only ever get nginx's answers?"
+    options:
+      - text: "`mirror`"
+        correct: true
+      - "`split_clients`"
+      - "`map` on a cookie"
+      - "`proxy_next_upstream`"
+    explain: "split_clients sends a share of clients to the fork for real, and a map on a cookie lets testers opt in. A mirrored request that changes data runs twice."
+
+practical:
+  intro: |
+    Starting the practical part starts `app1`, `app2` and `app3` on 127.0.0.1:8081-8083 and Pebble with its DNS (`https://localhost:14000/dir`). nginx serves `shop.example.test` on port 80 from `/etc/nginx/conf.d/shop.conf`: the upstream `shop_app` with `route=a`, `b` and `c` and `sticky cookie srv_id`, and a location that passes `/.well-known/acme-challenge/` to 127.0.0.1:8682. Angie runs from `~/lab/angie/angie.conf`, which includes `~/lab/angie/http.d/*.conf`; `http.d/shop.conf` has the upstream `shop_app` (in a zone, with `sid=a`, `b` and `c` and `sticky cookie srv_id`) and the server `shop.example.test` on 8680. Test and reload Angie with `angie -t -c ~/lab/angie/angie.conf && angie -s reload -c ~/lab/angie/angie.conf`, and nginx with `sudo nginx -t && sudo nginx -s reload`.
+  setup: |
+    nlab backends 3 > /dev/null
+    @include shared/pebble-up.sh
+    sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+    upstream shop_app {
+        zone shop_app 64k;
+        server 127.0.0.1:8081 route=a;
+        server 127.0.0.1:8082 route=b;
+        server 127.0.0.1:8083 route=c;
+        sticky cookie srv_id expires=1h path=/;
+    }
+
+    server {
+        listen 80;
+        server_name shop.example.test;
+
+        location /.well-known/acme-challenge/ {
+            proxy_pass http://127.0.0.1:8682;
+            proxy_set_header Host $host;
+        }
+
+        location / {
+            proxy_pass http://shop_app;
+            proxy_set_header Host $host;
+        }
+    }
+    EOF
+    sudo nginx -s reload
+    @include shared/angie-main.sh
+    rm -f /home/learner/lab/angie/http.d/*.conf
+    find /var/lib/angie/acme -mindepth 1 -delete 2>/dev/null
+    cat > /home/learner/lab/angie/http.d/shop.conf <<'EOF'
+    upstream shop_app {
+        zone shop_app 64k;
+        server 127.0.0.1:8081 sid=a;
+        server 127.0.0.1:8082 sid=b;
+        server 127.0.0.1:8083 sid=c;
+        sticky cookie srv_id max-age=3600;
+    }
+
+    server {
+        listen 8680;
+        server_name shop.example.test;
+
+        location / {
+            proxy_pass http://shop_app;
+            proxy_set_header Host $host;
+        }
+    }
+    EOF
+    nlab start angie /home/learner/lab/angie/angie.conf > /dev/null
+  tasks:
+    - id: p-status-api
+      title: Serve Angie's status API
+      goal: |
+        Add a file `~/lab/angie/http.d/status.conf` with a default server for port 8680 that serves Angie's status API at `/status/`, to 127.0.0.1 only: any other address gets 403. Count the shop server in a status zone named `shop`. Reload Angie.
+      hints:
+        - "`listen 8680 default_server;` and `location /status/ { api /status/; allow 127.0.0.1; deny all; }`"
+        - "`status_zone shop;` in the server for shop.example.test in `shop.conf`."
+      checks:
+        - name: Angie's configuration is valid
+          run: |
+            c=/home/learner/lab/angie/angie.conf
+            angie -t -q -c $c > /dev/null 2>&1 && echo valid || angie -t -c $c 2>&1 | tail -n 3
+          expect: valid
+        - name: The API answers on 127.0.0.1:8680/status/
+          run: curl -sS -m 10 http://127.0.0.1:8680/status/angie 2>&1 | jq -r 'has("generation")' 2>&1
+          expect: "true"
+          within: 30
+        - name: Another address gets 403
+          run: curl -sS -m 10 --interface 127.0.0.2 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8680/status/angie 2>&1
+          expect: "403"
+          within: 30
+        - name: The API lists the three peers of shop_app
+          run: curl -sS -m 10 http://127.0.0.1:8680/status/http/upstreams/shop_app/peers 2>&1 | jq -r 'keys[]' 2>&1 | sort | xargs
+          expect: 127.0.0.1:8081 127.0.0.1:8082 127.0.0.1:8083
+          within: 30
+        - name: The shop server is counted in the zone shop
+          run: |
+            curl -sS -m 10 -o /dev/null http://shop.example.test:8680/ 2>&1
+            curl -sS -m 10 http://127.0.0.1:8680/status/http/server_zones/ 2>&1 | jq -r 'has("shop")' 2>&1
+          expect: "true"
+          within: 30
+      solution: |
+        cat > ~/lab/angie/http.d/status.conf <<'EOF'
+        server {
+            listen 8680 default_server;
+
+            location /status/ {
+                api /status/;
+                allow 127.0.0.1;
+                deny all;
+            }
+
+            location / {
+                return 404;
+            }
+        }
+        EOF
+        sed -i 's/^    server_name shop.example.test;$/&\n    status_zone shop;/' ~/lab/angie/http.d/shop.conf
+        angie -t -c ~/lab/angie/angie.conf && angie -s reload -c ~/lab/angie/angie.conf
+
+    - id: p-drain-both
+      title: Drain app3 on nginx and on Angie
+      goal: |
+        Drain `app3` (127.0.0.1:8083, named `c`) on both servers and reload both. Clients that send the cookie `srv_id=c` must keep reaching `app3` on port 80 and on 8680; clients with no cookie must reach only `app1` and `app2`.
+      hints:
+        - "Add `drain` to the 8083 `server` line in `/etc/nginx/conf.d/shop.conf` and in `~/lab/angie/http.d/shop.conf`."
+      checks:
+        - name: Both configurations are valid
+          run: |
+            sudo nginx -t -q > /dev/null 2>&1 && echo nginx-valid || sudo nginx -t 2>&1 | tail -n 2
+            c=/home/learner/lab/angie/angie.conf
+            angie -t -q -c $c > /dev/null 2>&1 && echo angie-valid || angie -t -c $c 2>&1 | tail -n 2
+          expect: |
+            nginx-valid
+            angie-valid
+        - name: Both mark app3 drain in their files
+          run: |
+            grep -c '8083.*drain' /etc/nginx/conf.d/shop.conf 2>&1
+            grep -c '8083.*drain' /home/learner/lab/angie/http.d/shop.conf 2>&1
+          expect: |
+            1
+            1
+        - name: Clients bound to c still reach app3 on both
+          run: |
+            for port in 80 8680; do
+              for i in 1 2 3; do curl -sS -m 10 -b srv_id=c -o /dev/null -w '%header{x-app} ' "http://shop.example.test:$port/" 2>&1; done
+            done; echo
+          expect: app3 app3 app3 app3 app3 app3
+          within: 30
+        - name: New clients reach only app1 and app2 on nginx
+          run: |
+            for i in 1 2 3 4 5 6 7 8 9; do curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' http://shop.example.test/ 2>&1; done | sort -u | xargs
+          expect: app1 app2
+          within: 30
+        - name: New clients reach only app1 and app2 on Angie
+          run: |
+            for i in 1 2 3 4 5 6 7 8 9; do curl -sS -m 10 -o /dev/null -w '%header{x-app}\n' http://shop.example.test:8680/ 2>&1; done | sort -u | xargs
+          expect: app1 app2
+          within: 30
+      solution: |
+        sudo sed -i 's/route=c;/route=c drain;/' /etc/nginx/conf.d/shop.conf
+        sed -i 's/sid=c;/sid=c drain;/' ~/lab/angie/http.d/shop.conf
+        sudo nginx -t && sudo nginx -s reload
+        angie -t -c ~/lab/angie/angie.conf && angie -s reload -c ~/lab/angie/angie.conf
+
+    - id: p-acme-tls
+      title: A certificate from Pebble with Angie's ACME client
+      goal: |
+        Get a certificate for `shop.example.test` from Pebble with Angie's built-in ACME client, named `pebble`, answering HTTP challenges on port 8682 (nginx already passes them there). Serve `https://shop.example.test:8681/` with it, proxied to `shop_app` with the `Host` header, from a new file `~/lab/angie/http.d/tls.conf`. Reload Angie.
+      hints:
+        - "At http level: `resolver 127.0.0.1:8053 ipv6=off;`, `acme_client pebble https://localhost:14000/dir profile=default;`, `acme_http_port 8682;`."
+        - "In the server: `listen 8681 ssl;`, `server_name shop.example.test;`, `acme pebble;`, `ssl_certificate $acme_cert_pebble;`, `ssl_certificate_key $acme_cert_key_pebble;`."
+      checks:
+        - name: Angie's configuration is valid
+          run: |
+            c=/home/learner/lab/angie/angie.conf
+            angie -t -q -c $c > /dev/null 2>&1 && echo valid || angie -t -c $c 2>&1 | tail -n 3
+          expect: valid
+        - name: Port 8681 serves a Pebble certificate for shop.example.test
+          run: |
+            timeout 10 openssl s_client -connect 127.0.0.1:8681 -servername shop.example.test < /dev/null 2>&1 | openssl x509 -noout -issuer -ext subjectAltName 2>&1 | grep -o -e 'Pebble Intermediate CA' -e 'DNS:shop.example.test' -e 'unable to load.*' | sort -u
+          expect: |
+            DNS:shop.example.test
+            Pebble Intermediate CA
+          within: 90
+        - name: A client that trusts Pebble's root reaches a back end
+          run: |
+            r=$(mktemp)
+            curl -sS -m 10 --cacert /etc/nlab/pebble/pebble.minica.pem https://localhost:15000/roots/0 > $r 2>&1
+            curl -sS -m 10 --cacert $r -o /dev/null -w '%{http_code} %header{x-app}\n' https://shop.example.test:8681/ 2>&1 | sed 's/app[0-9]*$/appN/'
+            rm -f $r
+          expect: 200 appN
+          within: 60
+      solution: |
+        cat > ~/lab/angie/http.d/tls.conf <<'EOF'
+        resolver 127.0.0.1:8053 ipv6=off;
+        acme_client pebble https://localhost:14000/dir profile=default;
+        acme_http_port 8682;
+
+        server {
+            listen 8681 ssl;
+            server_name shop.example.test;
+
+            acme pebble;
+            ssl_certificate $acme_cert_pebble;
+            ssl_certificate_key $acme_cert_key_pebble;
+
+            location / {
+                proxy_pass http://shop_app;
+                proxy_set_header Host $host;
+            }
+        }
+        EOF
+        angie -t -c ~/lab/angie/angie.conf && angie -s reload -c ~/lab/angie/angie.conf

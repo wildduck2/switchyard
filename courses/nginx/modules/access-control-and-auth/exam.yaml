@@ -1,0 +1,421 @@
+id: access-control-and-auth-exam
+title: "[[access-control-and-auth]] exam: access control and authentication"
+intro: |
+  The practical part asks you to open an operations console to the office and to password holders, to put an application behind the lab's auth service, and to serve media through signed links and images only to your own pages.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-first-match
+    question: 'A location has `deny 192.0.2.5; allow 192.0.2.0/24; deny all;`. What do clients 192.0.2.5 and 192.0.2.6 get?'
+    options:
+      - text: '192.0.2.5 gets 403, 192.0.2.6 is allowed: the rules are checked in order and the first match wins'
+        correct: true
+      - 'Both are allowed: the more specific network wins'
+      - 'Both get 403: `deny all` applies to everyone'
+      - 'Both are allowed: `allow` rules are checked before `deny` rules'
+    explain: 'Order matters; put exceptions before the broader rule.'
+
+  - id: e-no-match
+    question: 'A location has only `allow 192.0.2.0/24;`. What does a client at 198.51.100.7 get?'
+    options:
+      - '403: an allow list refuses everything else'
+      - text: 'It is allowed: when no rule matches, the access module does not refuse'
+        correct: true
+      - '401'
+      - 'nginx -t refuses the configuration'
+    explain: 'An allow list needs `deny all;` at its end. Gixy reports the missing deny as allow_without_deny.'
+
+  - id: e-inherit
+    question: 'The server has `deny 192.0.2.9;`, and `location /team/` has `allow 192.0.2.0/24; deny all;`. Is 192.0.2.9 allowed into `/team/`?'
+    options:
+      - 'No: the server''s deny is checked first'
+      - text: 'Yes: a level with its own rules does not inherit any from the levels above'
+        correct: true
+      - 'No: deny always beats allow'
+      - 'Only with satisfy any'
+    explain: 'Rules are inherited only by a level that has none of its own; repeat the deny in the location if it should apply.'
+
+  - id: e-return
+    question: 'A location has `allow 127.0.0.1; deny all; return 200 "ok\n";`. What does a client at 192.0.2.4 get?'
+    options:
+      - '403'
+      - text: '200 ok: `return` answers in the rewrite phase, before the access phase runs'
+        correct: true
+      - '401'
+      - 'nginx -t refuses the mix'
+    explain: 'Serve the answer from a later phase, for example a named location reached through try_files. Gixy reports this as return_bypasses_allow_deny.'
+
+  - id: e-realip-all
+    question: 'What is wrong with `set_real_ip_from 0.0.0.0/0; real_ip_header X-Forwarded-For;` in front of `allow 10.0.0.0/8; deny all;`?'
+    options:
+      - 'Nothing: it trusts the load balancer'
+      - text: 'Every client is trusted, so anyone can send `X-Forwarded-For: 10.0.0.1` and pass the allow rule'
+        correct: true
+      - 'It disables the allow rule'
+      - 'IPv6 clients are refused'
+    explain: 'List only the addresses of your own proxies in set_real_ip_from.'
+
+  - id: e-satisfy-any
+    question: 'Under `satisfy any` with `allow 192.0.2.0/24; deny all;` and `auth_basic`, a client at 198.51.100.4 sends a wrong password. What does it get?'
+    options:
+      - '403 from `deny all`'
+      - text: '401 with the Basic challenge: both checks failed, and 401 wins over 403'
+        correct: true
+      - '200'
+      - '500'
+    explain: 'The client can still log in. Under satisfy all it would get 403 before the password is read.'
+
+  - id: e-satisfy-all
+    question: 'Under the default `satisfy all`, with `allow 192.0.2.0/24; deny all;` and `auth_basic`, a client at 198.51.100.4 sends the right password. What does it get?'
+    options:
+      - '200'
+      - '401'
+      - text: '403: the access module runs first, and its refusal ends the access phase'
+        correct: true
+      - '403 after a 401 challenge'
+    explain: 'The access module, then auth_basic, then auth_request: the build sets that order.'
+
+  - id: e-htpasswd-c
+    question: 'An admin adds a second user with `sudo htpasswd -c /etc/nginx/team.htpasswd bob`. What happens to the first user?'
+    options:
+      - 'Nothing: `-c` only creates a missing file'
+      - text: 'They are gone: `-c` rewrites the file'
+        correct: true
+      - 'Their hash is converted to bcrypt'
+      - 'htpasswd refuses because the file exists'
+    explain: 'Use -c for the first user only.'
+
+  - id: e-bcrypt
+    question: 'Why can a password file with `$2y$` lines work on one machine and fail on another, with the same nginx version?'
+    options:
+      - 'nginx implements bcrypt only on 64-bit systems'
+      - text: 'nginx checks apr1, SHA, SSHA and PLAIN itself and hands every other format, bcrypt included, to the system''s crypt(3)'
+        correct: true
+      - 'bcrypt hashes expire'
+      - 'The cost factor depends on the CPU'
+    explain: 'On Ubuntu, libxcrypt knows bcrypt and yescrypt. Test one login on the machine that will check it.'
+
+  - id: e-unreadable
+    question: 'After a change, every login to a Basic area answers 500, with `[crit] ... open() "/etc/nginx/team.htpasswd" failed (13: Permission denied)`. What fixes it?'
+    options:
+      - 'A reload'
+      - text: 'Let the workers read the file: owner root, group nginx, mode 640'
+        correct: true
+      - 'Hash the passwords with bcrypt'
+      - 'Move the file under the site''s root'
+    explain: 'The workers open the file at each request; a missing file gives 403, an unreadable one 500.'
+
+  - id: e-remote-user
+    question: 'Which is true of `$remote_user`?'
+    options:
+      - 'It is set only after a password check succeeded'
+      - text: 'It is the user name decoded from the Authorization header, whether or not the password matched'
+        correct: true
+      - 'It is the Unix user nginx runs as'
+      - 'It comes from the auth service''s X-User header'
+    explain: 'Only the status says whether the name was proven, and under satisfy any not even that.'
+
+  - id: e-auth-delay
+    question: 'With `auth_delay 2s;` on a Basic area, which responses wait two seconds? Choose all that apply.'
+    options:
+      - text: 'A 401 for a wrong password'
+        correct: true
+      - text: 'The first 401 for a request with no credentials'
+        correct: true
+      - '200 for the right password'
+      - '403 from a deny rule'
+    explain: 'Every 401 is delayed, including auth_request''s; 403s and successes are not.'
+
+  - id: e-limit-except
+    question: 'A location has `limit_except GET { deny all; }`. What does a POST get, and which methods pass?'
+    options:
+      - text: 'The POST gets 403; GET and HEAD pass'
+        correct: true
+      - 'The POST gets 405; only GET passes'
+      - 'The POST gets 405; GET and HEAD pass'
+      - 'The POST gets 403; only GET passes'
+    explain: 'Listing GET allows HEAD too, and the block holds access rules, which answer 403 (or 401).'
+
+  - id: e-auth-302
+    question: 'An auth service behind `auth_request` answers 302 to its login page. What does the client get?'
+    options:
+      - 'The 302'
+      - '401'
+      - text: '500, with `auth request unexpected status: 302` in the error log'
+        correct: true
+      - '403'
+    explain: 'Only 2xx, 401 and 403 have a meaning. Answer 401 and redirect with `error_page 401 = @login;`.'
+
+  - id: e-content-length
+    question: 'Why does an auth location carry `proxy_set_header Content-Length "";`?'
+    options:
+      - 'To make the subrequest a HEAD'
+      - text: 'The subrequest carries the client''s headers but no body, so a POST''s Content-Length would make the service wait for a body that never comes'
+        correct: true
+      - 'Because the service''s answer must be empty'
+      - 'To stop caching'
+    explain: 'The client would get a 500 after proxy_read_timeout.'
+
+  - id: e-internal
+    question: 'Why is the auth location marked `internal` rather than protected with `allow 127.0.0.1; deny all;`?'
+    options:
+      - 'allow and deny do not work in proxied locations'
+      - text: 'Subrequests skip the access phase, so allow and deny there would never apply to them; internal gives clients a 404'
+        correct: true
+      - 'internal makes the subrequest faster'
+      - 'Both would work the same'
+    explain: 'internal is checked when the location is chosen, for clients only.'
+
+  - id: e-if-auth-var
+    question: 'A location has `auth_request /auth; auth_request_set $role $upstream_http_x_role; if ($role != "admin") { return 403; }`. What happens?'
+    options:
+      - 'Admins pass and others get 403'
+      - text: 'Everyone gets 403: `if` runs in the rewrite phase, before the check sets `$role`'
+        correct: true
+      - 'nginx -t refuses it'
+      - 'The if is ignored'
+    explain: 'Let the service answer 403, or, in NGINX Plus, use auth_require.'
+
+  - id: e-cache-key
+    question: 'An auth service accepts a token or a session cookie, and its answers are cached with `proxy_cache_key $http_authorization;`. What is the risk?'
+    options:
+      - 'None'
+      - text: 'A cookie user''s 200 is stored under the empty key and served to clients with no credentials at all'
+        correct: true
+      - 'Nothing is ever cached'
+      - 'Tokens expire faster'
+    explain: 'The key must hold everything the answer depends on.'
+
+  - id: e-secure-link
+    question: 'With `secure_link $arg_md5,$arg_expires;` and the docs'' two `if` blocks, what does a link with a correct signature and a past expiry get?'
+    options:
+      - '403'
+      - text: '410'
+        correct: true
+      - '200'
+      - '401'
+    explain: '`$secure_link` is empty for a wrong signature (403), `0` for an expired one (410), `1` for a good one.'
+
+  - id: e-referer
+    question: 'What does `valid_referers none blocked server_names;` with `if ($invalid_referer) { return 403; }` protect against?'
+    options:
+      - 'Any request that is not from your own pages'
+      - text: 'Casual hotlinking by browsers on other sites; anyone can forge the header, and pages that send none pass'
+        correct: true
+      - 'Cross-site request forgery'
+      - 'Bots, because they never send a Referer'
+    explain: 'The docs say forging it is easy. Use signed links for anything private.'
+
+  - id: e-plus
+    question: 'Which of these are NGINX Plus only? Choose all that apply.'
+    options:
+      - text: '`auth_jwt`'
+        correct: true
+      - text: '`auth_oidc`'
+        correct: true
+      - text: '`auth_require`'
+        correct: true
+      - '`auth_request`'
+    explain: 'Open source nginx gets the same results through auth_request to a service such as oauth2-proxy, or njs.'
+
+  - id: e-cmd-basic-off
+    kind: command
+    question: 'Write the directive that turns off a Basic password check inherited from the server, inside one location.'
+    accept:
+      - auth_basic off;
+      - auth_basic off
+    pattern: '^auth_basic\s+off;?$'
+    explain: 'The special value off cancels the inherited auth_basic.'
+
+  - id: e-cmd-auth-request
+    kind: command
+    question: 'Write the directive that checks every request in a location with a subrequest to `/auth`.'
+    accept:
+      - auth_request /auth;
+      - auth_request /auth
+    pattern: '^auth_request\s+/auth;?$'
+    explain: 'The /auth location should be internal and drop the body and Content-Length.'
+
+practical:
+  intro: |
+    Each task says which files are ready. Write the configuration in the file it names, test it with `sudo nginx -t`, and reload.
+  tasks:
+    - id: p-office-pass
+      title: The office, or a password
+      goal: |
+        The setup put an operations console in `/home/learner/lab/exam-ops`. Create `/etc/nginx/ops.htpasswd` with the user `operator`, password `exam-pass`, hashed with bcrypt, owned by root and group `nginx` with mode 640. Write `/etc/nginx/conf.d/ops.conf` with a server for `admin.example.test` on port 80 that serves that directory to clients from 127.0.0.1 with no password, and to everyone else only with operator's password, with the realm `ops`. Every 401 must take at least one second. Reload.
+      hints:
+        - "`printf '%s\\n' exam-pass | sudo htpasswd -i -c -B /etc/nginx/ops.htpasswd operator`"
+        - "`satisfy any;`, `allow 127.0.0.1;`, `deny all;`, `auth_basic \"ops\";`, `auth_basic_user_file ops.htpasswd;`, `auth_delay 1s;`"
+      setup: |
+        mkdir -p /home/learner/lab/exam-ops
+        printf 'ops console\n' > /home/learner/lab/exam-ops/index.html
+      checks:
+        - name: The office needs no password
+          run: curl -sS -m 10 http://admin.example.test/ 2>&1
+          expect: "ops console"
+          within: 30
+        - name: Others are asked for a password with realm ops
+          run: curl -sS -m 10 -o /dev/null -D - --interface 127.0.0.2 http://admin.example.test/ 2>&1 | tr -d '\r' | grep -i '^www-authenticate'
+          expect: 'WWW-Authenticate: Basic realm="ops"'
+        - name: operator gets in from elsewhere
+          run: curl -sS -m 10 -u operator:exam-pass --interface 127.0.0.2 http://admin.example.test/ 2>&1
+          expect: "ops console"
+        - name: A wrong password waits at least a second
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code} %{time_total}' -u operator:wrong --interface 127.0.0.2 http://admin.example.test/ 2>&1 | awk '{ print $1, ($2 >= 0.9 ? "delayed" : "fast " $2) }'
+          expect: "401 delayed"
+        - name: The password file is root:nginx, mode 640
+          run: stat -c '%U:%G %a' /etc/nginx/ops.htpasswd 2>&1
+          expect: "root:nginx 640"
+        - name: The hash is bcrypt
+          run: |
+            sudo cut -d: -f2 /etc/nginx/ops.htpasswd 2>&1 | cut -c1-4
+          expect: "$2y$"
+      solution: |
+        printf '%s\n' exam-pass | sudo htpasswd -i -c -B /etc/nginx/ops.htpasswd operator
+        sudo chown root:nginx /etc/nginx/ops.htpasswd
+        sudo chmod 640 /etc/nginx/ops.htpasswd
+        sudo tee /etc/nginx/conf.d/ops.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name admin.example.test;
+            root /home/learner/lab/exam-ops;
+
+            satisfy any;
+            allow 127.0.0.1;
+            deny  all;
+
+            auth_basic           "ops";
+            auth_basic_user_file ops.htpasswd;
+            auth_delay           1s;
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-auth-service
+      title: An application behind the auth service
+      goal: |
+        The setup started lab-auth on 127.0.0.1:9001 and app1 on 127.0.0.1:8081. Write `/etc/nginx/conf.d/api.conf` with a server for `api.example.test` on port 80 that proxies `/api/` to app1, every request checked by `auth_request` against lab-auth through an internal `location = /auth`. lab-auth must get the original URI in `X-Original-URI` and the original method in `X-Original-Method`. app1 gets the user in `X-User`, never a value the client sent, and never the `Authorization` header. A POST with a body must work. Reload.
+      hints:
+        - "In `/api/`: `auth_request /auth;`, `auth_request_set $user $upstream_http_x_user;`, `proxy_set_header X-User $user;`, `proxy_set_header Authorization \"\";`"
+        - "In `/auth`: `internal;`, `proxy_pass_request_body off;`, `proxy_set_header Content-Length \"\";`, and the two X-Original headers from `$request_uri` and `$request_method`."
+      setup: |
+        ss -Hltn '( sport = :9001 )' | grep -q . || nlab auth > /dev/null
+        ss -Hltn '( sport = :8081 )' | grep -q . || nlab backends 1 > /dev/null
+      checks:
+        - name: Without a token the answer is 401 with the service's challenge
+          run: curl -sS -m 10 -o /dev/null -D - http://api.example.test/api/ 2>&1 | tr -d '\r' | grep -i '^www-authenticate'
+          expect: 'WWW-Authenticate: Bearer realm="lab"'
+          within: 30
+        - name: app1 gets alice, whatever X-User the client sends
+          run: |
+            curl -sS -m 10 -H 'Authorization: Bearer lab-token' -H 'X-User: mallory' http://api.example.test/api/ 2>&1 | jq -r '.headers["X-User"]' 2>&1
+          expect: "alice"
+        - name: app1 does not get the Authorization header
+          run: |
+            curl -sS -m 10 -H 'Authorization: Bearer lab-token' http://api.example.test/api/ 2>&1 | jq -r '.headers.Authorization // "none"' 2>&1
+          expect: "none"
+        - name: A POST with a body gets through, and lab-auth learns the URI and method
+          run: |
+            u="/api/exam-$$"
+            curl -sS -m 10 -X POST -d 'qty=1' -H 'Authorization: Bearer lab-token' "http://api.example.test$u" 2>&1 | jq -r .method 2>&1
+            i=0; until grep -q "X-Original-URI=$u X-Original-Method=POST" /var/lib/nlab/log/auth.log || [ $i -ge 20 ]; do i=$((i+1)); sleep 0.25; done
+            grep -c "X-Original-URI=$u X-Original-Method=POST" /var/lib/nlab/log/auth.log
+          expect: |
+            POST
+            1
+        - name: Clients cannot ask /auth
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' http://api.example.test/auth 2>&1
+          expect: "404"
+      solution: |
+        sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            location /api/ {
+                auth_request     /auth;
+                auth_request_set $user $upstream_http_x_user;
+                proxy_set_header X-User $user;
+                proxy_set_header Authorization "";
+                proxy_pass       http://127.0.0.1:8081;
+            }
+
+            location = /auth {
+                internal;
+                proxy_pass              http://127.0.0.1:9001;
+                proxy_pass_request_body off;
+                proxy_set_header        Content-Length "";
+                proxy_set_header        X-Original-URI $request_uri;
+                proxy_set_header        X-Original-Method $request_method;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-signed-media
+      title: Signed media and guarded images
+      goal: |
+        The setup put `media/clip.txt` and `img/logo.png` in `/home/learner/lab/exam-media`. Write `/etc/nginx/conf.d/media.conf` with a server for `static.example.test` on port 80 that serves that directory. `/media/` takes signed links: the signature in the argument `md5`, the expiry in `expires`, and the signed string exactly `$secure_link_expires$uri$remote_addr exam-secret`; a wrong or missing signature gets 403, an expired link 410. `/img/` answers 403 to any Referer other than the server's own names and names under `example.test`; requests without a Referer pass. Reload.
+      hints:
+        - "`secure_link $arg_md5,$arg_expires;` and `secure_link_md5 \"$secure_link_expires$uri$remote_addr exam-secret\";`, then two `if` blocks on `$secure_link`."
+        - "`valid_referers none server_names *.example.test;` and `if ($invalid_referer) { return 403; }`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-media/media /home/learner/lab/exam-media/img
+        printf 'clip\n' > /home/learner/lab/exam-media/media/clip.txt
+        printf 'logo\n' > /home/learner/lab/exam-media/img/logo.png
+      checks:
+        - name: A signed link from 127.0.0.1 serves the clip
+          run: curl -sS -m 10 'http://static.example.test/media/clip.txt?md5=VP2hduNQb8ox74ZK5qLESg&expires=2147483647' 2>&1
+          expect: "clip"
+          within: 30
+        - name: The same link from another address is refused
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' --interface 127.0.0.2 'http://static.example.test/media/clip.txt?md5=VP2hduNQb8ox74ZK5qLESg&expires=2147483647' 2>&1
+          expect: "403"
+        - name: An expired link gets 410
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' 'http://static.example.test/media/clip.txt?md5=ixmnSSKVi42dyLConwNalQ&expires=1700000000' 2>&1
+          expect: "410"
+        - name: A link without a signature is refused
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' http://static.example.test/media/clip.txt 2>&1
+          expect: "403"
+        - name: Images refuse other sites
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' -e https://evil.test/ http://static.example.test/img/logo.png 2>&1
+          expect: "403"
+        - name: Images serve pages under example.test and requests without a Referer
+          run: |
+            curl -sS -m 10 -e https://www.example.test/ http://static.example.test/img/logo.png 2>&1
+            curl -sS -m 10 http://static.example.test/img/logo.png 2>&1
+          expect: |
+            logo
+            logo
+      solution: |
+        sudo tee /etc/nginx/conf.d/media.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/exam-media;
+
+            location /media/ {
+                secure_link     $arg_md5,$arg_expires;
+                secure_link_md5 "$secure_link_expires$uri$remote_addr exam-secret";
+
+                if ($secure_link = "") {
+                    return 403;
+                }
+                if ($secure_link = "0") {
+                    return 410;
+                }
+            }
+
+            location /img/ {
+                valid_referers none server_names *.example.test;
+                if ($invalid_referer) {
+                    return 403;
+                }
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

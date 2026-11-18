@@ -1,0 +1,356 @@
+id: installing-and-running-exam
+title: "[[installing-and-running]] exam: Installing and running"
+intro: |
+  The theory part asks about nginx's packages and branches, the files they install, the switches of the nginx command, signals and the pid file, and running nginx without systemd. The practical part asks you to build a private nginx with a directive given on the command line, rotate a log the way logrotate does, and read facts about the install from the node.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-branch
+    question: 'nginx 1.31.8 is on which branch?'
+    options:
+      - text: 'Mainline: the second number is odd'
+        correct: true
+      - 'Stable: every release is stable'
+      - 'Legacy'
+      - 'NGINX Plus'
+    explain: 'Stable has an even second number, 1.30.x now.'
+
+  - id: e-legacy
+    question: 'A server runs nginx 1.28.3 from nginx.org. What security fixes will nginx.org publish for it?'
+    options:
+      - text: 'None: 1.28 is a legacy branch, and nginx.org fixes only the current mainline and stable'
+        correct: true
+      - 'All of them, as 1.28.4 and later'
+      - 'Only critical ones'
+      - 'The same as for 1.30'
+    explain: 'A distribution may backport fixes into its own 1.28 package; nginx.org does not.'
+
+  - id: e-signed-by
+    question: 'Why does the lab''s nginx.sources name its key file with `Signed-By:` (`signed-by=` in nginx.org''s one-line form)?'
+    options:
+      - text: 'So the key is trusted for that repository alone, not for every repository on the machine'
+        correct: true
+      - 'So apt downloads the key on each update'
+      - 'Because apt cannot read keys in /etc/apt/trusted.gpg.d'
+      - 'To pin the repository at priority 900'
+    explain: 'A key in trusted.gpg.d vouches for every repository.'
+
+  - id: e-pin
+    question: 'nginx.org''s pin gives its packages priority 900. What does that do against Ubuntu''s nginx at 500?'
+    options:
+      - text: 'apt takes nginx.org''s nginx even if Ubuntu''s version number is higher, and does not downgrade to reach it'
+        correct: true
+      - 'apt takes the higher version number'
+      - 'apt installs both'
+      - 'apt holds nginx at its current version'
+    explain: 'Priority decides first; only 1000 and above allow a downgrade.'
+
+  - id: e-hold
+    question: 'Why are nginx and the nginx-module-* packages held together at one version?'
+    options:
+      - text: 'Each module package is built for one exact nginx version and depends on it, and the lessons were captured on that version'
+        correct: true
+      - 'Held packages load faster'
+      - 'apt cannot upgrade dynamic modules'
+      - 'The pin requires it'
+    explain: 'nginx refuses a module built for another version.'
+
+  - id: e-sites
+    question: 'On nginx.org''s package, a site is linked into /etc/nginx/sites-enabled/. What happens?'
+    options:
+      - text: 'Nothing: no file includes sites-enabled, and nginx -t still passes'
+        correct: true
+      - 'It is served after a reload'
+      - 'nginx -t fails'
+      - 'nginx serves it on port 8080'
+    explain: 'nginx.org''s nginx.conf includes conf.d/*.conf; sites-enabled is Ubuntu''s layout.'
+
+  - id: e-windows
+    question: 'Which is true of nginx for Windows?'
+    options:
+      - text: 'It is a beta that uses select() and poll(), with only one worker doing the work and no UDP or QUIC'
+        correct: true
+      - 'It runs as a Windows service with I/O completion ports'
+      - 'It is the same as the Linux build'
+      - 'It is NGINX Plus only'
+    explain: 'The docs say high performance and scalability should not be expected.'
+
+  - id: e-verify
+    question: 'What does `dpkg --verify nginx` print?'
+    options:
+      - text: 'One line for each file the package installed whose checksum no longer matches, and nothing if none changed'
+        correct: true
+      - 'Whether nginx.conf is valid'
+      - 'Every file in /etc/nginx, changed or not'
+      - 'The package''s signature'
+    explain: 'It knows nothing of files no package shipped, such as your own conf.d files.'
+
+  - id: e-t
+    question: 'What does `nginx -t` check besides the syntax?'
+    options:
+      - text: 'That the files the configuration names can be opened, such as includes, logs and the pid file'
+        correct: true
+      - 'That the running nginx uses the same configuration'
+      - 'That the back ends answer'
+      - 'Nothing else'
+    explain: 'A missing include or certificate fails the test.'
+
+  - id: e-T
+    question: 'What does `nginx -T` add to `-t`?'
+    options:
+      - text: 'It prints every file nginx read, in order, each under a `# configuration file` line'
+        correct: true
+      - 'It tests with the debug binary'
+      - 'It prints the configuration as nginx parsed it, merged'
+      - 'It tests only the main file'
+    explain: 'It prints the files as written, comments and all; a failing test prints no dump.'
+
+  - id: e-g
+    question: 'nginx.conf sets `worker_processes auto;`. What does `nginx -g ''worker_processes 2;''` do?'
+    options:
+      - text: 'It fails: the directive is a duplicate, because -g directives are read before the file'
+        correct: true
+      - 'It runs 2 workers'
+      - 'It runs one worker per CPU'
+      - 'It warns and uses the file''s value'
+    explain: '-g only adds main-context directives the file does not set.'
+
+  - id: e-p
+    question: 'Why must a learner''s private nginx set `pid`, `access_log` and the temporary folders, even with `-p`?'
+    options:
+      - text: 'The package compiled their defaults in as absolute paths, which -p does not move, and those belong to root and nginx'
+        correct: true
+      - 'Because -p ignores the configuration file'
+      - 'Because the defaults are relative to the shell''s directory'
+      - 'They are required in every nginx.conf'
+    explain: '-p is the base of relative paths only.'
+
+  - id: e-e
+    question: 'What does `-e logs/error.log` do for a private nginx?'
+    options:
+      - text: 'It replaces the compiled-in error log nginx opens before it reads the configuration, so no alert about /var/log/nginx/error.log'
+        correct: true
+      - 'It turns on the error log at level debug'
+      - 'It sets the access log'
+      - 'It is the same as error_log in the file, which it overrides'
+    explain: 'error_log in the file is the running nginx''s log; -e covers the moments before, and commands like -t and -s.'
+
+  - id: e-s
+    question: 'What does `nginx -s quit` do?'
+    options:
+      - text: 'It reads the configuration to find the pid file, sends QUIT to that PID, and returns at once'
+        correct: true
+      - 'It connects to the master and waits until it has stopped'
+      - 'It sends QUIT to every process named nginx'
+      - 'It stops the workers and keeps the master'
+    explain: 'So it needs the same -p and -c the master was started with.'
+
+  - id: e-quit-stop
+    question: 'A client is downloading a large file. What is the difference between `-s quit` and `-s stop`?'
+    options:
+      - text: 'quit (QUIT) lets the download finish before the worker exits; stop (TERM) closes the connection at once'
+        correct: true
+      - 'quit stops the master only; stop stops the workers only'
+      - 'There is none'
+      - 'stop reloads, quit exits'
+    explain: 'Both refuse new connections at once.'
+
+  - id: e-usr1
+    question: 'logrotate renames access.log to access.log.1 and then runs `kill -USR1 $(cat /run/nginx.pid)`. Why the signal?'
+    options:
+      - text: 'nginx still writes into the renamed file it holds open; USR1 makes it reopen its logs by name'
+        correct: true
+      - 'To reload the configuration'
+      - 'To compress the old log'
+      - 'To restart the workers'
+    explain: 'The same as nginx -s reopen.'
+
+  - id: e-stale
+    question: 'An nginx master was killed with `kill -9`. What does the next start of nginx do?'
+    options:
+      - text: 'It fails to bind, because the orphaned workers still hold the port'
+        correct: true
+      - 'It starts normally'
+      - 'It adopts the old workers'
+      - 'It removes the old pid file and the workers'
+    explain: 'Stop the orphans with QUIT, remove the stale pid file, then start.'
+
+  - id: e-daemon-off
+    question: 'Why do supervisors and containers run nginx with `daemon off`?'
+    options:
+      - text: 'They start nginx as their child and watch it; a daemonizing nginx forks away and its parent exits, which looks like a crash'
+        correct: true
+      - 'daemon off is faster'
+      - 'It disables the master process'
+      - 'Containers cannot write a pid file'
+    explain: 'The official image runs nginx -g ''daemon off;'' with STOPSIGNAL SIGQUIT.'
+
+  - id: e-master-off
+    question: 'What does `master_process off` give you?'
+    options:
+      - text: 'One process that serves everything, for developers: nothing restarts it, and it keeps root''s privileges'
+        correct: true
+      - 'A master with no workers that refuses requests'
+      - 'Workers with no master'
+      - 'The recommended setting for containers'
+    explain: 'The docs: "This directive is intended for nginx developers."'
+
+  - id: e-forking
+    question: 'A systemd unit for nginx says `Type=forking` and `PIDFile=/run/nginx.pid`. Why the pid file?'
+    options:
+      - text: 'nginx forks and its parent exits, so systemd reads the pid file to know which process is the master'
+        correct: true
+      - 'systemd writes it for nginx'
+      - 'So systemd can run nginx -t'
+      - 'Because nginx refuses to start without one'
+    explain: 'It must match the pid directive.'
+
+  - id: e-cmd-dump
+    kind: command
+    question: 'Test the system nginx''s configuration and print every file it reads.'
+    accept:
+      - sudo nginx -T
+    pattern: '^(sudo )?nginx -T$'
+    explain: 'The dump goes to standard output, the test''s messages to standard error.'
+
+  - id: e-cmd-reopen
+    kind: command
+    question: 'Make the system nginx reopen its log files, with nginx''s own switch.'
+    accept:
+      - sudo nginx -s reopen
+    pattern: '^(sudo )?nginx -s reopen$'
+    explain: 'It sends USR1 to the master named in /run/nginx.pid.'
+
+practical:
+  intro: |
+    Three tasks on the node, each from its own starting point. The private nginx instances run as the learner, without sudo.
+  tasks:
+    - id: p-private
+      title: A private nginx with two workers
+      goal: |
+        Build and start a private nginx, as the learner and without sudo, with its prefix in `/home/learner/lab/exam`:
+
+        - it listens on `127.0.0.1:8095` and serves `index.html` from `/home/learner/lab/exam/html`, which says `exam`;
+        - its pid file is `/home/learner/lab/exam/logs/nginx.pid`, and its logs and its five temporary folders (`temp/client_body`, `proxy`, `fastcgi`, `uwsgi`, `scgi`) are under the prefix;
+        - it runs **two** workers, set on the command line, not in `nginx.conf`;
+        - it starts with `-e`.
+
+        Leave it running.
+      hints:
+        - "Leave `worker_processes` out of the file and give it with `-g 'worker_processes 2;'`."
+        - "`nginx -p ~/lab/exam -c nginx.conf -e logs/error.log -g '...'`"
+      folder: /home/learner/lab/exam
+      setup: |
+        mkdir -p /home/learner/lab/exam
+      checks:
+        - name: It answers on 127.0.0.1:8095 with exam
+          run: curl -sS -m 5 http://127.0.0.1:8095/
+          expect: exam
+          within: 20
+        - name: The pid file names a master process the learner runs
+          run: |
+            p=$(cat /home/learner/lab/exam/logs/nginx.pid 2>/dev/null)
+            ps -o user=,args= -p "${p:-0}" || echo "no process for the pid file: ${p:-no pid file}"
+          match: 'learner +nginx: master process .*'
+        - name: It runs two workers
+          run: |
+            p=$(cat /home/learner/lab/exam/logs/nginx.pid 2>/dev/null)
+            if [ -n "$p" ]; then ps --ppid "$p" -o pid= | wc -l; else echo "no pid file"; fi
+          expect: "2"
+          within: 10
+        - name: nginx.conf does not set worker_processes
+          run: grep -c worker_processes /home/learner/lab/exam/nginx.conf
+          expect: "0"
+        - name: Its temporary folders are under the prefix
+          run: |
+            for d in client_body proxy fastcgi uwsgi scgi; do [ -d /home/learner/lab/exam/temp/$d ] || echo "missing temp/$d"; done
+            echo checked
+          expect: checked
+      solution: |
+        mkdir -p ~/lab/exam/logs ~/lab/exam/temp ~/lab/exam/html
+        echo exam > ~/lab/exam/html/index.html
+        tee ~/lab/exam/nginx.conf > /dev/null <<'EOF'
+        pid        logs/nginx.pid;
+        error_log  logs/error.log notice;
+        events {
+            worker_connections  64;
+        }
+        http {
+            include       /etc/nginx/mime.types;
+            default_type  application/octet-stream;
+            access_log    logs/access.log;
+            client_body_temp_path  temp/client_body;
+            proxy_temp_path        temp/proxy;
+            fastcgi_temp_path      temp/fastcgi;
+            uwsgi_temp_path        temp/uwsgi;
+            scgi_temp_path         temp/scgi;
+            server {
+                listen  127.0.0.1:8095;
+                root    html;
+            }
+        }
+        EOF
+        nginx -p ~/lab/exam -c nginx.conf -e logs/error.log -g 'worker_processes 2;'
+
+    - id: p-logrotate
+      title: Rotate as logrotate does
+      goal: |
+        The private nginx in `/home/learner/lab/site` runs on `127.0.0.1:8092`, and its `logs/access.log` has requests in it. Rotate the access log the way logrotate's `postrotate` does: rename it to `access.log.1`, then signal the master with `kill` and its pid file, not with `nginx -s`, so new requests go to a new `access.log`. Leave nginx running.
+      hints:
+        - "The master's PID is in `~/lab/site/logs/nginx.pid`."
+        - "The signal that makes nginx reopen its logs is `USR1`."
+      setup: |
+        @include shared/site-start.sh
+        curl -s -m 5 -o /dev/null http://127.0.0.1:8092/before
+      checks:
+        - name: The old requests are in access.log.1
+          run: |
+            if grep -q 'GET /before' /home/learner/lab/site/logs/access.log.1 2>/dev/null; then echo kept; else ls -l /home/learner/lab/site/logs 2>&1; fi
+          expect: kept
+        - name: A new request goes to a new access.log
+          run: |
+            curl -sS -m 5 -o /dev/null http://127.0.0.1:8092/after-rotation
+            if grep -q 'GET /after-rotation' /home/learner/lab/site/logs/access.log 2>/dev/null; then echo new; else ls -l /home/learner/lab/site/logs 2>&1; fi
+          expect: new
+          within: 15
+        - name: The master got USR1
+          run: |
+            if grep -q 'signal 10 (SIGUSR1) received' /home/learner/lab/site/logs/error.log; then echo reopened; else tail -n 3 /home/learner/lab/site/logs/error.log; fi
+          expect: reopened
+      solution: |
+        mv ~/lab/site/logs/access.log ~/lab/site/logs/access.log.1
+        kill -USR1 "$(cat ~/lab/site/logs/nginx.pid)"
+
+    - id: p-inventory
+      title: Facts about the install
+      goal: |
+        From the node, without the internet, write three files in `/home/learner/lab/facts`, each with the value alone:
+
+        - `njs.txt`: the installed version of the `nginx-module-njs` package, as dpkg records it;
+        - `debug-owner.txt`: the name of the package that installed `/usr/sbin/nginx-debug`;
+        - `conf-path.txt`: the configuration file this nginx build reads when no `-c` is given, as `nginx -V` names it, the path alone.
+      hints:
+        - "`dpkg-query -W -f='${Version}\\n' PACKAGE`"
+        - "`dpkg -S FILE`"
+        - "`nginx -V 2>&1 | tr ' ' '\\n' | grep '^--conf-path='`, then cut the part after `=`."
+      folder: /home/learner/lab/facts
+      setup: |
+        mkdir -p /home/learner/lab/facts
+      checks:
+        - name: njs.txt has the version dpkg records
+          run: |
+            v=$(cat /home/learner/lab/facts/njs.txt 2>&1)
+            if [ "$v" = "$(dpkg-query -W -f='${Version}' nginx-module-njs)" ]; then echo same; else echo "njs.txt says: $v"; fi
+          expect: same
+        - name: debug-owner.txt names the package
+          run: cat /home/learner/lab/facts/debug-owner.txt
+          expect: nginx
+        - name: conf-path.txt has the compiled-in configuration file
+          run: cat /home/learner/lab/facts/conf-path.txt
+          expect: /etc/nginx/nginx.conf
+      solution: |
+        dpkg-query -W -f='${Version}\n' nginx-module-njs > ~/lab/facts/njs.txt
+        dpkg -S /usr/sbin/nginx-debug | cut -d: -f1 > ~/lab/facts/debug-owner.txt
+        nginx -V 2>&1 | tr ' ' '\n' | sed -n 's/^--conf-path=//p' > ~/lab/facts/conf-path.txt

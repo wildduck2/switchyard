@@ -1,0 +1,465 @@
+id: reverse-proxy-basics-exam
+title: "[[reverse-proxy-basics]] exam: Reverse proxy basics"
+intro: |
+  The theory part asks which URI a back end receives with and without a URI part and with variables, when a name needs a resolver, which Host and forwarded headers nginx sends and which a client can forge, how realip finds the client behind trusted proxies, what proxy_redirect and the cookie directives rewrite, what the 1.29.7 and 1.31.4 defaults changed, and how the other proxies do the same jobs. The practical part asks you to mount an application under a prefix with its headers, redirects and cookies right, to find the real client behind a CDN and a load balancer, and to route by a header to upstream groups on connections that are reused.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-uri-none
+    question: '`location /docs/ { proxy_pass http://127.0.0.1:8081; }`. A client asks for `/docs/a%2Fb?x=1`. What does the back end receive?'
+    options:
+      - text: '`/docs/a%2Fb?x=1`'
+        correct: true
+      - '`/a%2Fb?x=1`'
+      - '`/docs/a/b?x=1`'
+      - '`/a/b?x=1`'
+    explain: 'With no URI part the request URI is passed in the same form as the client sent it.'
+
+  - id: e-uri-part
+    question: '`location /docs/ { proxy_pass http://127.0.0.1:8081/manual/; }`. What does `/docs/intro?lang=en` become?'
+    options:
+      - '`/docs/intro?lang=en`'
+      - text: '`/manual/intro?lang=en`'
+        correct: true
+      - '`/manual/docs/intro?lang=en`'
+      - '`/manual/intro`'
+    explain: 'The part of the normalized URI matching the location is replaced by the URI part, and the query is added back.'
+
+  - id: e-slash
+    question: '`location /api { proxy_pass http://127.0.0.1:8081/; }`. What reaches the back end for `/api/users`?'
+    options:
+      - '`/users`'
+      - text: '`//users`'
+        correct: true
+      - '`/api/users`'
+      - '`/apiusers`'
+    explain: 'The location matched `/api`, which is replaced by `/`; slash for slash avoids it.'
+
+  - id: e-normalized
+    question: 'With `location /f/ { proxy_pass http://127.0.0.1:8081/; }`, a client asks for `/f/a%2Fb`. What does the back end receive, and why?'
+    options:
+      - '`/a%2Fb`, the client''s bytes'
+      - text: '`/a/b`: with a URI part the new URI is built from the normalized one, where %2F was decoded'
+        correct: true
+      - '`/f/a%2Fb`'
+      - 'A 400 error'
+    explain: 'Without a URI part the client''s original string is sent instead.'
+
+  - id: e-regex
+    question: 'Where does nginx refuse a URI part in a `proxy_pass` with no variables? Choose all that apply.'
+    options:
+      - text: 'In a location given by a regular expression'
+        correct: true
+      - text: 'In a named location'
+        correct: true
+      - text: 'Inside `if` and `limit_except`'
+        correct: true
+      - 'In an exact location (`=`)'
+    explain: 'nginx cannot tell which part of the URI to replace there; an exact location has a fixed prefix.'
+
+  - id: e-var-slash
+    question: '`set $up 127.0.0.1:8081;` and `location /app/ { proxy_pass http://$up/; }`. What does `/app/orders?page=2` send?'
+    options:
+      - '`/orders?page=2`'
+      - text: '`/`'
+        correct: true
+      - '`/app/orders?page=2`'
+      - '`/orders`'
+    explain: 'With variables, a URI part is passed as is and replaces the whole request URI.'
+
+  - id: e-var-args
+    question: 'Which address keeps the query string when a regex location passes its capture `$1`?'
+    options:
+      - '`proxy_pass http://127.0.0.1:8081/items/$1;`'
+      - text: '`proxy_pass http://127.0.0.1:8081/items/$1$is_args$args;`'
+        correct: true
+      - '`proxy_pass http://127.0.0.1:8081/items/$1?;`'
+      - '`proxy_pass http://127.0.0.1:8081/items/$1/;`'
+    explain: 'A URI part with variables adds no query by itself.'
+
+  - id: e-group
+    question: '`proxy_pass http://$pool;` where a `map` sets `$pool` to `canary`, and `upstream canary { ... }` exists. What does nginx look up?'
+    options:
+      - 'canary in DNS, through the resolver'
+      - 'canary in /etc/hosts'
+      - text: 'Nothing: the name matches a server group, which is used'
+        correct: true
+      - 'It fails: groups cannot be chosen by variables'
+    explain: 'The name is searched among the described server groups first.'
+
+  - id: e-no-resolver
+    question: '`set $t api.example.test; proxy_pass http://$t:8081;` with no `resolver`. What happens?'
+    options:
+      - '`nginx -t` fails'
+      - 'nginx reads /etc/hosts'
+      - text: 'Each request gets a 502, and the error log says "no resolver defined to resolve api.example.test"'
+        correct: true
+      - 'nginx connects to 127.0.0.1'
+    explain: 'A name known only at run time needs nginx''s own resolver, which asks DNS and never reads /etc/hosts.'
+
+  - id: e-host
+    question: 'A client sends `Host: Shop.Example.TEST:8080`. Which is true?'
+    options:
+      - text: '`$host` is `shop.example.test` and `$http_host` is `Shop.Example.TEST:8080`'
+        correct: true
+      - 'Both are `shop.example.test`'
+      - '`$host` is empty when the port is not 80'
+      - '`$http_host` falls back to the server name'
+    explain: '$host is lower case without the port and never empty; $http_host is the header as sent, or empty.'
+
+  - id: e-xff
+    question: 'nginx at the edge, with nobody in front of it, has `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. A client sends `X-Forwarded-For: 203.0.113.66`. What is wrong?'
+    options:
+      - 'Nothing: the back end gets only the client''s address'
+      - text: 'The forged entry is kept and the real address appended; at the edge, send `$remote_addr` instead'
+        correct: true
+      - 'nginx drops the header'
+      - 'nginx answers 400'
+    explain: 'Only entries your own proxies appended are true; at the edge that is just $remote_addr.'
+
+  - id: e-inherit
+    question: 'The server sets `proxy_set_header Host $host;` and the X-Forwarded headers. A location adds `proxy_set_header X-Debug 1;` only. What does that location send?'
+    options:
+      - 'All of them plus X-Debug'
+      - text: 'X-Debug, and Host back at `$proxy_host`, with none of the X-Forwarded headers'
+        correct: true
+      - 'Only X-Debug, and no Host'
+      - '`nginx -t` warns about the conflict'
+    explain: 'A level with its own proxy_set_header inherits none of the parent''s; include a snippet.'
+
+  - id: e-realip-header
+    question: 'A server has `set_real_ip_from 10.0.0.0/8;` and no other realip line. A request from 10.0.0.5 has `X-Forwarded-For: 203.0.113.7`. What is `$remote_addr`?'
+    options:
+      - '203.0.113.7'
+      - text: '10.0.0.5, because real_ip_header defaults to X-Real-IP'
+        correct: true
+      - 'Empty'
+      - 'nginx -t fails'
+    explain: 'Add `real_ip_header X-Forwarded-For;`.'
+
+  - id: e-recursive
+    question: 'Trusted: 127.0.0.1 and 192.0.2.0/24; `real_ip_header X-Forwarded-For; real_ip_recursive on;`. From 127.0.0.1 comes `X-Forwarded-For: 203.0.113.66, 198.51.100.4, 192.0.2.9`. What is `$remote_addr`?'
+    options:
+      - '192.0.2.9'
+      - text: '198.51.100.4'
+        correct: true
+      - '203.0.113.66'
+      - '127.0.0.1'
+    explain: 'From the right, the first address that is not trusted.'
+
+  - id: e-trust-all
+    question: 'What does `set_real_ip_from 0.0.0.0/0;` with `real_ip_recursive on` let a client do?'
+    options:
+      - 'Nothing: realip ignores 0.0.0.0/0'
+      - text: 'Choose its own address: every entry is trusted, so nginx takes the leftmost, which the client wrote'
+        correct: true
+      - 'Hide its port only'
+      - 'Bypass the access log'
+    explain: 'Trust only your own proxies and your provider''s published ranges.'
+
+  - id: e-redirect
+    question: '`location /app/ { proxy_pass http://10.0.0.5:3000/; }` on `example.test`. The back end sends `Location: http://10.0.0.5:3000/login`. What does the client get, with no proxy_redirect line?'
+    options:
+      - '`http://10.0.0.5:3000/login`'
+      - text: '`http://example.test/app/login`'
+        correct: true
+      - '`/login`'
+      - '`http://example.test/login`'
+    explain: 'proxy_redirect default rewrites `http://10.0.0.5:3000/` to `/app/`, and nginx completes it with the host.'
+
+  - id: e-cookie
+    question: 'An application at `/` is served under `/shop/` and sets `Set-Cookie: sid=1; Path=/`. Which directive scopes the cookie to `/shop/`?'
+    options:
+      - '`proxy_redirect / /shop/;`'
+      - text: '`proxy_cookie_path / /shop/;`'
+        correct: true
+      - '`proxy_cookie_domain / /shop/;`'
+      - '`proxy_cookie_flags sid path=/shop/;`'
+    explain: 'proxy_redirect rewrites Location and Refresh only.'
+
+  - id: e-1297
+    question: 'What did nginx 1.29.7 change for proxied requests? Choose all that apply.'
+    options:
+      - text: '`proxy_http_version` defaults to 1.1'
+        correct: true
+      - text: 'Every `upstream {}` block keeps idle connections, `keepalive 32 local`'
+        correct: true
+      - text: 'No Connection header is sent by default'
+        correct: true
+      - 'Host is the client''s by default'
+    explain: 'Before it, HTTP/1.0 with Connection: close and a new connection per request. A bare proxy_pass to an address still gets no cache.'
+
+  - id: e-bare
+    question: 'nginx 1.31.8, `location / { proxy_pass http://127.0.0.1:8081; }` and no `upstream` block. How do you make two requests on one client connection reach the back end on one connection?'
+    options:
+      - 'Nothing: keepalive is on by default since 1.29.7'
+      - 'Add `proxy_http_version 1.1;` and `proxy_set_header Connection "";`'
+      - text: 'Put the server in `upstream app { server 127.0.0.1:8081; }` and `proxy_pass http://app;`'
+        correct: true
+      - 'Add `keepalive 32;` to the location'
+    explain: 'A bare address is an implicit upstream, which the default keepalive cache skips; keepalive is valid only in an upstream block.'
+
+  - id: e-1314
+    question: 'Since 1.31.4, what does `proxy_set_header Host "";` do for an HTTP/1.1 back end?'
+    options:
+      - 'Sends no Host'
+      - 'Sends an empty Host header'
+      - text: 'Sends `$proxy_host`: HTTP/1.1 requests always carry a Host'
+        correct: true
+      - '`nginx -t` refuses it'
+    explain: 'HTTP/2 and gRPC requests likewise always carry :authority; with proxy_http_version 1.0 the empty value still removes Host.'
+
+  - id: e-plus
+    question: 'Which of these directives work only in NGINX Plus? Choose all that apply.'
+    options:
+      - text: '`proxy_allow_upstream`'
+        correct: true
+      - text: '`proxy_bind_dynamic`'
+        correct: true
+      - text: '`proxy_request_dynamic`'
+        correct: true
+      - '`proxy_cookie_flags`'
+    explain: 'The three appeared in 1.29.3 for the commercial subscription.'
+
+  - id: e-others
+    question: 'Which proxy passes the client''s Host to an HTTP back end and sets X-Forwarded-For, -Proto and -Host by default, ignoring a client''s own values unless it is a trusted proxy?'
+    options:
+      - 'nginx'
+      - 'Apache httpd'
+      - text: 'Caddy'
+        correct: true
+      - 'Envoy'
+    explain: 'nginx sends $proxy_host and nothing else; Apache adds X-Forwarded-For, -Host and -Server but sends the ProxyPass host; Envoy appends only with use_remote_address.'
+
+  - id: e-cmd-xff
+    kind: command
+    question: 'Write the directive that sends the back end `X-Forwarded-For` with any list the client sent plus the client''s address.'
+    accept:
+      - 'proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;'
+    pattern: '^proxy_set_header (?i:x-forwarded-for) \$proxy_add_x_forwarded_for;$'
+    explain: 'At the edge, `$remote_addr` instead.'
+
+  - id: e-cmd-trust
+    kind: command
+    question: 'Write the directive that trusts the network `192.0.2.0/24` to send replacement client addresses.'
+    accept:
+      - 'set_real_ip_from 192.0.2.0/24;'
+    pattern: '^set_real_ip_from 192\.0\.2\.0/24;$'
+    explain: 'Then `real_ip_header` names the header to read.'
+
+practical:
+  intro: |
+    Each task starts from the stock configuration and starts the back ends it needs. Write the files the task names in `/etc/nginx/conf.d/`, test with `sudo nginx -t` as often as you like, and reload when the task says so. labapp answers with JSON describing the request it received, and logs each request line in `/var/lib/nlab/log/appK.log`.
+  tasks:
+    - id: p-mount
+      title: An application under /shop/
+      goal: |
+        `app1` runs on 127.0.0.1:8081. It believes it lives at `/`. Write `/etc/nginx/conf.d/exam-shop.conf`, a server for `shop.example.test` on port 80 that serves it under `/shop/`:
+
+        - `/shop/cart?id=3` reaches app1 as `/cart?id=3`;
+        - app1 receives `Host: shop.example.test`, `X-Forwarded-For` with any list the client sent plus the client's address, and `X-Forwarded-Proto` with the scheme the client used;
+        - app1's redirects to `http://127.0.0.1:8081/...` and to relative paths such as `/login` reach the client as `http://shop.example.test/shop/...` (`/shop/headers?Location=VALUE` makes app1 send one);
+        - app1's cookies, set with `Path=/`, reach the client with `Path=/shop/` (`/shop/cookie?sid=1` sets one).
+
+        Reload.
+      setup: |
+        nlab backends 1 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/exam-shop.conf
+        sudo nginx -s reload
+      hints:
+        - '`location /shop/` with `proxy_pass http://127.0.0.1:8081/;` strips the prefix, and its default proxy_redirect handles the absolute redirects.'
+        - 'A relative redirect needs `proxy_redirect / /shop/;`, after `proxy_redirect default;`.'
+        - '`proxy_cookie_path / /shop/;`'
+      checks:
+        - name: /shop/cart?id=3 arrives as /cart?id=3
+          run: |
+            curl -sS -m 10 -o /dev/null 'http://shop.example.test/shop/cart?id=3' 2>&1; tail -n 1 /var/lib/nlab/log/app1.log | cut -d'"' -f2 | cut -d' ' -f1,2
+          expect: GET /cart?id=3
+          within: 30
+        - name: app1 gets the Host and the forwarded headers
+          run: |
+            curl -sS -m 10 -H 'X-Forwarded-For: 203.0.113.9' -H 'X-Forwarded-Proto: https' http://shop.example.test/shop/ 2>&1 | jq -r '.headers.Host, .headers["X-Forwarded-For"], .headers["X-Forwarded-Proto"]' 2>&1
+          expect: |
+            shop.example.test
+            203.0.113.9, 127.0.0.1
+            http
+        - name: absolute and relative redirects come back under /shop/
+          run: |
+            for l in http://127.0.0.1:8081/login /login; do curl -sS -m 10 -o /dev/null -w '%header{location}\n' "http://shop.example.test/shop/headers?Location=$l" 2>&1; done
+          expect: |
+            http://shop.example.test/shop/login
+            http://shop.example.test/shop/login
+        - name: cookies are scoped to /shop/
+          run: |
+            curl -sS -m 10 -D - -o /dev/null 'http://shop.example.test/shop/cookie?sid=1' 2>&1 | tr -d '\r' | grep -i '^set-cookie:' | tr 'A-Z' 'a-z' | grep -o 'path=[^;]*'
+          expect: path=/shop/
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-shop.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location /shop/ {
+                proxy_pass        http://127.0.0.1:8081/;
+                proxy_set_header  Host              $host;
+                proxy_set_header  X-Forwarded-For   $proxy_add_x_forwarded_for;
+                proxy_set_header  X-Forwarded-Proto $scheme;
+                proxy_redirect    default;
+                proxy_redirect    / /shop/;
+                proxy_cookie_path / /shop/;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-realip
+      title: The client behind the CDN
+      goal: |
+        `app1` runs on 127.0.0.1:8081, and the setup writes `/etc/nginx/conf.d/exam-edge.conf`: `api.example.test` proxies `/` to app1 with `X-Real-IP: $remote_addr`, and answers `/admin/` itself, for 203.0.113.0/24 only. Requests reach nginx from your load balancer, 127.0.0.1, and before it from your CDN's edges in 192.0.2.0/24; both append to `X-Forwarded-For`. Change the server so that `$remote_addr` is the real client wherever it is used, a header from any other source is ignored, and an unknown proxy in the list stops the search. Reload.
+      setup: |
+        nlab backends 1 > /dev/null
+        sudo tee /etc/nginx/conf.d/exam-edge.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+            default_type text/plain;
+
+            location / {
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_pass http://127.0.0.1:8081;
+            }
+            location /admin/ {
+                allow 203.0.113.0/24;
+                deny  all;
+                try_files /nothing-here @admin;
+            }
+            location @admin {
+                return 200 "admin for $remote_addr\n";
+            }
+        }
+        EOF
+        sudo nginx -s reload
+      hints:
+        - '`set_real_ip_from` once for the load balancer and once for the CDN''s network.'
+        - '`real_ip_header X-Forwarded-For;` and `real_ip_recursive on;` at server level.'
+      checks:
+        - name: a client behind both proxies may open /admin/
+          run: |
+            curl -sS -m 10 -H 'X-Forwarded-For: 203.0.113.7, 192.0.2.20' http://api.example.test/admin/ 2>&1
+          expect: admin for 203.0.113.7
+          within: 30
+        - name: app1 gets the real client in X-Real-IP, past a forged entry
+          run: |
+            curl -sS -m 10 -H 'X-Forwarded-For: 203.0.113.66, 198.51.100.20, 192.0.2.20' http://api.example.test/ 2>&1 | jq -r '.headers["X-Real-IP"]' 2>&1
+          expect: 198.51.100.20
+        - name: a header from an untrusted source is ignored
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code}' --interface 127.0.0.2 -H 'X-Forwarded-For: 203.0.113.7' http://api.example.test/admin/ 2>&1
+          expect: "403"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-edge.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+            default_type text/plain;
+            set_real_ip_from  127.0.0.1;
+            set_real_ip_from  192.0.2.0/24;
+            real_ip_header    X-Forwarded-For;
+            real_ip_recursive on;
+
+            location / {
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_pass http://127.0.0.1:8081;
+            }
+            location /admin/ {
+                allow 203.0.113.0/24;
+                deny  all;
+                try_files /nothing-here @admin;
+            }
+            location @admin {
+                return 200 "admin for $remote_addr\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-region
+      title: Two regions on kept connections
+      goal: |
+        `app1` and `app2` run on 127.0.0.1:8081 and 8082, and the setup writes `/etc/nginx/conf.d/exam-region.conf`: two groups, `us` with app1 and `eu` with app2, and a server for `www.example.test` that sends everything to `us` in HTTP/1.0 with `Connection: close`. Change it so that requests with the header `X-Region: eu` go to `eu` and all others to `us`, with a variable in `proxy_pass`, and so that two requests on one client connection reach the back end on one connection, in HTTP/1.1. Reload.
+      setup: |
+        nlab backends 2 > /dev/null
+        sudo tee /etc/nginx/conf.d/exam-region.conf > /dev/null <<'EOF'
+        upstream us {
+            server 127.0.0.1:8081;
+        }
+        upstream eu {
+            server 127.0.0.1:8082;
+        }
+
+        server {
+            listen 80;
+            server_name www.example.test;
+
+            location / {
+                proxy_http_version 1.0;
+                proxy_set_header   Connection close;
+                proxy_pass         http://us;
+            }
+        }
+        EOF
+        sudo nginx -s reload
+      hints:
+        - '`map $http_x_region $region { default us; eu eu; }` at http level, then `proxy_pass http://$region;`.'
+        - 'Since 1.29.7 the defaults keep connections; remove the two old lines.'
+      checks:
+        - name: X-Region eu reaches app2, others app1
+          run: |
+            curl -sS -m 10 -H 'X-Region: eu' http://www.example.test/ 2>&1 | jq -r .app 2>&1; curl -sS -m 10 http://www.example.test/ 2>&1 | jq -r .app 2>&1; curl -sS -m 10 -H 'X-Region: mars' http://www.example.test/ 2>&1 | jq -r .app 2>&1
+          expect: |
+            app2
+            app1
+            app1
+          within: 30
+        - name: two requests on one client connection share one back end connection
+          run: |
+            out=$(curl -sS -m 10 -H 'X-Region: eu' http://www.example.test/ http://www.example.test/ 2>&1 | jq -r .client 2>&1); echo "$out" | wc -l | tr -d ' '; echo "$out" | sort -u | wc -l | tr -d ' '
+          expect: |
+            2
+            1
+        - name: app2 receives HTTP/1.1 with no Connection header
+          run: |
+            curl -sS -m 10 -H 'X-Region: eu' http://www.example.test/ 2>&1 | jq -r '.headers.Connection // "no Connection header"' 2>&1; tail -n 1 /var/lib/nlab/log/app2.log | cut -d'"' -f2 | cut -d' ' -f3
+          expect: |
+            no Connection header
+            HTTP/1.1
+        - name: proxy_pass takes the group from a variable
+          run: |
+            sudo nginx -T 2>/dev/null | grep -Eq '^[[:space:]]*proxy_pass[[:space:]]+http://\$[A-Za-z_0-9]+;' && echo "proxy_pass with a variable" || echo "no proxy_pass http://\$variable; line"
+          expect: proxy_pass with a variable
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-region.conf > /dev/null <<'EOF'
+        upstream us {
+            server 127.0.0.1:8081;
+        }
+        upstream eu {
+            server 127.0.0.1:8082;
+        }
+
+        map $http_x_region $region {
+            default us;
+            eu      eu;
+        }
+
+        server {
+            listen 80;
+            server_name www.example.test;
+
+            location / {
+                proxy_pass http://$region;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

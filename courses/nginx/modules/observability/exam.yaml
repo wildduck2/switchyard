@@ -1,0 +1,403 @@
+id: observability-exam
+title: "[[observability]] exam: Observability"
+intro: |
+  The theory part asks about the stub_status page and its counters, the Prometheus exporter, the timing variables and their lists, metrics from logs, sampling and the debug log, request IDs and W3C trace context, the OpenTelemetry module, and how other servers expose the same numbers. The practical part asks you to publish stub_status to an exporter, write a timing log that shows a retry, and join a caller's trace.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-active
+    question: 'stub_status shows `Active connections: 12` and `Reading: 1 Writing: 3 Waiting: 8`. How do they relate?'
+    options:
+      - text: 'Active is Reading + Writing + Waiting: every open client connection is in one of the three states'
+        correct: true
+      - 'Active counts only Reading and Writing'
+      - 'Waiting connections are not open, so they are not in Active'
+      - 'Active also counts connections to back ends'
+    explain: 'Waiting connections are idle keepalive connections: still open, still counted.'
+
+  - id: e-handled
+    question: '`accepts` is 1520 and `handled` is 1498. What does the gap mean?'
+    options:
+      - text: 'Some accepted connections were closed at once because a resource limit, such as `worker_connections`, was reached'
+        correct: true
+      - '22 requests failed with a 5xx status'
+      - '22 connections were kept alive'
+      - 'A reload reset one of the two counters'
+    explain: 'The two are equal unless a limit was hit, which makes `accepts - handled` a good alert.'
+
+  - id: e-requests
+    question: 'Why is `requests` usually larger than `handled`?'
+    options:
+      - text: 'One keepalive connection carries several requests'
+        correct: true
+      - 'Each request is counted once per worker'
+      - 'Retries to back ends are counted as requests'
+      - 'stub_status counts its own page twice'
+    explain: 'With keepalive off, the two grow together.'
+
+  - id: e-return
+    question: 'A location has `allow 127.0.0.1; deny all; return 200 "ok\n";`. What does a client from 192.0.2.7 get?'
+    options:
+      - text: '200 and `ok`: `return` runs in the rewrite phase, before the access phase checks `allow` and `deny`'
+        correct: true
+      - '403'
+      - '404'
+      - 'The connection is closed'
+    explain: 'Answer from a named location reached through `try_files`, so the access phase runs first.'
+
+  - id: e-reload
+    question: 'What happens to the stub_status counters on `nginx -s reload`?'
+    options:
+      - text: 'They carry on: they live in shared memory that outlives the old workers'
+        correct: true
+      - 'They start again from zero'
+      - 'Only `accepts` starts again'
+      - 'They double while the old and new workers both run'
+    explain: 'Stopping and starting nginx resets them; a reload does not.'
+
+  - id: e-plus
+    question: 'What does NGINX Plus offer in place of stub_status?'
+    options:
+      - text: 'The `api` module: JSON per server zone, upstream and cache, and a dashboard that reads it'
+        correct: true
+      - 'The `status` module, current in every version'
+      - 'A longer stub_status page with the same format'
+      - 'Nothing: Plus uses stub_status as well'
+    explain: '`status_zone` makes a server or location report its own numbers; the old `status` module went in 1.13.10.'
+
+  - id: e-nginx-up
+    question: 'The exporter serves `nginx_up 0`. What does that mean?'
+    options:
+      - text: 'The exporter runs, but its last scrape of the stub_status page failed'
+        correct: true
+      - 'Prometheus cannot reach the exporter'
+      - 'nginx has no active connections'
+      - 'nginx is in the middle of a reload'
+    explain: 'Prometheus''s own `up` says whether it reached the exporter; `nginx_up` says whether the exporter reached nginx.'
+
+  - id: e-rate
+    question: 'Which PromQL gives requests per second, averaged over five minutes?'
+    options:
+      - text: '`rate(nginx_http_requests_total[5m])`'
+        correct: true
+      - '`nginx_http_requests_total / 300`'
+      - '`rate(nginx_connections_active[5m])`'
+      - '`nginx_http_requests_total[5m]`'
+    explain: 'A counter only grows, so its rate is what matters; `rate` also copes with resets when nginx restarts.'
+
+  - id: e-nesting
+    question: 'For one upstream attempt, how do `$upstream_connect_time`, `$upstream_header_time` and `$upstream_response_time` compare?'
+    options:
+      - text: 'connect <= header <= response: all three start when the attempt starts, and end at later and later points'
+        correct: true
+      - 'They add up to `$request_time`'
+      - 'header is measured from the end of connect, so the three are unrelated'
+      - 'response <= header <= connect'
+    explain: 'Each is a stopwatch started at the same moment, stopped at the connection, the header, and the last byte.'
+
+  - id: e-slow-client
+    question: 'A log line has `$request_time` 4.200 and `$upstream_response_time` 0.010. What is the likeliest cause?'
+    options:
+      - text: 'A slow client: the back end answered at once, and nginx spent the rest of the time sending the response or reading the request'
+        correct: true
+      - 'A slow back end'
+      - 'A slow DNS lookup by the client'
+      - 'The proxy cache'
+    explain: '`$request_time` runs from the first byte read from the client to the log write.'
+
+  - id: e-lists
+    question: '`$upstream_status` is `502, 404 : 200`. What happened?'
+    options:
+      - text: 'Two servers of one group were tried (the first failed, the second answered 404), then an internal redirect sent the request to another group, which answered 200'
+        correct: true
+      - 'Three servers of one group were tried in turn'
+      - 'Three requests were logged on one line'
+      - 'The client retried twice'
+    explain: 'Commas separate attempts within a group; a colon separates groups after an internal redirect such as `error_page`.'
+
+  - id: e-hit
+    question: 'A response came from the proxy cache with `$upstream_cache_status` HIT. What do the `$upstream_addr` and `$upstream_response_time` fields of its log line hold?'
+    options:
+      - text: 'Nothing: no back end was contacted, so they are empty (`-` in a plain log)'
+        correct: true
+      - 'The address and time of the request that filled the cache'
+      - '`127.0.0.1` and `0.000`'
+      - 'The address of the cache file'
+    explain: 'A cache-hit ratio can be counted from `$upstream_cache_status` alone.'
+
+  - id: e-pipe
+    question: 'What does `$pipe` set to `p` mean?'
+    options:
+      - text: 'The client pipelined the request: it was sent before the response to the previous one'
+        correct: true
+      - 'The response was sent through a pipe to a back end'
+      - 'The request was proxied'
+      - 'The request came over HTTP/2'
+    explain: 'Otherwise `$pipe` is `.`.'
+
+  - id: e-cardinality
+    question: 'Why group request counts from the log by `$uri` rather than `$request_uri`?'
+    options:
+      - text: '`$request_uri` includes the query string, so every distinct query becomes its own group'
+        correct: true
+      - '`$request_uri` is empty for proxied requests'
+      - '`$uri` is faster to log'
+      - '`$request_uri` is not allowed in JSON logs'
+    explain: 'The same goes for metrics labels: few values per label, or the series multiply.'
+
+  - id: e-sample
+    question: 'How does nginx log a tenth of successful requests and every error?'
+    options:
+      - text: '`split_clients` makes a sampled flag, a `map` of status and flag gives `0` or `1`, and `access_log ... if=$log_it` uses it'
+        correct: true
+      - '`access_log ... sample=10%;`'
+      - '`log_format ... sampled;`'
+      - '`error_log ... info;` for the errors and nothing for the rest'
+    explain: '`if=` skips the line when the value is `0` or empty.'
+
+  - id: e-debug
+    question: '`error_log /var/log/nginx/debug.log debug;` on the stock `/usr/sbin/nginx` writes no debug lines. Why?'
+    options:
+      - text: 'The stock binary is built without `--with-debug`; `nginx-debug` is built with it'
+        correct: true
+      - 'Debug lines go to the access log'
+      - '`debug` needs `debug_connection` as well'
+      - 'Debug logging needs a restart, not a reload'
+    explain: 'With `nginx-debug`, `debug_connection` limits debug lines to chosen clients, because the full debug log is huge and slow.'
+
+  - id: e-traceparent
+    question: 'In `traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`, which part is the same in every service the request reaches?'
+    options:
+      - text: '`4bf92f3577b34da6a3ce929d0e0e4736`, the trace ID'
+        correct: true
+      - '`00f067aa0ba902b7`, the parent ID'
+      - '`01`, the flags'
+      - 'All of it'
+    explain: 'Each hop replaces the parent ID with its own span ID, and may change the flags.'
+
+  - id: e-inject
+    question: 'With `otel_trace_context inject;`, a client sends a `traceparent`. What does the back end receive?'
+    options:
+      - text: 'A new `traceparent`: nginx starts a new trace and overwrites the header'
+        correct: true
+      - 'The client''s header, unchanged'
+      - 'The client''s trace ID with nginx as the parent'
+      - 'No `traceparent` at all'
+    explain: '`propagate` would keep the client''s trace ID; `inject` suits a server that faces the internet.'
+
+  - id: e-exporter
+    question: 'Which of these makes `nginx -t` fail unless an `otel_exporter` block exists?'
+    options:
+      - text: '`otel_trace on;`'
+        correct: true
+      - '`otel_trace_context propagate;`'
+      - '`load_module modules/ngx_otel_module.so;`'
+      - '`log_format t ''$otel_trace_id'';`'
+    explain: 'Only recording spans needs somewhere to send them.'
+
+  - id: e-parent
+    question: 'Behind a gateway that records 5 % of traces, which settings keep each trace whole?'
+    options:
+      - text: '`otel_trace $otel_parent_sampled;` with `otel_trace_context propagate;`'
+        correct: true
+      - '`otel_trace on;` with `otel_trace_context inject;`'
+      - '`otel_trace $ratio_sampler;` from a `split_clients` of 5 %'
+      - '`otel_trace off;` with `otel_trace_context propagate;`'
+    explain: 'nginx records when its caller did and passes the same flag on.'
+
+  - id: e-request-id
+    question: 'Why keep an incoming `X-Request-ID` only when it matches `^[0-9a-f]{32}$`?'
+    options:
+      - text: 'A client can send anything, and a huge, malformed or repeated value would be copied into every log'
+        correct: true
+      - 'nginx refuses other values'
+      - 'Back ends accept only hex'
+      - '`$request_id` cannot be replaced otherwise'
+    explain: 'A fresh `$request_id` replaces anything else.'
+
+  - id: e-prometheus-built-in
+    question: 'Which of these serve Prometheus metrics with no separate exporter?'
+    options:
+      - text: 'HAProxy, with `http-request use-service prometheus-exporter`'
+        correct: true
+      - text: 'Caddy, at `localhost:2019/metrics`'
+        correct: true
+      - text: 'Envoy, at `/stats/prometheus` on its admin interface'
+        correct: true
+      - 'Open-source nginx'
+      - 'Apache httpd'
+    explain: 'nginx and Apache httpd both need an exporter that reads their status page.'
+
+  - id: e-cmd-stub-v
+    kind: command
+    question: 'Print the nginx binary''s configure arguments one per line, keeping only the ones that mention `stub_status`.'
+    accept:
+      - nginx -V 2>&1 | tr ' ' '\n' | grep stub_status
+    pattern: '^(sudo )?(/usr/sbin/)?nginx -V 2>&1 \| tr [''"]? ?[''"]? ?[''"]\\n[''"] \| grep (-[a-zA-Z]+ )?(-- )?[''"]?[a-z_-]*stub_status[a-z_-]*[''"]?$'
+    explain: '`nginx -V` writes to standard error, so `2>&1` is what puts it in the pipe.'
+
+  - id: e-cmd-load
+    kind: command
+    question: 'Add `load_module modules/ngx_otel_module.so;` as the first line of `/etc/nginx/nginx.conf`, only if `nginx.conf` does not mention `ngx_otel_module.so` yet.'
+    accept:
+      - grep -q 'ngx_otel_module.so' /etc/nginx/nginx.conf || sudo sed -i '1i load_module modules/ngx_otel_module.so;' /etc/nginx/nginx.conf
+    pattern: '^(sudo )?grep -q[s]? [''"]?ngx_otel_module(\\?\.so)?[''"]? /etc/nginx/nginx\.conf \|\| sudo sed -i [''"]1i load_module modules/ngx_otel_module\.so;[''"] /etc/nginx/nginx\.conf$'
+    explain: 'Loading a module twice fails the configuration, so the `grep` makes the command safe to repeat.'
+
+practical:
+  intro: |
+    Three tasks on the system nginx. Each says which file to write; test with `sudo nginx -t` and apply with `sudo nginx -s reload`.
+  tasks:
+    - id: p-exporter
+      title: A private status page and its exporter
+      goal: |
+        Write `/etc/nginx/conf.d/metrics.conf`: a server that listens on `127.0.0.1:8080` only, writes no access log, and serves the stub_status page at `/basic_status` to clients from 127.0.0.1 only; every other address gets 403. Test and reload.
+
+        Then run `prometheus-nginx-exporter` as yourself, in the background, reading that page and listening on 127.0.0.1 port 9113.
+      setup: |
+        pkill -x prometheus-ngin 2>/dev/null || true
+        sudo rm -f /etc/nginx/conf.d/metrics.conf
+        sudo nginx -s reload
+        i=0; while ss -Hltn '( sport = :9113 )' | grep -q . && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.25; done
+      hints:
+        - "`location = /basic_status { stub_status; allow 127.0.0.1; deny all; }`"
+        - "`setsid -f prometheus-nginx-exporter --nginx.scrape-uri=http://127.0.0.1:8080/basic_status --web.listen-address=127.0.0.1:9113 > ~/lab/exporter.log 2>&1`"
+      checks:
+        - name: The page answers on 127.0.0.1
+          run: curl -sS -m 5 http://127.0.0.1:8080/basic_status 2>&1 | sed -n 2p
+          expect: server accepts handled requests
+          within: 30
+        - name: Another address gets 403
+          run: curl -sS -m 5 -o /dev/null -w '%{http_code}\n' --interface 127.0.0.2 http://127.0.0.1:8080/basic_status 2>&1
+          expect: "403"
+        - name: The exporter reads nginx
+          run: curl -sS -m 5 http://127.0.0.1:9113/metrics 2>&1 | grep -E '^nginx_up' || echo "no nginx_up on 127.0.0.1:9113"
+          expect: nginx_up 1
+          within: 30
+        - name: Ports 8080 and 9113 listen on 127.0.0.1 only
+          run: ss -Hltn '( sport = :8080 or sport = :9113 )' | awk '{print $4}' | sort -u
+          expect: |
+            127.0.0.1:8080
+            127.0.0.1:9113
+      solution: |
+        sudo tee /etc/nginx/conf.d/metrics.conf > /dev/null <<'EOF'
+        server {
+            listen      127.0.0.1:8080;
+            access_log  off;
+
+            location = /basic_status {
+                stub_status;
+                allow  127.0.0.1;
+                deny   all;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        setsid -f prometheus-nginx-exporter --nginx.scrape-uri=http://127.0.0.1:8080/basic_status --web.listen-address=127.0.0.1:9113 > ~/lab/exporter.log 2>&1
+
+    - id: p-retry-log
+      title: A timing log that shows the retry
+      goal: |
+        The setup runs app1 and app2 on 127.0.0.1:8081 and 8082 and stops app2. Write `/etc/nginx/conf.d/api.conf`: a server on port 80 for `api.example.test` that proxies every request to an upstream group that tries app2 first, with failure accounting off, and app1 only as a backup. Log every request to `/var/log/nginx/api-timing.json` in a format named `apitiming`, one JSON object per line, with the keys `uri` (`$uri`), `status` and `request_time` as numbers, and `upstream_addr`, `upstream_status` and `upstream_connect_time` as strings. Test and reload.
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/api.conf
+        sudo nginx -s reload
+        nlab backends 2 > /dev/null
+        nlab kill app2 > /dev/null 2>&1 || true
+      hints:
+        - "`upstream api_retry { server 127.0.0.1:8082 max_fails=0; server 127.0.0.1:8081 backup; }`"
+        - "Keep every `$upstream_` variable in quotes, and add `escape=json`."
+      checks:
+        - name: The retry shows in the comma lists
+          run: |
+            curl -sS -m 10 -o /dev/null http://api.example.test/exam-retry 2>&1
+            tail -n 1 /var/log/nginx/api-timing.json 2>&1 | jq -r '"\(.uri) \(.status) \(.upstream_status) | \(.upstream_addr)"' 2>&1
+          expect: /exam-retry 200 502, 200 | 127.0.0.1:8082, 127.0.0.1:8081
+          within: 30
+        - name: The connect time has one entry per attempt
+          run: tail -n 1 /var/log/nginx/api-timing.json | jq -r '.upstream_connect_time | split(", ") | length' 2>&1
+          expect: "2"
+        - name: status and request_time are numbers, the upstream fields strings
+          run: tail -n 1 /var/log/nginx/api-timing.json | jq -r '[(.status | type), (.request_time | type), (.upstream_status | type), (.upstream_addr | type), (.upstream_connect_time | type)] | join(" ")' 2>&1
+          expect: number number string string string
+      solution: |
+        sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+        log_format  apitiming  escape=json
+            '{"uri":"$uri","status":$status,"request_time":$request_time,'
+            '"upstream_addr":"$upstream_addr","upstream_status":"$upstream_status",'
+            '"upstream_connect_time":"$upstream_connect_time"}';
+
+        upstream api_retry {
+            server  127.0.0.1:8082 max_fails=0;
+            server  127.0.0.1:8081 backup;
+        }
+
+        server {
+            listen       80;
+            server_name  api.example.test;
+            access_log   /var/log/nginx/api-timing.json  apitiming;
+
+            location / {
+                proxy_pass  http://api_retry;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-trace
+      title: Join the caller's trace
+      goal: |
+        The setup starts app1 on 127.0.0.1:8081. Load the OpenTelemetry module (once, at the top of `nginx.conf`), and write `/etc/nginx/conf.d/www.conf`: a server on port 80 for `www.example.test` that proxies every request to app1 and propagates trace context, so app1 sees the caller's trace ID with nginx as its parent. Every response, errors included, carries the trace ID in an `X-Trace-Id` header, and every request is logged to `/var/log/nginx/www-trace.log` in a format named `wwwtrace`, one line per request, exactly:
+
+        `TRACE_ID SPAN_ID STATUS`
+
+        from `$otel_trace_id`, `$otel_span_id` and `$status`. Test and reload.
+      setup: |
+        nlab backends 1 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/www.conf
+        sudo nginx -s reload
+      hints:
+        - "`grep -q 'ngx_otel_module.so' /etc/nginx/nginx.conf || sudo sed -i '1i load_module modules/ngx_otel_module.so;' /etc/nginx/nginx.conf`"
+        - "`otel_trace_context propagate;` and `add_header X-Trace-Id $otel_trace_id always;`"
+      checks:
+        - name: The module is loaded once
+          run: grep -c 'ngx_otel_module.so' /etc/nginx/nginx.conf 2>&1
+          expect: "1"
+        - name: The response carries the caller's trace ID
+          run: |
+            curl -sS -m 5 -D - -o /dev/null -H 'traceparent: 00-3e5a7c9b1d2f4e6a8c0b2d4f6a8c0e1b-1f3e5d7c9b0a2e4d-01' http://www.example.test/exam-trace 2>&1 | tr -d '\r' | awk -F': ' 'tolower($1) == "x-trace-id" { print $2 }'
+          expect: 3e5a7c9b1d2f4e6a8c0b2d4f6a8c0e1b
+          within: 30
+        - name: app1's parent is the span nginx logged
+          run: |
+            p=$(curl -sS -m 5 -H 'traceparent: 00-3e5a7c9b1d2f4e6a8c0b2d4f6a8c0e1b-1f3e5d7c9b0a2e4d-01' http://www.example.test/exam-parent 2>&1 | jq -r '.headers.traceparent // empty' 2>/dev/null | cut -d- -f3)
+            l=$(tail -n 1 /var/log/nginx/www-trace.log 2>&1)
+            set -- $l
+            if [ -n "$p" ] && [ "$1 $2 $3" = "3e5a7c9b1d2f4e6a8c0b2d4f6a8c0e1b $p 200" ]; then echo "same span"; else echo "app1 parent '$p', log '$l'"; fi
+          expect: same span
+        - name: An error response carries the header too
+          run: |
+            curl -sS -m 5 -D - -o /dev/null http://www.example.test/status/503 2>&1 | tr -d '\r' | awk -F': ' 'NR == 1 { split($0, f, " "); print f[2] } tolower($1) == "x-trace-id" { print ((length($2) == 32) ? "has x-trace-id" : "x-trace-id: " $2) }'
+          expect: |
+            503
+            has x-trace-id
+      solution: |
+        grep -q 'ngx_otel_module.so' /etc/nginx/nginx.conf || sudo sed -i '1i load_module modules/ngx_otel_module.so;' /etc/nginx/nginx.conf
+        sudo tee /etc/nginx/conf.d/www.conf > /dev/null <<'EOF'
+        log_format  wwwtrace  '$otel_trace_id $otel_span_id $status';
+
+        server {
+            listen       80;
+            server_name  www.example.test;
+            access_log   /var/log/nginx/www-trace.log  wwwtrace;
+            otel_trace_context  propagate;
+            add_header          X-Trace-Id  $otel_trace_id  always;
+
+            location / {
+                proxy_pass  http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

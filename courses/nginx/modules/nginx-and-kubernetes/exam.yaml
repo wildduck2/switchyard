@@ -1,0 +1,589 @@
+id: nginx-and-kubernetes-exam
+title: "[[nginx-and-kubernetes]] exam: nginx and Kubernetes"
+intro: |
+  The theory part asks what an Ingress can and cannot say, how ingress-nginx worked and why it was retired, how to tell F5's controller from it, how the Gateway API's roles, precedence, weights and filters work, how NGINX Gateway Fabric is built, what ingress2gateway converts, what a migration must test, and where the other proxies stand. The practical part asks you to route like an ingress-nginx Ingress and like an HTTPRoute with nginx, and to convert two ingress-nginx annotations to an HTTPRoute by hand.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-no-controller
+    question: 'You apply an Ingress to a cluster that runs no Ingress controller. What happens to requests for its host?'
+    options:
+      - 'kube-proxy routes them by the Ingress''s rules'
+      - text: 'Nothing routes by it: the API server stores the object, and no program reads it'
+        correct: true
+      - 'The API server answers them'
+      - 'The cloud provider creates a load balancer for it'
+    explain: 'An Ingress is only data. A controller that watches it, and its IngressClass, does the routing.'
+
+  - id: e-prefix
+    question: 'An Ingress path is `/api` with `pathType: Prefix`. Which requests does it match?'
+    options:
+      - '`/api`, `/api/orders` and `/apix`'
+      - 'Only `/api`'
+      - text: '`/api` and `/api/orders`, but not `/apix`'
+        correct: true
+      - 'Only paths under `/api/`, not `/api` itself'
+    explain: 'Prefix matches whole path elements. In nginx that is `location = /api` plus `location /api/`.'
+
+  - id: e-in-lua
+    question: 'How did ingress-nginx follow pods that came and went without reloading nginx?'
+    options:
+      - 'It reloaded nginx for every change; reloads are free'
+      - 'nginx resolved the Service name through cluster DNS on every request'
+      - text: 'The controller POSTed the addresses to a Lua handler inside nginx, and a Lua balancer picked a server for each request'
+        correct: true
+      - 'It used the NGINX Plus API'
+    explain: 'Every location proxied to one upstream with a placeholder server and `balancer_by_lua_block`; changes to Ingresses still meant a reload.'
+
+  - id: e-in-regex
+    question: 'One Ingress for `shop.example.test` sets `use-regex: "true"`. Another team''s Ingress for the same host has an Exact path `/Header`. What does ingress-nginx do with it?'
+    options:
+      - text: 'It becomes a case-insensitive regular expression matched as a prefix too, so `/headers` matches it'
+        correct: true
+      - 'Nothing: annotations apply only to their own Ingress'
+      - 'It rejects the second Ingress'
+      - 'It keeps the Exact match and adds a regex location beside it'
+    explain: 'Regex mode applies to every path of the host, across Ingresses, and `rewrite-target` turns it on too.'
+
+  - id: e-nightmare
+    question: 'How did IngressNightmare reach code execution in the controller''s pod?'
+    options:
+      - 'A buffer overflow in nginx''s HTTP parser'
+      - text: 'Anyone on the pod network could call the admission webhook; injected annotations put an `ssl_engine` directive in the candidate config, and its `nginx -t` loaded a library that a held-open upload had left in `/proc`'
+        correct: true
+      - 'A snippet escaped the Lua sandbox'
+      - 'A Secret was readable without credentials'
+    explain: 'The fix was v1.12.1 and v1.11.5; the advice where an upgrade had to wait was to turn the webhook off.'
+
+  - id: e-retired
+    question: 'What does an ingress-nginx user have since 2026-03-24?'
+    options:
+      - 'A controller that stops serving traffic'
+      - 'Security fixes only'
+      - 'A new major version maintained by F5'
+      - text: 'An archived, read-only repository: running controllers keep working, but no releases, bug fixes or security fixes will come'
+        correct: true
+    explain: 'The retirement was announced on 2025-11-11, with best-effort maintenance until March 2026.'
+
+  - id: e-nic-tell
+    question: 'A manifest''s annotations start with `nginx.org/`. Which controller is it written for?'
+    options:
+      - 'ingress-nginx'
+      - text: 'F5''s NGINX Ingress Controller'
+        correct: true
+      - 'NGINX Gateway Fabric'
+      - 'Traefik''s ingress-nginx provider'
+    explain: 'ingress-nginx''s annotations start with `nginx.ingress.kubernetes.io/`. F5''s are `nginx.org/`, and `nginx.com/` for NGINX Plus only.'
+
+  - id: e-nic-vs
+    question: 'Which F5 NGINX Ingress Controller resource routes on a cookie and splits traffic by weight, without annotations?'
+    options:
+      - 'TransportServer'
+      - 'Policy'
+      - text: 'VirtualServer'
+        correct: true
+      - 'IngressClass'
+    explain: 'A VirtualServer''s routes have matches, splits and actions such as pass, redirect and return; a VirtualServerRoute holds routes delegated to another namespace.'
+
+  - id: e-gw-roles
+    question: 'In the Gateway API''s roles, who usually owns the Gateway, and who the HTTPRoute?'
+    options:
+      - 'The application developer owns both'
+      - text: 'The cluster operator owns the Gateway; the application developer owns the HTTPRoute'
+        correct: true
+      - 'The infrastructure provider owns the Gateway; the cluster operator owns the HTTPRoute'
+      - 'The controller creates both'
+    explain: 'The infrastructure provider owns the GatewayClass. The roles are why snippets and listeners stay away from route authors.'
+
+  - id: e-gw-precedence
+    question: 'Rule A matches PathPrefix `/shop` with the header `X-Beta: on`. Rule B matches PathPrefix `/shop/cart`, with no header match. A request for `/shop/cart/items` carries `X-Beta: on`. Which rule takes it?'
+    options:
+      - 'A, because it has a header match'
+      - 'Whichever rule is listed first'
+      - 'Both, as a mirror'
+      - text: 'B, because a longer prefix comes before header matches in precedence'
+        correct: true
+    explain: 'Exact path, then the longest prefix, then method, then the number of header matches, then query parameters. List order only breaks ties.'
+
+  - id: e-gw-weight
+    question: 'A rule''s backendRefs are `a` with `weight: 3` and `b` with no weight. What share of requests does `a` get?'
+    options:
+      - text: '75%: a missing weight is 1'
+        correct: true
+      - '100%: `b` gets nothing without a weight'
+      - '50%'
+      - 'None: the route is refused'
+    explain: 'A weight of 0, by contrast, sends that back end nothing.'
+
+  - id: e-gw-replace
+    question: 'A rule matches PathPrefix `/api` and has a URLRewrite with `ReplacePrefixMatch: /`. What path does the back end see for `/api/items`?'
+    options:
+      - '`/`'
+      - '`/api/items`'
+      - text: '`/items`'
+        correct: true
+      - '`//items`'
+    explain: 'The matched prefix is replaced. In nginx, `location /api/ { proxy_pass http://up/; }` does the same.'
+
+  - id: e-ngf-split
+    question: 'Why is NGINX Gateway Fabric''s design safer than ingress-nginx''s single pod?'
+    options:
+      - 'NGF does not use nginx'
+      - text: 'The control plane, which holds the Kubernetes API credentials, runs apart from the nginx that faces the internet, and each Gateway gets its own data plane'
+        correct: true
+      - 'NGF has no configuration files'
+      - 'NGF never reloads nginx'
+    explain: 'Configuration goes over gRPC to NGINX Agent beside nginx in the data-plane pods, and the Agent reloads nginx.'
+
+  - id: e-ngf-snippets
+    question: 'Where can raw nginx configuration be added in NGINX Gateway Fabric?'
+    options:
+      - 'In an annotation on any HTTPRoute'
+      - 'Nowhere'
+      - 'In a filter of type `Snippet`'
+      - text: 'In a SnippetsPolicy, which attaches only to a Gateway, the cluster operator''s object'
+        correct: true
+    explain: 'Route authors do not get snippets. NGF''s other policies, such as RateLimitPolicy and ClientSettingsPolicy, are its own resources and not portable.'
+
+  - id: e-i2g-snippet
+    question: 'ingress2gateway converts an Ingress with a `configuration-snippet` annotation. What happens to the snippet?'
+    options:
+      - 'It becomes an `ExtensionRef` filter'
+      - text: 'It is not converted, and the tool warns that the annotation is unsupported'
+        correct: true
+      - 'It is copied into an annotation on the HTTPRoute'
+      - 'The conversion fails'
+    explain: '"Ingress2gateway is not intended to copy annotations from Ingress to Gateway API." What a snippet did has to be redone by hand, or dropped.'
+
+  - id: e-i2g-cookie
+    question: 'Which ingress-nginx annotation does ingress2gateway 1.0 not convert?'
+    options:
+      - '`canary-weight`'
+      - '`canary-by-header`'
+      - '`permanent-redirect`'
+      - text: '`canary-by-cookie`'
+        correct: true
+    explain: 'It warns about canary-by-cookie, canary-by-header-pattern, proxy-redirect-from and -to, and custom-headers.'
+
+  - id: e-mig-regex
+    question: 'Under ingress-nginx, the regex path `/[A-Z]{3}` matched `/uuid/x`. Converted as it is, what does it match on most Envoy-based implementations?'
+    options:
+      - 'The same paths'
+      - text: 'Only `/` followed by exactly three upper-case letters: the match is full and case-sensitive'
+        correct: true
+      - 'Every path'
+      - 'Nothing: regular expressions are not allowed'
+    explain: 'ingress-nginx wrote `~*` locations, case-insensitive prefixes. Write `(?i)/[a-z]{3}.*` to keep the old behaviour.'
+
+  - id: e-others-traefik
+    question: 'A team must leave ingress-nginx this week and wants to keep its Ingress objects and most of their annotations. Which option fits?'
+    options:
+      - 'HAProxy''s Kubernetes Ingress Controller with its Gateway API support'
+      - 'Caddy''s ingress controller'
+      - text: 'Traefik with its `kubernetesIngressNGINX` provider, testing what it does not translate'
+        correct: true
+      - 'ingress2gateway, applied without review'
+    explain: 'Traefik''s provider reads ingress-nginx''s annotations into its own routers and middlewares. Caddy''s controller is a work in progress, and HAProxy''s Ingress controller dropped the Gateway API.'
+
+  - id: e-others-haproxy
+    question: 'Which HAProxy product implements the Gateway API?'
+    options:
+      - 'The HAProxy Kubernetes Ingress Controller, since v3.4.0'
+      - text: 'HAProxy Unified Gateway; the Ingress controller removed its Gateway API support in v3.4.0'
+        correct: true
+      - 'HAProxy itself, with no controller'
+      - 'None'
+    explain: 'Unified Gateway 1.0 came out on 2026-03-24, with HTTPRoute and TLSRoute passthrough.'
+
+  - id: e-cmd-find
+    kind: command
+    question: 'Find out whether a cluster still runs ingress-nginx: list the pods in every namespace that carry the label `app.kubernetes.io/name=ingress-nginx`.'
+    accept:
+      - kubectl get pods --all-namespaces --selector app.kubernetes.io/name=ingress-nginx
+      - kubectl get pods -A -l app.kubernetes.io/name=ingress-nginx
+    pattern: '^kubectl get (pods?|po) ((--all-namespaces|-A) (--selector[ =]|-l ?)app\.kubernetes\.io/name=ingress-nginx|(--selector[ =]|-l ?)app\.kubernetes\.io/name=ingress-nginx (--all-namespaces|-A))$'
+    explain: 'The label is the one the Helm chart and manifests set; any pod listed is a controller to replace.'
+
+  - id: e-cmd-i2g
+    kind: command
+    question: 'With ingress2gateway, convert the Ingresses in `my-manifest.yaml`, reading ingress-nginx''s annotations, and print the Gateway API resources.'
+    accept:
+      - ingress2gateway print --input-file my-manifest.yaml --providers=ingress-nginx
+    pattern: '^ingress2gateway print (--input-file[ =]my-manifest\.yaml --providers[ =]ingress-nginx|--providers[ =]ingress-nginx --input-file[ =]my-manifest\.yaml)$'
+    explain: '`print` writes to stdout and changes nothing; read its warnings before you apply anything.'
+
+practical:
+  intro: |
+    Three tasks, each from its own starting point. The first two write nginx configuration that routes as a Kubernetes resource in `~/lab/k8s` says; the third writes an HTTPRoute that a checker parses, since the lab has no cluster.
+  tasks:
+    - id: p-ingress
+      title: An ingress-nginx Ingress with TLS
+      goal: |
+        `~/lab/k8s/api-ingress.yaml` is an ingress-nginx Ingress for `api.example.test`. Its comment lines say which lab back end plays each Service and where the Secret's certificate is. Write the nginx configuration that does what ingress-nginx did with it, in `/etc/nginx/conf.d/api.conf`, and reload:
+
+        - Plain HTTP gets the redirect ingress-nginx adds for an Ingress with `tls`.
+        - On https, each path goes to its Service as the path types say, and everything else to `web`.
+        - The annotation's body size limit applies.
+      setup: |
+        mkdir -p /home/learner/lab/k8s
+        nlab backends 3 > /dev/null
+        nlab cert api.example.test > /dev/null
+        tee /home/learner/lab/k8s/api-ingress.yaml > /dev/null <<'EOF'
+        # Services: web is app1 (127.0.0.1:8081), v1 is app2 (127.0.0.1:8082), status is app3 (127.0.0.1:8083)
+        # Secret api-tls is ~/lab/certs/api.example.test.crt and .key
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          name: api
+          namespace: api
+          annotations:
+            nginx.ingress.kubernetes.io/proxy-body-size: 4m
+        spec:
+          ingressClassName: nginx
+          tls:
+            - hosts:
+                - api.example.test
+              secretName: api-tls
+          rules:
+            - host: api.example.test
+              http:
+                paths:
+                  - path: /healthz
+                    pathType: Exact
+                    backend:
+                      service:
+                        name: status
+                        port:
+                          number: 80
+                  - path: /v1
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: v1
+                        port:
+                          number: 80
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: web
+                        port:
+                          number: 80
+        EOF
+      hints:
+        - "Two servers: one on port 80 with `return 308 https://$host$request_uri;`, one with `listen 443 ssl;` and the certificate from `~/lab/certs`."
+        - "Prefix `/v1` is `location = /v1` and `location /v1/`; Exact `/healthz` is `location = /healthz`."
+        - "`proxy-body-size` becomes `client_max_body_size`."
+      checks:
+        - name: Plain HTTP gets a 308 to the same URL on https
+          run: curl -sS -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' 'http://api.example.test/v1/users?page=2' 2>&1
+          expect: "308 https://api.example.test/v1/users?page=2"
+          within: 30
+        - name: "/v1 and /v1/users go to v1 (app2); /v1x goes to web (app1)"
+          run: for p in /v1 /v1/users /v1x; do curl -sS -m 5 -o /dev/null -w '%{http_code} %header{x-app} ' "https://api.example.test$p" 2>&1; done
+          expect: "200 app2 200 app2 200 app1"
+        - name: "/healthz goes to status (app3); /healthz/live and / go to web (app1)"
+          run: for p in /healthz /healthz/live /; do curl -sS -m 5 -o /dev/null -w '%{http_code} %header{x-app} ' "https://api.example.test$p" 2>&1; done
+          expect: "200 app3 200 app1 200 app1"
+        - name: A 3 MB upload reaches web, a 5 MB upload gets 413
+          run: for n in 3000000 5000000; do head -c $n /dev/zero | curl -sS -m 10 -o /dev/null -w '%{http_code} ' --data-binary @- https://api.example.test/upload 2>&1; done
+          expect: "200 413"
+      solution: |
+        sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+        upstream api-web    { server 127.0.0.1:8081; }
+        upstream api-v1     { server 127.0.0.1:8082; }
+        upstream api-status { server 127.0.0.1:8083; }
+
+        server {
+            listen 80;
+            server_name api.example.test;
+            return 308 https://$host$request_uri;
+        }
+
+        server {
+            listen 443 ssl;
+            server_name api.example.test;
+            ssl_certificate     /home/learner/lab/certs/api.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/api.example.test.key;
+
+            client_max_body_size 4m;
+            proxy_set_header Host $host;
+
+            location = /healthz { proxy_pass http://api-status; }
+            location = /v1      { proxy_pass http://api-v1; }
+            location /v1/       { proxy_pass http://api-v1; }
+            location /          { proxy_pass http://api-web; }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-route
+      title: An HTTPRoute with a query match
+      goal: |
+        `~/lab/k8s/reports-route.yaml` is an HTTPRoute for `admin.example.test`; its comment line says which lab back end plays each Service. Write the nginx configuration that routes as a conformant implementation would, in `/etc/nginx/conf.d/admin.conf`, and reload. Mind the precedence rules, not the order the rules are listed in, and what happens to a request no rule matches.
+      setup: |
+        mkdir -p /home/learner/lab/k8s
+        nlab backends 2 > /dev/null
+        tee /home/learner/lab/k8s/reports-route.yaml > /dev/null <<'EOF'
+        # Services: reports is app1 (127.0.0.1:8081), reports-beta is app2 (127.0.0.1:8082)
+        apiVersion: gateway.networking.k8s.io/v1
+        kind: HTTPRoute
+        metadata:
+          name: reports
+          namespace: admin
+        spec:
+          parentRefs:
+            - name: lab-gateway
+          hostnames:
+            - admin.example.test
+          rules:
+            - matches:
+                - path:
+                    type: PathPrefix
+                    value: /reports
+              backendRefs:
+                - name: reports
+                  port: 80
+            - matches:
+                - path:
+                    type: PathPrefix
+                    value: /reports
+                  queryParams:
+                    - name: beta
+                      value: "yes"
+              filters:
+                - type: RequestHeaderModifier
+                  requestHeaderModifier:
+                    set:
+                      - name: X-Channel
+                        value: beta
+              backendRefs:
+                - name: reports-beta
+                  port: 80
+            - matches:
+                - path:
+                    type: Exact
+                    value: /old-reports
+              filters:
+                - type: RequestRedirect
+                  requestRedirect:
+                    statusCode: 301
+                    path:
+                      type: ReplaceFullPath
+                      replaceFullPath: /reports
+        EOF
+      hints:
+        - "The query rule wins over the plain one by precedence: it has one query parameter match to the other's none."
+        - "`map $arg_beta $reports_pool { ~^yes$ reports-beta; default reports; }`; a plain string in a map ignores case, a `~` regex does not."
+        - "A second `map` gives `beta` or an empty string for `proxy_set_header X-Channel`; an empty value sends no header."
+        - "A request no rule matches gets 404: `location / { return 404; }`."
+      checks:
+        - name: "With ?beta=yes, /reports and /reports/q3 go to reports-beta (app2) with X-Channel: beta, replacing the client's"
+          run: |
+            for p in '/reports?beta=yes' '/reports/q3?beta=yes'; do curl -sS -m 5 -H 'X-Channel: alpha' "http://admin.example.test$p" 2>&1 | jq -j '.app + " " + ([.headers | to_entries[] | select(.key | ascii_downcase == "x-channel") | .value][0] // "none") + " "' 2>&1; done
+          expect: "app2 beta app2 beta"
+          within: 30
+        - name: "/reports, /reports/q3 and /reports?beta=no go to reports (app1), with no X-Channel"
+          run: |
+            for p in /reports /reports/q3 '/reports?beta=no'; do curl -sS -m 5 "http://admin.example.test$p" 2>&1 | jq -j '.app + " " + ([.headers | to_entries[] | select(.key | ascii_downcase == "x-channel") | .value][0] // "none") + " "' 2>&1; done
+          expect: "app1 none app1 none app1 none"
+        - name: "/old-reports gets a 301 to /reports; /old-reports/x matches no rule"
+          run: for p in /old-reports /old-reports/x; do curl -sS -m 5 -o /dev/null -w '%{http_code} %{redirect_url} ' "http://admin.example.test$p" 2>&1; done
+          expect: "301 http://admin.example.test/reports 404"
+        - name: "/reportsx and / match no rule and get 404"
+          run: for p in /reportsx /; do curl -sS -m 5 -o /dev/null -w '%{http_code} ' "http://admin.example.test$p" 2>&1; done
+          expect: "404 404"
+      solution: |
+        sudo tee /etc/nginx/conf.d/admin.conf > /dev/null <<'EOF'
+        upstream reports      { server 127.0.0.1:8081; }
+        upstream reports-beta { server 127.0.0.1:8082; }
+
+        map $arg_beta $reports_pool {
+            ~^yes$   reports-beta;
+            default  reports;
+        }
+
+        map $arg_beta $reports_channel {
+            ~^yes$   beta;
+            default  "";
+        }
+
+        server {
+            listen 80;
+            server_name admin.example.test;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Channel $reports_channel;
+
+            location = /reports     { proxy_pass http://$reports_pool; }
+            location /reports/      { proxy_pass http://$reports_pool; }
+            location = /old-reports { return 301 /reports; }
+            location /              { return 404; }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-convert
+      title: Convert app-root and upstream-vhost
+      goal: |
+        `~/lab/k8s/web-ingress.yaml` is an ingress-nginx Ingress with two annotations, and `~/lab/k8s/lab-gateway.yaml` is the Gateway that replaces the controller. Write the HTTPRoute that ingress2gateway's ingress-nginx provider makes of them, in `~/lab/k8s/web-route.yaml`:
+
+        - It is `gateway.networking.k8s.io/v1`, in namespace `web`, attached to `lab-gateway`, for `www.example.test`.
+        - `app-root` becomes a rule for the path `/` exactly, which answers with a redirect to the application root, 302 as ingress-nginx did, on the same scheme and host.
+        - `upstream-vhost` becomes a filter that sets the `Host` header the back end sees, on the rule that sends everything to the Service. ingress2gateway uses a RequestHeaderModifier; a URLRewrite with a `hostname` does the same, and is also accepted.
+      setup: |
+        mkdir -p /home/learner/lab/k8s
+        tee /home/learner/lab/k8s/web-ingress.yaml > /dev/null <<'EOF'
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          name: web
+          namespace: web
+          annotations:
+            nginx.ingress.kubernetes.io/app-root: /home
+            nginx.ingress.kubernetes.io/upstream-vhost: internal.example.test
+        spec:
+          ingressClassName: nginx
+          rules:
+            - host: www.example.test
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: web
+                        port:
+                          number: 80
+        EOF
+        tee /home/learner/lab/k8s/lab-gateway.yaml > /dev/null <<'EOF'
+        apiVersion: gateway.networking.k8s.io/v1
+        kind: Gateway
+        metadata:
+          name: lab-gateway
+          namespace: web
+        spec:
+          gatewayClassName: nginx
+          listeners:
+            - name: http
+              protocol: HTTP
+              port: 80
+              hostname: www.example.test
+        EOF
+      hints:
+        - "Two rules: an Exact `/` with a `RequestRedirect` filter, and a PathPrefix `/` with a `RequestHeaderModifier` filter and the backendRef."
+        - "The redirect's path is `{type: ReplaceFullPath, replaceFullPath: /home}`; 302 is also the default `statusCode`."
+        - "The header filter is `requestHeaderModifier: {set: [{name: Host, value: internal.example.test}]}`."
+      checks:
+        - name: Each HTTPRoute is gateway.networking.k8s.io/v1 in namespace web, attached to lab-gateway, for www.example.test
+          run: |
+            python3 - /home/learner/lab/k8s/web-route.yaml <<'PY'
+            @include shared/kyaml.py
+            for r in httproutes(sys.argv[1]):
+                m = d(r.get("metadata"))
+                s = d(r.get("spec"))
+                name = m.get("name")
+                if r.get("apiVersion") != "gateway.networking.k8s.io/v1":
+                    fail("HTTPRoute %s has apiVersion %r, not gateway.networking.k8s.io/v1" % (name, r.get("apiVersion")))
+                if m.get("namespace") != "web":
+                    fail("HTTPRoute %s is in namespace %r, not web" % (name, m.get("namespace")))
+                refs = [d(p) for p in lst(s.get("parentRefs"))]
+                if not any(p.get("name") == "lab-gateway" and p.get("namespace") in (None, "web") for p in refs):
+                    fail("HTTPRoute %s has parentRefs %r, none of them lab-gateway" % (name, refs))
+                if lst(s.get("hostnames")) != ["www.example.test"]:
+                    fail("HTTPRoute %s has hostnames %r, not [www.example.test]" % (name, s.get("hostnames")))
+            print("ok")
+            PY
+          expect: ok
+        - name: "An Exact / rule answers a 302 to /home on the same scheme and host, with no backendRefs"
+          run: |
+            python3 - /home/learner/lab/k8s/web-route.yaml <<'PY'
+            @include shared/kyaml.py
+            hit = None
+            for rule in rules(sys.argv[1]):
+                for pt, pv, hs, qs in matches(rule):
+                    if pt == "Exact" and pv == "/" and not hs and not qs:
+                        hit = rule
+            if hit is None:
+                fail("no rule matches the path / exactly")
+            rr = filters(hit, "RequestRedirect")
+            if len(rr) != 1:
+                fail("the Exact / rule has %d RequestRedirect filters, not 1" % len(rr))
+            r = d(rr[0].get("requestRedirect"))
+            p = d(r.get("path"))
+            got = (r.get("statusCode", 302), p.get("type"), p.get("replaceFullPath"))
+            if got != (302, "ReplaceFullPath", "/home"):
+                fail("the redirect has statusCode, path type, path = %r, not (302, 'ReplaceFullPath', '/home')" % (got,))
+            if r.get("scheme") not in (None, "http") or r.get("hostname") not in (None, "www.example.test") or r.get("port") not in (None, 80):
+                fail("the redirect changes the scheme, hostname or port: %r" % r)
+            if lst(hit.get("backendRefs")):
+                fail("the Exact / rule also has backendRefs; a redirect answers by itself")
+            print("ok")
+            PY
+          expect: ok
+        - name: "The PathPrefix / rule sends only to web port 80 with Host set to internal.example.test"
+          run: |
+            python3 - /home/learner/lab/k8s/web-route.yaml <<'PY'
+            @include shared/kyaml.py
+            hit = None
+            for rule in rules(sys.argv[1]):
+                for pt, pv, hs, qs in matches(rule):
+                    if pt == "PathPrefix" and pv == "/" and not hs and not qs:
+                        hit = rule
+            if hit is None:
+                fail("no rule matches PathPrefix / without header or query matches")
+            be = backends(hit)
+            if list(be) != [("web", 80)]:
+                fail("the PathPrefix / rule sends to %r, not only web port 80" % sorted(be))
+            if filters(hit, "RequestRedirect"):
+                fail("the PathPrefix / rule redirects; only the Exact / rule should")
+            sets = []
+            for f in filters(hit, "RequestHeaderModifier"):
+                for h in lst(d(f.get("requestHeaderModifier")).get("set")):
+                    sets.append((str(d(h).get("name", "")).lower(), d(h).get("value")))
+            rw = [d(f.get("urlRewrite")).get("hostname") for f in filters(hit, "URLRewrite")]
+            if ("host", "internal.example.test") not in sets and "internal.example.test" not in rw:
+                fail("the PathPrefix / rule sets the headers %r and rewrites the host to %r; neither gives Host: internal.example.test" % (sets, rw))
+            print("ok")
+            PY
+          expect: ok
+      solution: |
+        tee /home/learner/lab/k8s/web-route.yaml > /dev/null <<'EOF'
+        apiVersion: gateway.networking.k8s.io/v1
+        kind: HTTPRoute
+        metadata:
+          name: web
+          namespace: web
+        spec:
+          parentRefs:
+            - name: lab-gateway
+          hostnames:
+            - www.example.test
+          rules:
+            - matches:
+                - path:
+                    type: Exact
+                    value: /
+              filters:
+                - type: RequestRedirect
+                  requestRedirect:
+                    statusCode: 302
+                    path:
+                      type: ReplaceFullPath
+                      replaceFullPath: /home
+            - matches:
+                - path:
+                    type: PathPrefix
+                    value: /
+              filters:
+                - type: RequestHeaderModifier
+                  requestHeaderModifier:
+                    set:
+                      - name: Host
+                        value: internal.example.test
+              backendRefs:
+                - name: web
+                  port: 80
+        EOF

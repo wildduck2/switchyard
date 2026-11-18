@@ -1,0 +1,416 @@
+id: compression-and-response-filters-exam
+title: "[[compression-and-response-filters]] exam: Compression and response filters"
+intro: |
+  The theory part asks about gzip and its directives, precompressed files and gunzip, sub_filter and addition, SSI, charset conversion, XSLT, image_filter, range requests and the mp4 and flv modules. The practical part asks you to compress a site on the fly and from precompressed files, assemble pages with SSI while rewriting their links, and serve thumbnails in a few allowed sizes.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-filter-order
+    question: 'In which order does a response body meet these filters on its way to the client?'
+    options:
+      - text: 'gunzip, then sub_filter, then SSI, then gzip'
+        correct: true
+      - 'gzip, then sub_filter, then SSI, then gunzip'
+      - 'SSI, then gzip, then sub_filter, then gunzip'
+      - 'The order the directives appear in the configuration'
+    explain: 'gunzip first and gzip last, so every filter in between sees plain text; the order is fixed in auto/modules.'
+
+  - id: e-types-default
+    question: 'A server has `gzip on;` and no other gzip directive. Which responses can it compress?'
+    options:
+      - text: '`text/html` only'
+        correct: true
+      - 'Every text type'
+      - 'Everything over 20 bytes'
+      - 'Whatever `mime.types` marks as compressible'
+    explain: '`gzip_types` adds types to text/html, which is always in.'
+
+  - id: e-head
+    question: '`curl -I -H ''Accept-Encoding: gzip''` shows no `Content-Encoding`, but browsers get gzip. Why?'
+    options:
+      - text: 'HEAD responses have no body, and the gzip filter skips them'
+        correct: true
+      - '`gzip_http_version` is too high for curl'
+      - '`gzip_vary` is off'
+      - 'curl drops Accept-Encoding with -I'
+    explain: 'Check with a GET: `-D - -o /dev/null`. gzip_static, which serves a file, does show the header on HEAD.'
+
+  - id: e-min-length
+    question: '`gzip_min_length 1000;` is set, and a back end streams a 50-byte chunked `text/plain` answer. What happens?'
+    options:
+      - text: 'It is compressed: the length is read only from Content-Length, which a chunked answer lacks'
+        correct: true
+      - 'It is sent uncompressed: 50 is under 1000'
+      - 'nginx buffers it to find its length'
+      - 'nginx returns 411'
+    explain: 'The 18 bytes of gzip header and trailer can make such an answer bigger.'
+
+  - id: e-proxied
+    question: 'What does `gzip_proxied` decide?'
+    options:
+      - text: 'Whether to compress for requests that carry a `Via` header, that is, requests that came through a proxy or CDN'
+        correct: true
+      - 'Whether to compress the answers nginx gets from a `proxy_pass` back end'
+      - 'Whether nginx sends Accept-Encoding to back ends'
+      - 'Whether a cache in front may store gzip'
+    explain: 'nginx proxying to a back end is compressed under the default `off`, as long as the client request has no Via.'
+
+  - id: e-proxied-docs
+    question: 'With the docs'' `gzip_proxied expired no-cache no-store private auth;`, a request through a CDN asks for a static file sent with neither `Expires` nor `Cache-Control`. Is it compressed?'
+    options:
+      - text: 'Yes: without those headers only `no_last_modified` and `no_etag` could hold it back, and neither is listed'
+        correct: true
+      - 'No: only responses marked no-cache, no-store or private are'
+      - 'No: static files never are, behind a CDN'
+      - 'Only with gzip_vary on'
+    explain: 'An Expires header lets only `expired` decide, a Cache-Control header only no-cache, no-store and private.'
+
+  - id: e-vary
+    question: 'With `gzip_vary on`, which responses carry `Vary: Accept-Encoding`?'
+    options:
+      - text: 'Every response that could be compressed (right type and size), compressed or not'
+        correct: true
+      - 'Only compressed responses'
+      - 'Every response of the server'
+      - 'Only responses to HTTP/1.0 clients'
+    explain: 'A cache must know the plain copy is not for clients that accept gzip, and the other way round.'
+
+  - id: e-breach
+    question: 'Which combination makes a TLS response open to BREACH? Choose all that apply.'
+    options:
+      - text: 'HTTP compression of the response'
+        correct: true
+      - text: 'Attacker-controlled input reflected in the body'
+        correct: true
+      - text: 'A secret, such as a CSRF token, in the same body'
+        correct: true
+      - text: 'TLS 1.2 instead of TLS 1.3'
+        why: 'BREACH works against any TLS version; it measures lengths.'
+    explain: 'Remove one of the three: no compression there, no reflection, or a secret masked anew on every response.'
+
+  - id: e-brotli
+    question: 'How does nginx.org''s nginx get Brotli compression?'
+    options:
+      - text: 'From the third-party ngx_brotli module, built as a dynamic module with --with-compat against the same nginx'
+        correct: true
+      - '`gzip_types br;`'
+      - 'It is built in since 1.29'
+      - 'Only in NGINX Plus'
+    explain: 'zstd comes the same way, from zstd-nginx-module.'
+
+  - id: e-static-headers
+    question: '`gzip_static on;` sends `app.js.gz` to a gzip client. Which headers does that answer have that on-the-fly gzip''s does not? Choose all that apply.'
+    options:
+      - text: 'Content-Length, the size of the .gz'
+        correct: true
+      - text: 'A strong ETag'
+        correct: true
+      - text: 'Accept-Ranges: bytes'
+        correct: true
+      - text: 'Content-Type: application/gzip'
+        why: 'The type comes from the URI, .js.'
+    explain: 'It is a file on disk, sent by the static code path.'
+
+  - id: e-always
+    question: 'A folder keeps only `.gz` files. What makes every client get readable content?'
+    options:
+      - text: '`gzip_static always;` and `gunzip on;`'
+        correct: true
+      - '`gzip_static on;` alone'
+      - '`gzip on;` and `gunzip on;`'
+      - '`gzip_static always;` alone'
+    explain: 'always serves the .gz to everyone; gunzip decompresses for clients without gzip.'
+
+  - id: e-trap
+    question: 'nginx proxies an application that compresses, and `sub_filter` works for curl but not for browsers. What fixes it?'
+    options:
+      - text: '`proxy_set_header Accept-Encoding "";` so the application answers in plain text, and `gzip on;` in nginx'
+        correct: true
+      - '`gunzip on;`'
+      - '`sub_filter_types *;`'
+      - '`sub_filter_once off;`'
+    explain: 'gunzip only decompresses for clients that do not accept gzip, and browsers do.'
+
+  - id: e-sub-inherit
+    question: 'The server has two `sub_filter` lines; a location inside it adds a third. Which replacements happen in the location?'
+    options:
+      - text: 'Only the location''s own'
+        correct: true
+      - 'All three'
+      - 'Only the server''s two'
+      - 'None: the levels conflict'
+    explain: 'sub_filter is inherited only by a level that has none.'
+
+  - id: e-addition
+    question: 'Where does `add_before_body /top.html;` put the fragment, and when?'
+    options:
+      - text: 'Before the whole body, for 200 responses of the main request whose type is in addition_types'
+        correct: true
+      - 'Right after the <body> tag of HTML pages'
+      - 'Before the body of every response, errors included'
+      - 'In a header of the response'
+    explain: 'To insert inside <body>, replace </body> with sub_filter or use SSI.'
+
+  - id: e-ssi-file
+    question: 'What does `<!--# include file="menu.html" -->` do in nginx?'
+    options:
+      - text: 'A subrequest to menu.html beside the current URI, through location matching, always waited for'
+        correct: true
+      - 'Reads menu.html from disk, relative to the nginx binary'
+      - 'Includes it only for .shtml pages'
+      - 'Runs menu.html as a program'
+    explain: 'include virtual is a subrequest too; proxied virtual includes run in parallel unless wait="yes".'
+
+  - id: e-ssi-stub
+    question: 'A page includes a back end that is down, `<!--# include virtual="/api/x" -->`, without a stub. What does the client get?'
+    options:
+      - text: 'The page with status 200 and the 502 error page in the middle of it'
+        correct: true
+      - 'A 502 for the whole page'
+      - 'The page with the include left out silently'
+      - 'The raw SSI comment'
+    explain: 'A block and stub="name" replace a failed include with your own text.'
+
+  - id: e-charset
+    question: 'nginx converts ISO-8859-1 to UTF-8 with a `charset_map` that has no line for the byte 0xBF. What does the client get for that byte?'
+    options:
+      - text: 'A question mark'
+        correct: true
+      - '&#191;'
+      - 'The byte unchanged'
+      - 'An error and a 500'
+    explain: 'Missing characters in 80-FF become ?; &#NNNN; is for characters missing when converting from UTF-8.'
+
+  - id: e-xxe
+    question: 'Since 1.31.3, what does the XSLT filter do by default with an external entity declared in the XML it processes?'
+    options:
+      - text: 'Leaves it empty and logs a warning'
+        correct: true
+      - 'Reads the file into the document'
+      - 'Fails with 500'
+      - 'Refuses to load the stylesheet'
+    explain: '`xml_external_entities on` loads file-based entities; keep it off for XML you do not trust.'
+
+  - id: e-resize
+    question: '`image_filter resize 150 100;` receives a 400 by 300 PNG. What does it send?'
+    options:
+      - text: 'A 133 by 100 PNG'
+        correct: true
+      - 'A 150 by 100 PNG'
+      - 'A 150 by 112 PNG'
+      - 'A JPEG of 133 by 100'
+    explain: 'It reduces proportionally to fit the box and keeps the input format.'
+
+  - id: e-ranges
+    question: 'Which of these answers never get ranges from nginx? Choose all that apply.'
+    options:
+      - text: 'A response compressed on the fly'
+        correct: true
+      - text: 'Any response in a location with `max_ranges 0;`'
+        correct: true
+      - text: 'An uncached proxied answer whose back end ignores Range, without proxy_force_ranges'
+        correct: true
+      - text: 'A static file with a Content-Length'
+        why: 'That is the case ranges are made for.'
+    explain: 'Ranges need the original bytes, a known length and status 200.'
+
+  - id: e-mp4-plus
+    question: 'Which mp4 module directive is NGINX Plus only, and what is the open-source way to the same result?'
+    options:
+      - text: '`mp4_limit_rate`; `limit_rate_after` and `limit_rate`'
+        correct: true
+      - '`mp4_start_key_frame`; there is none'
+      - '`mp4_max_buffer_size`; `client_body_buffer_size`'
+      - '`mp4`; the flv module'
+    explain: 'mp4_limit_rate_after is Plus only too; HLS and F4F are whole Plus modules.'
+
+  - id: e-cmd-gzip
+    kind: command
+    question: 'In the current folder, make `app.js.gz` from `app.js` at the best level, keeping `app.js`.'
+    accept:
+      - gzip -k -9 app.js
+      - gzip -9 -k app.js
+    pattern: '^gzip (-k -9|-9 -k|-9k|-k9|-k --best|--best -k|--keep -9|-9 --keep|--keep --best|--best --keep) app\.js$'
+    explain: 'gzip keeps the modification time, so both copies send the same Last-Modified.'
+
+  - id: e-cmd-range
+    kind: command
+    question: 'With curl, ask `http://static.example.test/big.bin` for its first 100 bytes only.'
+    accept:
+      - curl -r 0-99 http://static.example.test/big.bin
+      - "curl -H 'Range: bytes=0-99' http://static.example.test/big.bin"
+    pattern: '^curl( -[a-zA-Z]+)* ((-r|--range) 0-99|-H ''Range: bytes=0-99''|-H "Range: bytes=0-99")( -[a-zA-Z]+)* http://static\.example\.test/big\.bin$'
+    explain: 'The answer is 206 Partial Content with Content-Range: bytes 0-99/SIZE.'
+
+practical:
+  intro: |
+    Three tasks on the system nginx. Each says which file to change; test with `sudo nginx -t` and apply with `sudo nginx -s reload`.
+  tasks:
+    - id: p-compress
+      title: Compress the shop, twice over
+      goal: |
+        `shop.example.test` serves `/home/learner/lab/exam-shop`, in `/etc/nginx/conf.d/shop.conf`, and compresses nothing. Make it so that, for gzip clients:
+
+        - `app.js` is served from an `app.js.gz` you make beside it at level 9 (keep `app.js`);
+        - `app.css` and `data.json`, which have no `.gz`, are compressed on the fly;
+        - those three responses carry `Vary: Accept-Encoding` for every client.
+      setup: |
+        mkdir -p /home/learner/lab/exam-shop
+        cd /home/learner/lab/exam-shop
+        rm -f app.js.gz
+        i=0; while [ $i -lt 300 ]; do echo "export const price$i = () => $i * 1.25;"; i=$((i+1)); done > app.js
+        i=0; while [ $i -lt 300 ]; do echo ".row-$i { height: ${i}px; }"; i=$((i+1)); done > app.css
+        python3 -c 'import json; print(json.dumps([{"sku": i, "stock": i % 7} for i in range(300)]))' > data.json
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            root /home/learner/lab/exam-shop;
+        }
+        EOF
+        sudo nginx -t 2>/dev/null && sudo nginx -s reload
+      hints:
+        - "`gzip -k -9 app.js` in the folder."
+        - "`gzip_static on;`, `gzip on;`, `gzip_types text/css application/json;` and `gzip_vary on;`"
+      checks:
+        - name: app.js comes from app.js.gz
+          run: |
+            got=$(curl -sS -m 10 -H 'Accept-Encoding: gzip' -o /dev/null -w '%header{content-encoding} %header{content-length}' http://shop.example.test/app.js 2>&1)
+            want="gzip $(stat -c %s /home/learner/lab/exam-shop/app.js.gz 2>&1)"
+            if [ "$got" = "$want" ]; then echo 'from the .gz'; else echo "got '$got', the .gz would be '$want'"; fi
+          expect: from the .gz
+          within: 30
+        - name: app.css and data.json are compressed on the fly
+          run: |
+            for f in app.css data.json; do echo "$f $(curl -sS -m 10 -H 'Accept-Encoding: gzip' -o /dev/null -w '[%header{content-encoding}] [%header{transfer-encoding}]' http://shop.example.test/$f 2>&1)"; done
+          expect: |
+            app.css [gzip] [chunked]
+            data.json [gzip] [chunked]
+        - name: All three vary on Accept-Encoding for a plain client
+          run: |
+            for f in app.js app.css data.json; do echo "$f $(curl -sS -m 10 -o /dev/null -w '%header{vary}' http://shop.example.test/$f 2>&1)"; done
+          expect: |
+            app.js Accept-Encoding
+            app.css Accept-Encoding
+            data.json Accept-Encoding
+        - name: app.js is still on disk
+          run: ls /home/learner/lab/exam-shop | sort | tr '\n' ' '
+          expect: app.css app.js app.js.gz data.json
+      solution: |
+        cd ~/lab/exam-shop && gzip -k -9 app.js && cd
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            root /home/learner/lab/exam-shop;
+
+            gzip_static on;
+            gzip        on;
+            gzip_types  text/css application/json;
+            gzip_vary   on;
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-assemble
+      title: Pages from parts, with new links
+      goal: |
+        `www.example.test` serves `/home/learner/lab/exam-www`, whose pages include a shared header with SSI, and whose pages and header still link to `http://old.example.test/` (in any case). Change `/etc/nginx/conf.d/www.conf` so that the pages are assembled and every such link, in the pages and in the included header, becomes `https://www.example.test/`. Do not change the files.
+      setup: |
+        mkdir -p /home/learner/lab/exam-www/parts
+        printf '%s\n' '<header><a href="http://old.example.test/">Home</a></header>' > /home/learner/lab/exam-www/parts/header.html
+        printf '%s\n' '<!--# include file="parts/header.html" -->' '<p><a href="http://old.example.test/sale">Sale</a> and <a href="HTTP://OLD.EXAMPLE.TEST/help">Help</a></p>' > /home/learner/lab/exam-www/index.html
+        sudo tee /etc/nginx/conf.d/www.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name www.example.test;
+            root /home/learner/lab/exam-www;
+        }
+        EOF
+        sudo nginx -t 2>/dev/null && sudo nginx -s reload
+      hints:
+        - "`ssi on;` assembles the page; the header arrives as a subrequest through the same location."
+        - "`sub_filter 'http://old.example.test/' 'https://www.example.test/';` with `sub_filter_once off;`"
+      checks:
+        - name: The page is assembled
+          run: curl -sS -m 10 http://www.example.test/ 2>&1 | grep -c '<header>' || true
+          expect: "1"
+          within: 30
+        - name: No old link and no SSI comment is left
+          run: curl -sS -m 10 http://www.example.test/ 2>&1 | grep -o -i -e 'old\.example\.test' -e '<!--#' | wc -l | tr -d ' '
+          expect: "0"
+        - name: All three links point at the new name
+          run: curl -sS -m 10 http://www.example.test/ 2>&1 | grep -o 'https://www\.example\.test/' | wc -l | tr -d ' '
+          expect: "3"
+      solution: |
+        sudo tee /etc/nginx/conf.d/www.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name www.example.test;
+            root /home/learner/lab/exam-www;
+
+            ssi             on;
+            sub_filter      'http://old.example.test/' 'https://www.example.test/';
+            sub_filter_once off;
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-thumbs
+      title: Thumbnails in allowed sizes
+      goal: |
+        `static.example.test` serves `/home/learner/lab/exam-img`, which holds `photo.png` (400 by 300). Make `/thumbs/photo.png?w=WIDTH` the photo reduced to that width (the height follows), where WIDTH may only be 100 or 200; any other value, or none, gives 100. Load the image filter module, map the argument to a width in a variable, and use it in `image_filter`. Change `/etc/nginx/conf.d/static.conf`.
+      setup: |
+        mkdir -p /home/learner/lab/exam-img
+        printf '%s\n' 'import struct, zlib' 'def chunk(k, d): return struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))' 'rows = b"".join(b"\0" + bytes(v for x in range(400) for v in (x * 255 // 400, y * 255 // 300, 128)) for y in range(300))' 'open("/home/learner/lab/exam-img/photo.png", "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 400, 300, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))' > /home/learner/lab/.mkphoto.py
+        python3 /home/learner/lab/.mkphoto.py
+        rm -f /home/learner/lab/.mkphoto.py
+        sudo tee /etc/nginx/conf.d/static.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/exam-img;
+        }
+        EOF
+        sudo nginx -t 2>/dev/null && sudo nginx -s reload
+      hints:
+        - "`load_module modules/ngx_http_image_filter_module.so;` on the first line of `/etc/nginx/nginx.conf`."
+        - "`map $arg_w $thumb_w { default 100; 200 200; }` outside the server, then `image_filter resize $thumb_w -;`"
+      checks:
+        - name: "?w=200 gives 200 by 150"
+          run: |
+            curl -sS -m 10 'http://static.example.test/thumbs/photo.png?w=200' 2>&1 | python3 -c 'import sys, struct; d = sys.stdin.buffer.read(); print("%dx%d" % struct.unpack(">II", d[16:24]) if d[:4] == b"\x89PNG" else "not a PNG")' 2>&1
+          expect: 200x150
+          within: 30
+        - name: "?w=100 and no argument give 100 by 75"
+          run: |
+            for q in '?w=100' ''; do curl -sS -m 10 "http://static.example.test/thumbs/photo.png$q" 2>&1 | python3 -c 'import sys, struct; d = sys.stdin.buffer.read(); print("%dx%d" % struct.unpack(">II", d[16:24]) if d[:4] == b"\x89PNG" else "not a PNG")' 2>&1; done
+          expect: |
+            100x75
+            100x75
+        - name: "?w=399 is not allowed and gives 100 by 75"
+          run: |
+            curl -sS -m 10 'http://static.example.test/thumbs/photo.png?w=399' 2>&1 | python3 -c 'import sys, struct; d = sys.stdin.buffer.read(); print("%dx%d" % struct.unpack(">II", d[16:24]) if d[:4] == b"\x89PNG" else "not a PNG")' 2>&1
+          expect: 100x75
+      solution: |
+        grep -q 'ngx_http_image_filter_module.so' /etc/nginx/nginx.conf || sudo sed -i '1i load_module modules/ngx_http_image_filter_module.so;' /etc/nginx/nginx.conf
+        sudo tee /etc/nginx/conf.d/static.conf > /dev/null <<'EOF'
+        map $arg_w $thumb_w {
+            default 100;
+            200     200;
+        }
+
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/exam-img;
+
+            location /thumbs/ {
+                alias        /home/learner/lab/exam-img/;
+                image_filter resize $thumb_w -;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

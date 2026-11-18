@@ -1,0 +1,377 @@
+id: tls-in-nginx-exam
+title: "[[tls-in-nginx]] exam: TLS in nginx"
+intro: |
+  The practical part asks you to serve a site through an intermediate with an encrypted key, to give a port a strict TLS 1.3 policy with post-quantum key exchange and long sessions, and to refuse handshakes for names no site has.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-chain-order
+    question: 'What goes in the file `ssl_certificate` names, for a certificate issued through an intermediate?'
+    options:
+      - 'The root, then the intermediate, then the server''s certificate'
+      - text: 'The server''s certificate first, then the intermediate; the root is not needed'
+        correct: true
+      - 'Only the server''s certificate; nginx fetches the intermediate'
+      - 'The server''s certificate and its key'
+    explain: 'nginx sends the file as it is. Clients already have the roots they trust.'
+
+  - id: e-missing-intermediate
+    question: 'nginx serves only the leaf of a certificate issued through an intermediate. What happens?'
+    options:
+      - '`nginx -t` fails'
+      - text: '`nginx -t` passes, and clients without the intermediate fail to verify the server, curl with error 60'
+        correct: true
+      - 'nginx answers 495'
+      - 'Every client fails, browsers included'
+    explain: 'nginx does not check chains. Some browsers hide the mistake with intermediates they cached or fetched.'
+
+  - id: e-password-file
+    question: 'Which is true of `ssl_password_file`?'
+    options:
+      - 'The workers read it at every handshake'
+      - 'Only its first line is used'
+      - text: 'Each line is a passphrase, tried in turn until one decrypts the key, when the configuration is loaded'
+        correct: true
+      - 'It replaces `ssl_certificate_key`'
+    explain: 'Several lines let a new passphrase be added before the key is re-encrypted.'
+
+  - id: e-ssl-on
+    question: 'An old configuration has `ssl on;`. What does nginx 1.31.8 do with it?'
+    options:
+      - 'Turns TLS on with a warning'
+      - 'Ignores it'
+      - text: 'Refuses the configuration: the directive was removed in 1.25.1; the `ssl` parameter of `listen` replaces it'
+        correct: true
+      - 'Turns TLS on for every listen of the server'
+    explain: 'Obsolete since 1.15.0, removed in 1.25.1.'
+
+  - id: e-protocols-default
+    question: 'Which protocols does nginx 1.31.8 enable when `ssl_protocols` is not set?'
+    options:
+      - 'TLSv1 TLSv1.1 TLSv1.2 TLSv1.3'
+      - text: 'TLSv1.2 TLSv1.3'
+        correct: true
+      - 'TLSv1.3 only'
+      - 'Whatever OpenSSL allows'
+    explain: 'TLSv1 and TLSv1.1 left the default in 1.27.3.'
+
+  - id: e-seclevel
+    question: 'With OpenSSL 3.5, `ssl_protocols TLSv1.1 TLSv1.2 TLSv1.3;` and the default `ssl_ciphers`, can a TLS 1.1 client connect?'
+    options:
+      - 'Yes, the directive lists it'
+      - text: 'No: OpenSSL allows TLS 1.1 only at security level 0, which `@SECLEVEL=0` in `ssl_ciphers` would set'
+        correct: true
+      - 'No: nginx refuses the configuration'
+      - 'Yes, but only without SNI'
+    explain: 'The default security level is 2; levels 1 and above disable TLS 1.0 and 1.1.'
+
+  - id: e-tls13-suites
+    question: 'How do you change nginx''s TLS 1.3 cipher suites?'
+    options:
+      - 'With `ssl_ciphers TLS_AES_128_GCM_SHA256;`'
+      - text: 'With `ssl_conf_command Ciphersuites ...;`, since `ssl_ciphers` sets TLS 1.2 and older only'
+        correct: true
+      - 'With `ssl_prefer_server_ciphers`'
+      - 'They cannot be changed'
+    explain: 'OpenSSL keeps TLS 1.3 suites in a separate list.'
+
+  - id: e-conf-inherit
+    question: '`http` has two `ssl_conf_command` lines. A server has one of its own. What applies in that server?'
+    options:
+      - 'All three'
+      - text: 'Only the server''s own line'
+        correct: true
+      - 'Only the two from `http`'
+      - 'nginx refuses the configuration'
+    explain: 'The commands are inherited only if the current level defines none, like `add_header`.'
+
+  - id: e-hybrid
+    question: 'nginx 1.31.8 on OpenSSL 3.5 has no `ssl_ecdh_curve` line. Which group does a current OpenSSL client negotiate?'
+    options:
+      - 'prime256v1'
+      - 'X25519'
+      - text: 'X25519MLKEM768, first in OpenSSL 3.5''s default list'
+        correct: true
+      - 'None: groups must be configured'
+    explain: '`auto` keeps the library''s list, so it moves with OpenSSL.'
+
+  - id: e-sessions-default
+    question: 'With no session directives, a client resumes with a ticket. nginx reloads. What happens to that ticket?'
+    options:
+      - 'It still resumes'
+      - text: 'It is no longer accepted: the new configuration has a new random ticket key'
+        correct: true
+      - 'It is moved to the shared cache'
+      - 'The client is refused'
+    explain: 'A shared cache, or key files, keep keys across reloads.'
+
+  - id: e-shared-cache
+    question: 'What does `ssl_session_cache shared:SSL:10m;` give beyond session IDs for all workers?'
+    options:
+      - 'Nothing more'
+      - text: 'nginx''s own ticket keys, kept in the cache and rotated there, so tickets survive reloads'
+        correct: true
+      - 'Tickets for TLS 1.2 only'
+      - 'A cache of certificates'
+    explain: 'One megabyte holds about 4000 sessions.'
+
+  - id: e-ticket-keys
+    question: 'A server lists `ssl_session_ticket_key current.key;` then `ssl_session_ticket_key previous.key;`. Which is true?'
+    options:
+      - text: 'New tickets use current.key; tickets made with either are accepted'
+        correct: true
+      - 'Tickets are encrypted with both keys'
+      - 'nginx rotates the files every `ssl_session_timeout`'
+      - 'Only tickets made with current.key are accepted'
+    explain: 'The files hold 80 or 48 random bytes; rotating them is up to you.'
+
+  - id: e-session-default-server
+    question: 'Port 443 has a default server with `ssl_session_timeout 5m` and a server `api` with `ssl_session_timeout 1h`. Which timeout governs api''s sessions?'
+    options:
+      - '1h'
+      - text: 'The default server''s 5m'
+        correct: true
+      - 'The longer of the two'
+      - 'Neither: the default 5m always applies'
+    explain: 'Sessions are resumed in the default server''s context; put session settings at `http` level.'
+
+  - id: e-no-sni
+    question: 'A client connects to 127.0.0.1:443 without SNI. Which certificate does nginx send?'
+    options:
+      - 'The first certificate in the configuration'
+      - text: 'The default server''s for that address and port'
+        correct: true
+      - 'None: the handshake fails'
+      - 'A self-signed one nginx makes'
+    explain: 'Unknown names also get the default server, unless it has `ssl_reject_handshake on`.'
+
+  - id: e-host-switch
+    question: 'A client sends SNI `www.example.test` and `Host: api.example.test`. Neither server checks client certificates. Who answers?'
+    options:
+      - 'nginx answers 421'
+      - 'The www server'
+      - text: 'The api server, over a handshake made with www''s certificate'
+        correct: true
+      - 'Nobody: nginx closes the connection'
+    explain: 'With `ssl_verify_client` on the api server, nginx would answer 421.'
+
+  - id: e-dual
+    question: 'A server has an RSA and an ECDSA certificate. A TLS 1.3 client offers only the `rsa_pss_rsae_sha256` signature algorithm. What does it get?'
+    options:
+      - 'The ECDSA certificate'
+      - text: 'The RSA certificate'
+        correct: true
+      - 'Both'
+      - 'A handshake failure'
+    explain: 'In TLS 1.3 the signature algorithms pick the certificate; in TLS 1.2 the cipher suite does.'
+
+  - id: e-reject
+    question: 'Which is true of `ssl_reject_handshake on` in a default server?'
+    options:
+      - 'It needs a certificate to send with the alert'
+      - text: 'It refuses handshakes that reach that server with the unrecognized_name alert, and needs no certificate'
+        correct: true
+      - 'It answers 444 to every request'
+      - 'It refuses handshakes for every server on the port'
+    explain: 'It appeared in 1.19.4; a `return 421;` in the same server catches unknown Host headers.'
+
+  - id: e-cert-cache
+    question: 'Certificates are loaded per handshake through a variable, with `ssl_certificate_cache max=100 valid=30s;`. A certificate file is replaced. When do the workers send the new one?'
+    options:
+      - 'At once'
+      - text: 'Once their cached copy is 30 seconds old and the file''s inode or modification time has changed'
+        correct: true
+      - 'Only after a reload'
+      - 'After `inactive`, 10 seconds by default'
+    explain: 'The cache appeared in 1.27.4; without it, nginx reads the files at every handshake.'
+
+  - id: e-compression
+    question: 'Which is true of `ssl_certificate_compression` on nginx 1.31.8?'
+    options:
+      - 'It is on by default'
+      - 'It works for TLS 1.2 and 1.3'
+      - text: 'It appeared in 1.29.1, is off by default and compresses the certificate in TLS 1.3 when the client offers an algorithm the library has'
+        correct: true
+      - 'It compresses the response body'
+    explain: 'RFC 8879 certificate compression is a TLS 1.3 feature.'
+
+  - id: e-key-log
+    question: 'You want to decrypt a capture of the lab''s TLS traffic in Wireshark. What works with open-source nginx?'
+    options:
+      - '`ssl_key_log /var/log/nginx/keys.log;`'
+      - text: 'Running the client with `SSLKEYLOGFILE=FILE`, or `openssl s_client -keylogfile FILE`, and giving Wireshark that file'
+        correct: true
+      - '`error_log ... debug;`'
+      - 'Nothing'
+    explain: '`ssl_key_log` (1.27.2) is part of the commercial subscription, NGINX Plus.'
+
+  - id: e-cmd-reject
+    kind: command
+    question: 'Write the directive that makes a default server refuse TLS handshakes for names no server has.'
+    accept:
+      - ssl_reject_handshake on;
+      - ssl_reject_handshake on
+    pattern: '^ssl_reject_handshake\s+on;?$'
+    explain: 'In the server marked `default_server` for the port; it needs no certificate.'
+
+  - id: e-cmd-cache
+    kind: command
+    question: 'Write the directive for a session cache shared by all workers, named SSL, of 10 megabytes.'
+    accept:
+      - ssl_session_cache shared:SSL:10m;
+      - ssl_session_cache shared:SSL:10m
+    pattern: '^ssl_session_cache\s+shared:SSL:10[mM];?$'
+    explain: 'At `http` level, or in the default server, so every server on the port uses it.'
+
+practical:
+  intro: |
+    Each task says which files are ready. Write the configuration in the file it names, test it with `sudo nginx -t`, and reload.
+  tasks:
+    - id: p-chain-pass
+      title: A chain and an encrypted key
+      goal: |
+        `/home/learner/lab/exam-chain` holds an intermediate CA certificate `int.crt`, a certificate for `shop.example.test` signed by it, `shop.crt`, and its key `shop.key`, encrypted with the passphrase in `passphrase.txt`. Copy the passphrase to `/etc/nginx/shop.pass`, owned by root and readable by root only. Write `/etc/nginx/conf.d/shop.conf` with a server for `shop.example.test` on port 443 with TLS that sends the certificate and the intermediate, loads the encrypted key with the passphrase file, and answers `shop`. Keep the key encrypted. Reload.
+      hints:
+        - "Concatenate `shop.crt` and `int.crt`, in that order, into a new file for `ssl_certificate`."
+        - "`ssl_password_file /etc/nginx/shop.pass;`"
+      setup: |
+        d=/home/learner/lab/exam-chain; mkdir -p $d
+        [ -s $d/int.crt ] && [ -s $d/shop.crt ] && [ -s $d/shop.key ] && [ -s $d/passphrase.txt ] || {
+          printf '%s\n' 'exam-passphrase-1' > $d/passphrase.txt &&
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out $d/int.key &&
+          openssl req -new -key $d/int.key -subj '/O=lab/CN=lab exam intermediate' -out $d/int.csr &&
+          printf '%s\n' 'basicConstraints = critical, CA:TRUE, pathlen:0' 'keyUsage = critical, keyCertSign, cRLSign' > $d/int.ext &&
+          openssl x509 -req -in $d/int.csr -CA /etc/nlab/ca/ca.crt -CAkey /etc/nlab/ca/ca.key -days 30 -extfile $d/int.ext -out $d/int.crt &&
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -aes-256-cbc -pass file:$d/passphrase.txt -out $d/shop.key &&
+          openssl req -new -key $d/shop.key -passin file:$d/passphrase.txt -subj '/CN=shop.example.test' -out $d/shop.csr &&
+          printf '%s\n' 'basicConstraints = CA:FALSE' 'extendedKeyUsage = serverAuth' 'subjectAltName = DNS:shop.example.test' > $d/shop.ext &&
+          openssl x509 -req -in $d/shop.csr -CA $d/int.crt -CAkey $d/int.key -days 30 -extfile $d/shop.ext -out $d/shop.crt
+        } > /dev/null 2>&1
+      checks:
+        - name: shop.example.test answers
+          run: curl -sS -m 10 https://shop.example.test/ 2>&1
+          expect: "shop"
+          within: 30
+        - name: The chain verifies strictly
+          run: |
+            timeout 10 openssl s_client -connect shop.example.test:443 -verify_return_error -verify_hostname shop.example.test < /dev/null 2>&1 | grep -o -m 1 'Verification: OK'
+          expect: "Verification: OK"
+        - name: nginx sends two certificates
+          run: timeout 10 openssl s_client -connect shop.example.test:443 -showcerts < /dev/null 2>/dev/null | grep -c 'BEGIN CERTIFICATE'
+          expect: "2"
+        - name: The key is still encrypted
+          run: head -n 1 /home/learner/lab/exam-chain/shop.key
+          expect: "-----BEGIN ENCRYPTED PRIVATE KEY-----"
+        - name: The server loads that key with the passphrase file
+          run: grep -c -E '^\s*(ssl_certificate_key\s+/home/learner/lab/exam-chain/shop\.key|ssl_password_file\s+/etc/nginx/shop\.pass);' /etc/nginx/conf.d/shop.conf
+          expect: "2"
+        - name: Only root reads the passphrase file
+          run: stat -c '%a %U' /etc/nginx/shop.pass 2>&1
+          expect: "600 root"
+      solution: |
+        sudo cp /home/learner/lab/exam-chain/passphrase.txt /etc/nginx/shop.pass
+        sudo chmod 600 /etc/nginx/shop.pass
+        cat ~/lab/exam-chain/shop.crt ~/lab/exam-chain/int.crt > ~/lab/exam-chain/shop.chain.crt
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        server {
+            listen 443 ssl;
+            server_name shop.example.test;
+            ssl_certificate     /home/learner/lab/exam-chain/shop.chain.crt;
+            ssl_certificate_key /home/learner/lab/exam-chain/shop.key;
+            ssl_password_file   /etc/nginx/shop.pass;
+            default_type text/plain;
+            return 200 "shop\n";
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-policy
+      title: A strict policy on its own port
+      goal: |
+        The certificate `/home/learner/lab/certs/api.example.test.crt` (and its `.key`) is ready. Write `/etc/nginx/conf.d/api-policy.conf` with a server for `api.example.test` on port 8096 with TLS that answers `api policy`, speaks TLS 1.3 only, offers only the X25519MLKEM768 and X25519 groups, in that order, and keeps sessions for 4 hours in a cache shared by all workers. Reload.
+      hints:
+        - "`ssl_protocols TLSv1.3;` and `ssl_ecdh_curve X25519MLKEM768:X25519;`"
+        - "`ssl_session_cache shared:NAME:SIZE;` and `ssl_session_timeout 4h;`"
+      setup: |
+        nlab cert api.example.test > /dev/null
+      checks:
+        - name: The server answers on 8096
+          run: curl -sS -m 10 https://api.example.test:8096/ 2>&1
+          expect: "api policy"
+          within: 30
+        - name: TLS 1.2 is refused
+          run: timeout 10 openssl s_client -connect api.example.test:8096 -tls1_2 < /dev/null 2>&1 | grep -o -m 1 'alert protocol version'
+          expect: "alert protocol version"
+        - name: A default client gets X25519MLKEM768
+          run: timeout 10 openssl s_client -connect api.example.test:8096 < /dev/null 2>/dev/null | grep -o -i -m 1 'x25519mlkem768' | tr 'A-Z' 'a-z'
+          expect: "x25519mlkem768"
+        - name: A client with only P-256 is refused
+          run: timeout 10 openssl s_client -connect api.example.test:8096 -groups prime256v1 < /dev/null 2>&1 | grep -o -m 1 'alert handshake failure'
+          expect: "alert handshake failure"
+        - name: A ticket announces four hours
+          run: |
+            d=$(mktemp -d); printf 'GET / HTTP/1.1\r\nHost: api.example.test\r\nConnection: close\r\n\r\n' | timeout 10 openssl s_client -connect api.example.test:8096 -sess_out $d/s.pem -ign_eof -quiet > /dev/null 2>&1; openssl sess_id -in $d/s.pem -noout -text 2>/dev/null | grep -o 'lifetime hint: [0-9]*'; rm -rf $d
+          expect: "lifetime hint: 14400"
+        - name: The cache is shared
+          run: grep -c -E '^\s*ssl_session_cache\s+shared:' /etc/nginx/conf.d/api-policy.conf
+          expect: "1"
+      solution: |
+        sudo tee /etc/nginx/conf.d/api-policy.conf > /dev/null <<'EOF'
+        server {
+            listen 8096 ssl;
+            server_name api.example.test;
+            ssl_certificate     /home/learner/lab/certs/api.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/api.example.test.key;
+            ssl_protocols TLSv1.3;
+            ssl_ecdh_curve X25519MLKEM768:X25519;
+            ssl_session_cache shared:API:10m;
+            ssl_session_timeout 4h;
+            default_type text/plain;
+            return 200 "api policy\n";
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-reject
+      title: Refuse the names nobody serves
+      goal: |
+        The certificate `/home/learner/lab/certs/www.example.test.crt` (and its `.key`) is ready. Write `/etc/nginx/conf.d/www-reject.conf` with a server for `www.example.test` on port 443 with TLS that answers `www`, and a default server for port 443 that refuses TLS handshakes for any other name, or none, without a certificate of its own, and answers 421 to requests whose `Host` no server has. Reload.
+      hints:
+        - "`listen 443 ssl default_server;` with `ssl_reject_handshake on;` and `return 421;`"
+      setup: |
+        nlab cert www.example.test > /dev/null
+      checks:
+        - name: www answers
+          run: curl -sS -m 10 https://www.example.test/ 2>&1
+          expect: "www"
+          within: 30
+        - name: A handshake without SNI is refused
+          run: timeout 10 openssl s_client -connect 127.0.0.1:443 < /dev/null 2>&1 | grep -o -m 1 'unrecognized name'
+          expect: "unrecognized name"
+        - name: A handshake for an unknown name is refused
+          run: timeout 10 openssl s_client -connect 127.0.0.1:443 -servername other.test < /dev/null 2>&1 | grep -o -m 1 'unrecognized name'
+          expect: "unrecognized name"
+        - name: An unknown Host on www's connection gets 421
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code}\n' -H 'Host: other.test' https://www.example.test/ 2>&1
+          expect: "421"
+      solution: |
+        sudo tee /etc/nginx/conf.d/www-reject.conf > /dev/null <<'EOF'
+        server {
+            listen 443 ssl default_server;
+            ssl_reject_handshake on;
+            return 421;
+        }
+
+        server {
+            listen 443 ssl;
+            server_name www.example.test;
+            ssl_certificate     /home/learner/lab/certs/www.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/www.example.test.key;
+            default_type text/plain;
+            return 200 "www\n";
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
