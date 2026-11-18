@@ -155,7 +155,7 @@ The **output mode** says what each batch writes:
 
 ## The Kafka sink: at-least-once
 
-The integration guide is plain about it: "Take note that Apache Kafka only supports at least once write semantics. Consequently, when writing—either Streaming Queries or Batch Queries—to Kafka, some records may be duplicated" ([Kafka integration](https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html)). The page does not mention transactions or `isolation.level` at all. A batch that is rerun after a crash writes its records again.
+The integration guide is plain about it: "Take note that Apache Kafka only supports at least once write semantics. Consequently, when writing (either Streaming Queries or Batch Queries) to Kafka, some records may be duplicated" ([Kafka integration](https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html)). The page does not mention transactions or `isolation.level` at all. A batch that is rerun after a crash writes its records again.
 
 Kafka itself has had transactions since 0.11 (Flink's sink uses them); the "only" describes what Spark's sink does with Kafka. The ways around it:
 
