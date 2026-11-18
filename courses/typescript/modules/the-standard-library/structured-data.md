@@ -1,7 +1,7 @@
 ---
 id: structured-data
 title: Structured data
-summary: "The spread operator and `Object.assign` copy an object one level deep. The top-level keys are new, but any nested object is still *shared* with the original, which is a classic source of spooky action-at-a-distance bugs. `structuredClone` is the built-in that copies all the way down, and TypeScript keeps the type through the copy. The second half of this lesson meets the binary side of the standard library: typed arrays like `Uint8Array` for fixed, single-type numeric data, and `ArrayBuffer` with `DataView` for reading and writing raw bytes, the types you will see the moment you touch files, networks, or binary formats."
+summary: "The spread operator and `Object.assign` copy an object one level deep. The top-level keys are new, but any nested object is still shared with the original, so a change made through the copy shows up in the original. `structuredClone` is the built-in that copies all the way down, and TypeScript keeps the type through the copy. The second half of this lesson covers the binary side of the standard library. Typed arrays such as `Uint8Array` hold fixed-length numeric data of one type, and `ArrayBuffer` with `DataView` reads and writes raw bytes. You will meet these types as soon as you work with files, networks or binary formats."
 minutes: 25
 objectives:
   - "See how a shallow copy shares nested objects, and the bug that causes"
@@ -18,16 +18,16 @@ resources:
   - title: "MDN: ArrayBuffer"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer
     kind: docs
-    note: "The raw byte buffer that every typed array and DataView reads through. The reference for the binary half of this lesson."
+    note: "The raw byte buffer that every typed array and DataView reads through. It is the reference for the binary half of this lesson."
   - title: "MDN: Uint8Array"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Uint8Array
     kind: reference
-    note: "The most common typed array (one byte per element, values 0–255) with the clamping behavior this lesson demonstrates."
+    note: "The most common typed array, with one byte per element and values from 0 to 255. Its page covers the wrapping this lesson demonstrates."
 ---
 
-## The shallow-copy trap
+## A shallow copy shares nested objects
 
-Spread (`{ ...obj }`) and `Object.assign` make a *shallow* copy: they create a new top-level object, but each value is copied by reference. For a nested object, that means the copy and the original point at the *same* inner object. Change one and you change both:
+Spread (`{ ...obj }`) and `Object.assign` make a *shallow* copy. They create a new top-level object and copy each property's value into it as it is. When that value is an object, what gets copied is a reference to it, so the copy and the original point at the same inner object. Change it through one and the other sees the change:
 
 ```console runnable
 $ mkdir -p ~/lab/the-standard-library/structured
@@ -45,9 +45,9 @@ $ node shallow.ts
 99
 ```
 
-You changed `shallow.nested.count`, and `original.nested.count` became `99` too, because `shallow.nested` and `original.nested` are the *same object*. The spread copied the top level (`label`, `nested`) but `nested` itself is still shared. This is one of the most common bugs in stateful code: you "copy" some state, mutate the copy, and silently corrupt the original. A shallow copy is fine when there is nothing nested, and a landmine when there is.
+You changed `shallow.nested.count`, and `original.nested.count` became `99` too, because `shallow.nested` and `original.nested` are the same object. The spread copied the top-level keys (`label`, `nested`), but the object under `nested` is still shared. This is a common bug in code that holds state. You copy some state, change the copy and corrupt the original without any error. A shallow copy is safe when nothing is nested. When something is, a change to the copy can reach the original.
 
-## structuredClone: a true deep copy
+## structuredClone makes a deep copy
 
 `structuredClone` copies all the way down, so the clone shares nothing with the original. The same mutation now leaves the original alone:
 
@@ -65,7 +65,7 @@ $ node deep.ts
 99
 ```
 
-`original.nested.count` stayed `1`; only `deep.nested.count` became `99`. The two objects are fully independent. And TypeScript carries the type through the clone. `structuredClone(x)` has the same type as `x`:
+`original.nested.count` stayed `1`, and only `deep.nested.count` became `99`. The two objects are independent. TypeScript also carries the type through the clone, so `structuredClone(x)` has the same type as `x`:
 
 ```console runnable
 $ cat > clonetype.ts <<'EOF'
@@ -86,23 +86,23 @@ declare const copy: {
 };
 ```
 
-`copy` has exactly the type of `source`. You get a deep copy and keep full type information, with no cast.
+`copy` has the same type as `source`. You get a deep copy and keep the type, with no cast.
 
 ```quiz
 id: sd-shallow
 question: "After `const b = { ...a }` where `a = { inner: { n: 1 } }`, you set `b.inner.n = 2`. What is `a.inner.n`?"
 options:
-  - text: "`2`: spread is a shallow copy, so `a.inner` and `b.inner` are the same object"
+  - text: "`2`, because spread makes a shallow copy, so `a.inner` and `b.inner` are the same object"
     correct: true
-  - "`1`: spread copies everything deeply"
-  - "`undefined`: `b.inner` is a fresh empty object"
-  - "A compile error"
-explain: "Spread copies only the top level. The value of `inner` is copied by reference, so `a.inner` and `b.inner` point at the same nested object. Mutating through one is visible through the other. Use `structuredClone` for an independent deep copy."
+  - "`1`, because spread copies every level"
+  - "`undefined`, because `b.inner` starts as a new empty object"
+  - "A compile error, because `b` is a `const`"
+explain: "Spread copies only the top level. The value of `inner` is a reference, so `a.inner` and `b.inner` point at the same nested object, and a change made through one is visible through the other. `const` stops you reassigning `b`, not changing what is inside it. Use `structuredClone` for an independent deep copy."
 ```
 
 ## What structuredClone can and cannot copy
 
-`structuredClone` understands far more than plain objects: it correctly deep-copies arrays, `Map`, `Set`, `Date`, typed arrays, and more, keeping each as its real type. But it works by the *structured clone algorithm*, which cannot copy a function or anything holding one. It throws a `DataCloneError`:
+`structuredClone` handles far more than plain objects. It deep-copies arrays, `Map`, `Set`, `Date`, typed arrays and more, keeping each as its real type. It works by the *structured clone algorithm*, which cannot copy a function or an object that holds one, and throws a `DataCloneError` instead:
 
 ```console runnable
 $ cat > limits.ts <<'EOF'
@@ -124,13 +124,14 @@ $ node limits.ts
 1
 2
 2026-01-15T09:30:00.000Z
+DataCloneError
 ```
 
-The cloned `Map` is independent (adding `"b"` to the copy left the original at size `1`) and the cloned `Date` is a real `Date`, so `toISOString()` works on it. But `structuredClone({ run: () => 1 })` threw: the output stops after the ISO string, because the `catch` printed nothing to the first three lines and the error's name is `DataCloneError` (it prints on the next run). So `structuredClone` is the right deep-copy for *data* (JSON-like values plus the built-in collections and dates) and the wrong tool for anything carrying behavior.
+The cloned `Map` is independent, because adding `"b"` to the copy left the original at size `1`. The cloned `Date` is a real `Date`, so `toISOString()` works on it. `structuredClone({ run: () => 1 })` threw, and the `catch` printed the error's name, `DataCloneError`. So `structuredClone` is the right deep copy for data, meaning JSON-like values plus the built-in collections and dates. It is the wrong tool for anything that carries behavior.
 
-## Typed arrays: fixed, single-type numbers
+## Typed arrays hold numbers of one type
 
-A normal array can hold anything and grow freely. A **typed array** is the opposite: a fixed-length block of one numeric type, for compact binary data. `Uint8Array` holds unsigned 8-bit integers (bytes, `0` to `255`) and a value out of range wraps to fit:
+A normal array can hold anything and grow freely. A *typed array* is the opposite, a fixed-length block of one numeric type, used for compact binary data. `Uint8Array` holds unsigned 8-bit integers, which are bytes from `0` to `255`, and a value out of range wraps to fit:
 
 ```console runnable
 $ cat > bytes.ts <<'EOF'
@@ -148,11 +149,11 @@ $ node bytes.ts
 255 0 1
 ```
 
-`bytes` indexes like a normal array, but it can only hold bytes. Watch the second one: `256` wrapped to `0` and `257` to `1`, because each slot is 8 bits and the values overflow. A `Uint8Array` quietly takes the value modulo 256. The family includes `Int32Array`, `Float64Array`, and others for different sizes and signedness; you reach for them when a format demands exact byte layouts.
+`bytes` indexes like a normal array, but it can only hold bytes. In the second array, `256` wrapped to `0` and `257` to `1`, because each slot is 8 bits wide and the values overflow. A `Uint8Array` takes the value modulo 256 without any warning. The family includes `Int32Array`, `Float64Array` and others for different sizes and signedness. You use them when a format fixes the exact byte layout.
 
-## ArrayBuffer and DataView: raw bytes
+## ArrayBuffer and DataView hold raw bytes
 
-Under every typed array is an `ArrayBuffer`, a fixed block of raw memory with no type of its own. To read and write mixed types at chosen offsets, wrap the buffer in a `DataView`, which has typed `get`/`set` methods:
+Under every typed array is an `ArrayBuffer`, a fixed block of raw memory with no type of its own. To read and write values of different types at chosen offsets, wrap the buffer in a `DataView`, which has a `get` and a `set` method for each numeric type, such as `getInt32` and `setInt32`:
 
 ```console runnable
 $ cat > buffer.ts <<'EOF'
@@ -168,25 +169,25 @@ $ node buffer.ts
 1000
 ```
 
-The `ArrayBuffer(8)` is eight raw bytes (`byteLength` is `8`). The `DataView` wrote a 32-bit integer `1000` at byte offset `0` with `setInt32`, and read it back with `getInt32`. This is the low level you drop to for binary protocols and file formats: parsing a PNG header, reading a network frame. Most days you will not need it, but when you meet an `ArrayBuffer` coming back from a file or a socket, this is how you read it.
+`new ArrayBuffer(8)` is eight raw bytes, so `byteLength` is `8`. The `DataView` wrote the 32-bit integer `1000` at byte offset `0` with `setInt32` and read it back with `getInt32`. A `DataView` is big-endian by default, so it writes the most significant byte first, the order network protocols use. Pass `true` as a last argument, as in `view.setInt32(0, 1000, true)`, for little-endian. This is the low level you drop to for binary protocols and file formats, such as parsing a PNG header or reading a network frame. Most days you will not need it, but when an `ArrayBuffer` comes back from a file or a socket, this is how you read it.
 
 ```quiz
 id: sd-uint8-wrap
 question: "What is `new Uint8Array([257])[0]`?"
 options:
-  - text: "`1`: each element is one byte (0–255), so values are taken modulo 256; 257 wraps to 1"
+  - text: "`1`, because each element is one byte, so values are taken modulo 256 and 257 wraps to 1"
     correct: true
-  - "`257`: typed arrays store any integer"
-  - "`255`: values are clamped to the maximum"
-  - "`NaN`: 257 is out of range"
-explain: "A `Uint8Array` element holds 8 bits, values 0–255. An out-of-range value wraps modulo 256, so 256 becomes 0 and 257 becomes 1. (The separate `Uint8ClampedArray` clamps to 255 instead of wrapping.)"
+  - "`257`, because a typed array stores any integer"
+  - "`255`, because values are clamped to the maximum"
+  - "`NaN`, because 257 is out of range"
+explain: "A `Uint8Array` element holds 8 bits, so its values run from 0 to 255. An out-of-range value wraps modulo 256, so 256 becomes 0 and 257 becomes 1. The separate `Uint8ClampedArray` clamps to 255 instead of wrapping."
 ```
 
 ```mistakes
 - **Treating a spread as a deep copy.** `{ ...obj }` shares every nested object. Mutating `copy.a.b` changes `original.a.b`. Use `structuredClone` when you need independence below the top level.
-- **Cloning something with a function.** `structuredClone` throws `DataCloneError` on functions, class instances with methods, and the like. It copies data, not behavior.
-- **Expecting a class instance to survive `structuredClone`.** The data is copied but the prototype is not. You get a plain object, not an instance of your class. Rebuild the instance if you need its methods.
-- **Reaching for `ArrayBuffer`/`DataView` for ordinary data.** They are for raw bytes and binary formats. For normal values, a plain object or array is simpler and clearer.
+- **Cloning something that holds a function.** `structuredClone` throws `DataCloneError` on a function, or on any object that has a function as one of its own properties. It copies data only.
+- **Expecting a class instance to survive `structuredClone`.** It copies the instance's own data into a plain object and drops the class. The type still says it is your class, so a call such as `copy.save()` compiles and then throws `TypeError: copy.save is not a function`. Rebuild the instance if you need its methods.
+- **Using `ArrayBuffer` and `DataView` for ordinary data.** They are for raw bytes and binary formats. For normal values, a plain object or array is simpler.
 ```
 
 ## Practice
@@ -195,7 +196,7 @@ explain: "A `Uint8Array` element holds 8 bits, values 0–255. An out-of-range v
 id: sd-deep-copy
 title: Clone state without corrupting it
 goal: |
-  Work in `~/lab/the-standard-library/structured`. Write `state.ts` that starts from `const base = { user: { name: "Ada", visits: 1 } }`, makes a deep copy with `structuredClone`, increments the copy's `user.visits` to `2`, and prints the base's visits then the copy's visits, proving the base is untouched.
+  Work in `~/lab/the-standard-library/structured`. Write `state.ts` that starts from `const base = { user: { name: "Ada", visits: 1 } }`, makes a deep copy with `structuredClone`, sets the copy's `user.visits` to `2` and prints the visits of the base and then of the copy, which shows the base is untouched.
 
   The output must be exactly:
 
@@ -208,7 +209,7 @@ setup: |
 hints:
   - 'Copy with `const next = structuredClone(base)`.'
   - 'Set `next.user.visits = 2`.'
-  - 'A shallow `{ ...base }` would fail this: the nested `user` would be shared.'
+  - 'A shallow `{ ...base }` would fail this, because the nested `user` would be shared.'
 checks:
   - name: The base is untouched after mutating the clone
     run: cd /home/learner/lab/the-standard-library/structured && node state.ts
@@ -234,7 +235,7 @@ solution: |
 id: sd-typed-array
 title: Pack bytes into a Uint8Array
 goal: |
-  Still in `~/lab/the-standard-library/structured`, write `pack.ts` that builds a `Uint8Array` from `[10, 20, 300]`, and prints its length and its three elements (remembering that `300` wraps into a byte).
+  Still in `~/lab/the-standard-library/structured`, write `pack.ts` that builds a `Uint8Array` from `[10, 20, 300]` and prints its length, then its three elements on one line. Remember that `300` wraps to fit in a byte.
 
   Since `300` modulo 256 is `44`, the output must be exactly:
 

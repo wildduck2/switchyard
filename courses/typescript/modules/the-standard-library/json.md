@@ -1,7 +1,7 @@
 ---
 id: json
 title: JSON
-summary: "`JSON.stringify` turns a value into a JSON string and `JSON.parse` turns a JSON string back into a value, the pair behind every config file, cache entry and network message. The stringify side is well-typed and has a few surprises worth knowing: `undefined` and functions are dropped, and a `bigint` throws. The parse side has one giant hole: `JSON.parse` returns `any`, so the compiler stops checking the moment data enters your program. This lesson shows both sides honestly, and why the result of a parse is a value you must *check*, not trust."
+summary: "`JSON.stringify` turns a value into a JSON string, and `JSON.parse` turns a JSON string back into a value. Config files, cache entries and network messages all go through this pair. The stringify side is well typed but has a few surprises. `undefined` and functions are dropped, and a `bigint` throws. The parse side has a large hole, because `JSON.parse` returns `any`, so the compiler stops checking the moment data enters your program. This lesson covers both sides, and why you must check the result of a parse before you trust it."
 minutes: 25
 objectives:
   - "Serialize a value with `JSON.stringify`, including pretty-printing with an indent"
@@ -18,16 +18,16 @@ resources:
   - title: "MDN: JSON"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON
     kind: docs
-    note: "The whole JSON object and the data format it works with. Background for both halves of this lesson."
+    note: "The whole JSON object and the data format it works with, as background for both halves of this lesson."
   - title: "TypeScript Handbook: The any type"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#any
     kind: reference
-    note: "What `any` means and why it switches off checking, exactly what `JSON.parse` hands you, and the reason you must narrow the result."
+    note: "What `any` means and why it switches off checking. It is the type `JSON.parse` hands you, and the reason you must narrow the result."
 ---
 
 ## Stringify: a value to text
 
-`JSON.stringify` serializes a value into a JSON string. Pass an object and get back a compact string; pass a third argument (a number of spaces) and get a pretty-printed one:
+`JSON.stringify` serializes a value into a JSON string. Pass an object and you get back a compact string. Pass a third argument, a number of spaces, and you get an indented one:
 
 ```console runnable
 $ mkdir -p ~/lab/the-standard-library/json
@@ -52,11 +52,11 @@ $ node write.ts
 }
 ```
 
-The first call gives the compact form you send over a network. The second (`JSON.stringify(user, null, 2)`) indents with two spaces per level for a human to read; the `null` in the middle is the "replacer" slot, which you almost always leave as `null`. `stringify` always returns a `string`, so this side is well-typed.
+The first call gives the compact form you send over a network. The second, `JSON.stringify(user, null, 2)`, indents with two spaces per level for a person to read. The `null` in the middle fills the replacer slot, which you can usually leave as `null`. `stringify` is typed to return a `string`, so this side is well typed. One gap remains: `JSON.stringify(undefined)` returns `undefined` at runtime, which the type does not admit.
 
-## What stringify silently changes
+## What stringify drops or changes
 
-JSON is a smaller world than JavaScript, and `stringify` quietly drops anything that does not fit. Values that are `undefined` or functions disappear from an object, and become `null` in an array to hold the position. A `Date` serializes to its ISO string, because `Date` defines a `toJSON` method. And a `bigint` has no JSON form at all, so it throws:
+JSON has fewer types than JavaScript, and `stringify` drops anything that does not fit without telling you. Properties whose value is `undefined` or a function disappear from an object, and the same values become `null` in an array to keep the positions. A `Date` serializes to its ISO string, because `Date` defines a `toJSON` method:
 
 ```console runnable
 $ cat > quirks.ts <<'EOF'
@@ -71,7 +71,7 @@ $ node quirks.ts
 {"when":"2026-01-15T09:30:00.000Z"}
 ```
 
-The `a` and `b` keys are gone; only `c` survives. In the array, the `undefined` became `null`. The `Date` turned into a string, and note it is now *just* a string, so after a round-trip through `parse` you get the text back, not a `Date`. Try to stringify a `bigint` and you get an error instead of a silent drop:
+The `a` and `b` keys are gone, and only `c` survives. In the array, the `undefined` became `null`. The `Date` turned into a plain string, so after a round trip through `parse` you get the text back, not a `Date`. A `bigint` has no JSON form at all, so instead of dropping it, `stringify` throws:
 
 ```console runnable
 $ cat > bigfail.ts <<'EOF'
@@ -84,23 +84,23 @@ $ node bigfail.ts
 TypeError: Do not know how to serialize a BigInt
 ```
 
-So `JSON.stringify` is safe for plain data (strings, numbers, booleans, null, arrays, and plain objects) and lossy or throwing for everything else. Keep what you serialize to plain data and there are no surprises.
+An object that refers to itself throws as well, with `TypeError: Converting circular structure to JSON`. Numbers can change too, because `NaN` and `Infinity` have no JSON form and become `null`. So `JSON.stringify` is safe for plain data: strings, finite numbers, booleans, null, arrays and plain objects, with no cycles. Everything else is dropped, changed or throws.
 
 ```quiz
 id: json-stringify-drops
 question: "What does `JSON.stringify({ a: undefined, c: 1 })` produce?"
 options:
-  - text: "`'{\"c\":1}'`: a property whose value is `undefined` is dropped entirely"
+  - text: "`'{\"c\":1}'`, because a property whose value is `undefined` is dropped"
     correct: true
-  - "`'{\"a\":undefined,\"c\":1}'`"
-  - "`'{\"a\":null,\"c\":1}'`"
+  - "`'{\"a\":undefined,\"c\":1}'`, because `stringify` writes every property it is given"
+  - "`'{\"a\":null,\"c\":1}'`, because `undefined` becomes `null`"
   - "It throws, because `undefined` is not valid JSON"
-explain: "In an object, a property set to `undefined` (or a function) is omitted from the output. In an *array*, the same values become `null` to preserve index positions. Only a `bigint` throws."
+explain: "In an object, a property set to `undefined` or to a function is left out of the output. In an array, the same values become `null` to keep the index positions. A `bigint` throws, and so does an object that refers to itself."
 ```
 
 ## Parse: text to a value, and the `any` hole
 
-`JSON.parse` does the reverse: it reads a JSON string and builds the value. It runs fine. The problem is its *type*. The compiler cannot know what shape a string will parse into, so `JSON.parse` is typed to return `any`, the one type that switches off all checking:
+`JSON.parse` does the reverse. It reads a JSON string and builds the value, and at runtime it works well. The problem is its type. The compiler cannot know what shape a string will parse into, so `JSON.parse` is typed to return `any`, the type that switches off checking:
 
 ```console runnable
 $ cat > shape.ts <<'EOF'
@@ -113,7 +113,7 @@ $ cat shape.d.ts
 declare const parsed: any;
 ```
 
-`any`. And `any` is contagious: every property you read off it is `any` too, so the compiler waves through anything you write, however wrong:
+The type is `any`, and `any` spreads. Every property you read off it is `any` too, so the compiler accepts anything you write, however wrong:
 
 ```console runnable
 $ cat > trust.ts <<'EOF'
@@ -127,7 +127,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-This compiles cleanly and would crash at runtime with "Cannot read properties of undefined." The compiler offered no help, because `data` is `any`. It reaches four levels deep into an empty object and the type system shrugs. This is the single most common way untyped data sneaks into a "typed" program: it comes in through `JSON.parse` as `any` and spreads. Every network response, every config file, every message read from disk arrives this way.
+This compiles cleanly, but at runtime it throws `TypeError: Cannot read properties of undefined (reading 'b')`. The compiler gave no warning, because `data` is `any`. The code reads four levels deep into an empty object and nothing checks it. This is a common way for untyped data to get into a typed program. It comes in through `JSON.parse` as `any` and spreads from there. Network responses, config files and messages read from disk all arrive this way.
 
 ## Treat parsed data as `unknown`
 
@@ -143,27 +143,27 @@ $ tsc --noEmit safe.ts
 safe.ts(2,13): error TS18046: 'data' is of type 'unknown'.
 ```
 
-Now the compiler stops you. `TS18046`: you declared `data` as `unknown`, so you cannot read `.id` off it until you have proved it is an object with an `id`. That proof is a runtime check. The difference between `any` and `unknown` is the difference between the compiler assuming you are right and the compiler making you show your work. `unknown` is covered fully in [[the-top-and-bottom]].
+Now the compiler stops you with `TS18046`. You declared `data` as `unknown`, so you cannot read `.id` from it until you have shown that it is an object with an `id`, and that takes a runtime check. With `any` the compiler assumes you are right. With `unknown` it makes you prove it. [[the-top-and-bottom]] covers `unknown` in full.
 
-What does the check look like? At its simplest, `typeof` and property tests (the subject of [[narrowing]]) and for anything non-trivial, a schema validator that parses the `unknown` into a typed value and throws on bad data, which is [[runtime-validation]]. The rule to carry out of here: **data from `JSON.parse` is `unknown` until you check it.** Never let it in as `any`.
+What does the check look like? For a small shape, `typeof` and property tests do it, and [[narrowing]] covers them. For anything larger, a schema validator parses the `unknown` into a typed value and throws on bad data, which [[runtime-validation]] covers. Either way, treat data from `JSON.parse` as `unknown` until you have checked it, and never let it in as `any`.
 
 ```quiz
 id: json-parse-any
 question: "What type does `JSON.parse(text)` return, and why is that a problem?"
 options:
-  - text: "`any`: it disables checking, so bad property accesses on the result compile and crash at runtime"
+  - text: "`any`, which disables checking, so a bad property access on the result compiles and crashes at runtime"
     correct: true
-  - "`object`: safe, because all JSON is objects"
-  - "`unknown`: the compiler forces you to check it"
-  - "The exact type of whatever the string contains"
-explain: "`JSON.parse` returns `any` because its result shape is unknowable at compile time. `any` spreads through every access and silences the compiler, so untyped data slips into a typed program. Annotate the result as `unknown` and check it before use."
+  - "`object`, which is safe because all JSON is objects"
+  - "`unknown`, so the compiler forces you to check it"
+  - "The exact type of whatever the string contains, because the compiler reads the string"
+explain: "`JSON.parse` returns `any` because the shape of its result cannot be known at compile time. `any` spreads through every access and silences the compiler, so untyped data slips into a typed program. Annotate the result as `unknown` and check it before use."
 ```
 
 ```mistakes
-- **Trusting `JSON.parse` output as a known shape.** It is `any`. Reading `.user.name` off it compiles even when the data is a number. Annotate as `unknown` and check, or validate with a schema.
-- **Asserting instead of checking.** `JSON.parse(s) as User` replaces one lie with another. It tells the compiler a shape you never verified. A wrong assertion is a runtime crash; validate the data instead.
-- **Expecting a `Date` to survive a round-trip.** `stringify` turns a `Date` into a string; `parse` gives you the string back, not a `Date`. Rebuild it with `new Date(str)` if you need the object.
-- **Stringifying a `bigint`.** It throws "Do not know how to serialize a BigInt." Convert it to a string or a number first if it must be serialized.
+- **Trusting `JSON.parse` output as a known shape.** It is `any`. Reading `.user.name` off it compiles even when the data is a number. Annotate it as `unknown` and check it, or validate it with a schema.
+- **Asserting instead of checking.** `JSON.parse(s) as User` tells the compiler a shape you never verified, which is no better than `any`. If the data is wrong, the program fails later, far from the parse. Validate the data instead.
+- **Expecting a `Date` to survive a round trip.** `stringify` turns a `Date` into a string, and `parse` gives you the string back, not a `Date`. Rebuild it with `new Date(str)` if you need the object.
+- **Stringifying a `bigint`.** It throws `TypeError: Do not know how to serialize a BigInt`. Convert it to a string first, or to a number if it fits in one safely.
 ```
 
 ## Practice
@@ -213,7 +213,7 @@ title: Parse into unknown and check
 goal: |
   Still in `~/lab/the-standard-library/json`, write `check.ts` that parses `'{"port":8080}'` into a value annotated `unknown`, then checks at runtime that it is an object with a numeric `port` before printing `port is 8080`. If the check fails, print `invalid`.
 
-  Make it type-check cleanly under strict, which it will not do if you read `.port` off the `unknown` without checking first. The output must be exactly:
+  It must type-check under strict mode, which it will not do if you read `.port` from the `unknown` before checking. The output must be exactly:
 
   ```
   port is 8080
@@ -223,7 +223,7 @@ setup: |
 hints:
   - 'Annotate the parse result: `const data: unknown = JSON.parse(...)`.'
   - 'Guard with `typeof data === "object" && data !== null && "port" in data`.'
-  - 'Inside the guard, read the value; a further `typeof` check on the port keeps it typed.'
+  - 'Add `typeof data.port === "number"` to the guard. Inside it, `data.port` is a `number`.'
 checks:
   - name: It type-checks cleanly under strict
     run: cd /home/learner/lab/the-standard-library/json && tsc --noEmit --strict check.ts && echo clean
@@ -242,9 +242,9 @@ solution: |
     typeof data === "object" &&
     data !== null &&
     "port" in data &&
-    typeof (data as { port: unknown }).port === "number"
+    typeof data.port === "number"
   ) {
-    console.log(`port is ${(data as { port: number }).port}`)
+    console.log(`port is ${data.port}`)
   } else {
     console.log("invalid")
   }

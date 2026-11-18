@@ -1,24 +1,24 @@
 id: the-standard-library-exam
 title: "Exam: [[the-standard-library]]"
 intro: |
-  Seven lessons about the built-in objects you reach for every day, and the
-  TypeScript types that come with them. The two real collections (`Map`,
-  keyed by any value, and `Set`, which drops duplicates) and the honest
+  Seven lessons on the built-in objects you use every day and the
+  TypeScript types that come with them. The two real collections, `Map`,
+  keyed by any value, and `Set`, which drops duplicates, and the
   `value | undefined` that `get` returns. The weak collections that let a key
   be garbage-collected, why their keys must be objects, and the `WeakRef` and
-  `FinalizationRegistry` you almost never need. The two sides of `JSON`: a
-  well-typed `stringify` that quietly drops `undefined` and throws on a
-  `bigint`, and a `parse` that returns `any` and lets untyped data loose in a
-  typed program. The `Date` that is really a millisecond count, its
-  zero-based months, and the `Intl` formatters for numbers, dates and lists.
-  The `Number` helpers (`isNaN`, `isInteger`, `toFixed` and its string
-  result) and the `Math` functions. The string methods that return new
-  strings, and the `RegExp` match that is `RegExpMatchArray | null`. And the
-  deep copy, `structuredClone`, that a spread cannot give you.
+  `FinalizationRegistry` you will rarely need. The two sides of `JSON`: a
+  well-typed `stringify` that drops `undefined` without a word and throws on
+  a `bigint`, and a `parse` that returns `any` and so lets unchecked data
+  into a typed program. The `Date` that is a millisecond count underneath,
+  its zero-based months, and the `Intl` formatters for numbers, dates and
+  lists. The `Number` helpers (`isNaN`, `isInteger`, `toFixed` and its
+  string result) and the `Math` functions. The string methods that return
+  new strings, and the `RegExp` match typed `RegExpMatchArray | null`. And
+  the deep copy, `structuredClone`, that a spread cannot give you.
 
-  The questions check that you can predict a value, a type, or a program's
+  The questions check that you can predict a value, a type or a program's
   output before running it. The practical gives you a sandbox: parse a JSON
-  array, count its items into a `Map`, and report the most common one, all
+  array, count its items into a `Map` and report the most common one, all
   type-checking under strict.
 passPercent: 80
 minutes: 30
@@ -27,206 +27,206 @@ questions:
   - id: e-sl-map-get
     question: "For `const m = new Map<string, number>()`, what type does `m.get(k)` return?"
     options:
-      - text: "`number | undefined`: the key might be missing, so the compiler includes `undefined`"
+      - text: "`number | undefined`, because the key might be missing, so the compiler adds `undefined`"
         correct: true
-      - "`number`: it always returns the value type"
-      - "`number | null`"
-      - "It throws when the key is absent"
+      - "`number`, because it always returns the value type"
+      - "`number | null`, because a missing key gives `null`"
+      - "It throws when the key is absent, so there is no missing case to type"
     explain: "`Map.get` returns `V | undefined`, because the compiler cannot prove a key is present. A missing key gives `undefined` at runtime, and you must handle that before using the result."
   - id: e-sl-set-dedupe
     question: "What is the shortest way to remove duplicates from an array `arr`?"
     options:
-      - text: "`[...new Set(arr)]`"
+      - text: "`[...new Set(arr)]`, because a `Set` keeps one copy of each value"
         correct: true
-      - "`arr.unique()`"
-      - "`new Map(arr)`"
-      - "`arr.dedupe()`"
+      - "`arr.unique()`, because every array has a `unique` method"
+      - "`new Map(arr)`, because a `Map` drops repeated keys"
+      - "`arr.dedupe()`, because ES2023 added it to arrays"
     explain: "A `Set` keeps only unique values, and the spread turns it back into an array in insertion order. There is no built-in `unique` or `dedupe` method on arrays."
   - id: e-sl-size-property
     question: "How do you read how many entries a `Map` holds?"
     options:
-      - text: "`m.size`: a property, no parentheses"
+      - text: "`m.size`, because `size` is a property, read without parentheses"
         correct: true
-      - "`m.size()`"
-      - "`m.length`"
-      - "`m.count()`"
-    explain: "Both `Map` and `Set` expose `size` as a property. `length` is for arrays and strings; there is no `count` method."
+      - "`m.size()`, because `size` is a method"
+      - "`m.length`, because every collection has a `length`"
+      - "`m.count()`, because maps count their entries on request"
+    explain: "Both `Map` and `Set` expose `size` as a property. `length` is for arrays and strings, and there is no `count` method."
   - id: e-sl-map-infer
     question: "What type does the compiler infer for `new Map([[\"pen\", 2], [\"mug\", 9]])`?"
     options:
-      - text: "`Map<string, number>`: read from the key/value pairs you passed"
+      - text: "`Map<string, number>`, because the compiler reads the types from the pairs you passed"
         correct: true
-      - "`Map<any, any>`"
-      - "`Map<unknown, unknown>`"
-      - "`object`"
+      - "`Map<any, any>`, because a `Map` can hold any key and value"
+      - "`Map<unknown, unknown>`, because the compiler does not look inside the array"
+      - "`object`, because a `Map` is an object"
     explain: "When you pass initial pairs, the compiler reads the key and value types off them. Here `[string, number]` pairs give `Map<string, number>`. You only write the type parameters yourself for an empty map."
   - id: e-sl-weak-object-keys
     question: "Why must a `WeakMap`'s keys be objects?"
     options:
-      - text: "Only objects have an identity the garbage collector can track, which a weak reference needs"
+      - text: "Because only objects have an identity the garbage collector can track, and a weak reference needs one"
         correct: true
-      - "It is an arbitrary restriction with no reason"
-      - "Strings take too much memory to key on"
-      - "Numbers would clash with array indices"
-    explain: "A weak reference lets the collector reclaim a value once nothing else points to it, which requires a distinct identity in memory. Primitives are compared by value and have no such identity; passing a string key is a `TS2345` error."
+      - "Because the restriction is arbitrary and has no technical reason"
+      - "Because strings take too much memory to use as keys"
+      - "Because numbers would clash with array indices"
+    explain: "A weak reference lets the collector reclaim a value once nothing else points to it, which requires a distinct identity in memory. Primitives are compared by value and have no such identity, so passing a string key is a `TS2345` error. The one exception is a symbol made with `Symbol()`, which is unique and has been allowed as a key since ES2023."
   - id: e-sl-deref
     question: "What does `WeakRef.prototype.deref()` return?"
     options:
-      - text: "The referenced value, or `undefined` if it has been garbage-collected"
+      - text: "The referenced value, or `undefined` once it has been garbage-collected, so its type is `T | undefined`"
         correct: true
-      - "Always the value; holding a `WeakRef` keeps it alive"
-      - "A boolean for whether the value is still alive"
-      - "`null` once the value is gone"
-    explain: "`deref()` is typed `T | undefined`. It returns the object while alive and `undefined` after collection. You handle the missing case, typically with `?.`."
+      - "Always the value, because holding a `WeakRef` keeps it alive"
+      - "A boolean, because it only reports whether the value is still alive"
+      - "`null` once the value is gone, because the reference has been cleared"
+    explain: "`deref()` is typed `T | undefined`. It returns the object while it is alive and `undefined` after collection, so you handle the missing case, usually with `?.`."
   - id: e-sl-weak-not-iterable
     question: "Why can you not call `.size` or loop over a `WeakMap`?"
     options:
-      - text: "Its contents can be collected at any time, so the language offers no stable view of them"
+      - text: "Because its entries can be collected at any time, so there is no stable list to show"
         correct: true
-      - "`WeakMap` is slower when iterated"
-      - "You can, with the `--weak` compiler flag"
-      - "Its keys are private"
-    explain: "A weak collection's entries may vanish whenever a key is collected, so there is no stable list to enumerate or count. You can only ask about a key you already hold; `wm.size` is a `TS2339` error."
+      - "Because a `WeakMap` is too slow to iterate"
+      - "Because the `--weak` compiler flag is off by default"
+      - "Because its keys are private fields"
+    explain: "A weak collection's entries may vanish whenever a key is collected, so there is no stable list to enumerate or count. You can only ask about a key you already hold, and `wm.size` is a `TS2339` error."
   - id: e-sl-finreg
     question: "What guarantee does a `FinalizationRegistry` callback give?"
     options:
-      - text: "None: it may run late, or never; it is best-effort only"
+      - text: "None, because it may run late or never"
         correct: true
-      - "It runs immediately when the value is collected"
-      - "It runs exactly once, synchronously, at program exit"
-      - "It runs before the value is collected"
-    explain: "A finalization callback is not guaranteed to run at all, and never at a predictable time. Use it only as a backstop; for cleanup that must happen, release the resource explicitly."
+      - "It runs as soon as the value is collected, because the collector calls it directly"
+      - "It runs once at program exit, because cleanup happens on shutdown"
+      - "It runs before the value is collected, so the callback can still use the value"
+    explain: "A finalization callback is not guaranteed to run at all, and never runs at a predictable time. Use it only as a backstop. For cleanup that must happen, release the resource explicitly."
   - id: e-sl-parse-any
     question: "What type does `JSON.parse(text)` return, and why is that a risk?"
     options:
-      - text: "`any`: it switches off checking, so wrong accesses on the result compile and crash at runtime"
+      - text: "`any`, which switches off checking, so a wrong access on the result compiles and crashes at runtime"
         correct: true
-      - "`object`: safe, since all JSON is objects"
-      - "`unknown`: the compiler forces a check"
-      - "The exact shape of the parsed data"
-    explain: "`JSON.parse` returns `any` because its result shape is unknowable at compile time. `any` spreads through every access and silences the compiler. Annotate the result `unknown` and check it."
+      - "`object`, which is safe because all JSON is objects"
+      - "`unknown`, so the compiler forces a check"
+      - "The exact shape of the parsed data, because the compiler reads the string"
+    explain: "`JSON.parse` returns `any` because the shape of its result cannot be known at compile time. `any` spreads through every access and silences the compiler. Annotate the result as `unknown` and check it."
   - id: e-sl-stringify-undefined
     question: "What does `JSON.stringify({ a: undefined, c: 1 })` produce?"
     options:
-      - text: "`'{\"c\":1}'`: an `undefined` property is dropped"
+      - text: "`'{\"c\":1}'`, because a property whose value is `undefined` is dropped"
         correct: true
-      - "`'{\"a\":undefined,\"c\":1}'`"
-      - "`'{\"a\":null,\"c\":1}'`"
-      - "It throws"
-    explain: "In an object, a property whose value is `undefined` or a function is omitted. In an *array*, those values become `null` to hold their position. Only a `bigint` throws."
+      - "`'{\"a\":undefined,\"c\":1}'`, because `stringify` writes every property it is given"
+      - "`'{\"a\":null,\"c\":1}'`, because `undefined` becomes `null`"
+      - "It throws, because `undefined` is not valid JSON"
+    explain: "In an object, a property whose value is `undefined` or a function is left out. In an array, those values become `null` to keep their position. A `bigint` throws, and so does an object that refers to itself."
   - id: e-sl-stringify-bigint
     question: "What happens with `JSON.stringify({ n: 10n })`?"
     options:
-      - text: "It throws a `TypeError`: a `bigint` has no JSON form"
+      - text: "It throws a `TypeError`, because a `bigint` has no JSON form"
         correct: true
-      - "It produces `'{\"n\":10}'`"
-      - "It produces `'{\"n\":\"10n\"}'`"
-      - "It drops the key, giving `'{}'`"
-    explain: "`JSON.stringify` throws \"Do not know how to serialize a BigInt.\" Convert a bigint to a string or number before serializing."
+      - "It produces `'{\"n\":10}'`, because a `bigint` is converted to a number"
+      - "It produces `'{\"n\":\"10n\"}'`, because a `bigint` is written as its source text"
+      - "It drops the key, giving `'{}'`, as it does for `undefined`"
+    explain: "`JSON.stringify` throws `TypeError: Do not know how to serialize a BigInt`. Convert a `bigint` to a string, or to a number if it fits, before serializing."
   - id: e-sl-unknown
     question: "After `const data: unknown = JSON.parse(s)`, you write `data.id`. What happens?"
     options:
-      - text: "A compile error (`TS18046`): you must check `data`'s shape before reading from it"
+      - text: "A compile error, `TS18046`, because you must check the shape of `data` before reading from it"
         correct: true
-      - "It compiles; `unknown` behaves like `any`"
-      - "It compiles, and `data.id` is `unknown`"
-      - "A runtime error only"
-    explain: "`unknown` is the safe counterpart to `any`: you cannot read a property off it until you have narrowed it to a type that has that property. That is exactly the check `any` skips."
+      - "It compiles, because `unknown` behaves like `any`"
+      - "It compiles and gives `data.id` the type `unknown`, because reading from `unknown` stays `unknown`"
+      - "Only a runtime error, because the compiler does not check `unknown`"
+    explain: "`unknown` is the safe counterpart to `any`. You cannot read a property from it until you have narrowed it to a type that has that property, which is the check `any` skips."
   - id: e-sl-month-zero
     question: "For `new Date(\"2026-03-15T00:00:00Z\")`, what does `getUTCMonth()` return?"
     options:
-      - text: "`2`: months are zero-based, so March is 2"
+      - text: "`2`, because months are zero-based, so March is 2"
         correct: true
-      - "`3`: March is the third month"
-      - "`15`: it returns the day"
-      - "`\"March\"`"
+      - "`3`, because March is the third month"
+      - "`15`, because it returns the day of the month"
+      - "`\"March\"`, because it returns the month's name"
     explain: "`getMonth` and `getUTCMonth` number months from 0 (January) to 11 (December), so March is 2. The day from `getUTCDate` is one-based. Add one to a month before showing it."
   - id: e-sl-iso
     question: "Why is `date.toISOString()` the right value to store or log?"
     options:
-      - text: "It always renders in UTC, so it is the same on every machine"
+      - text: "Because it always renders in UTC, so it is the same on every machine"
         correct: true
-      - "It renders in the machine's local time zone"
-      - "It is shorter than the millisecond count"
-      - "It returns a `Date`, not a string"
+      - "Because it renders in the machine's local time zone, which readers expect"
+      - "Because it is shorter than the millisecond count"
+      - "Because it returns a `Date` rather than a string"
     explain: "`toISOString()` is UTC with a `Z` suffix, so it does not depend on where the code runs, unlike the local getters. It returns a string."
   - id: e-sl-intl-pattern
     question: "What is the shape of using an `Intl` formatter?"
     options:
-      - text: "Construct it once with a locale and options, then call `.format(value)`"
+      - text: "Construct it once with a locale and options, then call `.format(value)`, because the formatter holds the settings"
         correct: true
-      - "Call a static `Intl.format(value, locale)`"
-      - "Set a global locale, then call `value.toLocale()`"
-      - "Pass the value to the constructor and read `.text`"
-    explain: "Every `Intl` formatter (`NumberFormat`, `DateTimeFormat`, `ListFormat`, `RelativeTimeFormat`) is constructed with a locale and options, then called with `.format(...)`. Reusing one formatter is faster than rebuilding it."
+      - "Call a static `Intl.format(value, locale)`, because `Intl` is a namespace of functions"
+      - "Set a global locale, then call `value.toLocale()`, because formatting reads a global setting"
+      - "Pass the value to the constructor and read `.text`, because each formatter wraps one value"
+    explain: "Every `Intl` formatter (`NumberFormat`, `DateTimeFormat`, `ListFormat` and `RelativeTimeFormat`) is constructed with a locale and options, then called with `.format(...)`. Reusing one formatter is faster than building a new one each time."
   - id: e-sl-isnan
     question: "How do you correctly test whether `x` is `NaN`?"
     options:
-      - text: "`Number.isNaN(x)`: `NaN` is not equal to itself, and the global `isNaN` coerces"
+      - text: "`Number.isNaN(x)`, because `NaN` is not equal to itself and the global `isNaN` converts its argument"
         correct: true
-      - "`x === NaN`"
-      - "`x == NaN`"
-      - "`isNaN(x)`, the global function"
-    explain: "`NaN` is the only value not equal to itself, so `x === NaN` is always `false`. The global `isNaN` coerces its argument, giving `true` for non-numbers. `Number.isNaN` does neither and is correct."
+      - "`x === NaN`, because `===` compares values exactly"
+      - "`x == NaN`, because loose equality converts `x` first"
+      - "`isNaN(x)`, because the global function is the original test"
+    explain: "`NaN` is the only value not equal to itself, so `x === NaN` is always `false`, and `tsc` reports it as `TS2845`. The global `isNaN` converts its argument, so it gives `true` for strings that are not numbers. `Number.isNaN` does neither and is the correct test."
   - id: e-sl-tofixed-string
     question: "What is the type of `(3.14159).toFixed(2)`?"
     options:
-      - text: "`string`: `toFixed` formats for display"
+      - text: "`string`, because `toFixed` formats for display"
         correct: true
-      - "`number`"
-      - "`number | string`"
-      - "a literal `3.14`"
+      - "`number`, because rounding a number gives a number"
+      - "`number | string`, because the result depends on the input"
+      - "The literal type `3.14`, because the compiler works out the rounded value"
     explain: "`toFixed` returns a `string` (here `\"3.14\"`). To use the rounded result in arithmetic, convert it back with `Number(...)`."
   - id: e-sl-parseint-radix
     question: "Why should you pass a radix to `parseInt`, as in `parseInt(s, 10)`?"
     options:
-      - text: "Without it, `parseInt` guesses the base from the string's prefix, which is rarely what you want"
+      - text: "Because without it, `parseInt` picks the base from the string's prefix"
         correct: true
-      - "The radix is the number of decimal places to keep"
-      - "It is required or `parseInt` throws"
-      - "It makes `parseInt` return a `bigint`"
-    explain: "The second argument fixes the base. Without it, a `\"0x\"` prefix is read as hexadecimal and other prefixes behave inconsistently. Pass `10` for ordinary decimal parsing."
+      - "Because the radix is the number of decimal places to keep"
+      - "Because `parseInt` throws without it"
+      - "Because it makes `parseInt` return a `bigint`"
+    explain: "The second argument fixes the base. Without it, a `\"0x\"` prefix is read as hexadecimal, so `parseInt(\"0x1A\")` is `26`. Pass `10` for ordinary decimal parsing."
   - id: e-sl-match-null
     question: "What is the return type of `String.prototype.match`?"
     options:
-      - text: "`RegExpMatchArray | null`: `null` when nothing matches"
+      - text: "`RegExpMatchArray | null`, because `match` returns `null` when nothing matches"
         correct: true
-      - "`RegExpMatchArray`, empty on no match"
-      - "`string[]`"
-      - "`RegExpMatchArray | undefined`"
-    explain: "`match` returns the match array on success and `null` on failure. The `| null` forces you to check (with `?.` or an `if`) before reading `[0]`, `.groups`, or `.index`."
+      - "`RegExpMatchArray`, because a miss gives an empty array"
+      - "`string[]`, because a match is a list of strings"
+      - "`RegExpMatchArray | undefined`, because a missing result is `undefined`"
+    explain: "`match` returns the match array on success and `null` on failure. The `| null` makes you check, with `?.` or an `if`, before reading `[0]`, `.groups` or `.index`."
   - id: e-sl-immutable
     question: "After `const s = \"hi\"; s.toUpperCase()`, what is `s`?"
     options:
-      - text: "`\"hi\"`: string methods return a new string and never mutate"
+      - text: "`\"hi\"`, because string methods return a new string and never change the original"
         correct: true
-      - "`\"HI\"`"
-      - "`undefined`"
-      - "A compile error"
+      - "`\"HI\"`, because `toUpperCase` changes `s` in place"
+      - "`undefined`, because the method used up the string"
+      - "A compile error, because the result of `toUpperCase()` is never used"
     explain: "Strings are immutable. `toUpperCase()` returns a new `\"HI\"`, but `s` is unchanged. Assign the result to keep it."
   - id: e-sl-shallow
     question: "After `const b = { ...a }` where `a = { inner: { n: 1 } }`, you set `b.inner.n = 2`. What is `a.inner.n`?"
     options:
-      - text: "`2`: spread is shallow, so `a.inner` and `b.inner` are the same object"
+      - text: "`2`, because spread is shallow, so `a.inner` and `b.inner` are the same object"
         correct: true
-      - "`1`: spread copies deeply"
-      - "`undefined`"
-      - "A compile error"
-    explain: "Spread copies only the top level; the nested `inner` is shared by reference. Mutating through one copy is visible through the other. Use `structuredClone` for an independent deep copy."
+      - "`1`, because spread copies every level"
+      - "`undefined`, because `b.inner` starts as a new empty object"
+      - "A compile error, because `b` is a `const`"
+    explain: "Spread copies only the top level, so the nested `inner` is shared by reference. A change made through one copy is visible through the other. Use `structuredClone` for an independent deep copy."
   - id: e-sl-uint8-wrap
     question: "What is `new Uint8Array([257])[0]`?"
     options:
-      - text: "`1`: each element is one byte (0–255), so 257 wraps modulo 256"
+      - text: "`1`, because each element is one byte, so 257 wraps modulo 256"
         correct: true
-      - "`257`"
-      - "`255`"
-      - "`NaN`"
+      - "`257`, because a typed array stores any integer"
+      - "`255`, because values are clamped to the maximum"
+      - "`NaN`, because 257 is out of range"
     explain: "A `Uint8Array` element holds 8 bits. An out-of-range value wraps modulo 256, so 256 becomes 0 and 257 becomes 1. The separate `Uint8ClampedArray` clamps to 255 instead."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will parse a JSON array of strings, count how many
-    times each value appears into a `Map`, print the map, and print the most
+    times each value appears into a `Map`, print the map and print the most
     common value, all type-checking cleanly under strict.
   tasks:
     - id: p-sl-tally
@@ -251,9 +251,9 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-the-standard-library
       hints:
-        - 'Parse with `JSON.parse(raw) as string[]`.'
+        - 'The JSON is a literal in your own file, so you know its shape, and `JSON.parse(raw) as string[]` is safe here. Data from outside the program needs a real check.'
         - 'Count with `counts.set(item, (counts.get(item) ?? 0) + 1)` in a loop.'
-        - 'Track the leader in a second loop over `counts` entries; avoid the name `top`, which collides with a DOM global.'
+        - 'Track the leader in a second loop over the entries of `counts`. Avoid the name `top`, which clashes with a DOM global.'
       checks:
         - name: The file type-checks cleanly under strict
           run: cd /home/learner/lab/exam-the-standard-library && tsc --noEmit --strict tally.ts && echo clean

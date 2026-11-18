@@ -215,7 +215,7 @@ modules:
   - id: the-standard-library
     part: "First steps"
     title: "The standard library"
-    outcome: "Reach for the built-in objects (collections, JSON, dates, numbers, text) with their TypeScript types."
+    outcome: "Use the built-in objects for collections, JSON, dates, numbers and text, with their TypeScript types."
     lessons:
       - id: map-and-set
         title: "Map and Set"
