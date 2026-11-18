@@ -1,0 +1,478 @@
+id: project-server-exam
+title: "[[project-server]] exam: Project: a Redis-compatible server"
+intro: |
+  The practical part gives you the finished server and asks you to add three commands to it, each graded by driving the running server with `redis-cli`.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-resp-partial
+    question: 'A client has sent `*1\r\n$4\r\nPI` so far, and the rest has not arrived. What should `resp_parse` do with it?'
+    options:
+      - text: 'Return 0 and leave the bytes in the buffer, so the next read can complete the frame'
+        correct: true
+      - text: 'Return -1, because the frame is malformed'
+      - text: 'Consume the bytes and run a command named PI'
+      - text: 'Discard the bytes and close the connection'
+    explain: 'A stream delivers bytes in arbitrary chunks. A short frame is not an error: the parser reports that it needs more, keeps the bytes, and tries again after the next read.'
+
+  - id: e-resp-binary
+    question: 'Why can a bulk string hold a value with a NUL byte in it?'
+    options:
+      - text: 'Its length is sent first, so the body needs no terminator and the parser stores the length beside the bytes'
+        correct: true
+      - text: 'RESP escapes a NUL as backslash zero'
+      - text: 'The server ends every value with a NUL and strips it'
+      - text: 'It cannot; the server rejects such a value'
+    explain: 'A length-prefixed field needs no delimiter, so every byte in the body is data. That is why a command keeps an `argl` array next to `argv`.'
+
+  - id: e-resp-reply
+    question: 'Which bytes does a server write back for a successful `SET`?'
+    options:
+      - text: '`+OK\r\n`, a simple string'
+        correct: true
+      - text: '`$2\r\nOK\r\n`, a bulk string'
+      - text: '`:1\r\n`, an integer'
+      - text: '`*1\r\n+OK\r\n`, an array'
+    explain: 'A simple string starts with `+` and ends at CRLF. `redis-cli` prints it as OK.'
+
+  - id: e-epollout
+    question: 'A loop registers every client for `EPOLLIN | EPOLLOUT` at accept time and never changes it. What goes wrong?'
+    options:
+      - text: 'A writable socket is ready almost always, so epoll_wait returns at once in a loop and the server spins a core while idle'
+        correct: true
+      - text: 'The server cannot read from any client'
+      - text: 'Replies are delivered out of order'
+      - text: 'epoll_ctl fails with EINVAL'
+    explain: 'Level-triggered epoll reports a writable socket on every wait. Ask for EPOLLOUT only while a client has unsent bytes, and drop it when the buffer drains.'
+
+  - id: e-partial-frame
+    question: 'Two clients send commands at once. One of them sent only half a command so far. What must the loop do?'
+    options:
+      - text: 'Keep each client''s unparsed bytes in its own input buffer and keep serving the other client'
+        correct: true
+      - text: 'Block in read until the half command is complete'
+      - text: 'Close the client that sent a partial command'
+      - text: 'Join the half command to the next bytes from any client'
+    explain: 'One thread serves every client, so no read may block. Each connection owns its input buffer and the parser consumes only whole frames from it.'
+
+  - id: e-lazy-active
+    question: 'A key is set with a 10 second TTL and never read again. Which mechanism frees it?'
+    options:
+      - text: 'Active expiry, the periodic sweep, since lazy expiry runs only when a key is touched'
+        correct: true
+      - text: 'Lazy expiry, when the TTL passes'
+      - text: 'Neither; the key stays until restart'
+      - text: 'The AOF rewrite'
+    explain: 'Lazy expiry reclaims a key when something accesses it. A key nothing touches needs the sweep, or its memory is never freed.'
+
+  - id: e-hset-return
+    question: '`HSET h a 1 b 2` creates the hash. Then `HSET h b 9 c 3` runs. What does the second one return?'
+    options:
+      - text: '1'
+        correct: true
+      - text: '2'
+      - text: '0'
+      - text: '3'
+    explain: 'HSET returns how many fields were created, not updated. `b` already existed, so only `c` counts.'
+
+  - id: e-list-structure
+    question: 'Why is the server''s list a doubly linked list and not an array?'
+    options:
+      - text: 'Pushes and pops happen at both ends, and a linked list does each in constant time while an array would shift every element'
+        correct: true
+      - text: 'A linked list uses less memory per element'
+      - text: 'An array cannot hold strings'
+      - text: 'LRANGE is faster on a linked list'
+    explain: 'Fit the structure to the operations. LPUSH, RPUSH, LPOP and RPOP are O(1) on a doubly linked list.'
+
+  - id: e-sadd-count
+    question: '`SADD tags a b a c b` runs on an empty key. What does it return?'
+    options:
+      - text: '3'
+        correct: true
+      - text: '5'
+      - text: '2'
+      - text: '1'
+    explain: 'SADD returns the number of members newly added. The five arguments hold three distinct members.'
+
+  - id: e-skiplist-why
+    question: 'What lets a skip list search a sorted structure in O(log n) when a sorted linked list needs O(n)?'
+    options:
+      - text: 'The upper levels are sparse express lanes that skip most nodes before the search drops to the bottom level'
+        correct: true
+      - text: 'It keeps every node in an array'
+      - text: 'It rebalances on every insert'
+      - text: 'It stores scores in a hash'
+    explain: 'Each node gets a random level. A search rides the sparse upper levels, then drops down, touching O(log n) nodes on average with no rebalancing.'
+
+  - id: e-zset-two
+    question: 'Why does a sorted set keep both a skip list and a dict from member to score?'
+    options:
+      - text: 'The skip list answers by position (rank, range) and the dict answers by member (ZSCORE), each fast'
+        correct: true
+      - text: 'The dict is a backup of the skip list'
+      - text: 'The skip list cannot store members'
+      - text: 'It is needed to count the members'
+    explain: 'The two structures answer different questions. Both are updated on every write so they never disagree.'
+
+  - id: e-publish-flush
+    question: 'A message published by client A is written into subscriber B''s output buffer. B sent nothing. What makes it reach B''s socket?'
+    options:
+      - text: 'The loop marks B as wanting a write and flushes it in its pass over the clients'
+        correct: true
+      - text: 'B''s next read event'
+      - text: 'A writes to B''s socket directly'
+      - text: 'A timer that polls every client once a second'
+    explain: 'The buffer was filled during A''s event, so B would send nothing until it spoke. The loop flags want_write, arms EPOLLOUT and flushes.'
+
+  - id: e-fork-cow
+    question: 'BGSAVE forks a child while the parent keeps changing keys. Why does the child still write a consistent dataset?'
+    options:
+      - text: 'fork gives it a copy-on-write view of memory frozen at the call; a page the parent changes is copied first'
+        correct: true
+      - text: 'The parent stops serving until the save finishes'
+      - text: 'The child locks every key it reads'
+      - text: 'The parent sends the child each change over a pipe'
+    explain: 'Copy-on-write shares unchanged pages and copies a page only when someone writes it, so the child sees the dataset as of the fork.'
+
+  - id: e-rename
+    question: 'Why does the snapshot writer write a temporary file and then `rename` it over the dump?'
+    options:
+      - text: 'rename is atomic, so a reader or a crash sees a whole old dump or a whole new one, never a half-written one'
+        correct: true
+      - text: 'rename compresses the file'
+      - text: 'A temporary file is faster to write'
+      - text: 'write cannot replace an existing file'
+    explain: 'Writing the target directly can leave a corrupt dump if interrupted, which would lose the data the dump protects.'
+
+  - id: e-aof-replay
+    question: 'On startup the server replays the AOF. How does it apply each logged command?'
+    options:
+      - text: 'It parses each RESP frame and runs it through the normal command dispatcher against the empty keyspace'
+        correct: true
+      - text: 'It loads a binary image of the keyspace'
+      - text: 'It sends each command to a client over a socket'
+      - text: 'It copies the file into memory and treats it as the keyspace'
+    explain: 'The log is the commands the clients sent, in RESP. Replay reuses the parser and dispatcher, so there is no second format.'
+
+  - id: e-aof-torn
+    question: 'The last command in the AOF was cut off by a crash. What should replay do?'
+    options:
+      - text: 'Stop at the incomplete frame and keep every complete command before it'
+        correct: true
+      - text: 'Refuse to start the server'
+      - text: 'Discard the whole log'
+      - text: 'Run the partial command with the arguments it has'
+    explain: 'The parser reports an incomplete frame and replay stops. At most the one interrupted command is lost.'
+
+  - id: e-bench-total
+    question: '`redis-benchmark -n 2000 -c 4 -P 8 -t set` runs. How many SET requests are sent in total?'
+    options:
+      - text: '2000'
+        correct: true
+      - text: '8000'
+      - text: '16000'
+      - text: '500'
+    explain: '-n is the total across all clients. -c splits them over connections and -P only lets each keep 8 in flight.'
+
+  - id: e-bench-pipeline
+    question: 'Pipelining raises throughput on the same server. Where does the saving come from?'
+    options:
+      - text: 'Fewer read and write system calls and round trips, since one write carries many replies'
+        correct: true
+      - text: 'SET executes in less CPU time'
+      - text: 'The kernel batches the socket for you'
+      - text: 'The benchmark skips reading replies'
+    explain: 'A system call costs far more than running one command. The same work needs far fewer calls when commands arrive in a pipeline.'
+
+  - id: e-bench-percentile
+    question: 'In a benchmark report, what does a p99 latency of 0.4 ms mean?'
+    options:
+      - text: '99 of every 100 requests finished within 0.4 ms'
+        correct: true
+      - text: 'The average latency was 0.4 ms'
+      - text: 'The slowest request took 0.4 ms'
+      - text: '99 requests failed'
+    explain: 'A percentile is a rank in the sorted latencies. p99 describes the tail a request meets on a bad day, which the average hides.'
+
+  - id: e-bench-assert
+    question: 'A CI test starts the server, runs a benchmark, and must decide pass or fail. Which assertion is stable?'
+    options:
+      - text: 'A key written before the load still reads back, and DBSIZE matches what the load must have created'
+        correct: true
+      - text: 'Throughput is above 200000 requests per second'
+      - text: 'The p50 latency is below 0.05 ms'
+      - text: 'The report text is identical to the last run'
+    explain: 'Numbers vary with the machine and the moment. Correctness under load is deterministic, so test that.'
+
+  - id: e-cmd-bench
+    kind: command
+    question: 'Run `redis-benchmark` against port 7000 for 100000 SET requests only, pipelined 16 at a time, quiet output. Use the options -p, -n, -P, -t and -q.'
+    accept:
+      - redis-benchmark -p 7000 -n 100000 -P 16 -t set -q
+    pattern: '^redis-benchmark(?=.*-p 7000)(?=.*-n 100000)(?=.*-P 16)(?=.*-t set)(?=.*-q)( -[pnPtq] \S+| -q)+$'
+    explain: '-p picks the port, -n the number of requests, -P the pipeline depth, -t the command set and -q a one-line report per test.'
+
+  - id: e-cmd-set
+    kind: command
+    question: 'Store the value hello under the key greeting on the server at port 7000, from the shell.'
+    accept:
+      - redis-cli -p 7000 set greeting hello
+    pattern: '^redis-cli -p 7000 (set|SET) greeting hello$'
+    explain: 'redis-cli takes the command and its arguments after the options and prints the reply.'
+
+  - id: e-cmd-dbsize
+    kind: command
+    question: 'Print how many keys the server at port 7000 holds, from the shell.'
+    accept:
+      - redis-cli -p 7000 dbsize
+    pattern: '^redis-cli -p 7000 (dbsize|DBSIZE)$'
+    explain: 'DBSIZE replies with the number of keys in the keyspace.'
+
+  - id: e-cmd-strace
+    kind: command
+    question: 'Launch `./prog 7811` under strace so that it prints a summary table of the read, write and epoll_wait calls it made.'
+    accept:
+      - strace -c -e trace=read,write,epoll_wait ./prog 7811
+    pattern: '^strace (-c -e trace=(read,write,epoll_wait|read,epoll_wait,write|write,read,epoll_wait|write,epoll_wait,read|epoll_wait,read,write|epoll_wait,write,read)|-e trace=(read,write,epoll_wait|read,epoll_wait,write|write,read,epoll_wait|write,epoll_wait,read|epoll_wait,read,write|epoll_wait,write,read) -c) \./prog 7811$'
+    explain: '-c counts the calls and prints a table when the program ends, and -e trace= limits which calls are counted.'
+
+  - id: e-cmd-epoll
+    kind: command
+    question: 'Name the system call that adds a client socket to an epoll instance, with one word, no parentheses.'
+    accept:
+      - epoll_ctl
+    pattern: '^epoll_ctl(\(\))?$'
+    explain: 'epoll_ctl adds, changes or removes a descriptor on the interest list; epoll_wait only waits for ready ones.'
+
+  - id: e-cmd-save
+    kind: command
+    question: 'Ask the server at port 7000 to save a snapshot in the background, from the shell.'
+    accept:
+      - redis-cli -p 7000 bgsave
+    pattern: '^redis-cli -p 7000 (bgsave|BGSAVE)$'
+    explain: 'BGSAVE forks a child that writes the snapshot while the parent keeps serving.'
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished server with one command left for you to write in `extra.c`; the table in `commands.c` already routes it there.
+  tasks:
+    - id: p-append
+      title: Add APPEND
+      goal: |
+        In `~/lab/project-server/exam/append`, `extra.c` answers the `APPEND` command with an error. Implement `APPEND key value`: add the value to the end of the string at the key, creating the key if it is missing, and reply the new length in bytes. A key holding another type is the usual `WRONGTYPE` error, and the wrong argument count is the usual wrong-arity error. It is a write, so the AOF must log it.
+      hints:
+        - "`db_lookup` returns nullptr for a missing key; create it with `db_set_obj` and `obj_string`."
+        - "Grow `o->str.buf` with `realloc`, keep it NUL-terminated, and update `o->str.len`."
+        - "Bump `*c->dirty` and set `c->is_write = true`."
+      folder: /home/learner/lab/project-server/exam/append
+      setup: |
+        @include shared/benchmarking.sh
+        @include shared/exam.sh
+        exam_prepare append
+      checks:
+        - name: the server builds clean
+          run: cy-build /home/learner/lab/project-server/exam/append
+          expect: ok
+        - name: APPEND grows a string and reports the new length
+          run: |
+            D=/home/learner/lab/project-server/exam/append
+            cy-build "$D" >/dev/null 2>&1
+            "$D/prog" 7821 >/dev/null 2>&1 &
+            p=$!
+            i=0; while [ $i -lt 30 ]; do redis-cli -p 7821 ping 2>/dev/null | grep -q PONG && break; i=$((i+1)); sleep 0.1; done
+            redis-cli -p 7821 append k hello
+            redis-cli -p 7821 append k ' world'
+            redis-cli -p 7821 get k
+            redis-cli -p 7821 rpush l x >/dev/null
+            redis-cli -p 7821 append l y
+            redis-cli -p 7821 append k
+            kill $p 2>/dev/null
+          expect: |
+            5
+            11
+            hello world
+            WRONGTYPE Operation against a key holding the wrong kind of value
+
+            ERR wrong number of arguments for 'append' command
+        - name: APPEND is logged and replayed from the AOF
+          run: |
+            D=/home/learner/lab/project-server/exam/append
+            cy-build "$D" >/dev/null 2>&1
+            rm -f /tmp/exam-append.aof
+            "$D/prog" 7822 --aof /tmp/exam-append.aof >/dev/null 2>&1 &
+            p=$!
+            i=0; while [ $i -lt 30 ]; do redis-cli -p 7822 ping 2>/dev/null | grep -q PONG && break; i=$((i+1)); sleep 0.1; done
+            redis-cli -p 7822 append k ab >/dev/null
+            redis-cli -p 7822 append k cd >/dev/null
+            kill $p 2>/dev/null; wait 2>/dev/null
+            "$D/prog" 7822 --aof /tmp/exam-append.aof >/dev/null 2>&1 &
+            p=$!
+            i=0; while [ $i -lt 30 ]; do redis-cli -p 7822 ping 2>/dev/null | grep -q PONG && break; i=$((i+1)); sleep 0.1; done
+            redis-cli -p 7822 get k
+            kill $p 2>/dev/null
+            rm -f /tmp/exam-append.aof
+          expect: abcd
+      solution: |
+        cd /home/learner/lab/project-server/exam/append
+        cat > extra.c <<'C'
+        #include <stdlib.h>
+        #include <string.h>
+        #include "server.h"
+
+        void extra_cmd(client_ctx *c) {
+            buffer *out = &c->self->out;
+            if (c->cmd->argc != 3) {
+                reply_error(out, "ERR wrong number of arguments for 'append' command");
+                return;
+            }
+            const char *key = c->cmd->argv[1];
+            size_t klen = c->cmd->argl[1];
+            robj *o = db_lookup(c->d, key, klen);
+            if (o && o->type != OBJ_STRING) {
+                reply_error(out, "WRONGTYPE Operation against a key holding the wrong kind of value");
+                return;
+            }
+            if (!o) {
+                o = obj_string(c->cmd->argv[2], c->cmd->argl[2]);
+                db_set_obj(c->d, key, klen, o);
+            } else {
+                size_t n = o->str.len + c->cmd->argl[2];
+                char *nb = realloc(o->str.buf, n + 1);
+                memcpy(nb + o->str.len, c->cmd->argv[2], c->cmd->argl[2]);
+                nb[n] = '\0';
+                o->str.buf = nb;
+                o->str.len = n;
+            }
+            (*c->dirty)++;
+            c->is_write = true;
+            reply_int(out, (long long)o->str.len);
+        }
+        C
+        cy-build .
+
+    - id: p-strlen
+      title: Add STRLEN
+      goal: |
+        In `~/lab/project-server/exam/strlen`, `extra.c` answers the `STRLEN` command with an error. Implement `STRLEN key`: reply the length in bytes of the string at the key, `0` for a missing key. A key holding another type is the usual `WRONGTYPE` error, and the wrong argument count is the usual wrong-arity error.
+      hints:
+        - "The length is in `o->str.len`; it counts bytes, so a multi-byte character counts for each byte."
+        - "`db_lookup` returns nullptr when the key is missing or expired."
+      folder: /home/learner/lab/project-server/exam/strlen
+      setup: |
+        @include shared/benchmarking.sh
+        @include shared/exam.sh
+        exam_prepare strlen
+      checks:
+        - name: the server builds clean
+          run: cy-build /home/learner/lab/project-server/exam/strlen
+          expect: ok
+        - name: STRLEN counts bytes and handles missing keys and wrong types
+          run: |
+            D=/home/learner/lab/project-server/exam/strlen
+            cy-build "$D" >/dev/null 2>&1
+            "$D/prog" 7823 >/dev/null 2>&1 &
+            p=$!
+            i=0; while [ $i -lt 30 ]; do redis-cli -p 7823 ping 2>/dev/null | grep -q PONG && break; i=$((i+1)); sleep 0.1; done
+            redis-cli -p 7823 set k hello >/dev/null
+            redis-cli -p 7823 strlen k
+            redis-cli -p 7823 strlen missing
+            redis-cli -p 7823 set u 'héllo' >/dev/null
+            redis-cli -p 7823 strlen u
+            redis-cli -p 7823 rpush l x >/dev/null
+            redis-cli -p 7823 strlen l
+            redis-cli -p 7823 strlen
+            kill $p 2>/dev/null
+          expect: |
+            5
+            0
+            6
+            WRONGTYPE Operation against a key holding the wrong kind of value
+
+            ERR wrong number of arguments for 'strlen' command
+      solution: |
+        cd /home/learner/lab/project-server/exam/strlen
+        cat > extra.c <<'C'
+        #include "server.h"
+
+        void extra_cmd(client_ctx *c) {
+            buffer *out = &c->self->out;
+            if (c->cmd->argc != 2) {
+                reply_error(out, "ERR wrong number of arguments for 'strlen' command");
+                return;
+            }
+            robj *o = db_lookup(c->d, c->cmd->argv[1], c->cmd->argl[1]);
+            if (!o) { reply_int(out, 0); return; }
+            if (o->type != OBJ_STRING) {
+                reply_error(out, "WRONGTYPE Operation against a key holding the wrong kind of value");
+                return;
+            }
+            reply_int(out, (long long)o->str.len);
+        }
+        C
+        cy-build .
+
+    - id: p-hexists
+      title: Add HEXISTS
+      goal: |
+        In `~/lab/project-server/exam/hexists`, `extra.c` answers the `HEXISTS` command with an error. Implement `HEXISTS key field`: reply `1` if the hash at the key has the field and `0` if it does not, or if the key is missing. A key holding another type is the usual `WRONGTYPE` error, and the wrong argument count is the usual wrong-arity error.
+      hints:
+        - "A hash object keeps its fields in the dict `o->h`; `dict_get` says whether a field is there."
+        - "A missing key is not an error: it replies 0, like a missing field."
+      folder: /home/learner/lab/project-server/exam/hexists
+      setup: |
+        @include shared/benchmarking.sh
+        @include shared/exam.sh
+        exam_prepare hexists
+      checks:
+        - name: the server builds clean
+          run: cy-build /home/learner/lab/project-server/exam/hexists
+          expect: ok
+        - name: HEXISTS tracks fields as they are added and removed
+          run: |
+            D=/home/learner/lab/project-server/exam/hexists
+            cy-build "$D" >/dev/null 2>&1
+            "$D/prog" 7824 >/dev/null 2>&1 &
+            p=$!
+            i=0; while [ $i -lt 30 ]; do redis-cli -p 7824 ping 2>/dev/null | grep -q PONG && break; i=$((i+1)); sleep 0.1; done
+            redis-cli -p 7824 hset user name alice age 30 >/dev/null
+            redis-cli -p 7824 hexists user name
+            redis-cli -p 7824 hexists user city
+            redis-cli -p 7824 hexists nobody name
+            redis-cli -p 7824 hdel user name >/dev/null
+            redis-cli -p 7824 hexists user name
+            redis-cli -p 7824 set s v >/dev/null
+            redis-cli -p 7824 hexists s v
+            redis-cli -p 7824 hexists user
+            kill $p 2>/dev/null
+          expect: |
+            1
+            0
+            0
+            0
+            WRONGTYPE Operation against a key holding the wrong kind of value
+
+            ERR wrong number of arguments for 'hexists' command
+      solution: |
+        cd /home/learner/lab/project-server/exam/hexists
+        cat > extra.c <<'C'
+        #include "server.h"
+
+        void extra_cmd(client_ctx *c) {
+            buffer *out = &c->self->out;
+            if (c->cmd->argc != 3) {
+                reply_error(out, "ERR wrong number of arguments for 'hexists' command");
+                return;
+            }
+            robj *o = db_lookup(c->d, c->cmd->argv[1], c->cmd->argl[1]);
+            if (!o) { reply_int(out, 0); return; }
+            if (o->type != OBJ_HASH) {
+                reply_error(out, "WRONGTYPE Operation against a key holding the wrong kind of value");
+                return;
+            }
+            dictval v;
+            reply_int(out, dict_get(o->h, c->cmd->argv[2], c->cmd->argl[2], &v) ? 1 : 0);
+        }
+        C
+        cy-build .
