@@ -55,8 +55,8 @@ Inside a backtick string, `${...}` drops the value of any expression into the te
 
 ```console runnable
 $ cat > template.ts <<'EOF'
-const name = "world"
-const greeting = `Hello, ${name}!`
+const place = "world"
+const greeting = `Hello, ${place}!`
 const math = `2 + 2 = ${2 + 2}`
 console.log(greeting)
 console.log(math)
@@ -67,7 +67,7 @@ Hello, world!
 2 + 2 = 4
 ```
 
-`${name}` became `world`, and `${2 + 2}` evaluated the expression and inserted `4`. Anything between `${` and `}` is ordinary code. That is easier to read than joining strings with `+`, which gets hard to follow quickly.
+`${place}` became `world`, and `${2 + 2}` evaluated the expression and inserted `4`. Anything between `${` and `}` is ordinary code. That is easier to read than joining strings with `+`, which gets hard to follow quickly.
 
 A backtick string can also span several lines, because it may contain a real newline:
 
@@ -171,7 +171,7 @@ explain: "A template literal always produces a `string`. Whatever you interpolat
 id: str-build-greeting
 title: Build a line with a template literal
 goal: |
-  Work in `~/lab/values-and-primitive-types/strings`. Write `greet.ts` with a `const name` of `"Ada"` and a `const count` of `3`, and use a single template literal to print exactly:
+  Work in `~/lab/values-and-primitive-types/strings`. Write `greet.ts` with a `const user` of `"Ada"` and a `const count` of `3`, and use a single template literal to print exactly:
 
   ```
   Hi Ada, you have 3 new messages.
@@ -180,7 +180,7 @@ setup: |
   mkdir -p /home/learner/lab/values-and-primitive-types/strings
 hints:
   - 'Use backticks and two `${...}` placeholders.'
-  - 'The sentence is `Hi ${name}, you have ${count} new messages.`'
+  - 'The sentence is `Hi ${user}, you have ${count} new messages.`'
   - 'Mind the comma and the full stop.'
 checks:
   - name: The interpolated line prints exactly
@@ -189,9 +189,9 @@ checks:
 solution: |
   cd ~/lab/values-and-primitive-types/strings
   cat > greet.ts <<'EOF'
-  const name = "Ada"
+  const user = "Ada"
   const count = 3
-  console.log(`Hi ${name}, you have ${count} new messages.`)
+  console.log(`Hi ${user}, you have ${count} new messages.`)
   EOF
   node greet.ts
 ```

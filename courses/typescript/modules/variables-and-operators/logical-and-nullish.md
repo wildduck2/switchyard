@@ -71,7 +71,7 @@ fallback
 default
 ```
 
-Line by line, `0 || 5` is `5`, because `0` is falsy and `||` moves on, which discards a real zero. `0 ?? 5` is `0`, because zero is neither null nor undefined, so `??` keeps it. `"" || "fallback"` is `"fallback"`, while `"" ?? "fallback"` is `""`, the blank line, so the empty string survives. Only `null ?? "default"` falls back, giving `"default"`.
+Line by line, `0 || 5` is `5`, because `0` is falsy and `||` moves on, which discards a real zero. `0 ?? 5` is `0`, because zero is neither null nor undefined, so `??` keeps it. `"" || "fallback"` is `"fallback"`, while `"" ?? "fallback"` is `""`, the blank line, so the empty string survives. Only `null ?? "default"` falls back, giving `"default"`. As in [[values-and-primitive-types]], these literals run under `node` but not under `tsc`, which reports `TS2869`, `TS2871` and `TS2873` for operands whose answer is fixed. In real code each left side is a variable.
 
 Use `??` when `0`, `""` and `false` are values you want to keep, and `||` only when any falsy value should trigger the default. For a configuration value that may be `0`, `count ?? 10` is correct and `count || 10` is a bug.
 

@@ -53,6 +53,8 @@ undefined
 undefined
 ```
 
+Under `tsc`, `obj.b` is an error, `TS2339`, because `b` is not part of the object's type. The file runs under `node` only to show what JavaScript gives back for a missing property.
+
 **`null`** is a value you assign on purpose to mean "deliberately empty". JavaScript never uses it for something that was simply not set. It appears only where code chose it, yours or an API's, such as `"duck".match(/x/)`, which returns `null` when nothing matches. A common convention is to let `undefined` mean "absent" and use `null` only to say "this is set to nothing on purpose", though many codebases pick one of the two and use it everywhere.
 
 They are distinct primitives, and you check for them with `value === undefined` or `value === null`. `value == null` matches both, and it is the one common use of loose `==`.
@@ -154,6 +156,16 @@ fallback
 ```
 
 `0 ?? 99` is `0`, because zero is a real value and needs no fallback. `"" ?? "x"` is `""`, the blank line. Only `null` and `undefined` trigger the right side. With `||`, `0 || 99` would be `99`. Use `??` when `0`, `""` and `false` are real values you want to keep, and `||` only when any falsy value should fall back.
+
+```console runnable
+$ tsc --noEmit nullish.ts
+nullish.ts(1,13): error TS2869: Right operand of ?? is unreachable because the left operand is never nullish.
+nullish.ts(2,13): error TS2869: Right operand of ?? is unreachable because the left operand is never nullish.
+nullish.ts(3,13): error TS2871: This expression is always nullish.
+nullish.ts(4,13): error TS2871: This expression is always nullish.
+```
+
+As with `||` in the last lesson, `tsc` rejects literals whose answer is fixed. `TS2869` says the right side of `0 ?? 99` can never be reached, because `0` is never nullish. `TS2871` says `null` and `undefined` are always nullish. In real code the left side of `??` is a variable that may or may not hold a value.
 
 ```quiz
 id: null-nullish

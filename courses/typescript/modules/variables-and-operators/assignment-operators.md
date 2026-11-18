@@ -61,11 +61,11 @@ The logical-assignment operators combine the logical operators from the lesson o
 
 ```console runnable
 $ cat > nullish.ts <<'EOF'
-let name: string | undefined
-name ??= "guest"
-console.log(name)
-name ??= "other"
-console.log(name)
+let user: string | undefined
+user ??= "guest"
+console.log(user)
+user ??= "other"
+console.log(user)
 EOF
 
 $ node nullish.ts
@@ -73,7 +73,7 @@ guest
 guest
 ```
 
-The first `name ??= "guest"` fires because `name` is `undefined`, so `name` becomes `"guest"`. The second `name ??= "other"` does not fire. `name` already holds `"guest"`, which is neither null nor undefined, so it stays `"guest"`. `??=` fills in a value only when one is missing, and leaves an existing value untouched, zero and the empty string included.
+The first `user ??= "guest"` fires because `user` is `undefined`, so `user` becomes `"guest"`. The second `user ??= "other"` does not fire. `user` already holds `"guest"`, which is neither null nor undefined, so it stays `"guest"`. `??=` fills in a value only when one is missing, and leaves an existing value untouched, zero and the empty string included.
 
 ```quiz
 id: ao-nullish-assign

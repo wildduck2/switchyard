@@ -37,8 +37,8 @@ $ cd ~/lab/control-flow/choose
 
 $ cat > ternary.ts <<'EOF'
 const age = 20
-const status = age >= 18 ? "adult" : "minor"
-console.log(status)
+const ageGroup = age >= 18 ? "adult" : "minor"
+console.log(ageGroup)
 const n = 0
 console.log(n === 0 ? "zero" : n > 0 ? "positive" : "negative")
 EOF
@@ -48,7 +48,7 @@ adult
 zero
 ```
 
-`age >= 18 ? "adult" : "minor"` produces `"adult"` because the condition is true, and that value is assigned to `status` in one line. The second example chains two ternaries. The inner one is the false side of the outer one, as if written `n === 0 ? "zero" : (n > 0 ? "positive" : "negative")`, so it reads as "zero, else positive, else negative". For `n = 0` it stops at `"zero"`. A short chain like this is fine, but stack four or five and nobody can read it, so use an `if`/`else if` chain or a `switch` instead. A ternary is best when you need a value from a two- or three-way choice.
+`age >= 18 ? "adult" : "minor"` produces `"adult"` because the condition is true, and that value is assigned to `ageGroup` in one line. The second example chains two ternaries. The inner one is the false side of the outer one, as if written `n === 0 ? "zero" : (n > 0 ? "positive" : "negative")`, so it reads as "zero, else positive, else negative". For `n = 0` it stops at `"zero"`. A short chain like this is fine, but stack four or five and nobody can read it, so use an `if`/`else if` chain or a `switch` instead. A ternary is best when you need a value from a two- or three-way choice.
 
 ## && and || as control flow
 
@@ -63,8 +63,9 @@ function loud(): string {
 const ok = false
 const r = ok && loud()
 console.log(r)
-const name = "" || "anonymous"
-console.log(name)
+const input = ""
+const display = input || "anonymous"
+console.log(display)
 EOF
 
 $ node shortcircuit.ts
@@ -72,7 +73,7 @@ false
 anonymous
 ```
 
-Notice what is missing: `loud ran` never printed. In `ok && loud()`, `ok` is `false`, so `&&` settles on `false` at once and never calls `loud()`, which skips the side effect. `r` is that left operand, `false`. The `"" || "anonymous"` line is the default-value pattern. `""` is falsy, so `||` moves on to `"anonymous"`. You will read these idioms often: `user && user.save()` acts only when `user` exists, and `input || "default"` supplies a fallback. As [[variables-and-operators]] showed, `||` falls back on any falsy value, so when `0` or `""` should be kept, use `??` instead.
+Notice what is missing: `loud ran` never printed. In `ok && loud()`, `ok` is `false`, so `&&` settles on `false` at once and never calls `loud()`, which skips the side effect. `r` is that left operand, `false`. The `input || "anonymous"` line is the default-value pattern. `input` holds `""`, which is falsy, so `||` moves on to `"anonymous"`. You will read these idioms often: `user && user.save()` acts only when `user` exists, and `input || "default"` supplies a fallback. As [[variables-and-operators]] showed, `||` falls back on any falsy value, so when `0` or `""` should be kept, use `??` instead.
 
 ```quiz
 id: cf-ts-expr

@@ -41,7 +41,7 @@ const ready = true
 console.log(ready)
 console.log(3 > 2)
 console.log(3 === 3)
-console.log("a" === "b")
+console.log(3 < 2)
 EOF
 
 $ node compare.ts
@@ -146,7 +146,17 @@ fallback
 second
 ```
 
-`||` returns the first truthy operand, or the last one if none is truthy. `"" || "fallback"` is `"fallback"` because `""` is falsy, and this is the usual way to supply a default. `&&` returns the first falsy operand, or the last one if none is falsy. `"set" && "second"` is `"second"`, because `"set"` is truthy, so it moves on to the next operand. That is what lets you write `const name = input || "anonymous"` and `user && user.name`. For a default that applies only when a value is null or undefined, there is the sharper `??` operator, covered in the next lesson.
+`||` returns the first truthy operand, or the last one if none is truthy. `"" || "fallback"` is `"fallback"` because `""` is falsy, and this is the usual way to supply a default. `&&` returns the first falsy operand, or the last one if none is falsy. `"set" && "second"` is `"second"`, because `"set"` is truthy, so it moves on to the next operand. That is what lets you write `const display = input || "anonymous"` and `user && user.name`.
+
+```console runnable
+$ tsc --noEmit logic.ts
+logic.ts(1,13): error TS2873: This kind of expression is always falsy.
+logic.ts(3,13): error TS2872: This kind of expression is always truthy.
+```
+
+`node` runs the file, but `tsc` rejects two of its lines. `TS2873` says the `""` is always falsy, and `TS2872` says the `"set"` is always truthy. An operand whose truthiness can never change is almost always a mistake, so the compiler reports it. The literals are there only to show what each operator returns. In real code the left side is a variable. `0 || 42` passes, because `true`, `false`, `0` and `1` are exempt. Loops such as `while (true)` use them on purpose.
+
+For a default that applies only when a value is null or undefined, there is the `??` operator, covered in the next lesson.
 
 When you need a real `boolean` from any value, coerce it with `Boolean(x)` or the double-bang `!!x`:
 

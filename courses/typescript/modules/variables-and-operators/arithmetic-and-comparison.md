@@ -171,6 +171,13 @@ true
 
 `NaN === NaN` is `false`, so you can never test for `NaN` with `===`. Use `Number.isNaN(x)`, which is `true` here. The second surprise is signed zero. `-0 === 0` is `true`, which is usually what you want, but it hides the sign. `Object.is` is the "same value" comparison that handles both. `Object.is(-0, 0)` is `false`, because it keeps the signs apart, and `Object.is(NaN, NaN)` is `true`, because it treats `NaN` as equal to itself. Use `===` by default, and `Object.is` only in the rare case where these two distinctions matter.
 
+```console runnable
+$ tsc --noEmit nan.ts
+nan.ts(1,13): error TS2845: This condition will always return 'false'.
+```
+
+`tsc` catches the first line for you. `TS2845` reports that `NaN === NaN` will always be `false`. The other four lines pass.
+
 ```quiz
 id: ac-nan
 question: "How do you test whether a value `x` is `NaN`?"
@@ -186,7 +193,7 @@ explain: "`NaN` is the only value not equal to itself, so `x === NaN` is always 
 ```mistakes
 - **Using `==` instead of `===`.** Loose equality coerces first, so `0 == ""` is `true`. Use strict `===` and `!==` everywhere. The compiler also flags a comparison that can never be true with `TS2367`.
 - **Expecting `+` to add when a string is involved.** `1 + "2"` is `"12"`, because only `+` is overloaded for strings. Convert with `Number(x)` before adding user input.
-- **Testing for `NaN` with `===`.** `NaN === NaN` is `false`. Use `Number.isNaN(x)`.
+- **Testing for `NaN` with `===`.** `NaN === NaN` is `false`, and `tsc` reports the comparison as `TS2845`. Use `Number.isNaN(x)`.
 - **Assuming `/` gives an integer.** `7 / 2` is `3.5`, because there is no integer division. Use `Math.floor` or `Math.trunc` when you want a whole number.
 ```
 
