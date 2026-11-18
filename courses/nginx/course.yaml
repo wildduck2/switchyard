@@ -906,16 +906,76 @@ modules:
         objective: "Build the same two-member load-balanced proxy on both servers with mod_proxy_balancer and an upstream group, compare the Host and X-Forwarded headers each sends, watch mod_proxy_hcheck take a sick member out where open-source nginx keeps sending, put nginx in front of Apache with mod_remoteip so Apache sees the real client, and decide when to drop Apache, when to pick it, and how HAProxy, Caddy, Traefik and Envoy would do the same site and proxy."
   - id: haproxy-compared
     part: "nginx and the alternatives"
-    title: "Haproxy compared"
-    lessons: []
+    title: "HAProxy compared"
+    outcome: "Run HAProxy 3.2, the long-term branch Ubuntu 26.04 ships, beside nginx on the lab port 8280, and know where the two load balancers differ and why: one worker process with threads under a master that reloads by running the program again, against nginx's single-threaded workers; global, defaults, frontend, backend and listen sections with ACLs and use_backend rules where nginx picks a server and a location; haproxy -c and a USR2 reload you poll after, as you poll after nginx -s reload; active health checks with option httpchk, inter, rise and fall, where open-source nginx only counts failed requests; balancing algorithms, consistent hashing, slow start and per-server queues against nginx's methods, max_conns and NGINX Plus's queue; stick tables that rate-limit, cap connections and pin clients, against limit_req, limit_conn, hash and sticky; the runtime API that drains a server or changes a weight without a reload, the stats page, the built-in Prometheus exporter and log lines with timers and termination states. Then the same balancer built on both, drained during traffic, and when to pick each."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: haproxy-on-ubuntu
+        title: "HAProxy on Ubuntu"
+        objective: "Name the HAProxy version Ubuntu 26.04 ships and the branches upstream maintains, read the packaged haproxy.cfg and see why the lab writes its own, run HAProxy as the learner on port 8280 with nlab, compare one worker with threads under a master against nginx's workers, write global, defaults, frontend and backend sections with an ACL and use_backend rules next to nginx's server_name and location, test with haproxy -c, reload with USR2 and poll, and see what the master CLI and Ubuntu's systemd unit do for a reload."
+      - id: health-checks-side-by-side
+        title: "Health checks side by side"
+        objective: "Stop a back end and see a request fail on HAProxy without checks while nginx retries the next server, fix it with option redispatch, then add active checks with check, inter, rise, fall, option httpchk and http-check expect, watch HAProxy take a sick back end out while open-source nginx keeps sending to it, read the state changes in the log and in show stat, and map observe, error-limit, on-error and backup to nginx's max_fails, fail_timeout and backup."
+      - id: balancing-and-queues
+        title: "Balancing, slow start and queues"
+        objective: "Map HAProxy's roundrobin, static-rr, leastconn, first, source, uri, url_param, hdr, hash and random to nginx's methods, keep each URL on one server with balance uri and hash-type consistent on HAProxy and hash $request_uri consistent on nginx, split traffic by weight, watch slowstart bring a returning server up gradually where nginx needs NGINX Plus's slow_start, and queue requests at a per-server maxconn with timeout queue where open-source nginx's max_conns refuses them and NGINX Plus queues them."
+      - id: stick-tables
+        title: "Stick tables, rate limits and persistence"
+        objective: "Declare a stick table that tracks each client's request rate and concurrent requests, deny abusers with 429 and compare with limit_req and limit_conn, read and clear the table on the runtime API, pin clients to a server with stick on src and with an inserted cookie, compare with nginx's hash and sticky, open source since 1.29.6, and know how peers share tables where nginx needs NGINX Plus's zone_sync."
+      - id: runtime-api-stats-and-logs
+        title: "The runtime API, statistics and logs"
+        objective: "Use the stats socket to read show info, show stat and show servers state, change a weight, disable, drain and enable a server without a reload, keep those changes across a reload with a server-state file, list streams and captured errors, serve the stats page and the built-in Prometheus exporter beside nginx's stub_status, read every field of an HTTP log line with its timers and termination state, and summarise a log with halog."
+      - id: the-same-balancer-on-both
+        title: "The same balancer, and when to pick HAProxy"
+        objective: "Build the same load balancer on both servers, two back ends with failure handling, a per-client rate limit and X-Forwarded-For, compare what clients and back ends see and what each log records, drain a back end while requests are in flight, at run time on HAProxy and by a reload on nginx, decide when to pick HAProxy, when nginx and when both, and how Apache httpd, Caddy, Traefik and Envoy do the same job."
   - id: caddy-compared
     part: "nginx and the alternatives"
     title: "Caddy compared"
-    lessons: []
+    outcome: "Run Caddy 2.11.9 beside nginx and know where the two differ and why: one static Go binary with its modules compiled in and goroutines where nginx has worker processes, a configuration held in memory and changed through an admin API instead of a file and a reload, automatic HTTPS from Pebble with its local CA and on-demand certificates next to nginx's ACME module, the Caddyfile's site blocks, matchers and fixed directive order next to nginx's location matching, the JSON behind it, and a reverse proxy with active and passive health checks out of the box. Then build the same front door on both servers, compare the configurations line by line and the behaviour with curl, weigh performance and memory honestly, and decide when to pick Caddy and when to pick nginx."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: caddy-the-model
+        title: "One binary, modules and goroutines"
+        objective: "Say what Caddy is made of (a single static Go binary, a small core and modules compiled in, plugins added with xcaddy), contrast its goroutines in one process with nginx's master and workers and say what Go's memory safety buys and costs, run a first Caddyfile on the lab port with nlab start caddy, read its JSON log, and see that the running configuration lives in memory behind the admin API on localhost:2019 and is autosaved."
+      - id: automatic-https
+        title: "Automatic HTTPS"
+        objective: "Say when Caddy turns automatic HTTPS on and what it does (ACME over HTTP-01 and TLS-ALPN-01, renewal, OCSP stapling, the redirect to HTTPS), serve a site from Caddy's local CA with tls internal, get a certificate from Pebble with acme_ca and acme_ca_root while nginx passes port 80 to Caddy, issue certificates on demand behind an ask endpoint, and compare all of it with nginx's ACME module."
+      - id: the-caddyfile
+        title: "The Caddyfile"
+        objective: "Read a Caddyfile's global options, snippets and site blocks, write path, host, header and named matchers, use file_server, reverse_proxy, redir, rewrite, handle, handle_path, route, header, encode, respond and log, predict the order Caddy runs directives in and how handle and route change it next to nginx's location matching, and check, format and apply a file with caddy adapt, validate, fmt and reload."
+      - id: json-config-and-admin-api
+        title: "The JSON config and the admin API"
+        objective: "Read Caddy's native JSON configuration, run one directly, read it back with GET /config/, change one value with PATCH, append an upstream with POST, watch a refused change roll back, replace everything with POST /load, guard concurrent changes with ETag and If-Match, know what autosave and --resume do, secure the endpoint, and compare it with nginx's files, reload and control API."
+      - id: reverse-proxy-in-caddy
+        title: "Caddy as a reverse proxy"
+        objective: "See reverse_proxy's defaults (random choice, no retries, no health checks) fail where nginx retries, add lb_try_duration, passive checks with fail_duration and active checks with health_uri, read /reverse_proxy/upstreams, choose an lb_policy, compare the headers each server sends a back end, know h2c and HTTP/2 upstreams, and name what Caddy lacks without plugins: a proxy cache, a stream module and rate limiting."
+      - id: the-same-front-door
+        title: "The same front door on both"
+        objective: "Build one front door, static files, an API over two back ends with health checks, HTTPS from Pebble, compression and a security header, on nginx and on Caddy, compare the two configurations line by line and their behaviour with curl, take small and honest measurements of speed and memory, and decide when to pick Caddy, when to pick nginx, and how Apache httpd, HAProxy, Traefik and Envoy would build the same thing."
   - id: traefik-compared
     part: "nginx and the alternatives"
     title: "Traefik compared"
-    lessons: []
+    outcome: "Run Traefik 3.7 beside nginx and know where the two differ and why: an install configuration read once at start and a routing configuration that providers feed and Traefik applies without a reload, entry points, routers, middlewares and services where nginx has listen, server_name, location, directives and upstream, the file provider the lab runs and the Docker and Kubernetes providers that build routes from labels and resources, rule priority by length against nginx's server_name and location matching, load balancers with active health checks, sticky cookies, mirroring and weighted canaries, the middlewares for paths, redirects, headers, authentication, rate and concurrency limits, retries and circuit breaking, TLS from files and from an ACME resolver pointed at the lab's Pebble, the API, access logs and metrics, and what Traefik leaves to other servers. Then the same routes built on both and compared by status, headers, which back end answered and ratios in ranges, when to pick each, and how Apache httpd, HAProxy, Caddy and Envoy would do the same routes."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: traefik-and-its-two-configurations
+        title: "Traefik and its two configurations"
+        objective: "Say what Traefik is built for, tell its install configuration (entry points, providers, the API, logs) from its routing configuration (routers, services, middlewares, TLS), run it on the lab port with the file provider watching a folder, route a host to two labapp back ends and compare what the back ends receive with nginx, see a change apply without a reload and a broken router stay out while the rest keeps working, read routers and services from the API on a loopback-only port, and explain how the Docker and Kubernetes providers build the same routes from labels and resources."
+      - id: routers-and-services
+        title: "Routers, rules and services"
+        objective: "Write rules with Host, HostRegexp, Path, PathPrefix, Header, Method, Query and ClientIP and the && || ! operators, predict which router wins by rule length and fix it with priority where nginx would pick by server_name and location type, balance with weighted round robin and the other strategies, keep a client on one server with a sticky cookie, watch an active health check take a sick server out where open-source nginx keeps sending and a dead one return 502 without a retry, mirror a share of requests, and split traffic 90/10 with a weighted service."
+      - id: middlewares-for-paths-and-headers
+        title: "Middlewares for paths, redirects and headers"
+        objective: "Attach middlewares to routers and chain them, rewrite paths with StripPrefix, AddPrefix and ReplacePathRegex where nginx uses proxy_pass with a URI and rewrite, redirect with RedirectScheme, RedirectRegex and an entry point's redirections and read which of 301, 302, 307 and 308 each sends, set security, custom and CORS headers with the Headers middleware, compress with Compress, and see that a chain runs in the order written while nginx's directives run in fixed phases."
+      - id: middlewares-for-access-and-limits
+        title: "Middlewares for access, limits and failures"
+        objective: "Protect routes with BasicAuth from the same htpasswd file nginx reads, ForwardAuth against the lab's auth service compared with auth_request, and IPAllowList, limit request rates with RateLimit and its 429 and Retry-After against limit_req's 503 by default, cap concurrent requests with InFlightReq against limit_conn, and survive failing back ends with Retry and CircuitBreaker where nginx has proxy_next_upstream and max_fails."
+      - id: tls-acme-and-observability
+        title: "TLS, ACME and observability"
+        objective: "Serve HTTPS from lab-CA certificates the file provider loads, see the default certificate and sniStrict, set TLS options such as minVersion per host, get a certificate from the lab's Pebble through an ACME resolver with caCertificates and an HTTP challenge that nginx forwards, then read Traefik's access log, its Prometheus metrics and its tracing settings beside nginx's logs, stub_status and OpenTelemetry module."
+      - id: the-same-routes-on-both
+        title: "The same routes on both, and when to pick Traefik"
+        objective: "Build one host on both servers with a redirect to HTTPS, an API prefix stripped and balanced over two health-checked back ends, an /admin path behind basic auth, a rate limit and a 90/10 canary, compare the two configurations and their behaviour with curl (status codes, headers, which back end answered, ratios in ranges), name what Traefik lacks (files, a cache, FastCGI) and what its Yaegi and Wasm plugins add, decide when to pick Traefik and when nginx, and see how Apache httpd, HAProxy, Caddy and Envoy would build the same routes."
   - id: envoy-compared
     part: "nginx and the alternatives"
     title: "Envoy compared"

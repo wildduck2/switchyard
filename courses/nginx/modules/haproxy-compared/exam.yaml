@@ -1,0 +1,379 @@
+id: haproxy-compared-exam
+title: "[[haproxy-compared]] exam: HAProxy compared"
+intro: |
+  The theory part draws 15 of a pool of 20 questions on HAProxy's process model and reloads, its sections and routing rules, health checks, balancing and queues, stick tables, the runtime API, statistics and logs, each next to what nginx does for the same job. The practical part asks you to route a host and a path to a checked backend, limit each client on both balancers, and serve metrics and drain a server on both.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ubuntu-branch
+    question: "Which HAProxy does Ubuntu 26.04 ship?"
+    options:
+      - text: "A 3.2 release, from upstream's long-term supported branch"
+        correct: true
+      - "A 3.3 release, from a short-lived stable branch"
+      - "2.4, an older long-term branch"
+      - "The development branch, rebuilt every week"
+    explain: "`haproxy -v` prints the release and the line `Status: long-term supported branch`. Ubuntu's security pocket moves it along the 3.2 branch."
+
+  - id: e-process-model
+    question: "How does HAProxy 3.2 started with `-W` and `nbthread 2` use the CPUs, next to nginx?"
+    options:
+      - "Two worker processes of one thread each, as nginx does"
+      - text: "One master process and one worker process with two threads, where nginx runs several single-threaded worker processes"
+        correct: true
+      - "One process with two threads and no master"
+      - "Two masters, each with its own worker"
+    explain: "The master watches the worker and handles reloads. `cpu-map` binds threads to CPUs, as `worker_cpu_affinity` binds nginx's workers."
+
+  - id: e-check-config
+    kind: command
+    question: "Test the configuration file `~/lab/hap/haproxy.cfg` without starting HAProxy."
+    accept:
+      - haproxy -c -f ~/lab/hap/haproxy.cfg
+      - haproxy -c -f /home/learner/lab/hap/haproxy.cfg
+      - haproxy -f ~/lab/hap/haproxy.cfg -c
+      - haproxy -c -V -f ~/lab/hap/haproxy.cfg
+    pattern: '^haproxy (-c (-V |-q )?-f (~|/home/learner)/lab/hap/haproxy\.cfg|-f (~|/home/learner)/lab/hap/haproxy\.cfg -c)$'
+    placeholder: haproxy …
+
+  - id: e-reload
+    question: "You send `SIGUSR2` to HAProxy's master, and the new configuration has an error that `haproxy -c` would have caught. What happens?"
+    options:
+      - "HAProxy stops, and every connection is refused until it is fixed"
+      - text: "The new worker fails, the master logs `Failed to load worker`, and the old worker keeps serving with the old configuration"
+        correct: true
+      - "The master applies the sections that parsed and skips the rest"
+      - "The master waits for `haproxy -c` to pass before it reloads"
+    explain: "Like a failed `nginx -s reload`, the running configuration stays. Test with `haproxy -c` before the signal anyway, and poll for the change after it."
+
+  - id: e-routing
+    question: "Which HAProxy lines do the job of an nginx `server` block with `server_name api.example.test` that proxies to the upstream `api`?"
+    options:
+      - "`listen api` with `bind api.example.test:8280`"
+      - text: "In the frontend, `acl host_api req.hdr(host),host_only -m str api.example.test` and `use_backend be_api if host_api`, with the servers in `backend be_api`"
+        correct: true
+      - "`default_backend api.example.test`"
+      - "`server api api.example.test` in the defaults section"
+    explain: "`host_only` drops the port the client sends in Host; nginx's server_name ignores it for you. `default_backend` takes what no `use_backend` rule matched."
+
+  - id: e-no-check
+    question: "A HAProxy backend has two servers without `check` and no `option redispatch`. One server dies. What do clients see?"
+    options:
+      - "Nothing: HAProxy notices the dead server and stops using it"
+      - text: "Requests that round robin gives to the dead server answer 503 after their retries, with termination state `SC--`"
+        correct: true
+      - "Every request answers 503"
+      - "The requests wait in the queue until the server returns"
+    explain: "Retries stay on the same server unless `option redispatch` moves them. nginx in the same case passes the request to the next server with `proxy_next_upstream`."
+
+  - id: e-sick-nginx
+    question: "A back end answers 200 to traffic but 503 on `/health`. What does open-source nginx do with it?"
+    options:
+      - "It takes the server out after `max_fails` checks of /health"
+      - text: "Nothing: it has no active checks, so the server keeps its share of requests"
+        correct: true
+      - "It reads /health once at start-up"
+      - "It sends it only requests for /health"
+    explain: "Active checks are NGINX Plus's `health_check`. HAProxy's `option httpchk GET /health` takes such a server out."
+
+  - id: e-fall-time
+    question: "With `default-server check inter 2s fall 3 rise 2`, about how long after a server starts refusing connections does HAProxy mark it DOWN?"
+    options:
+      - "2 seconds, one check interval"
+      - text: "Between 4 and 6 seconds: three failed checks in a row, two seconds apart"
+        correct: true
+      - "About 20 seconds"
+      - "At once, on the first failed request"
+    explain: "`rise 2` means two passing checks bring it back. `observe layer7` with `on-error` can react to live traffic sooner."
+
+  - id: e-map-based
+    question: "A backend uses `balance uri` with the default hash type. One of three servers goes down. What happens to the URLs?"
+    options:
+      - "Only the URLs of the server that went down move"
+      - text: "Most URLs move to another server, because map-based hashing divides by the number of servers up"
+        correct: true
+      - "No URL moves; the dead server's requests fail"
+      - "All URLs move to the first server"
+    explain: "`hash-type consistent` moves only the dead server's URLs, as nginx's `hash $request_uri consistent` does."
+
+  - id: e-slowstart
+    question: "When does HAProxy's `slowstart 20s` ramp a server's weight up?"
+    options:
+      - "When HAProxy starts, for every server"
+      - text: "When a server that was seen failing comes back up, over 20 seconds"
+        correct: true
+      - "At every reload"
+      - "Whenever the server's queue is longer than 20"
+    explain: "nginx's `slow_start` is NGINX Plus only, and cannot be used with hash, ip_hash or random."
+
+  - id: e-queue
+    question: "Each server has `maxconn 1`, and four requests arrive at once for two servers. What happens on HAProxy, and on open-source nginx with `max_conns=1`?"
+    options:
+      - "Both answer two requests and refuse two with 503"
+      - text: "HAProxy queues the two extra requests until a server is free or `timeout queue` ends; nginx answers them 502 at once"
+        correct: true
+      - "Both queue the extra requests"
+      - "HAProxy refuses them with 429, nginx queues them"
+    explain: "A queue in nginx is NGINX Plus's `queue` directive. HAProxy's log shows the wait as `Tw`, and a queue timeout as 503 with `sQ--`."
+
+  - id: e-denied-count
+    question: "HAProxy denies with 429 above 10 requests in 10 seconds; nginx has `rate=1r/s burst=9 nodelay`. After a burst, a client keeps sending one request a second. What happens?"
+    options:
+      - "Both let every request through"
+      - text: "nginx lets them through, while HAProxy keeps refusing, because it counts the requests it denies"
+        correct: true
+      - "nginx keeps refusing, HAProxy lets them through"
+      - "Both refuse everything for 10 seconds, then reset"
+    explain: "`track-sc0` counts every request it tracks; nginx's leaky bucket holds only the requests it accepts."
+
+  - id: e-cookie
+    question: "What does `cookie SERVERID insert indirect nocache` do?"
+    options:
+      - "It reads a SERVERID cookie the application sets"
+      - text: "HAProxy sets SERVERID itself, routes clients that send it back to that server, removes it from requests before the server sees them, and marks responses that set it as not cacheable"
+        correct: true
+      - "It stores the server in a stick table keyed by SERVERID"
+      - "It encrypts the cookie"
+    explain: "nginx's `sticky cookie`, open source since 1.29.6, is the counterpart, but it leaves its cookie in the request it passes on."
+
+  - id: e-drain-maint
+    question: "What is the difference between `set server be_app/app2 state drain` and `state maint`?"
+    options:
+      - "None; both are aliases of `disable server`"
+      - text: "drain stops new requests but keeps the checks and the clients bound to it; maint stops all traffic and the checks"
+        correct: true
+      - "drain cuts open connections, maint lets them finish"
+      - "maint changes the configuration file, drain does not"
+    explain: "In both, connections in progress finish; `shutdown sessions server` cuts them."
+
+  - id: e-state-file
+    question: "You drained a server through the runtime API, then reloaded HAProxy. The server takes traffic again. Why?"
+    options:
+      - "A reload always enables every server, whatever the configuration says"
+      - text: "The new worker builds its servers from the configuration; run-time changes survive only with a server-state file dumped before the reload and loaded with `load-server-state-from-file`"
+        correct: true
+      - "The drain expired after `stats timeout`"
+      - "The master undid it because the checks passed"
+    explain: "HAProxy does not write the state file itself: the reload procedure runs `show servers state` into it first."
+
+  - id: e-promex
+    question: "Which line makes HAProxy serve Prometheus metrics at `/metrics` from a frontend?"
+    options:
+      - "`stats uri /metrics`"
+      - text: "`http-request use-service prometheus-exporter if { path /metrics }`"
+        correct: true
+      - "`option prometheus /metrics`"
+      - "`stats socket /metrics level user`"
+    explain: "`?scope=backend` and `?metrics=NAME` filter the output. Open-source nginx has `stub_status`, totals only, for an exporter to read."
+
+  - id: e-sQ
+    question: "A log line reads `web be_app/<NOSRV> 0/1001/-1/-1/1001 503 ... sQ--`. What happened?"
+    options:
+      - "The server answered 503 after one second"
+      - text: "The request waited about a second in the queue, no server became free, and the queue timeout answered 503"
+        correct: true
+      - "The client closed the connection while queued"
+      - "A deny rule refused the request"
+    explain: "`s` is a server-side timeout and `Q` the queue phase; `<NOSRV>` and `-1` for Tc and Tr say no server was ever used. A deny shows `PR--`."
+
+  - id: e-drain-cmd
+    kind: command
+    question: "Drain app2 of backend be_app at run time by sending the command to the stats socket `~/lab/hap/admin.sock`."
+    accept:
+      - "echo 'set server be_app/app2 state drain' | nc -U ~/lab/hap/admin.sock"
+      - "echo 'set server be_app/app2 state drain' | nc -w 5 -U ~/lab/hap/admin.sock"
+      - "echo 'set server be_app/app2 state drain' | nc -U /home/learner/lab/hap/admin.sock"
+      - "echo 'set server be_app/app2 state drain' | socat stdio ~/lab/hap/admin.sock"
+    pattern: '^echo (''set server be_app/app2 state drain''|"set server be_app/app2 state drain") \| (nc (-w [0-9]+ )?-U |socat (stdio|-) )(~|/home/learner)/lab/hap/admin\.sock$'
+    placeholder: "echo '…' | nc -U …"
+
+  - id: e-xff-edge
+    question: "HAProxy with `option forwardfor` faces the internet. A client sends `X-Forwarded-For: 192.0.2.7`. How do you make the back end see only the real address?"
+    options:
+      - "Nothing; `option forwardfor` replaces the client's header"
+      - text: "`http-request del-header X-Forwarded-For` in the frontend, so `option forwardfor` adds the only one"
+        correct: true
+      - "`option forwardfor if-none`"
+      - "`retries 0`"
+    explain: "`if-none` would keep the client's claim and add nothing. On nginx, `proxy_set_header X-Forwarded-For $remote_addr;`."
+
+  - id: e-pick
+    question: "Which job is the better fit for open-source HAProxy than for open-source nginx?"
+    options:
+      - "A static site with a disk cache"
+      - text: "Balancing many servers with active health checks, per-server queues, drains at run time and per-server metrics"
+        correct: true
+      - "Serving large downloads from disk"
+      - "A single site with a few redirects"
+    explain: "nginx keeps active checks, queues and its API for NGINX Plus, and serves files and caches on disk, which HAProxy does not. Many systems run both: HAProxy in front of several nginx servers."
+
+practical:
+  intro: |
+    Starting the practical part starts `app1`, `app2` and `app3` on 127.0.0.1:8081-8083, with `app3` sick, HAProxy from `~/lab/hap/haproxy.cfg` on port 8280 as in the lessons (frontend `web`, backend `be_app` with `app1` and `app2`, the stats socket `~/lab/hap/admin.sock`), and an nginx server for `lb.example.test` in `/etc/nginx/conf.d/lb.conf` that proxies to `app1` and `app2`. `~/lab/hap/reload` checks and reloads HAProxy; for nginx, `sudo nginx -t && sudo nginx -s reload`. A HAProxy reload forgets run-time changes, so do the run-time drain of the last task after its reload.
+  setup: |
+    nlab backends 3 > /dev/null
+    nlab sick app3 > /dev/null
+    @include shared/hap-base.sh
+    sudo tee /etc/nginx/conf.d/lb.conf > /dev/null <<'EOF'
+    upstream apps {
+        zone apps 64k;
+        server 127.0.0.1:8081;
+        server 127.0.0.1:8082;
+    }
+
+    server {
+        listen 80;
+        server_name lb.example.test;
+
+        location / {
+            proxy_pass http://apps;
+            proxy_set_header Host $host;
+        }
+    }
+    EOF
+    sudo nginx -s reload
+  tasks:
+    - id: p-route-api
+      title: Route a host and a path to a checked backend
+      goal: |
+        In `~/lab/hap/haproxy.cfg`, add a backend `be_api` with two servers, `127.0.0.1:8082` and `127.0.0.1:8083`, both with active checks of `GET /health` that expect 200.
+
+        Send to `be_api` every request whose Host is `api.example.test`, with or without a port, and every request whose path starts with `/api/`. Everything else stays on `be_app`. `app3` is sick, so `be_api` must answer from 8082 alone. Reload HAProxy.
+      hints:
+        - "`acl host_api req.hdr(host),host_only -m str api.example.test`, then `use_backend be_api if host_api` and `use_backend be_api if { path_beg /api/ }` before `default_backend`."
+        - "In `be_api`: `option httpchk GET /health`, `http-check expect status 200` and `check` on each `server` line."
+      checks:
+        - name: The HAProxy configuration is valid
+          run: |
+            haproxy -c -f /home/learner/lab/hap/haproxy.cfg > /dev/null 2>&1 && echo valid || haproxy -c -f /home/learner/lab/hap/haproxy.cfg 2>&1 | tail -n 3
+          expect: valid
+        - name: be_api has one server up and the sick one down
+          run: |
+            echo 'show stat' | nc -w 5 -U /home/learner/lab/hap/admin.sock 2>&1 | awk -F, '$1 == "be_api" && $2 != "BACKEND" {print $18}' | sort | xargs
+          expect: DOWN UP
+          within: 30
+        - name: api.example.test reaches app2 only
+          run: |
+            r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+            ip=127.7.$((r / 256 % 250 + 2)).$((r % 250 + 2))
+            for k in 1 2 3 4; do curl -sS -m 10 --interface $ip -o /dev/null -w '%header{x-app} ' http://api.example.test:8280/ 2>&1; done; echo
+          expect: app2 app2 app2 app2
+          within: 30
+        - name: Paths under /api/ reach app2 only, whatever the host
+          run: |
+            r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+            ip=127.8.$((r / 256 % 250 + 2)).$((r % 250 + 2))
+            for k in 1 2 3; do curl -sS -m 10 --interface $ip -o /dev/null -w '%header{x-app} ' http://example.test:8280/api/orders 2>&1; done; echo
+          expect: app2 app2 app2
+          within: 30
+      solution: |
+        sed -i 's/^    default_backend be_app$/    acl host_api req.hdr(host),host_only -m str api.example.test\n    use_backend be_api if host_api\n    use_backend be_api if { path_beg \/api\/ }\n&/' ~/lab/hap/haproxy.cfg
+        cat >> ~/lab/hap/haproxy.cfg <<'EOF'
+
+        backend be_api
+            balance roundrobin
+            option httpchk GET /health
+            http-check expect status 200
+            server api2 127.0.0.1:8082 check inter 1s fall 2 rise 2
+            server api3 127.0.0.1:8083 check inter 1s fall 2 rise 2
+        EOF
+        ~/lab/hap/reload
+
+    - id: p-limit-both
+      title: Limit each client on both balancers
+      goal: |
+        Limit each client address on both balancers, refusing the excess with **429**:
+
+        - **HAProxy**: more than **6** requests in **10 seconds** from one address. Use a stick table in the frontend `web`.
+        - **nginx**, for `lb.example.test`: **6** requests at once without delay, then one every two seconds (`30r/m`).
+
+        The check sends nine requests at once from a fresh address to each, and expects six 200s, then three 429s.
+      hints:
+        - "HAProxy: `stick-table type ip size 100k expire 30s store http_req_rate(10s)`, `http-request track-sc0 src` and `http-request deny deny_status 429 if { sc_http_req_rate(0) gt 6 }`."
+        - "nginx: `limit_req_zone $binary_remote_addr zone=perip:10m rate=30r/m;` above the server, and `limit_req zone=perip burst=5 nodelay;` with `limit_req_status 429;` in the location."
+      checks:
+        - name: The HAProxy configuration is valid
+          run: |
+            haproxy -c -f /home/learner/lab/hap/haproxy.cfg > /dev/null 2>&1 && echo valid || haproxy -c -f /home/learner/lab/hap/haproxy.cfg 2>&1 | tail -n 3
+          expect: valid
+        - name: HAProxy lets six through from a fresh address and refuses the rest with 429
+          run: |
+            r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+            ip=127.9.$((r / 256 % 250 + 2)).$((r % 250 + 2))
+            for k in 1 2 3 4 5 6 7 8 9; do curl -sS -m 10 --interface $ip -o /dev/null -w '%{http_code} ' http://example.test:8280/ 2>&1; done; echo
+          expect: 200 200 200 200 200 200 429 429 429
+          within: 30
+        - name: nginx lets six through from a fresh address and refuses the rest with 429
+          run: |
+            r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+            ip=127.10.$((r / 256 % 250 + 2)).$((r % 250 + 2))
+            for k in 1 2 3 4 5 6 7 8 9; do curl -sS -m 10 --interface $ip -o /dev/null -w '%{http_code} ' http://lb.example.test/ 2>&1; done; echo
+          expect: 200 200 200 200 200 200 429 429 429
+          within: 30
+      solution: |
+        sed -i 's/^    bind :8280$/&\n    stick-table type ip size 100k expire 30s store http_req_rate(10s)\n    http-request track-sc0 src\n    http-request deny deny_status 429 if { sc_http_req_rate(0) gt 6 }/' ~/lab/hap/haproxy.cfg
+        ~/lab/hap/reload
+        sudo sed -i 's/^upstream apps {$/limit_req_zone $binary_remote_addr zone=perip:10m rate=30r\/m;\n\n&/' /etc/nginx/conf.d/lb.conf
+        sudo sed -i 's/^        proxy_pass http:\/\/apps;$/        limit_req zone=perip burst=5 nodelay;\n        limit_req_status 429;\n&/' /etc/nginx/conf.d/lb.conf
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-drain-metrics
+      title: Serve metrics, then drain app1 on both
+      goal: |
+        First, add a frontend to HAProxy that listens on **127.0.0.1:8281 only** and serves its Prometheus exporter at **`/metrics`**, and reload HAProxy.
+
+        Then drain `app1` on both balancers, and leave it running:
+
+        - **HAProxy**: `app1` of `be_app`, at run time through the stats socket, after the reload and without another.
+        - **nginx**: with the `drain` parameter on the `server 127.0.0.1:8081` line of `lb.conf`, and a reload.
+
+        New requests through either balancer must then reach only `app2`.
+      hints:
+        - "`frontend stats`, `bind 127.0.0.1:8281`, `http-request use-service prometheus-exporter if { path /metrics }`; append it with `cat >> ~/lab/hap/haproxy.cfg <<'EOF'`, then `~/lab/hap/reload`."
+        - "`echo 'set server be_app/app1 state drain' | nc -w 5 -U ~/lab/hap/admin.sock`"
+        - "`sudo sed -i 's/server 127.0.0.1:8081;/server 127.0.0.1:8081 drain;/' /etc/nginx/conf.d/lb.conf`, then reload nginx."
+      checks:
+        - name: /metrics on 127.0.0.1:8281 serves be_app's metrics
+          run: |
+            curl -sS -m 10 'http://127.0.0.1:8281/metrics?scope=backend' 2>&1 | grep -o '^haproxy_backend_active_servers{proxy="be_app"}' || echo "no haproxy_backend_active_servers for be_app at http://127.0.0.1:8281/metrics"
+          expect: 'haproxy_backend_active_servers{proxy="be_app"}'
+          within: 30
+        - name: Port 8281 listens on the loopback address only
+          run: |
+            out=$(ss -Hltn '( sport = :8281 )' | awk '{print $4}' | sort -u | xargs)
+            echo "${out:-nothing listens on port 8281}"
+          expect: 127.0.0.1:8281
+        - name: HAProxy has app1 in forced drain at run time
+          run: |
+            echo 'show servers state be_app' | nc -w 5 -U /home/learner/lab/hap/admin.sock 2>&1 | awk '$4 == "app1" {print "app1 admin state", $7}'
+          expect: app1 admin state 8
+          within: 30
+        - name: nginx's lb.conf drains app1
+          run: |
+            grep -Eq 'server[[:space:]]+127\.0\.0\.1:8081[^;]*[[:space:]]drain' /etc/nginx/conf.d/lb.conf && echo "app1 drains in lb.conf" || grep -E '127\.0\.0\.1:8081' /etc/nginx/conf.d/lb.conf
+          expect: app1 drains in lb.conf
+        - name: New requests reach only app2 through both, and app1 still runs
+          run: |
+            r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+            ip=127.11.$((r / 256 % 250 + 2)).$((r % 250 + 2))
+            for u in http://lb.example.test/ http://example.test:8280/; do for k in 1 2 3 4; do curl -sS -m 10 --interface $ip -o /dev/null -w '%header{x-app} ' "$u" 2>&1; done; echo; done
+            out=$(curl -sS -m 10 http://127.0.0.1:8081/health 2>&1)
+            echo "$out" | jq -r '"\(.app) health \(.health)"' 2>/dev/null || echo "$out"
+          expect: |
+            app2 app2 app2 app2
+            app2 app2 app2 app2
+            app1 health ok
+          within: 30
+      solution: |
+        cat >> ~/lab/hap/haproxy.cfg <<'EOF'
+
+        frontend stats
+            bind 127.0.0.1:8281
+            http-request use-service prometheus-exporter if { path /metrics }
+        EOF
+        ~/lab/hap/reload
+        echo 'set server be_app/app1 state drain' | nc -w 5 -U ~/lab/hap/admin.sock
+        sudo sed -i 's/server 127.0.0.1:8081;/server 127.0.0.1:8081 drain;/' /etc/nginx/conf.d/lb.conf
+        sudo nginx -t && sudo nginx -s reload
