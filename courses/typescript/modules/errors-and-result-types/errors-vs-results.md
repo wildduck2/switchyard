@@ -1,7 +1,7 @@
 ---
 id: errors-vs-results
 title: "Errors versus results"
-summary: "Throwing and returning a `Result` are two ways to report failure, and the choice is about whether the failure is expected and recoverable. This lesson sets out the rule (throw for bugs and unrecoverable states, return a `Result` for failures the caller will branch on) and shows the two adapters that convert between the styles at a boundary: a `toResult` that wraps a throwing call into a value, and an `unwrap` that turns a `Result` back into a throw once you have decided the failure cannot be handled here."
+summary: "Throwing and returning a `Result` are two ways to report failure, and the choice depends on whether the failure is expected and recoverable. This lesson sets out the rule, which is to throw for bugs and unrecoverable states and to return a `Result` for failures the caller will branch on. It then shows the two adapters that convert between the styles at a boundary, a `toResult` that wraps a throwing call into a value and an `unwrap` that turns a `Result` back into a throw once you have decided that the failure cannot be handled there."
 minutes: 25
 objectives:
   - "Decide between throwing and returning a `Result` by the nature of the failure"
@@ -10,29 +10,29 @@ objectives:
   - "Wrap a throwing call into a value with a `toResult` adapter"
   - "Collapse a `Result` into a throw with an `unwrap` adapter"
 sources:
-  - title: "MDN: Control flow and error handling"
+  - title: "MDN: Control Flow and Error Handling"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Control_flow_and_error_handling
-  - title: "TypeScript Handbook: More on functions"
+  - title: "TypeScript Handbook: More on Functions"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html
-  - title: "TypeScript Handbook: Union types"
+  - title: "TypeScript Handbook: Everyday Types (Union Types)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types
 resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
-    note: "The narrowing that a returned `Result` relies on: the caller branches on the tag, where a thrown error relies on `try`/`catch` instead."
-  - title: "MDN: Promise.prototype.catch"
+    note: "The narrowing that a returned `Result` relies on. The caller branches on the tag, where a thrown error relies on `try` and `catch` instead."
+  - title: "MDN: Promise.prototype.catch()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/catch
     kind: reference
-    note: "How a thrown (rejected) failure is handled in async code, the counterpart to a caller branching on a returned `Result`, revisited in the async modules."
+    note: "How a rejected promise, the async form of a thrown error, is handled in async code. It is the counterpart to a caller branching on a returned `Result`."
 ---
 
-## The rule: expected, recoverable failure returns
+## The rule for choosing
 
-You now have both styles. A thrown `Error` travels up the stack until a `try`/`catch` stops it; a returned `Result` sits in the type signature and forces the caller to branch. Neither is always right. The deciding question is simple:
+You now have both styles. A thrown `Error` travels up the stack until a `try` and `catch` stops it. A returned `Result` sits in the type signature and makes the caller branch. Neither is always right. One question decides it, which is whether the failure is expected and recoverable:
 
-- **Throw** when the failure is a *bug* or an *unrecoverable state*: an impossible argument, a broken invariant, a missing file the program cannot run without. The caller near the failure usually cannot do anything useful; let it unwind to a top-level handler that logs and exits.
-- **Return a `Result`** when the failure is *expected* and the immediate caller will *act* on it: a user typed an invalid age, a lookup missed, a parse failed. These are not bugs; they are ordinary outcomes, and a `Result` makes handling them a compile-time obligation.
+- Throw when the failure is a bug or an unrecoverable state, such as an impossible argument, a broken invariant or a missing file that the program cannot run without. The caller near the failure usually cannot do anything useful, so let the error unwind to a top-level handler that logs it and exits.
+- Return a `Result` when the failure is expected and the immediate caller will act on it, such as an invalid age typed by a user, a lookup that missed or a parse that failed. These are not bugs. They are ordinary outcomes, and a `Result` makes handling them something the compiler checks.
 
 A rough table:
 
@@ -40,30 +40,30 @@ A rough table:
 Situation                              Style
 -------------------------------------  -----------------
 Invalid user input                     Result
-A lookup that may miss                 Result / Option
+A lookup that may miss                 Result or Option
 A parse that may fail                  Result
 A broken internal invariant            throw
 An argument that should be impossible  throw
 A resource the program needs to run    throw
 ```
 
-The test is "will the caller branch on this, or just log it?" Branch → return. Log and give up → throw. A `Result` that every caller immediately `unwrap`s should have been a throw; a thrown error that every caller wraps in `try`/`catch` to recover should have been a `Result`.
+The test is whether the caller will branch on the failure or only log it. If it will branch, return a `Result`. If it will log and give up, throw. A `Result` that every caller unwraps at once should have been a throw. A thrown error that every caller wraps in `try` and `catch` to recover should have been a `Result`.
 
 ```quiz
 id: evr-which-style
 question: "A function validates a user-submitted form field. An invalid field is a normal, expected outcome the caller shows to the user. Which style fits?"
 options:
-  - text: "Return a `Result`: the failure is expected and the caller will branch on it to show a message"
+  - text: "Return a `Result`, because the failure is expected and the caller will branch on it to show a message"
     correct: true
-  - "Throw: all failures should throw"
-  - "Return `undefined` and let the caller guess"
-  - "Either; there is no meaningful difference"
-explain: "Invalid input is an expected outcome the caller handles, so a `Result` makes that handling a checked obligation. Throwing would hide the common case in an exception path meant for the exceptional."
+  - "Throw, because every failure should throw"
+  - "Return `undefined`, because the caller can check for it without knowing the reason"
+  - "Either, because the two styles behave the same"
+explain: "Invalid input is an expected outcome that the caller handles, so a `Result` makes the compiler check that handling. Throwing would move a common case onto a path meant for unexpected failures."
 ```
 
-## toResult: wrap a throwing call at a boundary
+## `toResult` wraps a throwing call at a boundary
 
-Real code mixes the styles. A library throws; your code prefers results. The adapter is `toResult`: run the throwing call inside a `try`/`catch` and return its outcome as a value. It belongs at the boundary where the two worlds meet.
+Real code mixes the styles. A library throws, and your code prefers results. The adapter is `toResult`, which runs the throwing call inside a `try` and `catch` and returns its outcome as a value. It belongs at the boundary where the two styles meet.
 
 ```console runnable
 $ mkdir -p ~/lab/errors-and-result-types/choose
@@ -104,11 +104,11 @@ value 5
 error expected a positive number, got -2
 ```
 
-`toResult` takes a function, runs it, and converts a return into `{ ok: true }` and a throw into `{ ok: false }`. The `err instanceof Error ? err : new Error(String(err))` line is the narrowing from earlier in this module, guaranteeing the `error` field is always a real `Error` even if the wrapped code threw a string. Past this boundary, callers branch on `.ok` instead of writing `try`/`catch` everywhere.
+`toResult` takes a function, runs it and converts a return into `{ ok: true }` and a throw into `{ ok: false }`. `requirePositive(5)` returns, so the first line prints `value 5`. `requirePositive(-2)` throws, so the second line prints the message. The expression `err instanceof Error ? err : new Error(String(err))` is the narrowing from the-error-type-in-catch lesson. It makes sure the `error` field is always a real `Error`, even if the wrapped code threw a string. Past this boundary, callers branch on `.ok` instead of writing `try` and `catch` everywhere.
 
-## unwrap: collapse a Result into a throw
+## `unwrap` turns a `Result` into a throw
 
-The reverse adapter is `unwrap`: you have a `Result`, you have decided that *here* a failure is unrecoverable, so you throw. This is how a `Result` re-enters the throwing world at the point where no caller can sensibly branch any more:
+The reverse adapter is `unwrap`. You have a `Result`, and you have decided that a failure cannot be recovered from at this point, so you throw. This is how a `Result` goes back to throwing at the point where no caller can usefully branch any more:
 
 ```console runnable
 $ cat > unwrap.ts <<'EOF'
@@ -151,25 +151,25 @@ threw: not a valid port: 70000
 8080
 ```
 
-`parsePort` returns a `Result`, so a caller that wants to recover branches on it (the `"abc"` case prints `rejected: ...`). But where a bad port means the program cannot start, `unwrap` turns the failure into a throw (`"70000"` throws), and where the value is valid it simply returns it (`"8080"` yields `8080`). The two adapters are the seam between the styles: `toResult` going in, `unwrap` coming out. Choosing a default style for a codebase and converting only at the edges keeps error handling consistent.
+`parsePort` returns a `Result`, so a caller that wants to recover branches on it, and the `"abc"` case prints `rejected: not a valid port: abc`. Where a bad port means the program cannot start, `unwrap` turns the failure into a throw, so `"70000"` throws and the `catch` prints `threw: not a valid port: 70000`. Where the value is valid, `unwrap` returns it, so `"8080"` gives `8080`. The two adapters connect the styles, with `toResult` going from throws to results and `unwrap` going back. Choosing a default style for a codebase and converting only at the edges keeps error handling consistent.
 
 ```quiz
 id: evr-unwrap
 question: "What does an `unwrap(result)` helper do with a `{ ok: false }` result?"
 options:
-  - text: "Throws: it converts a handled-as-value failure back into an exception for when no caller can recover"
+  - text: "It throws, because it turns a failure held as a value back into an exception where no caller can recover"
     correct: true
-  - "Returns `undefined`"
-  - "Returns the error as a value"
-  - "Retries the operation"
-explain: "`unwrap` is the Result-to-throw adapter: it returns the value on success and throws on failure. You reach for it at a point where the failure is unrecoverable, so an exception to a top-level handler is the right outcome."
+  - "It returns `undefined`, because a failed `Result` has no value"
+  - "It returns the error as a value, because `unwrap` removes only the tag"
+  - "It retries the operation, because a failed `Result` may succeed the second time"
+explain: "`unwrap` is the adapter from `Result` to throw. It returns the value on success and throws on failure. You use it where the failure cannot be recovered from, so an exception that reaches a top-level handler is the right outcome."
 ```
 
 ```mistakes
-- **Throwing for every failure.** Expected outcomes buried in exceptions are easy to forget and invisible in the signature. Return a `Result` where the caller will branch.
-- **Returning a `Result` everywhere, including for bugs.** A broken invariant that no caller can fix becomes noise every caller must thread through. Throw it and let a top-level handler deal with it.
-- **Mixing styles with no boundary.** Half the functions throw and half return, with no `toResult`/`unwrap` seam. Pick a default per layer and convert only at the edges.
-- **`unwrap`ping a `Result` in every caller.** If every call site immediately unwraps, the failure was never recoverable there. It should have thrown in the first place.
+- **Throwing for every failure.** An expected outcome hidden in an exception is easy to forget and does not appear in the signature. Return a `Result` where the caller will branch.
+- **Returning a `Result` everywhere, including for bugs.** A broken invariant that no caller can fix becomes extra code that every caller has to pass along. Throw it and let a top-level handler deal with it.
+- **Mixing styles with no boundary.** Half the functions throw and half return, with no `toResult` or `unwrap` between them. Pick a default for each layer and convert only at the edges.
+- **Calling `unwrap` on a `Result` in every caller.** If every call site unwraps at once, the failure was never recoverable there, and the function should have thrown in the first place.
 ```
 
 ## Practice
@@ -178,27 +178,34 @@ explain: "`unwrap` is the Result-to-throw adapter: it returns the value on succe
 id: evr-to-result
 title: Adapt a throwing call into a Result
 goal: |
-  Work in `~/lab/errors-and-result-types/choose`. Write `adapt.ts` with a throwing `function positive(n: number): number` (throws `new Error("not positive")` when `n <= 0`), a `Result<T>` type (`{ ok: true; value: T } | { ok: false; error: Error }`), and a `toResult<T>(fn: () => T): Result<T>` that runs `fn` and converts its outcome. Print the `.ok` of `toResult(() => positive(3))` and of `toResult(() => positive(-1))`.
+  Work in `~/lab/errors-and-result-types/choose`. Write `adapt.ts` with four parts:
 
-  The output must be exactly:
+  - A type `Result<T>` with the variants `{ ok: true; value: T }` and `{ ok: false; error: Error }`.
+  - A function `positive(n: number): number` that throws `new Error("not positive")` when `n <= 0` and returns `n` otherwise.
+  - A function `toResult<T>(fn: () => T): Result<T>` that runs `fn` and converts its outcome.
+  - Two `console.log` calls that print the `.ok` of `toResult(() => positive(3))` and then of `toResult(() => positive(-1))`.
+
+  The output of `node adapt.ts` must be exactly:
 
   ```
   true
   false
   ```
+
+  A second check looks for `function toResult` in `adapt.ts`.
 setup: |
   mkdir -p /home/learner/lab/errors-and-result-types/choose
 hints:
-  - 'In `toResult`, wrap `fn()` in a `try` returning `{ ok: true, value: fn() }`.'
-  - 'In the `catch`, return `{ ok: false, error: ... }`, narrowing with `instanceof Error`.'
+  - 'In `toResult`, return `{ ok: true, value: fn() }` inside a `try`.'
+  - 'In the `catch`, return `{ ok: false, error: ... }`, and narrow with `instanceof Error`.'
   - 'Print `r.ok` for each call.'
 checks:
-  - name: It reports success then failure
+  - name: It reports success and then failure
     run: cd /home/learner/lab/errors-and-result-types/choose && node adapt.ts
     expect: |
       true
       false
-  - name: It wraps the call in a try/catch adapter
+  - name: It wraps the call in a toResult adapter
     run: cd /home/learner/lab/errors-and-result-types/choose && grep -qE 'function toResult' adapt.ts && echo ok
     expect: ok
 solution: |
@@ -233,22 +240,29 @@ solution: |
 id: evr-unwrap-throw
 title: Collapse a Result with unwrap
 goal: |
-  Still in `~/lab/errors-and-result-types/choose`, write `collapse.ts` with a `Result<T>` type (`{ ok: true; value: T } | { ok: false; error: string }`) and an `unwrap<T>(r: Result<T>): T` that returns the value on success and throws `new Error(r.error)` on failure. Call `unwrap({ ok: true, value: 42 })` and print it, then `unwrap({ ok: false, error: "nope" })` inside a `try`/`catch` and print `caught: ` + the message.
+  Work in `~/lab/errors-and-result-types/choose`. Write `collapse.ts` with four parts:
 
-  The output must be exactly:
+  - A type `Result<T>` with the variants `{ ok: true; value: T }` and `{ ok: false; error: string }`.
+  - A function `unwrap<T>(r: Result<T>): T` that returns the value on success and throws `new Error(r.error)` on failure.
+  - A `console.log` call that prints `unwrap({ ok: true, value: 42 })`.
+  - A `try` block that calls `unwrap({ ok: false, error: "nope" })`, and a `catch` block that prints `caught: ` followed by the message.
+
+  The output of `node collapse.ts` must be exactly:
 
   ```
   42
   caught: nope
   ```
+
+  A second check looks for `throw new Error` in `collapse.ts`.
 setup: |
   mkdir -p /home/learner/lab/errors-and-result-types/choose
 hints:
-  - 'In `unwrap`, `if (!r.ok) throw new Error(r.error)` then `return r.value`.'
+  - 'In `unwrap`, write `if (!r.ok) throw new Error(r.error)` and then `return r.value`.'
   - 'The success call prints `42` directly.'
-  - 'Wrap the failing call in `try`/`catch` and read `(err as Error).message`.'
+  - 'Wrap the failing call in `try` and `catch`, and read `(err as Error).message`.'
 checks:
-  - name: It returns the value then throws on failure
+  - name: It returns the value and then throws on failure
     run: cd /home/learner/lab/errors-and-result-types/choose && node collapse.ts
     expect: |
       42

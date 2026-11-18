@@ -869,22 +869,22 @@ modules:
     lessons:
       - id: throwing-and-catching
         title: "Throwing and catching"
-        objective: "Throw values, catch them, and clean up with `finally`."
+        objective: "Throw values, catch them and clean up with `finally`."
       - id: the-error-type-in-catch
         title: "The error type in catch"
-        objective: "Handle `unknown` in `catch`, and narrow to `Error`."
+        objective: "Handle the `unknown` catch variable and narrow it to `Error`."
       - id: custom-error-classes
         title: "Custom error classes"
-        objective: "Subclass `Error`, set `name`, and keep the prototype right."
+        objective: "Subclass `Error`, set `name` and tell error classes apart with `instanceof`."
       - id: error-cause-and-aggregate
         title: "Error cause and AggregateError"
-        objective: "Chain errors with `cause`, and collect many with `AggregateError`."
+        objective: "Link errors with `cause` and collect many with `AggregateError`."
       - id: result-and-option-types
         title: "Result and option types"
-        objective: "Model failure as a value with a `Result` or `Either` type."
+        objective: "Model failure as a value with a `Result` or an `Option` type."
       - id: errors-vs-results
         title: "Errors versus results"
-        objective: "Choose between throwing and returning a result, by situation."
+        objective: "Choose between throwing and returning a result for each kind of failure."
   - id: promises
     part: "The runtime under the types"
     title: "Promises"
