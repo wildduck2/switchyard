@@ -1,7 +1,7 @@
 ---
 id: modeling-closed-sets
 title: "Modeling closed sets"
-summary: "This lesson draws the module together: given an enum, a const enum, a union of string literals and an `as const` object (all ways to name a closed set), it lays out which to reach for, then shows the discipline that keeps any of them honest. A closed set is only as safe as the code that handles it, and the danger is a set that grows while an old `switch` quietly stops covering it. The fix is an exhaustiveness check: a `never` assignment in the default branch that the compiler accepts only when every case is handled, and that turns a forgotten case into a compile error the moment the set changes."
+summary: "This lesson draws the module together. It compares the four ways to name a closed set, an enum, a const enum, a union of string literals and an `as const` object, and says when each fits. A closed set is only as safe as the code that handles it, and the danger is a set that grows while an old `switch` stops covering it. The fix is an exhaustiveness check, a `never` assignment in the `default` branch that turns a forgotten case into a compile error as soon as the set changes."
 minutes: 25
 objectives:
   - "Choose among enum, const enum, union literals and `as const` for a closed set"
@@ -29,14 +29,14 @@ resources:
 
 ## Which tool for a closed set
 
-A closed set is a value that must be one of a fixed, known list: a status, a stage, a direction. This module gave you four ways to model one. Here is the short version of when each fits:
+A closed set is a value that must be one of a fixed, known list, such as a status, a stage or a direction. This module gave you four ways to model one, and each fits a different need:
 
-- **Union of string literals** (`"cart" | "paid"`): the lightest. No runtime object, self-describing values, runs with no compile step. The default when you only need the type.
-- **`as const` object** (`{ Cart: "cart", ... } as const` plus a derived union), when you also want a runtime value: a named set of constants to iterate, reference as `Stage.Cart`, and pass around, with the precise union free from the same declaration. The default when you need both the type and a runtime list.
-- **Enum**: when you specifically want the one construct that is both a namespace and a value, and you accept the compile-before-run step and the emitted object. Increasingly a legacy choice.
-- **const enum**: only for inlined constants in a `tsc`-compiled program where runtime footprint matters and you never cross a single-file tool.
+- A union of string literals, such as `"cart" | "paid"`, is the lightest. It has no runtime object, its values describe themselves, and the file runs with no compile step. It is the default when you only need the type.
+- An `as const` object, such as `{ Cart: "cart", ... } as const` with a derived union, adds a runtime value. You get named constants to iterate, reference as `Stage.Cart` and pass around, and the precise union comes from the same declaration. It is the default when you need both the type and a runtime list.
+- An enum fits when you want TypeScript's own construct that is both a type and a value, and you accept the compile step and the emitted object. Many projects now avoid enums, and `erasableSyntaxOnly` rules them out.
+- A const enum fits only inlined constants in a program compiled by `tsc` alone, where the runtime footprint matters and no single-file tool is involved.
 
-For most new code the answer is one of the first two, and the `as const` object is the one that scales: it covers everything an enum gave you with none of the baggage, as the *as const objects* lesson showed. Whichever you pick, the type keeps a value *inside* the set. What it cannot do by itself is make sure your **code** handles every member, and that is where sets go wrong.
+For most new code the answer is one of the first two. The `as const` object covers what an enum gave you without its costs, as the as const objects lesson showed. Whichever you pick, the type keeps a value inside the set. It cannot make sure your code handles every member, and that is where closed sets go wrong.
 
 ## The failure a type does not catch
 
@@ -78,7 +78,7 @@ In cart
 On its way
 ```
 
-It runs, handling all three stages. The interesting line is in the `default` branch: `const _exhaustive: never = s`. Today it type-checks, because by the time control reaches `default`, the compiler has ruled out `"cart"`, `"paid"`, and `"shipped"` (every member), so `s` has been narrowed to `never`, and `never` is assignable to `never`. The assignment is a no-op that passes silently. Confirm the file is clean:
+It runs and handles all three stages. The line to watch is in the `default` branch, `const _exhaustive: never = s`. It type-checks today. By the time control reaches `default`, the compiler has ruled out `"cart"`, `"paid"` and `"shipped"`, every member, so `s` has been narrowed to `never`, and `never` is assignable to `never`. Confirm the file is clean:
 
 ```console runnable
 $ tsc --noEmit stage.ts
@@ -87,11 +87,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-So far the `never` line looks like dead weight. Its value shows the moment the set grows.
+So far the `never` line does nothing visible. It pays off when the set grows.
 
 ## Growing the set breaks the check
 
-Add a fourth stage to the object (a return) but forget to add a `case` for it. The union grows automatically (that is the `as const` pattern working), so `label` now accepts `"returned"`, and the old `switch` falls straight through to `default` with `s` still equal to `"returned"`:
+Add a fourth stage, `Returned`, to the object but forget to add a `case` for it. The derived union grows with the object, so `label` now accepts `"returned"`, and the old `switch` falls through to `default` with `s` still equal to `"returned"`:
 
 ```console runnable
 $ cat > stage-broken.ts <<'EOF'
@@ -122,31 +122,31 @@ $ tsc --noEmit stage-broken.ts
 stage-broken.ts(18,13): error TS2322: Type '"returned"' is not assignable to type 'never'.
 ```
 
-`TS2322`, and read what it says. In the `default` branch, `s` is now `"returned"`, because that case was never handled and so never narrowed away. Assigning `"returned"` to a `never` variable is an error, and the compiler points right at the line. The forgotten case became a **compile error**, caught before the code ran. Without the `never` line, `label("returned")` would have fallen through `default` and returned `undefined` at runtime, a silent bug. The exhaustiveness check converts "I forgot a case" from a runtime surprise into a red squiggle.
+`TS2322` says that in the `default` branch `s` is now `"returned"`, because that case was never handled and so never narrowed away. Assigning `"returned"` to a `never` variable is an error, and the compiler points at that line. The forgotten case became a compile error before the code ran, and the message names the missing member. Without the `default` branch, this function would still fail with `TS2366`, because its declared return type `string` does not allow falling off the end, as [[control-flow]] showed. A `switch` in a function that returns `void` has no such backstop, and there the `never` check is what catches the missing case.
 
 ```quiz
 id: mcs-never-check
 question: "Why does `const _exhaustive: never = s` in a `default` branch catch a missing case?"
 options:
-  - text: "If every case is handled, `s` narrows to `never` and the assignment is fine; an unhandled member leaves `s` as that member, which is not assignable to `never`"
+  - text: "Because a complete `switch` narrows `s` to `never`, while an unhandled member stays in `s` and cannot be assigned to `never`"
     correct: true
-  - "`never` throws at runtime when reached"
-  - "The compiler counts the `case` labels against the union size"
-  - "`never` forces the `switch` to have a `default`"
+  - "Because a `never` variable throws at runtime when it is reached"
+  - "Because the compiler counts the `case` labels against the size of the union"
+  - "Because `never` forces the `switch` to have a `default` branch"
 explain: "Exhaustiveness relies on narrowing. Handled cases are removed from `s`'s type, so a complete `switch` narrows it to `never`. A forgotten member survives, and assigning a real value to a `never` variable is `TS2322`, the error that flags the gap."
 ```
 
 ## Why never, and not something else
 
-The check works because `never` is the type with no values, the empty set. Narrowing removes possibilities from a type; handle every member of the union and there are no possibilities left, which is exactly `never`. So "did I handle everything?" becomes "is what remains `never`?", and the compiler answers it for you with an assignment. Any other type in that slot would either accept a leftover member (missing the bug) or reject the empty case (a false alarm). `never` is the one type that is assignable **from** nothing and so passes only when nothing is left. The type itself, and its role as the bottom of the type system, is the subject of [[the-top-and-bottom]]; here it is the tool that keeps a closed set honest.
+The check works because `never` is the type with no values, the empty set. Narrowing removes possibilities from a type. Handle every member of the union and none are left, which is `never`. So the question "did I handle everything?" becomes "is what remains `never`?", and the compiler answers it through the assignment. A wider type in that slot, such as `unknown` or the union itself, would accept the leftover member and miss the bug. No value can be assigned to `never`, so the assignment passes only when nothing is left, whatever the union holds. [[the-top-and-bottom]] covers `never` itself and its place as the bottom of the type system.
 
-A note on placement: the `never` assignment goes in the `default` (or the final `else`), the branch reached only when nothing earlier matched. If you return from it, return the `never` value. It is unreachable at runtime, so it never actually runs, but it keeps the function's return type honest.
+The `never` assignment goes in the `default` branch, or in the final `else` of an `if` chain, the branch reached only when nothing earlier matched. If the function returns a value, return the `never` variable from that branch. When the types are right the branch never runs, and returning a `never` value satisfies any declared return type.
 
 ```mistakes
-- **Modelling the set well and handling it carelessly.** A union or `as const` object keeps the value in range; it does not make your `switch` cover every case. Add the `never` check.
-- **Omitting the `default` branch.** Without it there is nowhere for the exhaustiveness assignment to live, and a missing case slips through. Always include it with the `never` line.
-- **Using a type other than `never` for the check.** `unknown`, `void`, or the union itself all accept a leftover member. Only `never` fails exactly when a case is unhandled.
-- **Maintaining the set and the switch as two separate lists by hand.** Derive the union from the data (`typeof OBJ[keyof typeof OBJ]`) so the type grows automatically, and let the `never` check flag the handler that fell behind.
+- **Modelling the set well and handling it carelessly.** A union or an `as const` object keeps the value in range, but it does not make your `switch` cover every case. Add the `never` check.
+- **Omitting the `default` branch.** Without it there is nowhere for the exhaustiveness assignment to live. A function with a declared return type still gets `TS2366` for a missing case, but a `switch` in a `void` function says nothing. Include the `default` with the `never` line.
+- **Using a type other than `never` for the check.** `unknown` or the union itself accepts any leftover member, so the check never fires. `never` accepts no value at all, so it fails for every unhandled case.
+- **Keeping the set and its type as two lists by hand.** Derive the union from the data with `typeof OBJ[keyof typeof OBJ]` so the type grows with the object, and let the `never` check flag any `switch` that fell behind.
 ```
 
 ## Practice
@@ -155,7 +155,7 @@ A note on placement: the `never` assignment goes in the `default` (or the final 
 id: mcs-exhaustive
 title: Make a dispatch exhaustive
 goal: |
-  Work in `~/lab/enums-and-const/closed`. Write `signal.ts` with a `type Signal = "red" | "amber" | "green"` and a function `action(s: Signal): string` that returns `"stop"` for red, `"ready"` for amber, and `"go"` for green, using a `switch` with a `default` branch containing a `const _exhaustive: never = s` check. Print `action("red")` and `action("green")`.
+  Work in `~/lab/enums-and-const/closed`. Write `signal.ts` with a `type Signal = "red" | "amber" | "green"` and a function `action(s: Signal): string` that returns `"stop"` for red, `"ready"` for amber and `"go"` for green. Use a `switch` with a `default` branch containing a `const _exhaustive: never = s` check. Print `action("red")` and `action("green")`.
 
   The file must type-check cleanly, and the output must be exactly:
 
@@ -203,7 +203,7 @@ solution: |
 id: mcs-catch-missing
 title: Let the check catch a missing case
 goal: |
-  Still in `~/lab/enums-and-const/closed`, write `grow.ts` that starts from the same `Signal` dispatch but adds a fourth member `"flashing"` to the type (`type Signal = "red" | "amber" | "green" | "flashing"`) while leaving the `switch` with only the three original cases and the `never` default. Type-check it and confirm the compiler reports `TS2322`, because `"flashing"` reaches the `never` assignment unhandled.
+  Still in `~/lab/enums-and-const/closed`, write `grow.ts` from the same `Signal` dispatch, but add a fourth member to the type, `type Signal = "red" | "amber" | "green" | "flashing"`. Leave the `switch` with only the three original cases and the `never` default. Type-check it and confirm the compiler reports `TS2322`, because `"flashing"` reaches the `never` assignment unhandled.
 setup: |
   mkdir -p /home/learner/lab/enums-and-const/closed
 hints:

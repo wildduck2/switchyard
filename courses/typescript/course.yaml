@@ -321,10 +321,10 @@ modules:
         objective: "Use a `const enum` that inlines its values, and know why it is sometimes banned."
       - id: enums-vs-union-literals
         title: "Enums versus union literals"
-        objective: "Compare an enum with a union of string literals, and pick per situation."
+        objective: "Compare an enum with a union of string literals, and pick the right one for each job."
       - id: as-const-objects
         title: "as const objects"
-        objective: "Build a frozen object of constants with `as const`, and derive a union from its values."
+        objective: "Build an object of constants with `as const`, and derive a union from its values."
       - id: the-satisfies-operator
         title: "The satisfies operator"
         objective: "Check a value against a type with `satisfies` while keeping its narrow inferred type."

@@ -1,14 +1,14 @@
 ---
 id: the-satisfies-operator
 title: "The satisfies operator"
-summary: "The `satisfies` operator checks that a value conforms to a type without changing the type the compiler infers for it, so you get the validation of an annotation and keep the narrow, per-property type of the literal. This lesson shows the problem it solves: an annotation widens every property to the declared type, losing precision, while `satisfies` validates against the same type yet leaves each property as its own inferred type. It confirms that `satisfies` still catches a wrong value and a misspelled key, and draws the line between `satisfies`, a plain annotation, and `as const`."
+summary: "The `satisfies` operator checks that a value conforms to a type without changing the type the compiler infers for it. You get the check an annotation gives and keep the narrow, per-property type of the literal. This lesson shows the problem it solves, where an annotation widens every property to the declared type, and how `satisfies` validates against the same type while each property keeps its inferred type. It confirms that `satisfies` still catches a wrong value and a misspelled key, and compares it with a plain annotation and `as const`."
 minutes: 24
 objectives:
   - "Check a value against a type with `satisfies` while keeping its inferred type"
   - "See how a plain annotation widens a property and loses precision"
   - "Confirm `satisfies` still reports a wrong value and an unknown key"
   - "Combine `satisfies` with `as const` when you want both effects"
-  - "Choose between an annotation, `satisfies`, and `as const`"
+  - "Choose between an annotation, `satisfies` and `as const`"
 sources:
   - title: "TypeScript 4.9 release notes: the satisfies operator"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript 4.9 release notes"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html
     kind: reference
-    note: "The release that introduced `satisfies`, with the motivating palette example this lesson follows. The reference for the operator's exact behaviour."
+    note: "The release that introduced `satisfies`, with the palette example this lesson follows. It is the reference for how the operator behaves."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
@@ -29,7 +29,7 @@ resources:
 
 ## The precision an annotation costs you
 
-An annotation does two jobs at once: it checks a value against a type, and it **sets** the value's type to that annotation. The second job can cost you. Suppose a config maps names to colours, where a colour is a hex string or an RGB tuple:
+An annotation does two jobs at once. It checks a value against a type, and it sets the value's type to that annotation. The second job can cost you. Suppose a config maps names to colours, where a colour is a hex string or an RGB tuple:
 
 ```console runnable
 $ mkdir -p ~/lab/enums-and-const/satisfies
@@ -54,11 +54,11 @@ annotated.ts(10,27): error TS2339: Property 'toUpperCase' does not exist on type
   Property 'toUpperCase' does not exist on type 'RGB'.
 ```
 
-The annotation `Record<string, Color>` checked the object (good), but it also made every property's type `Color`, the union `string | RGB`. So `palette.green`, which you can see is a string, is typed `Color`, and `.toUpperCase()` fails with `TS2339` because a `Color` might be an `RGB` tuple, which has no `toUpperCase`. The annotation validated the shape and threw away the knowledge of which property was which.
+The annotation `Record<string, Color>` checked the object, but it also gave every property the type `Color`, the union `string | RGB`. So `palette.green`, which you can see is a string, is typed `Color`. `.toUpperCase()` fails with `TS2339`, because a `Color` might be an `RGB` tuple, which has no `toUpperCase`. The annotation validated the shape and threw away which property held which kind of value.
 
 ## satisfies keeps the inferred type
 
-`satisfies` does the first job without the second. It checks the value against the type and then steps back, leaving the value with the type the compiler **inferred** from the literal, each property keeping its own precise type:
+`satisfies` does the first job without the second. It checks the value against the type and then leaves the value with the type the compiler inferred from the literal, so each property keeps its own precise type. Type-check the same object with `satisfies`, then run it:
 
 ```console runnable
 $ cat > palette.ts <<'EOF'
@@ -75,28 +75,30 @@ console.log(palette.green.toUpperCase())
 console.log(palette.red[0])
 EOF
 
+$ tsc --noEmit palette.ts
+
 $ node palette.ts
 #00FF00
 255
 ```
 
-Both lines work now. `palette.green` kept its inferred type `string`, so `.toUpperCase()` is allowed and prints `#00FF00`. `palette.red` kept its inferred type `number[]`, so indexing it gives a `number` and prints `255`. The `satisfies Record<string, Color>` still ran (it confirmed every value is a valid `Color`), but it did not overwrite the per-property types the way the annotation did. You got the check and kept the precision.
+`tsc` prints nothing, so both lines type-check, and `node` runs them. `palette.green` kept its inferred type `string`, so `.toUpperCase()` is allowed and prints `#00FF00`. `palette.red` is typed `[number, number, number]`. `satisfies` lets the target type guide inference, so the array was inferred as the `RGB` tuple instead of `number[]`. Indexing it gives a `number`, which prints `255`. The check still ran and confirmed that every value is a valid `Color`, but it did not overwrite the per-property types the way the annotation did. You got the check and kept the precision.
 
 ```quiz
 id: sat-keeps-type
 question: "After `const p = { g: \"#0f0\" } satisfies Record<string, string | number[]>`, what is the type of `p.g`?"
 options:
-  - text: "`string`: `satisfies` checks against the type but leaves the inferred property type"
+  - text: "`string`, because `satisfies` checks against the type but leaves the inferred property type"
     correct: true
-  - "`string | number[]`: the property takes the declared value type"
-  - "`\"#0f0\"`: a literal type"
-  - "`unknown`"
-explain: "`satisfies` validates the value against the type without changing it. The property keeps its inferred type `string`, not the union from the annotation. An annotation, by contrast, would set `p.g` to `string | number[]`."
+  - "`string | number[]`, because the property takes the declared value type"
+  - "`\"#0f0\"`, because `satisfies` keeps the literal type"
+  - "`unknown`, because `satisfies` hides the inferred type"
+explain: "`satisfies` validates the value against the type without changing it, so the property keeps its inferred type `string`. An annotation would set `p.g` to `string | number[]`."
 ```
 
 ## It still validates
 
-`satisfies` is not a way to opt out of checking: it only declines to rewrite the type. The check itself is as strict as an annotation. A value of the wrong type is still an error:
+`satisfies` does not skip the check. It only declines to rewrite the type, and the check itself is as strict as an annotation's. A value of the wrong type is still an error:
 
 ```console runnable
 $ cat > typo.ts <<'EOF'
@@ -113,7 +115,7 @@ $ tsc --noEmit typo.ts
 typo.ts(6,3): error TS2322: Type 'boolean' is not assignable to type 'Color'.
 ```
 
-`blue: true` fails with `TS2322`: `true` is not a `Color`. And an unknown key is caught too, exactly as it would be under an annotation:
+`blue: true` fails with `TS2322`, because `true` is not a `Color`. An unknown key is caught too, as it would be under an annotation:
 
 ```console runnable
 $ cat > config.ts <<'EOF'
@@ -139,35 +141,35 @@ $ tsc --noEmit config.ts
 config.ts(13,3): error TS2353: Object literal may only specify known properties, and 'prot' does not exist in type 'Config'.
 ```
 
-`prot` is a typo for `port`, and `satisfies Config` catches it with `TS2353`. You get full validation (wrong values, missing keys, misspelled keys) and still keep the narrow inferred type of the parts that are correct.
+`prot` is a typo for `port`, and `satisfies Config` catches it with `TS2353`. You get the full check, covering wrong values, missing keys and misspelled keys, and still keep the narrow inferred types.
 
 ```quiz
 id: sat-still-checks
 question: "Does `const x = { bad: true } satisfies Record<string, string>` compile?"
 options:
-  - text: "No: `satisfies` still checks, so `true` not matching `string` is an error"
+  - text: "No, because `satisfies` still checks and `true` does not match `string`"
     correct: true
-  - "Yes: `satisfies` only annotates, it does not check"
-  - "Yes, but only under `strict`"
-  - "No: `satisfies` cannot be used on object literals"
-explain: "`satisfies` performs the same conformance check an annotation does; it just does not change the inferred type. A value that violates the type is reported exactly as it would be with an annotation."
+  - "Yes, because `satisfies` only annotates and does not check"
+  - "Yes, because a `Record` accepts any value type for keys it does not list"
+  - "No, because `satisfies` cannot be used on object literals"
+explain: "`satisfies` runs the same check an annotation does and only leaves the inferred type alone. A value that breaks the type is reported as it would be with an annotation."
 ```
 
-## satisfies, annotation, as const
+## Annotation, satisfies or as const
 
 Three tools touch a literal's type, and they do different things:
 
-- An **annotation** (`const x: T = ...`) checks the value and sets its type to `T`. Reach for it when you want the value seen as the general type `T`: a variable you will reassign, a public type you want stable.
-- **`satisfies`** (`const x = ... satisfies T`) checks the value against `T` and keeps the inferred type. Reach for it for a config or lookup object you want validated against a contract while keeping each property's precise type.
-- **`as const`** (`const x = ... as const`) does no checking against any `T`; it narrows the inferred type to the deeply-readonly literal form. Reach for it to freeze constants into literal types, as the *as const objects* lesson showed.
+- An annotation, `const x: T = ...`, checks the value and sets its type to `T`. Use it when you want the value seen as the general type `T`, such as a variable you will reassign or a public type you want to keep stable.
+- `satisfies`, as in `const x = ... satisfies T`, checks the value against `T` and keeps the inferred type. Use it for a config or lookup object that must match a contract while each property keeps its precise type.
+- `as const`, as in `const x = ... as const`, checks nothing against a `T`. It narrows the inferred type to the deeply readonly literal form. Use it to turn constants into literal types, as the as const objects lesson showed.
 
-They compose. `{ ... } as const satisfies Record<string, Color>` freezes the literal **and** checks it against the contract: the readonly literal types from `as const`, validated by `satisfies`, with no widening from either.
+The two compose. Writing `{ ... } as const satisfies Record<string, Color>` keeps the literal types from `as const`, such as `"#00ff00"` and `[255, 0, 0]`, and checks them against the contract with `satisfies`. Neither one widens the values.
 
 ```mistakes
 - **Using an annotation where you want precision.** `const x: Record<string, Color> = {...}` widens every property to `Color`. Use `satisfies` to validate and keep each property's own type.
-- **Thinking `satisfies` skips the check.** It validates as strictly as an annotation: wrong values, unknown keys, and all. It only declines to change the type.
-- **Expecting `satisfies` to freeze the value.** It does not add `readonly` or literal-narrow anything. For that, combine it with `as const`.
-- **Writing `satisfies` on a variable you reassign.** It types the value by inference; for a `let` you plan to reassign across a known type, an annotation is usually what you want.
+- **Thinking `satisfies` skips the check.** It validates as strictly as an annotation, catching wrong values and unknown keys. It only declines to change the type.
+- **Expecting `satisfies` to make values readonly.** It adds no `readonly`, and a string such as `"#00ff00"` is still inferred as `string`. For literal types and `readonly`, combine it with `as const`.
+- **Writing `satisfies` on a variable you reassign.** It types the variable by inference, so a later assignment must fit the narrow inferred type. For a `let` that will hold different values of a known type, an annotation is usually what you want.
 ```
 
 ## Practice
@@ -220,7 +222,7 @@ setup: |
 hints:
   - '`satisfies` validates against `Route`, so an unknown key is rejected.'
   - 'The misspelled `methdo` is not a key of `Route`.'
-  - "Run `tsc --noEmit route.ts 2>&1`; the message names `methdo` and may even suggest `method`."
+  - "Run `tsc --noEmit route.ts 2>&1`. The message names `methdo` and asks whether you meant `method`."
 checks:
   - name: satisfies rejects the misspelled key
     run: cd /home/learner/lab/enums-and-const/satisfies && tsc --noEmit route.ts 2>&1 | grep -q "does not exist in type 'Route'" && echo caught

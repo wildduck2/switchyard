@@ -2,23 +2,24 @@ id: enums-and-const-exam
 title: "Exam: [[enums-and-const]]"
 intro: |
   Six lessons on naming a fixed set of values and choosing the right tool for
-  it. Numeric and string enums: the runtime object an enum compiles to, the
-  reverse mapping a numeric enum builds and a string enum omits, auto-increment
-  from an explicit initializer, and the compile-before-run step an enum forces.
-  const enums: the inlining that leaves no object, the `TS2475` you hit using
-  one as a whole value, and the `TS2748` that single-file tools and
-  `isolatedModules` raise. Enums versus unions of string literals: the same
-  `TS2322` both raise for an outsider, against the runtime object an enum keeps
-  and a union erases. `as const` objects: the frozen object of constants, the
-  `typeof OBJ[keyof typeof OBJ]` union derived from it, and why it is the modern
-  default. The `satisfies` operator: validating a value against a type while
-  keeping its inferred, per-property type, where an annotation would widen it.
-  And modeling closed sets: the exhaustive `switch` with a `never` default that
-  turns a forgotten case into a compile error when the set grows.
+  it. The numeric and string enum, the runtime object it compiles to and the
+  compile step it forces before a run. A numeric enum numbers its members from
+  an initializer and builds a reverse mapping, which a string enum leaves out.
+  The const enum, which inlines its values and leaves no object, with the
+  `TS2475` you hit using one as a whole value and the `TS2748` that
+  `isolatedModules` raises for an ambient one. Enums against unions of string
+  literals, which both reject an outside literal with `TS2322`, while a
+  numeric enum still accepts any `number` and only the enum leaves an object
+  behind. The `as const` object of named constants, with the
+  `typeof OBJ[keyof typeof OBJ]` union derived from it. The `satisfies`
+  operator, which checks a value against a type and keeps its inferred
+  per-property type where an annotation would widen it. And the exhaustive
+  `switch` with a `never` default, which turns a forgotten case into a compile
+  error when the set grows.
 
-  The questions check that you can predict a member's value, read what each tool
-  emits, and pick the right one. The practical gives you a sandbox: model an
-  order's stages the preferred way and dispatch over them exhaustively.
+  The questions check that you can predict a member's value, read what each
+  tool emits and pick the right one. The practical gives you a sandbox: model
+  an order's stages the preferred way and dispatch over them exhaustively.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -26,207 +27,207 @@ questions:
   - id: e-eac-auto-number
     question: "For `enum Direction { Up, Down, Left, Right }` with no initializers, what is `Direction.Left`?"
     options:
-      - text: "`2`: members auto-number from `0`, so `Left` is the third"
+      - text: "`2`, because members auto-number from `0` and `Left` is the third"
         correct: true
-      - "`1`: counting starts at `1`"
-      - "`\"Left\"`: the member name"
-      - "`3`: counting starts at `1` and `Left` is the third"
-    explain: "A numeric enum with no initializers numbers its members from `0`: `Up` is `0`, `Down` is `1`, `Left` is `2`, `Right` is `3`."
+      - "`1`, because counting starts at `1`"
+      - "`\"Left\"`, because a member's value is its name"
+      - "`3`, because counting starts at `1` and `Left` is the third"
+    explain: "A numeric enum with no initializers numbers its members from `0`. `Up` is `0`, `Down` is `1`, `Left` is `2` and `Right` is `3`."
   - id: e-eac-reverse
     question: "For `enum Direction { Up, Down }`, what does `Direction[0]` return at runtime?"
     options:
-      - text: "`\"Up\"`: the reverse mapping from value back to name"
+      - text: "`\"Up\"`, because a numeric enum maps each value back to its name"
         correct: true
-      - "`0`"
-      - "`undefined`"
-      - "It is a compile error"
-    explain: "A numeric enum emits both a forward mapping (`Up` to `0`) and a reverse one (`0` to `\"Up\"`). Indexing by the number returns the member name."
+      - "`0`, because the index and the value are the same"
+      - "`undefined`, because only member names are keys"
+      - "A compile error, because an enum cannot be indexed by a number"
+    explain: "A numeric enum emits a forward mapping from `Up` to `0` and a reverse one from `0` to `\"Up\"`. Indexing by the number returns the member name."
   - id: e-eac-string-explicit
     question: "What is required of a string enum that a numeric one does not require?"
     options:
-      - text: "Every member needs an explicit value: string members do not auto-increment"
+      - text: "Every member needs an explicit value, because strings do not auto-increment"
         correct: true
-      - "It must be declared `const`"
-      - "It must have exactly two members"
-      - "Its values must be uppercase"
+      - "It must be declared `const`, because string values are inlined"
+      - "Its members must be in alphabetical order, because the compiler sorts string values"
+      - "Its values must be uppercase, because they become the member names"
     explain: "The compiler can auto-increment a number but cannot guess the next string, so each string-enum member needs its own explicit value."
   - id: e-eac-string-no-reverse
     question: "Does a string enum have a reverse mapping from value back to name?"
     options:
-      - text: "No: only numeric enums emit one; a string enum has only forward entries"
+      - text: "No, because the compiler emits only forward entries for string members"
         correct: true
-      - "Yes, identical to a numeric enum"
-      - "Yes, but only under `strict`"
-      - "Only if every value is unique"
-    explain: "A string enum's emitted object maps name to value only. The compiler deliberately omits the reverse direction for strings."
+      - "Yes, because every enum builds the same two-way object"
+      - "No, because a string enum is erased and leaves no object at all"
+      - "Only if every value is unique, because duplicates would make the lookup ambiguous"
+    explain: "A string enum's emitted object maps each name to its value and nothing more. The compiler leaves out the reverse direction for strings on purpose."
   - id: e-eac-must-compile
     question: "Why does `node direction.ts` fail when the file contains an enum?"
     options:
-      - text: "An enum compiles to runtime code, so it cannot be stripped like a type; you compile with `tsc` and run the `.js`"
+      - text: "Because an enum compiles to runtime code that type stripping cannot produce, so you compile with `tsc` and run the `.js`"
         correct: true
-      - "Node cannot read `.ts` files at all"
-      - "The enum has a syntax error"
-      - "Enums require a `tsconfig.json` to exist"
-    explain: "Node runs a `.ts` file by stripping the types. An enum is not a strippable type (it emits an object) so Node raises `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Compile first."
+      - "Because Node cannot read `.ts` files at all"
+      - "Because the enum has a syntax error that `tsc` would also report"
+      - "Because an enum needs a `tsconfig.json` to exist"
+    explain: "Node runs a `.ts` file by stripping the types. An enum emits an object, so it cannot be stripped, and Node raises `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Compile first."
   - id: e-eac-const-inline
     question: "What does a `const enum Color { Red, Green, Blue }` emit for `console.log(Color.Blue)`?"
     options:
-      - text: "`console.log(2 /* Color.Blue */)`: the value is inlined and no enum object is emitted"
+      - text: "`console.log(2 /* Color.Blue */)`, because the value is inlined and no enum object is emitted"
         correct: true
-      - "`console.log(Color.Blue)` with a `Color` object defined above"
-      - "`console.log(\"Blue\")`"
-      - "Nothing: const enums are erased entirely, logs included"
+      - "`console.log(Color.Blue)`, because a `Color` object is defined above it"
+      - "`console.log(\"Blue\")`, because the member name is inlined"
+      - "Nothing, because a const enum is erased along with every line that uses it"
     explain: "A const enum inlines each member access as its literal value and emits no object. `Color.Blue` becomes `2`, annotated with a comment."
   - id: e-eac-const-whole
     question: "What happens with `Object.values(Color)` when `Color` is a `const enum`?"
     options:
-      - text: "`TS2475`: a const enum emits no object, so it can only be used in member or index access"
+      - text: "`TS2475`, because a const enum emits no object and can only be used in a member or index access"
         correct: true
-      - "It returns the enum's values at runtime"
-      - "It returns an empty array"
-      - "It returns the reverse mapping"
-    explain: "A const enum leaves no runtime object. Using the name as a whole value is `TS2475`; there is nothing to iterate."
+      - "It returns the enum's values, because `tsc` builds the array at compile time"
+      - "It returns an empty array, because the inlined enum has no properties left"
+      - "It returns the reverse mapping, because a const enum keeps only the numbers"
+    explain: "A const enum leaves no runtime object. Using the name as a whole value is `TS2475`, because there is nothing to iterate."
   - id: e-eac-const-isolated
-    question: "Why do bundlers and `isolatedModules` reject an ambient `const enum`?"
+    question: "Why does `isolatedModules` reject access to an ambient `const enum`?"
     options:
-      - text: "They compile one file at a time and cannot see the declaration to inline its values"
+      - text: "Because a tool that compiles one file at a time cannot see the declaration, so it cannot inline the values"
         correct: true
-      - "Ambient enums are always numeric, which they forbid"
-      - "They disable all enums"
-      - "const enums require `strict`, which they turn off"
+      - "Because ambient enums are always numeric, and the flag forbids numeric enums"
+      - "Because the flag disables all enums, const or not"
+      - "Because a const enum needs `strict`, and the flag turns it off"
     explain: "Const enums work by whole-program inlining. A single-file tool never sees a declaration in another file, so accessing an ambient const enum is `TS2748` under `isolatedModules`."
   - id: e-eac-union-erases
     question: "What does `type Status = \"on\" | \"off\"` compile to in the emitted JavaScript?"
     options:
-      - text: "Nothing: a union of literals is pure type information and erases"
+      - text: "Nothing, because a union of literals is only type information and is erased"
         correct: true
-      - "An object `{ on: \"on\", off: \"off\" }`"
-      - "A readonly array `[\"on\", \"off\"]`"
-      - "A reverse-mapping object"
-    explain: "A union of literal types is erased like any type. It leaves no runtime object; the underlying strings are all that remain."
+      - "An object `{ on: \"on\", off: \"off\" }`, because a union compiles like an enum"
+      - "A readonly array `[\"on\", \"off\"]`, because the compiler keeps the members for runtime checks"
+      - "A reverse-mapping object, because each literal maps back to its name"
+    explain: "A union of literal types is erased like any type. It leaves no runtime object, and the strings themselves are all that remain."
   - id: e-eac-both-reject
-    question: "A numeric `enum Dir { Up, Down }` and a `type DirU = \"up\" | \"down\"`: what does assigning an out-of-set value to each produce?"
+    question: "Given a numeric `enum Dir { Up, Down }` and a `type DirU = \"up\" | \"down\"`, what does assigning `5` to a `Dir` and `\"left\"` to a `DirU` produce?"
     options:
-      - text: "`TS2322` for both: a modern numeric enum is as closed as a union of literals"
+      - text: "`TS2322` for both, because a modern compiler checks a literal against the enum's members"
         correct: true
-      - "An error for the union only; the enum accepts any number"
-      - "An error for the enum only"
-      - "No error for either"
-    explain: "Modern TypeScript rejects a non-member number for a numeric enum, so both the enum and the union report `TS2322` for a value outside the set."
+      - "An error for the union only, because a numeric enum accepts any number literal"
+      - "An error for the enum only, because a union accepts any string"
+      - "No error for either, because both types are checked only at runtime"
+    explain: "Since TypeScript 5.0, a number literal that is not a member is an error for a numeric enum, so both report `TS2322`. A value typed `number`, such as a variable, still goes into the enum."
   - id: e-eac-union-iterate
     question: "You need to loop over the members of a closed set at runtime. Which does NOT give you that directly?"
     options:
-      - text: "A union of string literals: it erases, so there is no list to iterate"
+      - text: "A union of string literals, because it is erased and leaves no list to iterate"
         correct: true
-      - "An `as const` object with `Object.values`"
-      - "A regular enum with `Object.values`"
-      - "An `as const` array"
+      - "An `as const` object, because `Object.values` cannot read readonly properties"
+      - "A regular enum, because its object exists only at compile time"
+      - "An `as const` array, because a readonly tuple cannot be looped over"
     explain: "A union has no runtime representation. For a runtime list of members, use an `as const` object or array, or a regular enum's object."
   - id: e-eac-derive-values
     question: "For `const C = { A: \"a\", B: \"b\" } as const`, what is `typeof C[keyof typeof C]`?"
     options:
-      - text: "`\"a\" | \"b\"`: the union of the object's values"
+      - text: "`\"a\" | \"b\"`, because indexing by every key gives the union of the values"
         correct: true
-      - "`\"A\" | \"B\"`: the union of its keys"
-      - "`string`"
-      - "`{ A: \"a\"; B: \"b\" }`"
-    explain: "`keyof typeof C` is the keys `\"A\" | \"B\"`; indexing the object type by that union yields the values `\"a\" | \"b\"`. Stop at `keyof typeof C` for the keys alone."
+      - "`\"A\" | \"B\"`, because `keyof` produces the keys"
+      - "`string`, because the values widen to their base type"
+      - "`{ A: \"a\"; B: \"b\" }`, because indexing returns the whole object type"
+    explain: "`keyof typeof C` is the keys, `\"A\" | \"B\"`. Indexing the object type by that union gives the values, `\"a\" | \"b\"`. Stop at `keyof typeof C` for the keys alone."
   - id: e-eac-keys-vs-values
     question: "For the same `const C = { A: \"a\", B: \"b\" } as const`, what is `keyof typeof C`?"
     options:
-      - text: "`\"A\" | \"B\"`: the union of the keys"
+      - text: "`\"A\" | \"B\"`, because `keyof` gives the union of the keys"
         correct: true
-      - "`\"a\" | \"b\"`: the union of the values"
-      - "`string`"
-      - "`number`"
-    explain: "`keyof typeof C` is the union of property keys. To reach the values, index the object type by those keys: `typeof C[keyof typeof C]`."
+      - "`\"a\" | \"b\"`, because `keyof` reads the values of an `as const` object"
+      - "`string`, because object keys are always strings"
+      - "`number`, because keys are numbered by position"
+    explain: "`keyof typeof C` is the union of property keys. To reach the values, index the object type by those keys with `typeof C[keyof typeof C]`."
   - id: e-eac-forget-asconst
     question: "What goes wrong if you omit `as const` from `const C = { A: \"a\", B: \"b\" }` and then derive `typeof C[keyof typeof C]`?"
     options:
-      - text: "The values widen to `string`, so the derived type is `string`, not the precise union"
+      - text: "The values widen to `string`, so the derived type is `string` and the precise union is lost"
         correct: true
-      - "The derivation becomes a compile error"
-      - "The keys widen instead of the values"
-      - "Nothing changes; `as const` is optional here"
+      - "The derivation becomes a compile error, because `keyof` needs a readonly object"
+      - "The keys widen to `string`, because only `as const` keeps them literal"
+      - "Nothing changes, because a `const` declaration already keeps literal values"
     explain: "Without `as const` each value widens to `string`, so indexing yields `string`. The const assertion is what keeps the values as literal types for a precise union."
   - id: e-eac-why-asconst
-    question: "Why does an `as const` object replace an enum for most needs?"
+    question: "Why can an `as const` object replace an enum for most needs?"
     options:
-      - text: "It is a real runtime object you can iterate, yields a precise union, works with every tool, and runs without a compile step"
+      - text: "Because it is a runtime object you can iterate, gives a precise union, works with every tool and runs without a compile step"
         correct: true
-      - "It type-checks faster than an enum"
-      - "It supports numeric reverse mappings enums lack"
-      - "It cannot be mutated, unlike an enum"
-    explain: "The frozen object keeps the enum's one strength (an iterable runtime value) and sheds the compile-before-run step, the cross-tool problems, and the numeric footguns. The union comes free from the same declaration."
+      - "Because the compiler type-checks an object faster than an enum, which matters in large projects"
+      - "Because it adds the numeric reverse mapping that an enum leaves out"
+      - "Because `as const` freezes the object, so unlike an enum it cannot be changed at runtime"
+    explain: "The `as const` object keeps the enum's main strength, a runtime value you can iterate. It drops the compile step, the trouble with single-file tools and the gaps of a numeric enum, and the union comes from the same declaration. It is not frozen at runtime, because `as const` only changes the types."
   - id: e-eac-satisfies-keeps
     question: "After `const p = { g: \"#0f0\" } satisfies Record<string, string | number[]>`, what is the type of `p.g`?"
     options:
-      - text: "`string`: `satisfies` checks against the type but keeps the inferred property type"
+      - text: "`string`, because `satisfies` checks against the type but keeps the inferred property type"
         correct: true
-      - "`string | number[]`: the property takes the declared value type"
-      - "`\"#0f0\"`"
-      - "`unknown`"
-    explain: "`satisfies` validates without changing the type. `p.g` keeps its inferred `string`. An annotation, by contrast, would set it to the declared `string | number[]`."
+      - "`string | number[]`, because the property takes the declared value type"
+      - "`\"#0f0\"`, because `satisfies` keeps the literal type"
+      - "`unknown`, because `satisfies` hides the inferred type"
+    explain: "`satisfies` validates without changing the type, so `p.g` keeps its inferred `string`. An annotation would set it to the declared `string | number[]`."
   - id: e-eac-annotation-widens
     question: "With `const palette: Record<string, string | RGB> = { green: \"#0f0\" }`, why does `palette.green.toUpperCase()` fail?"
     options:
-      - text: "The annotation set `palette.green` to the whole value type `string | RGB`, which might be an `RGB` with no `toUpperCase`"
+      - text: "Because the annotation set `palette.green` to the whole value type `string | RGB`, and an `RGB` has no `toUpperCase`"
         correct: true
-      - "`toUpperCase` is not a string method"
-      - "The object is readonly"
-      - "`palette.green` is `undefined`"
+      - "Because `toUpperCase` is not a method of `string`"
+      - "Because an annotated object is readonly, so methods cannot be called on its values"
+      - "Because `palette.green` is `undefined` until the object is read at runtime"
     explain: "An annotation widens each property to the declared value type. `palette.green` becomes `string | RGB`, and `RGB` has no `toUpperCase`, so the call is `TS2339`. `satisfies` would keep it as `string`."
   - id: e-eac-satisfies-validates
     question: "Does `const x = { bad: true } satisfies Record<string, string>` compile?"
     options:
-      - text: "No: `satisfies` still checks, so `true` not matching `string` is an error"
+      - text: "No, because `satisfies` still checks and `true` does not match `string`"
         correct: true
-      - "Yes: `satisfies` only annotates, it does not check"
-      - "Yes, but only under `strict`"
-      - "No: `satisfies` cannot apply to object literals"
-    explain: "`satisfies` performs the same conformance check an annotation does; it just does not change the inferred type. A violating value is reported."
+      - "Yes, because `satisfies` only annotates and does not check"
+      - "Yes, because a `Record` accepts any value type for keys it does not list"
+      - "No, because `satisfies` cannot be used on object literals"
+    explain: "`satisfies` runs the same check an annotation does and only leaves the inferred type alone, so a value that breaks the type is reported."
   - id: e-eac-satisfies-vs-asconst
     question: "What does `as const` do that `satisfies T` does not?"
     options:
-      - text: "`as const` narrows to deeply-readonly literal types; `satisfies` checks against `T` and leaves the inferred type unchanged"
+      - text: "`as const` narrows to deeply readonly literal types, while `satisfies` checks against `T` and leaves the inferred type unchanged"
         correct: true
-      - "`as const` validates against a type; `satisfies` does not check anything"
-      - "They are two names for the same operator"
-      - "`satisfies` makes the value readonly; `as const` does not"
-    explain: "`as const` freezes and literal-narrows with no type to check against. `satisfies T` validates against `T` without changing the inferred type. They compose: `... as const satisfies T`."
+      - "`as const` validates against a type, while `satisfies` does not check anything"
+      - "Nothing, because they are two names for the same operator"
+      - "`satisfies` makes the value readonly, while `as const` only narrows it"
+    explain: "`as const` makes the literal types readonly and narrow, with no type to check against. `satisfies T` validates against `T` without changing the inferred type. The two compose, as in `... as const satisfies T`."
   - id: e-eac-never-mechanism
     question: "Why does `const _exhaustive: never = s` in a `switch` default catch a missing case?"
     options:
-      - text: "A complete switch narrows `s` to `never`, which the assignment accepts; an unhandled member leaves `s` as that value, which is not assignable to `never`"
+      - text: "Because a complete `switch` narrows `s` to `never`, while an unhandled member stays in `s` and cannot be assigned to `never`"
         correct: true
-      - "`never` throws at runtime when reached"
-      - "The compiler counts `case` labels against the union"
-      - "`never` forces a `default` branch to exist"
+      - "Because a `never` variable throws at runtime when it is reached"
+      - "Because the compiler counts the `case` labels against the size of the union"
+      - "Because `never` forces the `switch` to have a `default` branch"
     explain: "Exhaustiveness relies on narrowing. Handled cases are removed from `s`'s type, so a full switch narrows it to `never`. An unhandled member survives and fails the `never` assignment with `TS2322`."
   - id: e-eac-never-grows
     question: "A union grows by one member but its `switch` is unchanged. What does the `never` exhaustiveness check do?"
     options:
-      - text: "Reports `TS2322` at the `never` assignment, because the new member reaches it unhandled"
+      - text: "It reports `TS2322` at the `never` assignment, because the new member reaches it unhandled"
         correct: true
-      - "Nothing: the check only runs when cases are removed"
-      - "Adds a `default` case automatically"
-      - "Throws at runtime on the new member"
-    explain: "The new member is never narrowed away, so it arrives in `default` still itself. Assigning it to the `never` variable is `TS2322`: the forgotten case surfaces at compile time."
+      - "Nothing, because the check only runs when cases are removed"
+      - "It adds a `case` for the new member, because the union drives the `switch`"
+      - "It throws at runtime on the new member, because a `never` value cannot exist"
+    explain: "The new member is never narrowed away, so it reaches `default` unchanged. Assigning it to the `never` variable is `TS2322`, so the forgotten case shows up at compile time."
   - id: e-eac-why-never
-    question: "Why is `never`, specifically, the right type for an exhaustiveness check?"
+    question: "Why is `never` the right type for an exhaustiveness check?"
     options:
-      - text: "It is the empty type, assignable from nothing, so the assignment passes only when no case is left"
+      - text: "Because no value can be assigned to it, so the assignment passes only when no case is left"
         correct: true
-      - "It is the widest type, so everything fits"
-      - "It is an alias for `undefined`"
-      - "It is the only type allowed in a `default` branch"
-    explain: "Narrowing removes possibilities; handling every member leaves none, which is `never`. Any other type would accept a leftover member or reject the empty case. `never` passes exactly when nothing remains."
+      - "Because it is the widest type, so every case fits"
+      - "Because it is an alias for `undefined`, the value of a missing case"
+      - "Because it is the only type allowed in a `default` branch"
+    explain: "Narrowing removes possibilities, and handling every member leaves none, which is `never`. A wider type such as `unknown` or the union itself would accept a leftover member. `never` accepts no value, so it passes only when nothing remains."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will model an order's stages the way the module
-    recommends (a frozen `as const` object, a union derived from it, and an
-    exhaustive `switch` guarded by a `never` check) and print a few results.
+    recommends, with an `as const` object, a union derived from it and an
+    exhaustive `switch` guarded by a `never` check, then print a few results.
     The grader checks that it type-checks and prints the expected lines.
   tasks:
     - id: p-eac-order-stages
@@ -234,10 +235,10 @@ practical:
       goal: |
         Work in `~/lab/exam-enums-and-const`. Write `orders.ts` with:
 
-        - a frozen object `const Stage = { Pending: "pending", Shipped: "shipped", Delivered: "delivered" } as const`,
+        - an object `const Stage = { Pending: "pending", Shipped: "shipped", Delivered: "delivered" } as const`,
         - a type `Stage = typeof Stage[keyof typeof Stage]`,
         - a function `describe(s: Stage): string` using a `switch` that returns
-          `"waiting to ship"` for pending, `"in transit"` for shipped, and
+          `"waiting to ship"` for pending, `"in transit"` for shipped and
           `"delivered"` for delivered, with a `default` branch holding
           `const _exhaustive: never = s` and returning it,
         - a `const config = { retries: 5, verbose: true } satisfies Record<string, number | boolean>`.
@@ -263,14 +264,14 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-enums-and-const
       hints:
-        - 'Freeze the object with `as const` and derive the union with `typeof Stage[keyof typeof Stage]`.'
-        - 'In the `switch`, match with `case Stage.Pending:` and friends; the `default` holds the `never` check.'
+        - 'Mark the object with `as const` and derive the union with `typeof Stage[keyof typeof Stage]`.'
+        - 'In the `switch`, match with `case Stage.Pending:` and the other members. The `default` holds the `never` check.'
         - 'Use `satisfies Record<string, number | boolean>` on the config so `retries` stays `number`.'
       checks:
         - name: The file type-checks cleanly
           run: cd /home/learner/lab/exam-enums-and-const && tsc --noEmit orders.ts && echo clean
           expect: clean
-        - name: It uses the frozen object and derived union
+        - name: It uses the as const object and the derived union
           run: cd /home/learner/lab/exam-enums-and-const && grep -qF 'as const' orders.ts && grep -qF 'typeof Stage[keyof typeof Stage]' orders.ts && echo ok
           expect: ok
         - name: It guards the dispatch with a never check

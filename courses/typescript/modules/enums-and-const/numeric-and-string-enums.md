@@ -1,7 +1,7 @@
 ---
 id: numeric-and-string-enums
 title: "Numeric and string enums"
-summary: "An enum is TypeScript's own named set of constants, and it is the first construct in this course that is more than a type: it compiles to a real JavaScript object you can hold at runtime. This lesson declares a numeric enum and watches the compiler auto-number its members, declares a string enum, reads the emitted JavaScript for each, and explains the reverse mapping (the `Enum[0]` lookup a numeric enum builds and a string enum deliberately does not) along with why an enum file has to be compiled before you can run it."
+summary: "An enum is TypeScript's own named set of constants. It is the first TypeScript feature in this course that is more than a type, because it compiles to a JavaScript object that exists at runtime. This lesson declares a numeric enum and watches the compiler number its members, then declares a string enum and reads the JavaScript emitted for each. It explains the reverse mapping, the `Enum[0]` lookup that a numeric enum builds and a string enum leaves out, and why an enum file has to be compiled before you can run it."
 minutes: 25
 objectives:
   - "Declare a numeric enum and read the values the compiler assigns"
@@ -20,16 +20,16 @@ resources:
   - title: "MDN: IIFE"
     url: https://developer.mozilla.org/en-US/docs/Glossary/IIFE
     kind: docs
-    note: "The immediately-invoked function expression the compiler wraps an enum in. Reading the emitted code, that `(function (E) { ... })(E || (E = {}))` is the pattern that fills the enum object."
+    note: "The immediately-invoked function expression the compiler wraps an enum in. In the emitted code, `(function (E) { ... })(E || (E = {}))` is the pattern that fills the enum object."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: reference
-    note: "The types you met earlier erase to nothing at runtime. An enum is the exception, and the contrast is the point of this lesson's first section."
+    note: "The types you met earlier erase to nothing at runtime. An enum is the exception, and this lesson's first section is about that contrast."
 ---
 
 ## A type that is also a value
 
-Every type you have written so far (a `string`, a union, an interface) is erased when TypeScript compiles to JavaScript. It guides the compiler and then vanishes. An **enum** is different. It is a named collection of constants, and it leaves a real object behind in the output, so an enum name is usable in two worlds at once: as a type in an annotation, and as a value you read at runtime.
+Every type you have written so far, such as a `string`, a union or an interface, is erased when TypeScript compiles to JavaScript. It guides the compiler and then disappears. An *enum* is different. It is a named collection of constants, and it leaves an object behind in the output. So an enum name works in two places, as a type in an annotation and as a value you read at runtime.
 
 Declare one with the `enum` keyword. Give it members and nothing else, and the compiler numbers them for you, starting at `0`:
 
@@ -52,7 +52,7 @@ console.log(Direction[0])
 EOF
 ```
 
-`Direction` is now both a type (`const d: Direction` annotates `d`) and a value (`Direction.Up` reads a member). But there is a catch that sets enums apart from everything before them. You cannot run this file with `node` the way you ran earlier lessons:
+`Direction` is now both a type, in `const d: Direction`, and a value, in `Direction.Up`. That sets enums apart from everything before them in one more way. You cannot run this file with `node` the way you ran earlier lessons:
 
 ```console runnable
 $ node dir.ts
@@ -61,7 +61,7 @@ $ node dir.ts
 SyntaxError [ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX]: TypeScript enum is not supported in strip-only mode
 ```
 
-Node runs a `.ts` file by **stripping** the types out and executing what is left. That works when the types are the only TypeScript-specific thing in the file. An enum is not a type that can be stripped (it compiles to runtime code) so Node refuses it. To run an enum, you compile the file to JavaScript first and run that:
+Node runs a `.ts` file by stripping the types out and executing what is left. That works when the types are the only TypeScript-specific thing in the file. An enum compiles to runtime code, so it cannot be stripped, and Node refuses it. [[running-typescript]] ran an enum with `tsx`, which transforms the code instead of stripping it. This module compiles enum files with `tsc` and runs the JavaScript, so you can read what the compiler emits:
 
 ```console runnable
 $ tsc dir.ts
@@ -72,11 +72,11 @@ $ node dir.js
 Up
 ```
 
-`Direction.Up` is `0`, `Direction.Right` is `3` (the fourth member, counting from zero), and (the surprising line) `Direction[0]` is the string `"Up"`. That last lookup is the **reverse mapping**, and the next section shows where it comes from.
+`Direction.Up` is `0`, and `Direction.Right` is `3`, the fourth member counting from zero. The surprising line is the last one, where `Direction[0]` is the string `"Up"`. That lookup is the *reverse mapping*, and the next section shows where it comes from.
 
 ## Reading the emitted object
 
-Open the JavaScript the compiler wrote. This is the clearest way to understand what an enum actually is:
+Open the JavaScript the compiler wrote. It is the clearest way to see what an enum is:
 
 ```console runnable
 $ cat dir.js
@@ -94,16 +94,16 @@ console.log(Direction.Right);
 console.log(Direction[0]);
 ```
 
-The enum became an object built up inside an immediately-invoked function. Look at one line: `Direction[Direction["Up"] = 0] = "Up"`. The inner `Direction["Up"] = 0` sets the forward mapping (name to number) and returns `0`, which the outer assignment uses as a key to set `Direction[0] = "Up"`, the reverse mapping (number back to name). A numeric enum builds both directions, which is why `Direction[0]` gave you `"Up"`.
+The enum became an object filled in by an immediately-invoked function. Take one line, `Direction[Direction["Up"] = 0] = "Up"`. The inner `Direction["Up"] = 0` sets the forward mapping from name to number and evaluates to `0`. The outer assignment uses that `0` as a key to set `Direction[0] = "Up"`, the reverse mapping from number back to name. A numeric enum builds both directions, which is why `Direction[0]` gave you `"Up"`.
 
 ```quiz
 id: nse-reverse-mapping
 question: "For `enum Direction { Up, Down }`, what is `Direction[0]` at runtime?"
 options:
-  - text: "`\"Up\"`: a numeric enum stores a reverse mapping from value back to name"
+  - text: "`\"Up\"`, because a numeric enum stores a reverse mapping from value back to name"
     correct: true
-  - "`0`: the index and the value are the same"
-  - "`undefined`: only names are keys"
+  - "`0`, because the index and the value are the same"
+  - "`undefined`, because only member names are keys"
   - "It throws, because `0` is not a member name"
 explain: "A numeric enum compiles to an object with both forward (`Up` to `0`) and reverse (`0` to `Up`) entries. Indexing by the number returns the member name as a string."
 ```
@@ -137,11 +137,11 @@ $ node http.js
 3
 ```
 
-`HttpStatus` gives every member its own explicit value: the natural choice when the numbers mean something, like HTTP status codes. `Priority` sets only `Low = 1`; `Medium` and `High` are blank, so the compiler auto-increments them to `2` and `3`. An enum with no initializers at all, like `Direction`, is just the special case where the first member is an implicit `0`.
+`HttpStatus` gives every member its own explicit value, which is the natural choice when the numbers mean something, like HTTP status codes. `Priority` sets only `Low = 1`. `Medium` and `High` have no value, so the compiler auto-increments them to `2` and `3`. An enum with no initializers at all, like `Direction`, is the special case where the first member is an implicit `0`.
 
 ## String enums
 
-A member can hold a string instead of a number. When it does, there is no auto-increment (the compiler cannot guess the next string), so **every** member of a string enum needs its own explicit value:
+A member can hold a string instead of a number. Strings do not auto-increment, because the compiler cannot guess the next string, so every member of a string enum needs its own explicit value:
 
 ```console runnable
 $ cat > status.ts <<'EOF'
@@ -158,7 +158,7 @@ $ node status.js
 ACTIVE
 ```
 
-`Status.Active` is the string `"ACTIVE"`. String enums are usually the better choice, because the value is self-describing: a log line or a network payload carrying `"ACTIVE"` tells you what it means, where a bare `0` does not. Read the emitted object and you will see the one way they differ from numeric enums:
+`Status.Active` is the string `"ACTIVE"`. String enums are usually the better choice, because the value describes itself. A log line or a network payload carrying `"ACTIVE"` tells you what it means, and a bare `0` does not. Read the emitted object to see the one way they differ from numeric enums:
 
 ```console runnable
 $ cat status.js
@@ -171,25 +171,25 @@ var Status;
 console.log(Status.Active);
 ```
 
-Only the forward direction is there: `Status["Active"] = "ACTIVE"`. There is **no** reverse mapping. A string enum does not write `Status["ACTIVE"] = "Active"`, so you cannot look a string value back to its name the way a numeric enum lets you look a number back. The compiler leaves it out on purpose: a reverse map from arbitrary strings would be easy to collide and rarely useful.
+Only the forward direction is there, as in `Status["Active"] = "ACTIVE"`. There is no reverse mapping. A string enum does not write `Status["ACTIVE"] = "Active"`, so you cannot look up a name from a string value the way a numeric enum looks up a name from a number. The compiler leaves it out on purpose. A string value can equal another member's name, so a reverse entry could overwrite a forward one, and the lookup is rarely useful.
 
 ```quiz
 id: nse-string-no-reverse
 question: "Why does a string enum have no reverse mapping, while a numeric one does?"
 options:
-  - text: "The compiler omits it deliberately: a reverse map from arbitrary strings is collision-prone and rarely needed"
+  - text: "Because the compiler leaves it out on purpose, since string values can collide with member names and the lookup is rarely needed"
     correct: true
-  - "String enums are erased at runtime, so there is no object to map"
-  - "Reverse mappings exist for both; the lesson is wrong"
-  - "A string enum stores the reverse map but hides it from TypeScript"
+  - "Because string enums are erased at runtime, so there is no object to map"
+  - "Because strings cannot be object keys, so the reverse entry has nowhere to go"
+  - "Because the reverse map exists at runtime but TypeScript hides it from the type"
 explain: "A numeric enum emits both forward and reverse entries. A string enum emits only forward ones, by design, so there is a forward `Active` to `\"ACTIVE\"` but no `\"ACTIVE\"` back to `Active`."
 ```
 
 ```mistakes
-- **Running an enum with `node file.ts`.** It fails with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`: an enum is not strippable. Compile with `tsc` and run the emitted `.js`.
-- **Leaving a string enum member without a value.** Only numeric members auto-increment. `enum S { A = "a", B }` is an error; give `B` its own string.
+- **Running an enum with `node file.ts`.** It fails with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`, because an enum cannot be stripped. Compile with `tsc` and run the emitted `.js`.
+- **Leaving a string enum member without a value.** Only numeric members auto-increment. `enum S { A = "a", B }` is an error, `TS1061`, so give `B` its own string.
 - **Expecting `StringEnum[value]` to return the name.** String enums have no reverse mapping. Only numeric enums let you index by the value.
-- **Reaching for a numeric enum when the number is meaningless.** A bare `0` in a log tells no one anything. Prefer a string enum unless the number itself carries meaning, like a status code.
+- **Choosing a numeric enum when the number is meaningless.** A bare `0` in a log tells the reader nothing. Prefer a string enum unless the number itself carries meaning, like a status code.
 ```
 
 ## Practice
@@ -198,7 +198,7 @@ explain: "A numeric enum emits both forward and reverse entries. A string enum e
 id: nse-weekday
 title: Declare a numeric enum and read a member
 goal: |
-  Work in `~/lab/enums-and-const/numeric`. Write `week.ts` with an enum `Weekday` whose members are `Monday`, `Tuesday`, `Wednesday` with no initializers, then print `Weekday.Tuesday` and `Weekday[0]`.
+  Work in `~/lab/enums-and-const/numeric`. Write `week.ts` with an enum `Weekday` whose members are `Monday`, `Tuesday` and `Wednesday`, with no initializers, then print `Weekday.Tuesday` and `Weekday[0]`.
 
   Because an enum emits runtime code, compile with `tsc week.ts` and run `node week.js`. The output must be exactly:
 
@@ -209,8 +209,8 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/enums-and-const/numeric
 hints:
-  - 'With no initializers, `Monday` is `0`, `Tuesday` is `1`.'
-  - '`Weekday[0]` is the reverse mapping: it returns the member name.'
+  - 'With no initializers, `Monday` is `0` and `Tuesday` is `1`.'
+  - '`Weekday[0]` uses the reverse mapping, so it returns the member name.'
   - 'Run it with `tsc week.ts && node week.js`, not `node week.ts`.'
 checks:
   - name: The enum compiles and prints the member value and its reverse mapping
@@ -237,7 +237,7 @@ solution: |
 id: nse-string-enum
 title: Declare a string enum
 goal: |
-  Still in `~/lab/enums-and-const/numeric`, write `level.ts` with a string enum `Level` whose members are `Low = "low"`, `Medium = "medium"`, `High = "high"`. Print `Level.High`.
+  Still in `~/lab/enums-and-const/numeric`, write `level.ts` with a string enum `Level` whose members are `Low = "low"`, `Medium = "medium"` and `High = "high"`. Print `Level.High`.
 
   Compile and run it. The output must be exactly:
 
@@ -245,11 +245,11 @@ goal: |
   high
   ```
 
-  Then confirm the emitted JavaScript has no reverse mapping: `level.js` must not contain the text `"high"] =` (which a reverse entry would produce).
+  Then confirm the emitted JavaScript has no reverse mapping. `level.js` must not contain the text `"high"] =`, which a reverse entry would produce.
 setup: |
   mkdir -p /home/learner/lab/enums-and-const/numeric
 hints:
-  - 'Every string-enum member needs its own value; none auto-increment.'
+  - 'Every member of a string enum needs its own value, because none auto-increment.'
   - 'Compile with `tsc level.ts`, then `node level.js`.'
   - 'Read `level.js`: it should hold only forward entries like `Level["High"] = "high"`.'
 checks:
