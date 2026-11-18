@@ -430,19 +430,19 @@ modules:
     lessons:
       - id: type-parameters
         title: "Type parameters"
-        objective: "Introduce a type parameter `<T>` on a function, and let a call infer it."
+        objective: "Introduce a type parameter `<T>` on a function and let a call infer it."
       - id: generic-interfaces-and-aliases
         title: "Generic interfaces and aliases"
         objective: "Make an interface or alias generic, like a `Box<T>` or a `Pair<A, B>`."
       - id: generic-classes
         title: "Generic classes"
-        objective: "Parameterise a class over a type, like a typed stack."
+        objective: "Make a class generic over a type, like a typed stack."
       - id: inference-and-explicit-arguments
         title: "Inference and explicit arguments"
-        objective: "Rely on inference, and pass explicit type arguments when it cannot see them."
+        objective: "Rely on inference and pass explicit type arguments when it has nothing to read."
       - id: default-type-parameters
         title: "Default type parameters"
-        objective: "Give a type parameter a default so callers can omit it."
+        objective: "Give a type parameter a default so a use can leave the argument out."
       - id: generics-vs-any
         title: "Generics versus any"
         objective: "See why a generic keeps the link between input and output that `any` throws away."
