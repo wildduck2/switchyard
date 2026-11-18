@@ -110,7 +110,7 @@ You could write `type Role = string` by hand and save yourself the chain. The re
 - **Forgetting `[number]` when a link is an array.** `Company["staff"]["role"]` is an error: `staff` is an array, which has no `role` key. Cross it with `[number]` first: `Company["staff"][number]["role"]`.
 - **Copying a nested type by hand.** Writing `type Role = string` duplicates a fact. Derive it with the chain so it tracks changes to the source type.
 - **Indexing a key a level does not have.** Each bracket must name a real key of the type at that point in the chain, or it is `TS2339`/`TS2538`. Check the shape at each step.
-- **Reading the chain right to left.** Indexed access chains apply left to right, like property access on a value. `T[\"a\"][\"b\"]` means `(T[\"a\"])[\"b\"]`.
+- **Reading the chain right to left.** Indexed access chains apply left to right, like property access on a value. `T["a"]["b"]` means `(T["a"])["b"]`.
 ```
 
 ## Practice

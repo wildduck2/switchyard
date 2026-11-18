@@ -107,7 +107,7 @@ explain: "`keyof` gives the union `\"save\" | \"load\"`, `& string` keeps the st
 
 ```mistakes
 - **Dropping the `& string` on `keyof T`.** Keys can be `string | number | symbol`. `Capitalize` and template interpolation want strings, so intersect with `string` first or the template breaks.
-- **Hand-writing the name union.** Writing `\"onClick\" | \"onFocus\"` by hand drifts out of sync the moment a key changes. Derive it from `keyof` so it updates itself.
+- **Hand-writing the name union.** Writing `"onClick" | "onFocus"` by hand drifts out of sync the moment a key changes. Derive it from `keyof` so it updates itself.
 - **Expecting a one-level path type to recurse.** `` `db.${DbKey}` `` reaches one level. Walking an arbitrarily nested object needs a recursive type, covered later.
 - **Typing an event name as `string`.** That throws away the whole benefit. The point of the template literal type is to reject the name that is not real.
 ```

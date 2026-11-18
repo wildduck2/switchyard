@@ -162,7 +162,7 @@ suppressed: B failed
 - **Assuming a thrown disposer hides the real error.** It does not. The original goes into `.suppressed`. Catch a `SuppressedError` and read both fields before concluding what failed.
 - **Expecting `.error` to be the first failure.** `.error` is the *most recent* one; the earlier failure is in `.suppressed`. During an unwind, the disposer's error is newer than the body's.
 - **Treating `.suppressed` as always a plain `Error`.** With three or more failures it is another `SuppressedError`. Walk it if you need every cause.
-- **Reaching back for `try/finally` to \"not lose errors\".** A throwing `finally` loses the original. `using` with `SuppressedError` is the construct that keeps both.
+- **Reaching back for `try/finally` to "not lose errors".** A throwing `finally` loses the original. `using` with `SuppressedError` is the construct that keeps both.
 ```
 
 ## Practice

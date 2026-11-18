@@ -109,9 +109,9 @@ explain: "`typeof` in a type position reads the type of a *value*. A `type` alia
 
 ```mistakes
 - **Reaching for `typeof` on a type name.** If you already have a type by name, use the name. `typeof` is for going from a *value* to its type, not from a type to itself.
-- **Expecting the runtime `typeof` to know your types.** At runtime `typeof user` is `\"object\"`, never `\"User\"`. Runtime `typeof` has a fixed, tiny vocabulary.
+- **Expecting the runtime `typeof` to know your types.** At runtime `typeof user` is `"object"`, never `"User"`. Runtime `typeof` has a fixed, tiny vocabulary.
 - **Thinking the type-level `typeof` runs.** It is erased at compile time and produces no output. Only the expression-position `typeof` executes.
-- **Reading `typeof null` as `\"null\"`.** The runtime operator reports `\"object\"` for `null`, a long-standing quirk unrelated to the type operator.
+- **Reading `typeof null` as `"null"`.** The runtime operator reports `"object"` for `null`, a long-standing quirk unrelated to the type operator.
 ```
 
 ## Practice

@@ -117,7 +117,7 @@ explain: "A type export is not part of the module's value namespace, so `typeof 
 
 ```mistakes
 - **Expecting an import type to load the module.** It does not. If you also need the module's values at runtime, write a normal `import` as well.
-- **Indexing `typeof import(...)` for a type export.** Type exports live on the plain `import(\"./m\").Name` form, not on the `typeof` value side.
+- **Indexing `typeof import(...)` for a type export.** Type exports live on the plain `import("./m").Name` form, not on the `typeof` value side.
 - **Assuming a runtime import accepts the same `.ts` path.** The type-level import type is more lenient; a runtime `import ... from "./m.ts"` may need `allowImportingTsExtensions`. The module [[modules]] covers the runtime rules.
 - **Reaching for an import type when a normal import would do.** If the module is already imported, use `typeof` on the imported binding directly. Import types shine when you want the shape *without* the runtime dependency.
 ```

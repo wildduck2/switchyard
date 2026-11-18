@@ -151,7 +151,7 @@ They share the DOM lib's character: real, typed, and browser-only. In Node, `fet
 - **Assuming `fetch` rejects on a `404`.** It resolves successfully for any HTTP response; only a network failure rejects. Check `res.ok` before reading the body.
 - **Using `await res.json()` as `any`.** The result is unchecked. Assign it to `unknown` and validate the shape before you touch it.
 - **Reading the body twice.** A `Response` body is a one-shot stream; calling `res.json()` after `res.text()` throws. Read it once.
-- **Forgetting `headers.get` can be `null`.** A missing header returns `null`, not `\"\"`. Guard it before using the string.
+- **Forgetting `headers.get` can be `null`.** A missing header returns `null`, not `""`. Guard it before using the string.
 ```
 
 ## Practice

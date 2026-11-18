@@ -133,7 +133,7 @@ $ node forin.ts
 Each `key` is `"0"`, `"1"`: a **string**, not the value, and not a number. `for...in` also walks inherited enumerable properties, which can surprise you. It is built for plain objects' keys, not arrays. On an array, reach for `for...of` (values), `entries()` (index and value), or a method like `map`. Save `for...in` for iterating an object's own keys, and even there `Object.keys` is usually clearer.
 
 ```mistakes
-- **Using `for...in` on an array.** It yields string keys (`\"0\"`, `\"1\"`) and inherited properties, not values. Use `for...of` for values.
+- **Using `for...in` on an array.** It yields string keys (`"0"`, `"1"`) and inherited properties, not values. Use `for...of` for values.
 - **Trying to `break` out of `forEach`.** You can't: it is a callback. Use `for...of` when early exit matters.
 - **Awaiting inside `forEach`.** The callback is not awaited, so the loop does not pause. Use `for...of` with `await` for sequential async work.
 - **Hand-indexing with a C-style `for` to get the index.** `for (const [i, v] of arr.entries())` gives you both, correctly typed, with no off-by-one risk.

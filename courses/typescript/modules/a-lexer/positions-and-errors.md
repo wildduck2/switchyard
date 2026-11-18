@@ -174,11 +174,11 @@ explain: "Strict mode types a catch variable as `unknown`, since a `throw` can c
 ## Mistakes
 
 ```mistakes
-- **Reporting the error at the cursor's current position instead of the token's start.** When an unterminated string fails, the cursor is at end-of-input; pointing there says \"column 40\" when the unclosed quote the user needs to find is at column 18. Report the captured start position, not the live one.
-- **Throwing a string or a plain object.** `throw \"bad\"` gives the caller no type to narrow on, no stack trace, and no fields. Subclass `Error` so the failure behaves like every other error and carries its position as data.
+- **Reporting the error at the cursor's current position instead of the token's start.** When an unterminated string fails, the cursor is at end-of-input; pointing there says "column 40" when the unclosed quote the user needs to find is at column 18. Report the captured start position, not the live one.
+- **Throwing a string or a plain object.** `throw "bad"` gives the caller no type to narrow on, no stack trace, and no fields. Subclass `Error` so the failure behaves like every other error and carries its position as data.
 - **Assuming `catch (e)` gives you an `Error`.** It gives you `unknown`. Read `e.message` without narrowing and the compiler stops you, correctly, because the thrown value might be a number. Guard with `instanceof` first.
 - **Swallowing every error in the `catch`.** Catching a `LexError` is deliberate; catching *everything* and logging it hides real bugs (a `TypeError` in your own reader). Re-throw anything that is not the error you meant to handle.
-- **Forgetting `this.name`.** Without `this.name = \"LexError\"` the message prints as `Error: ...`, which is misleading in a log that mixes error kinds. Set it in the constructor.
+- **Forgetting `this.name`.** Without `this.name = "LexError"` the message prints as `Error: ...`, which is misleading in a log that mixes error kinds. Set it in the constructor.
 ```
 
 ## Practice

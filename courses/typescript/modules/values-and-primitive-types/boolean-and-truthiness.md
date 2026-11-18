@@ -169,9 +169,9 @@ false
 
 ```mistakes
 - **Testing an array with `if (array)`.** Every array is truthy, empty or not. Use `if (array.length)` to ask whether it has elements.
-- **Assuming `\"0\"` or `\"false\"` is falsy.** Only the empty string is falsy. Any non-empty string is truthy, so parse text to a number or boolean before testing it.
+- **Assuming `"0"` or `"false"` is falsy.** Only the empty string is falsy. Any non-empty string is truthy, so parse text to a number or boolean before testing it.
 - **Expecting `&&`/`||` to return `true`/`false`.** They return an operand, so `0 || 42` is `42`, not `true`. That is useful once you expect it.
-- **Using `==` instead of `===`.** Loose equality coerces first, so `0 == \"\"` is `true`. Use strict `===`/`!==` everywhere.
+- **Using `==` instead of `===`.** Loose equality coerces first, so `0 == ""` is `true`. Use strict `===`/`!==` everywhere.
 ```
 
 ## Practice

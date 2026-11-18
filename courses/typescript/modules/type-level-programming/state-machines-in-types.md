@@ -147,10 +147,10 @@ explain: "The constraint `T extends Next<S>` ties the `to` argument to the state
 ```
 
 ```mistakes
-- **Returning `Next<S>` instead of the exact `T`.** If `go` returns the wider `Next<S>`, the result is a union like `\"success\" | \"failure\"`, and the next call cannot tell which state you are actually in. Carry the precise state with a second type parameter `T extends Next<S>` and return `T`.
+- **Returning `Next<S>` instead of the exact `T`.** If `go` returns the wider `Next<S>`, the result is a union like `"success" | "failure"`, and the next call cannot tell which state you are actually in. Carry the precise state with a second type parameter `T extends Next<S>` and return `T`.
 - **Letting states widen to `string`.** If the map's keys or a state value infer as `string`, the constraints collapse and every transition is allowed. Keep the states as string literals: define the map with literal values, and pass literal arguments (or `as const`).
 - **Modelling transitions as a runtime `if/switch` only.** A runtime guard catches a bad transition when that line executes, in production. Encoding the map as a type catches it at every call site when you compile, before anything runs. Use both if you like, but the type is the cheaper net.
-- **Forgetting a terminal state needs an entry.** Every state used as a `from` must be a key of the map, or `S extends keyof Transitions` rejects it. A truly terminal state can map to `never` to say \"no transitions out.\"
+- **Forgetting a terminal state needs an entry.** Every state used as a `from` must be a key of the map, or `S extends keyof Transitions` rejects it. A truly terminal state can map to `never` to say "no transitions out."
 ```
 
 ## Practice

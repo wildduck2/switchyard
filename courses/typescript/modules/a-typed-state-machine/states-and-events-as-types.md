@@ -185,7 +185,7 @@ explain: "A literal union is a closed set: assigning anything outside it is TS28
 - **Flattening event payloads into optional fields.** `{ type: string; by?: string; reason?: string }` lets you read `reason` off an `approve`. Give each event its own arm so the payload belongs to exactly one event.
 - **Reading a payload before narrowing.** `e.by` on a bare `MachineEvent` is TS2339, because `by` is not on every arm. Check `e.type` first, then read the field inside that branch.
 - **Reaching for an `enum`.** An enum emits runtime code, so `node file.ts` strip mode rejects it, and it buys nothing a literal union lacks here. Use the union; keep `[[enums-and-const]]` for the cases that genuinely want one.
-- **Forgetting the `.ts` in imports.** Under Node's resolution and this project's config, `import ... from \"./types\"` will not resolve: write `./types.ts`. The runnable project in this module imports with the extension throughout.
+- **Forgetting the `.ts` in imports.** Under Node's resolution and this project's config, `import ... from "./types"` will not resolve: write `./types.ts`. The runnable project in this module imports with the extension throughout.
 ```
 
 ## Practice

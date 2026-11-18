@@ -147,10 +147,10 @@ explain: "A newline ends the current line, so the next character begins a fresh 
 ## Mistakes
 
 ```mistakes
-- **Letting `peek` change the position.** If looking consumes, the rule that decided \"a number starts here\" has already eaten the first digit by the time it starts reading digits. Only `advance` moves the cursor; `peek` is read-only.
+- **Letting `peek` change the position.** If looking consumes, the rule that decided "a number starts here" has already eaten the first digit by the time it starts reading digits. Only `advance` moves the cursor; `peek` is read-only.
 - **Bumping the column inside the token recognisers instead of in `advance`.** Spread the position update across callers and one of them will forget, and your error messages drift by a character. Centralise it: every consumed character goes through `advance`, and `advance` alone updates line and column.
 - **Resetting `column` to 0 on a newline.** Columns here are 1-based, like an editor's: the first character of a line is column 1. Resetting to 0 puts every column off by one in every error message.
-- **Indexing past the end without a guard.** `src[pos]` past the end is `undefined` at runtime even though its type is `string`; compare `peek()` against `\"\"` (or check `isAtEnd`) before acting on it, or a stray `undefined` slips into a token's text.
+- **Indexing past the end without a guard.** `src[pos]` past the end is `undefined` at runtime even though its type is `string`; compare `peek()` against `""` (or check `isAtEnd`) before acting on it, or a stray `undefined` slips into a token's text.
 ```
 
 ## Practice

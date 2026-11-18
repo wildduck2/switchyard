@@ -155,7 +155,7 @@ explain: "`Option` models presence or absence with no error payload (a missed lo
 ```
 
 ```mistakes
-- **Reading `.value` before checking the tag.** It is `TS2339`. Narrow with `if (r.ok)` (or `opt.kind === \"some\"`) first: the enforced check is the whole benefit.
+- **Reading `.value` before checking the tag.** It is `TS2339`. Narrow with `if (r.ok)` (or `opt.kind === "some"`) first: the enforced check is the whole benefit.
 - **Giving both variants the same shape.** Without a distinguishing tag (`ok`, `kind`) the union is not discriminated and will not narrow. Keep the literal tag on every variant.
 - **Using a `Result` for a bug you cannot handle.** A programming error (an impossible state, a broken invariant) is better thrown. `Result` is for expected, recoverable failures a caller will act on.
 - **Returning `null` instead of an `Option`.** `null`/`undefined` work, but they do not force a check the way a tagged union does, and they collide with a real `null` value. The next lesson weighs these choices.

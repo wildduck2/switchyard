@@ -114,9 +114,9 @@ explain: "`config.dir` was widened to `string` because it is an object property.
 ```
 
 ```mistakes
-- **Assuming `const` keeps literals for object properties.** It keeps the binding fixed, not the contents. `const o = { k: \"v\" }` still widens `k` to `string`.
-- **Being surprised that `let x = \"a\"` is `string`, not `\"a\"`.** A `let` is reassignable, so it widens by design. Use `const`, an annotation, or `as const` to keep the literal.
-- **Fixing a widening error with an assertion that lies.** `config.dir as \"left\"` is a claim, not a narrowing; prefer `as const` on the literal or a real annotation.
+- **Assuming `const` keeps literals for object properties.** It keeps the binding fixed, not the contents. `const o = { k: "v" }` still widens `k` to `string`.
+- **Being surprised that `let x = "a"` is `string`, not `"a"`.** A `let` is reassignable, so it widens by design. Use `const`, an annotation, or `as const` to keep the literal.
+- **Fixing a widening error with an assertion that lies.** `config.dir as "left"` is a claim, not a narrowing; prefer `as const` on the literal or a real annotation.
 - **Over-reaching for `as const`.** It makes everything `readonly` and literal. Use it where you need the narrow type, not reflexively on every object.
 ```
 

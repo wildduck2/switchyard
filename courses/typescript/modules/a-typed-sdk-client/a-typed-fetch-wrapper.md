@@ -168,7 +168,7 @@ explain: "`res.ok` is `true` only for a 2xx status. Without the check, a 404's b
 ```mistakes
 - **Trusting `res.json()` without checking `res.ok`.** `fetch` does not reject on a 404 or 500: it resolves with a response whose `ok` is `false`. Skip the status check and you parse an error page as your success type.
 - **Reading `as T` as validation.** The cast tells the compiler what to assume; it runs no check. The bytes can be anything. Treat the wrapper's return as trusted only until the validation lesson, then stop.
-- **Setting a JSON `content-type` on a request with no body.** Harmless here, but be deliberate: a `GET` sends no body, so `JSON.stringify(undefined)` must not become the string `\"undefined\"`. The wrapper guards that by leaving `body` undefined.
+- **Setting a JSON `content-type` on a request with no body.** Harmless here, but be deliberate: a `GET` sends no body, so `JSON.stringify(undefined)` must not become the string `"undefined"`. The wrapper guards that by leaving `body` undefined.
 - **Mocking `fetch` by editing the SDK.** The wrapper calls the global `fetch`; a test replaces `globalThis.fetch`, not the SDK's code. If you have to change the code to test it, the seam is in the wrong place."
 ```
 

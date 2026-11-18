@@ -146,10 +146,10 @@ explain: "`dataset` is typed as an index signature from string to `string | unde
 ```
 
 ```mistakes
-- **Casting the result of `createElement`.** It is already the specific type: `createElement(\"a\")` is an `HTMLAnchorElement`. An `as` here is noise.
+- **Casting the result of `createElement`.** It is already the specific type: `createElement("a")` is an `HTMLAnchorElement`. An `as` here is noise.
 - **Expecting `textContent` to be non-null.** It is `string | null` on every node. Assigning a string is fine; reading it back may be `null`.
 - **Trusting `dataset` to catch typos.** Its index signature accepts any key, so a misspelled `data-` name compiles. Model the attributes with a real type when they matter.
-- **Using `setAttribute` where a typed property exists.** `el.setAttribute(\"href\", url)` works but is unchecked strings; `el.href = url` on an anchor is typed and catches a wrong element.
+- **Using `setAttribute` where a typed property exists.** `el.setAttribute("href", url)` works but is unchecked strings; `el.href = url` on an anchor is typed and catches a wrong element.
 ```
 
 ## Practice

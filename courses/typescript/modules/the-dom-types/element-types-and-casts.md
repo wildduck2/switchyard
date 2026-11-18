@@ -139,7 +139,7 @@ explain: "An assertion changes the compile-time type with no runtime check, so a
 - **Casting when you are not sure.** `as HTMLInputElement` on an element that might be something else compiles and then misbehaves at runtime. If the kind is not guaranteed, use `instanceof`.
 - **Forgetting the cast keeps no runtime safety.** `el as HTMLInputElement` and `querySelector<HTMLInputElement>` are the same promise; neither checks the markup. Only `instanceof` checks.
 - **Dropping the `| null` when you assert.** `as HTMLInputElement` (without `| null`) also claims the element exists. Keep `| null`, or use `instanceof`, which rejects `null` anyway.
-- **Using `getAttribute(\"value\")` to dodge the type.** That returns the *attribute* string, not the live `value` property, and they differ once the user types. Reach the real `HTMLInputElement` instead.
+- **Using `getAttribute("value")` to dodge the type.** That returns the *attribute* string, not the live `value` property, and they differ once the user types. Reach the real `HTMLInputElement` instead.
 ```
 
 ## Practice

@@ -152,7 +152,7 @@ explain: "`declare` introduces a type-level binding with no emitted code. The `u
 ```
 
 ```mistakes
-- **Keying a brand on a plain `string` when forgery matters.** `{ __brand: \"X\" }` is reproducible by any code that writes that property. For a hard guarantee, key on a `unique symbol`.
+- **Keying a brand on a plain `string` when forgery matters.** `{ __brand: "X" }` is reproducible by any code that writes that property. For a hard guarantee, key on a `unique symbol`.
 - **Exporting the brand symbol as a value.** You rarely need to. Export the *type*; keep the symbol private to the module so the key stays unnameable elsewhere.
 - **Writing `symbol` instead of `unique symbol`.** A plain `symbol`-typed key is not unique: two different symbols both have type `symbol` and the brands collide. `unique symbol` is what ties the key to one declaration.
 - **Expecting a runtime symbol on the value.** There is none. The symbol is a type-level key; the branded value is still a bare string or number with no extra property.

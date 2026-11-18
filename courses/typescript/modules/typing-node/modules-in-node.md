@@ -171,7 +171,7 @@ dir ends with modules: true
 - **Thinking `import` syntax makes a file an ES module.** Node decides from the extension or `package.json` `type` first. A plain `.ts` with no `type` field makes Node guess and warn.
 - **Leaving `type` out of `package.json`.** You get the `MODULE_TYPELESS_PACKAGE_JSON` warning and a slower reparse. Set `"type": "module"` (or `"commonjs"`) explicitly.
 - **Reaching for `__dirname` in an ES module.** It does not exist there. Use `import.meta.url` and `fileURLToPath` instead.
-- **Writing bare `\"fs\"` or `\"path\"`.** It works but is ambiguous. Prefer the `node:` prefix for built-ins.
+- **Writing bare `"fs"` or `"path"`.** It works but is ambiguous. Prefer the `node:` prefix for built-ins.
 ```
 
 ## Practice

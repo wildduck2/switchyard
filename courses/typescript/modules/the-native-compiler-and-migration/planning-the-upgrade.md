@@ -136,7 +136,7 @@ explain: "7 only reports `TS5108` for an option it removed, the same option 6.0 
 - **Jumping 5.x straight to 7 on a large codebase.** You trade one labelled deprecation list on a working compiler for a pile of removals on a broken one. Use 6.0 as the staging ground even if the final diff is identical.
 - **Calling a green type-check a finished upgrade.** `tsc` passing means the types line up, not that the program behaves. Run the test suite on 6.0 with the new config before you flip to 7.
 - **Forgetting the API-bound tools.** The build can be perfectly on 7 while your typed linter is dark because it needs the 6.x API. Re-check every tool that reads types, and alias in `typescript@6` for the ones that are not native-ready.
-- **Leaving `ignoreDeprecations: \"6.0\"` as the finish line.** It is scaffolding for the migration, not a destination. If it is still in your config, the upgrade is unfinished: remove it and the options it was masking.
+- **Leaving `ignoreDeprecations: "6.0"` as the finish line.** It is scaffolding for the migration, not a destination. If it is still in your config, the upgrade is unfinished: remove it and the options it was masking.
 - **Upgrading the whole monorepo in one commit.** One red package can hide behind another. Move package by package along the project-reference graph so each is proven before the next.
 ```
 

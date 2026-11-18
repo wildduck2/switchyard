@@ -141,7 +141,7 @@ explain: "An ambient module declaration supplies types only. It silences `TS7016
 - **Writing an ambient module when an `@types` package exists.** Check for `@types/<name>` first: a maintained one is more complete and correct than a declaration you write by hand. The `TS7016` message names this option first for a reason.
 - **Letting the declared types drift from the real API.** An ambient module is an unchecked promise about someone else's code. If you declare `run(): void` but it actually returns a string, nothing warns you: you have typed against a fiction.
 - **Expecting the declaration to provide behavior.** It supplies types only. The runtime value must still come from the package or the bundler; a `declare module` with no real module behind it type-checks and then fails to run.
-- **Using a named declaration where a wildcard fits.** For a whole class of assets (every `.css`, every `.svg`), one `declare module \"*.css\"` beats one declaration per file.
+- **Using a named declaration where a wildcard fits.** For a whole class of assets (every `.css`, every `.svg`), one `declare module "*.css"` beats one declaration per file.
 ```
 
 ## Practice

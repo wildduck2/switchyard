@@ -170,7 +170,7 @@ explain: "`??` defaults only when the left side is null or undefined. `0` is a r
 ```mistakes
 - **Starting a project without `strictNullChecks`.** With it off, `null` and `undefined` hide in every type and crash the program at runtime. Keep `strict` on, since it includes this check.
 - **Treating `null` and `undefined` as interchangeable.** They are distinct primitives with a convention behind them: `undefined` is absent, `null` is deliberately empty. Check with `=== null`, `=== undefined`, or `== null` for both.
-- **Using `||` when `0` or `\"\"` is a valid value.** `count || 10` turns a real `0` into `10`. Use `count ?? 10` so only missing values default.
+- **Using `||` when `0` or `""` is a valid value.** `count || 10` turns a real `0` into `10`. Use `count ?? 10` so only missing values default.
 - **Reading a possibly-null value without checking.** Under strict checks the compiler stops you. Narrow it first with an `if` or `?.`, covered in [[narrowing]].
 ```
 

@@ -136,7 +136,7 @@ explain: "Node requires the real `.ts` extension to resolve the file; the compil
 ```mistakes
 - **Leaving the `namespace` wrapper and adding `export` too.** Pick one: a module file has top-level `export`s and no `namespace` block. Keeping both re-creates the construct you were removing.
 - **Keeping the dotted prefix inside the module.** After conversion, `circleArea` calls the bare `pi`, not `Geometry.pi`. Top-level module names are in scope for each other.
-- **Dropping the `.ts` extension for a Node run.** Node needs `from \"./geometry.ts\"` to find the file. The extension is required there; the compiler accepts it once `allowImportingTsExtensions` is on.
+- **Dropping the `.ts` extension for a Node run.** Node needs `from "./geometry.ts"` to find the file. The extension is required there; the compiler accepts it once `allowImportingTsExtensions` is on.
 - **Converting every namespace reflexively.** Code you own, yes. But a namespace in a declaration file you only read is not yours to convert. Leave third-party typings alone.
 ```
 

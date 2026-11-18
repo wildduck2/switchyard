@@ -113,7 +113,7 @@ untitled
 Logical assignment also short-circuits. The right-hand side is evaluated, and the assignment performed, only when the condition calls for it. `a ??= compute()` does not call `compute()` at all if `a` already has a value. This matters when the right side is expensive or has a side effect. `cache ??= loadFromDisk()` reads the disk on the first call and never again. The long form `a = a ?? compute()` also skips `compute()`, because `??` short-circuits too. The difference is the assignment. The long form always writes `a` back, even when nothing changed, while `a ??= compute()` assigns nothing when `a` is already set.
 
 ```mistakes
-- **Using `||=` where `??=` is meant.** `||=` overwrites `0`, `\"\"` and `false`. If those are valid values, use `??=`, which only fills in null or undefined.
+- **Using `||=` where `??=` is meant.** `||=` overwrites `0`, `""` and `false`. If those are valid values, use `??=`, which only fills in null or undefined.
 - **Assuming the right side always runs.** Logical assignment short-circuits, so `a ??= expensive()` skips `expensive()` when `a` is already set. Do not rely on a side effect in that right-hand side.
 - **Using `+=` on a `const`.** Compound operators reassign, so the target must be `let`. A `const` gives `TS2588`.
 - **Forgetting `+=` concatenates strings.** If the variable holds a string, `+=` joins rather than adds, the same overload plain `+` has.

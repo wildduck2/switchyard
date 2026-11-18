@@ -169,8 +169,8 @@ The error names the type exactly: `form.elements.namedItem("email")` is `Element
 
 ```mistakes
 - **Reading `.value` off a general `Element`.** `querySelector` with a class or id selector returns `Element`, which has no `value`. Select as `HTMLInputElement` (or by tag) first.
-- **Treating `FormData.get` as a string.** It is `string | File | null`. Narrow with `typeof v === \"string\"` before calling string methods, or you get a compile error, and if you cast past it, a runtime surprise on file inputs.
-- **Expecting numbers from a form.** Every form value is text. `get(\"age\")` is `\"36\"`, a string. Convert with `Number(...)` deliberately, after checking the field is present.
+- **Treating `FormData.get` as a string.** It is `string | File | null`. Narrow with `typeof v === "string"` before calling string methods, or you get a compile error, and if you cast past it, a runtime surprise on file inputs.
+- **Expecting numbers from a form.** Every form value is text. `get("age")` is `"36"`, a string. Convert with `Number(...)` deliberately, after checking the field is present.
 - **Forgetting the `| null`.** A name that is not in the form gives `null`, both from `FormData.get` and from `form.elements.namedItem`. Handle the missing case.
 ```
 

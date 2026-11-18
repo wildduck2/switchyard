@@ -129,10 +129,10 @@ explain: "`path.join` uses the platform separator and normalises the segments, a
 ```
 
 ```mistakes
-- **Expecting `readFile(path)` to return text.** With no encoding it returns a `Buffer`. Pass `\"utf8\"` for a string, or decode the Buffer yourself.
-- **Using top-level `await` in a plain `.ts` file.** The compiler treats it as CommonJS and rejects it (`TS1309`). Use `.mts`, or set `\"type\": \"module\"`.
+- **Expecting `readFile(path)` to return text.** With no encoding it returns a `Buffer`. Pass `"utf8"` for a string, or decode the Buffer yourself.
+- **Using top-level `await` in a plain `.ts` file.** The compiler treats it as CommonJS and rejects it (`TS1309`). Use `.mts`, or set `"type": "module"`.
 - **Concatenating paths with `/`.** Use `path.join`/`path.resolve`. Hand-built paths break across platforms and on edge cases like trailing slashes.
-- **Forgetting `extname` includes the dot.** `extname(\"app.ts\")` is `\".ts\"`, not `\"ts\"`. Compare against `\".ts\"` or slice the dot off.
+- **Forgetting `extname` includes the dot.** `extname("app.ts")` is `".ts"`, not `"ts"`. Compare against `".ts"` or slice the dot off.
 ```
 
 ## Practice

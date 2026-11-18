@@ -113,7 +113,7 @@ The important constraint: provenance can only be **generated in a supported CI/C
 - **Forgetting a scoped package is private by default.** The first publish of `@scope/name` needs `--access public` or `publishConfig.access: "public"`.
 - **Sending a preview to `latest`.** A normal publish moves `latest`, so every `npm install` gets your beta. Use `--tag next`/`--tag beta` with a prerelease version.
 - **Expecting provenance from a laptop.** `--provenance` needs a CI runner's OIDC token. Generate it in GitHub Actions or GitLab CI with `id-token: write`, not locally.
-- **Relying on unpublish to fix a mistake.** The window is narrow and closes once anyone depends on the version. Use `npm deprecate pkg@1.3.0 \"message\"` to warn installers, and release a fixed version.
+- **Relying on unpublish to fix a mistake.** The window is narrow and closes once anyone depends on the version. Use `npm deprecate pkg@1.3.0 "message"` to warn installers, and release a fixed version.
 ```
 
 ## Practice

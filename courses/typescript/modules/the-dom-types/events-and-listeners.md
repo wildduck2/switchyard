@@ -162,7 +162,7 @@ explain: "`target` is where the event originated, which may be a child far below
 - **Annotating the event parameter by hand.** `(e: KeyboardEvent) =>` is redundant when the event name already infers it, and a mismatched annotation can even widen the type. Let the map do the work.
 - **Reading `e.target.value` directly.** `target` is `EventTarget | null`; it has no `value`. Narrow with `if (e.target instanceof HTMLInputElement)` first.
 - **Confusing `target` with `currentTarget`.** `target` is where the event started (possibly a child); `currentTarget` is the element you listened on. Delegation relies on the difference.
-- **Assuming `\"click\"` gives a plain `Event`.** It infers `PointerEvent` (which extends `MouseEvent`), so coordinate and button properties are available without a cast.
+- **Assuming `"click"` gives a plain `Event`.** It infers `PointerEvent` (which extends `MouseEvent`), so coordinate and button properties are available without a cast.
 ```
 
 ## Practice

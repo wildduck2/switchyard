@@ -141,8 +141,8 @@ explain: "A prototype assignment changes runtime behavior but not the static typ
 
 ```mistakes
 - **Augmenting the type but forgetting the `prototype` assignment.** It type-checks and then throws `e.fire is not a function` at runtime. The runtime half is not optional.
-- **Forgetting the side-effect import `import \"./fire\"`.** The augmentation's module never loads, so the prototype is never patched; the call type-checks but crashes. Import the augmenting module somewhere that runs first.
-- **Using the wrong module specifier.** `declare module \"./emitter\"` must match the path you import. A mismatched string declares a *new* ambient module instead of augmenting the existing one.
+- **Forgetting the side-effect import `import "./fire"`.** The augmentation's module never loads, so the prototype is never patched; the call type-checks but crashes. Import the augmenting module somewhere that runs first.
+- **Using the wrong module specifier.** `declare module "./emitter"` must match the path you import. A mismatched string declares a *new* ambient module instead of augmenting the existing one.
 - **Augmenting from a non-module file.** The augmenting file needs its own `import`/`export` to be a module. A plain script file cannot host a `declare module` augmentation.
 ```
 

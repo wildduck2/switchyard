@@ -117,7 +117,7 @@ The second line of the error gives it away: `MaybeShape` includes `Partialize<Sq
 ```mistakes
 - **Expecting a map over a union to merge the members.** A homomorphic map distributes; `Partialize<A | B>` is `Partialize<A> | Partialize<B>`, a union, not one object with everyone's keys. To reach a branch-specific member you must narrow first.
 - **Thinking every mapped type distributes.** Only a homomorphic map (`[K in keyof T]` over a naked `T`) follows a union apart. A map over an explicit `[K in keyof (A | B)]` computed in place uses the union's shared keys instead.
-- **Confusing a literal-union map with `keyof`.** `{ [K in \"a\" | \"b\"]: V }` maps over keys you wrote by hand; `{ [K in keyof T]: V }` maps over a type's own keys. Both are mapped types; the source differs.
+- **Confusing a literal-union map with `keyof`.** `{ [K in "a" | "b"]: V }` maps over keys you wrote by hand; `{ [K in keyof T]: V }` maps over a type's own keys. Both are mapped types; the source differs.
 - **Forgetting `Record` is just this.** Reaching for a hand-written `{ [K in Keys]: V }` when `Record<Keys, V>` says the same thing more clearly. Use `Record` unless you are also transforming the value or key.
 ```
 

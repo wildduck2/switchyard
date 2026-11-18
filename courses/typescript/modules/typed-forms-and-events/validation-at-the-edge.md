@@ -158,8 +158,8 @@ explain: "The `v is User` return type is a type predicate. When it returns true,
 ```
 
 ```mistakes
-- **Trusting a `typeof === \"object\"` check.** `typeof null` is `\"object\"`, and arrays are objects too. A real shape check rules out `null` explicitly and checks each field.
-- **Validating the type but not the value.** `typeof age === \"number\"` passes for `NaN` and for `-5`. Add the value rules (`Number.isNaN`, range checks) that the use actually requires.
+- **Trusting a `typeof === "object"` check.** `typeof null` is `"object"`, and arrays are objects too. A real shape check rules out `null` explicitly and checks each field.
+- **Validating the type but not the value.** `typeof age === "number"` passes for `NaN` and for `-5`. Add the value rules (`Number.isNaN`, range checks) that the use actually requires.
 - **Letting unvalidated input keep a specific type.** If data from a form is typed `Signup` before any check, the check is skipped by definition. Start from `unknown` so the compiler forces the validation.
 - **Hand-writing predicates for large shapes.** Past a couple of fields, a schema validator like Zod keeps the type and the check in one place. Drifting a hand-written type and its validator apart is a silent bug.
 ```

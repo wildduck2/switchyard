@@ -151,7 +151,7 @@ explain: "The query can return `null` if no `<h1>` exists. A truthiness guard na
 
 ```mistakes
 - **Using a query result without checking for `null`.** Every `getElementById` and `querySelector` can return `null`. Dereferencing it is `TS18047` at compile time and a `TypeError` at runtime. Guard first.
-- **Expecting `querySelector(\".thing\")` to be specific.** A class selector returns `Element | null`, not a specific element. Only a literal tag name gets you the specific type.
+- **Expecting `querySelector(".thing")` to be specific.** A class selector returns `Element | null`, not a specific element. Only a literal tag name gets you the specific type.
 - **Thinking `querySelectorAll` can be `null`.** It returns an empty `NodeListOf` when nothing matches, never `null`; iterate it directly.
 - **Reaching for `el!` by reflex.** The non-null assertion silences the check without making the element exist. When the element can genuinely be absent, an `if` is the honest choice.
 ```

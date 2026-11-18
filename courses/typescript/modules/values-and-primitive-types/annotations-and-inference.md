@@ -155,8 +155,8 @@ explain: "Inference reasons about what can happen. A `const` is fixed at `\"go\"
 
 ```mistakes
 - **Annotating every local variable.** `const n: number = count()` repeats what the compiler infers. Redundant annotations add work and drift out of date. Annotate parameters and public return types, and let locals be inferred.
-- **Thinking inference means \"no types.\"** Inferred code is fully typed. The compiler works out the types instead of you. `const n = 42` is as strongly typed as `const n: number = 42`.
-- **Assuming an annotation is only documentation.** It is checked, so a wrong annotation (`const port: number = \"8080\"`) is a compile error.
+- **Thinking inference means "no types."** Inferred code is fully typed. The compiler works out the types instead of you. `const n = 42` is as strongly typed as `const n: number = 42`.
+- **Assuming an annotation is only documentation.** It is checked, so a wrong annotation (`const port: number = "8080"`) is a compile error.
 - **Being surprised a `let` lost the literal type.** `let` widens by design, because it can be reassigned. Use `const` when you want the literal type kept.
 ```
 

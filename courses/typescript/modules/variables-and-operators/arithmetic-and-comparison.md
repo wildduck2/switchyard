@@ -184,8 +184,8 @@ explain: "`NaN` is the only value not equal to itself, so `x === NaN` is always 
 ```
 
 ```mistakes
-- **Using `==` instead of `===`.** Loose equality coerces first, so `0 == \"\"` is `true`. Use strict `===` and `!==` everywhere. The compiler also flags a comparison that can never be true with `TS2367`.
-- **Expecting `+` to add when a string is involved.** `1 + \"2\"` is `\"12\"`, because only `+` is overloaded for strings. Convert with `Number(x)` before adding user input.
+- **Using `==` instead of `===`.** Loose equality coerces first, so `0 == ""` is `true`. Use strict `===` and `!==` everywhere. The compiler also flags a comparison that can never be true with `TS2367`.
+- **Expecting `+` to add when a string is involved.** `1 + "2"` is `"12"`, because only `+` is overloaded for strings. Convert with `Number(x)` before adding user input.
 - **Testing for `NaN` with `===`.** `NaN === NaN` is `false`. Use `Number.isNaN(x)`.
 - **Assuming `/` gives an integer.** `7 / 2` is `3.5`, because there is no integer division. Use `Math.floor` or `Math.trunc` when you want a whole number.
 ```

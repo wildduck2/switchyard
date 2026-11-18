@@ -152,9 +152,9 @@ explain: "There are seven: string, number, boolean, bigint, symbol, null, and un
 ```
 
 ```mistakes
-- **Expecting `typeof null` to be `\"null\"`.** It is `\"object\"`, a permanent JavaScript quirk. To check for null, compare with `value === null`, not `typeof`.
+- **Expecting `typeof null` to be `"null"`.** It is `"object"`, a permanent JavaScript quirk. To check for null, compare with `value === null`, not `typeof`.
 - **Writing capitalized `String`, `Number`, `Boolean` in annotations.** Those are wrapper-object types. Use lowercase `string`, `number`, `boolean`.
-- **Thinking a `const` string is typed `string`.** A `const` holding a literal gets the literal type (`\"hello\"`), not the wide type. A `let` gets the wide type. The next lessons build on this.
+- **Thinking a `const` string is typed `string`.** A `const` holding a literal gets the literal type (`"hello"`), not the wide type. A `let` gets the wide type. The next lessons build on this.
 - **Treating `null` and `undefined` as the same thing.** They are two distinct primitives with different meanings, covered later in this module.
 ```
 

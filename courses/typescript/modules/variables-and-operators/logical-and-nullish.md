@@ -138,8 +138,8 @@ explain: "The language refuses to assume whether you meant `(a ?? b) || c` or `a
 ```
 
 ```mistakes
-- **Using `||` for a default when `0` or `\"\"` is valid.** `count || 10` turns a real `0` into `10`. Use `count ?? 10` so only missing values default.
-- **Expecting `&&` or `||` to return a boolean.** They return an operand, so `0 || 42` is `42` and `\"a\" && \"b\"` is `\"b\"`. Defaults and guards depend on that.
+- **Using `||` for a default when `0` or `""` is valid.** `count || 10` turns a real `0` into `10`. Use `count ?? 10` so only missing values default.
+- **Expecting `&&` or `||` to return a boolean.** They return an operand, so `0 || 42` is `42` and `"a" && "b"` is `"b"`. Defaults and guards depend on that.
 - **Forgetting the right side can be skipped.** `cond && work()` does not call `work` when `cond` is falsy. If you relied on that side effect always running, it will not.
 - **Mixing `??` with `&&` or `||` without parentheses.** It is a compile error (TS5076). Parenthesise the part you mean.
 ```

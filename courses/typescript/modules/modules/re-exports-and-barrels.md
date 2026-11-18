@@ -212,7 +212,7 @@ explain: "A barrel forwards all twenty, so building it executes all twenty modul
 
 ```mistakes
 - **Assuming a barrel import is free.** Importing one name from a barrel can load its entire re-exported tree. When startup is slow or a bundle is fat, suspect a deep barrel first.
-- **Expecting `export *` to carry the default.** It forwards named exports only. A default needs `export { default as Name } from \"./file\"`.
+- **Expecting `export *` to carry the default.** It forwards named exports only. A default needs `export { default as Name } from "./file"`.
 - **Re-exporting a name two files both define.** `export *` from two modules that each export `area` is an ambiguity error at the barrel. Re-export by name, or rename with `as`.
 - **Reaching past the barrel into private files.** If a package offers a barrel, import from it, not from its internal paths. Those are free to move and may break without notice.
 ```

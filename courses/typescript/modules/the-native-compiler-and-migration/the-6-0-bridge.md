@@ -135,7 +135,7 @@ explain: "The flag suppresses 6.0's deprecation warnings so you can migrate with
 
 ```mistakes
 - **Reading `TS5107`/`TS5101` as 'already broken'.** Those are 6.0 deprecations: the option still works. It is `TS5108`/`TS5102` (removed) that actually stops a build. Match the code, not the alarm in the wording.
-- **Leaving `ignoreDeprecations: \"6.0\"` in when you move to 7.** It silences nothing on 7 and documents a debt you were supposed to pay. Remove it and the options it was hiding together.
+- **Leaving `ignoreDeprecations: "6.0"` in when you move to 7.** It silences nothing on 7 and documents a debt you were supposed to pay. Remove it and the options it was hiding together.
 - **Skipping 6.0 and jumping 5.x straight to 7.** You can, but then 7 shows you every removal at once with no deprecation trail and no `aka.ms/ts6` pointers. 6.0 exists precisely to turn that cliff into a list; use it.
 - **Thinking `baseUrl` just disappears.** Its behaviour moves to `paths`. 7's own message gives the replacement: `"paths": {"*": ["./*"]}`, so imports that relied on `baseUrl` keep resolving.
 ```

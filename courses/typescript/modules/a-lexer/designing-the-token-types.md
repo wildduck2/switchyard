@@ -214,9 +214,9 @@ explain: "The assignment compiles only when nothing is left to handle (the narro
 ## Mistakes
 
 ```mistakes
-- **Typing `type` as `string`.** It compiles, and it throws away every guarantee the union buys: no narrowing in `case` branches, no exhaustiveness, a free pass for `\"Banana\"`. The whole design rests on the type being a closed union.
+- **Typing `type` as `string`.** It compiles, and it throws away every guarantee the union buys: no narrowing in `case` branches, no exhaustiveness, a free pass for `"Banana"`. The whole design rests on the type being a closed union.
 - **Using a TypeScript `enum` for the kinds.** An `enum` looks tempting, but it emits runtime code and TypeScript 7's node strip-only execution refuses to run a file that declares one. A union of string literals is pure type-level information, erases to nothing, and runs everywhere. Prefer it here.
-- **Writing `default: return \"unknown\"` instead of the `never` assignment.** The hopeful default swallows exactly the mistakes the exhaustiveness check is meant to catch, turning a compile error into a silently wrong category at runtime.
+- **Writing `default: return "unknown"` instead of the `never` assignment.** The hopeful default swallows exactly the mistakes the exhaustiveness check is meant to catch, turning a compile error into a silently wrong category at runtime.
 - **Leaving position fields off the token to add them later.** `line`, `column`, and `start` are cheap to carry from the first character and painful to reconstruct afterwards. Put them on the interface now even though the error lessons are what finally use them.
 ```
 

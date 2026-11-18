@@ -140,7 +140,7 @@ explain: "`Promise.any` wants the first fulfilment. If every input rejects, it r
 ```
 
 ```mistakes
-- **Putting the cause in the message string.** `new Error(\"failed: \" + low.message)` loses the structured link and the original stack. Pass `{ cause: low }` and keep both.
+- **Putting the cause in the message string.** `new Error("failed: " + low.message)` loses the structured link and the original stack. Pass `{ cause: low }` and keep both.
 - **Reading `err.cause.message` without narrowing.** `cause` is `unknown`. Guard it with `instanceof Error` first, or you get `TS18046`.
 - **Assuming `Promise.any` rejects with a single error.** It rejects with an `AggregateError`; the reasons are in `.errors`, not in `.message`.
 - **Reaching for `AggregateError` when one error will do.** It is for genuinely multiple failures. A single failure is a plain `Error` with a `cause`.

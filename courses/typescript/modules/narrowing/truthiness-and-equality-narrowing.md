@@ -166,7 +166,7 @@ explain: "`!==` against a literal removes that member inside the branch. `\"nort
 ```
 
 ```mistakes
-- **Using a truthiness guard on a value whose `0`, `\"\"` or `false` is valid.** It silently discards the real value along with the absent one. Narrow with `!== null` or `!== undefined` when a falsy value is legitimate.
+- **Using a truthiness guard on a value whose `0`, `""` or `false` is valid.** It silently discards the real value along with the absent one. Narrow with `!== null` or `!== undefined` when a falsy value is legitimate.
 - **Forgetting `NaN` is falsy.** `if (n)` drops `NaN` too, and `NaN === NaN` is always false, so you cannot test for it with `===`. Use `Number.isNaN(n)`.
 - **Comparing with `==` and expecting literal narrowing.** TypeScript narrows best on strict `===` / `!==`. Loose equality mixes types at runtime and muddies the narrowing.
 - **Thinking `if (value)` proves a non-null object.** For an object union it removes only `null`/`undefined`; a present-but-empty object (`{}`) is truthy and stays. Truthiness is about presence, not shape.

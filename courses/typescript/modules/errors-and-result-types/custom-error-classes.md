@@ -187,7 +187,7 @@ explain: "A `ValidationError` is also an `Error`, so the broad test matches firs
 - **Forgetting `this.name`.** The error logs as `Error`, hiding its real type. Set `this.name` to the class name in the constructor.
 - **Using a parameter property for the field.** `constructor(public key: string)` will not run under `node`'s strip-only mode. Declare the field and assign it with `this.key = key`.
 - **Testing `instanceof Error` before the subclasses.** The broad test shadows the specific ones. Order catch branches from most specific to most general.
-- **Comparing `err.name === \"NotFoundError\"` instead of `instanceof`.** The string can be wrong or duplicated across classes, and it does not narrow the type. `instanceof` both matches and narrows.
+- **Comparing `err.name === "NotFoundError"` instead of `instanceof`.** The string can be wrong or duplicated across classes, and it does not narrow the type. `instanceof` both matches and narrows.
 ```
 
 ## Practice

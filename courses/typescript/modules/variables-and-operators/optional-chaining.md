@@ -143,7 +143,7 @@ Paris
 ```mistakes
 - **Using `?.` everywhere "to be safe".** Use it only where a value can be nullish. On a value the type says is always present, `?.` changes nothing, and it misleads the reader into thinking the value might be missing.
 - **Forgetting the result is now `T | undefined`.** The compiler adds `undefined` to the type. Supply a default with `?? ` or narrow it, and do not assume the chain succeeded.
-- **Thinking `?.()` checks \"is it a function\".** It only checks for `null`/`undefined`. If the property exists but is not callable, `?.()` still throws, because it guards against absence, not against the wrong type.
+- **Thinking `?.()` checks "is it a function".** It only checks for `null`/`undefined`. If the property exists but is not callable, `?.()` still throws, because it guards against absence, not against the wrong type.
 - **Reaching for `&&` guards out of habit.** `a && a.b && a.b.c` works, but `a?.b?.c` says the same thing and reads better.
 ```
 

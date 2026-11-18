@@ -167,7 +167,7 @@ This is the same shape as any module's public API, written as signatures. Favor 
 ```mistakes
 - **Putting a function body in a `.d.ts`.** `declare function f(x: number): number { return x }` is an error: declarations have no bodies. Write the signature and stop at the `)`.
 - **Naming the colocated file wrong.** The declaration for `slug.js` must be `slug.d.ts`, same base name, same folder. `types.d.ts` beside `slug.js` does *not* become its declaration.
-- **Using a relative path in `declare module`.** `declare module "shouter"` matches the bare specifier `"shouter"`. For a local file you colocate a `.d.ts` instead; a `declare module \"./slug\"` block is a different, rarer tool and not the default move.
+- **Using a relative path in `declare module`.** `declare module "shouter"` matches the bare specifier `"shouter"`. For a local file you colocate a `.d.ts` instead; a `declare module "./slug"` block is a different, rarer tool and not the default move.
 - **Expecting a lone `tsc file.ts` to find your ambient declaration.** Single-file compiles only see the files passed and what they import. Rely on a `tsconfig.json` `include` in real projects so every `.d.ts` is in scope.
 ```
 

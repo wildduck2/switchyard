@@ -175,7 +175,7 @@ explain: "A bare `tsc` looks for `tsconfig.json`, reads the options, and compile
 - **Passing a filename to `tsc` in a configured project.** `tsc src/index.ts` beside a `tsconfig.json` stops with `error TS5112` and compiles nothing, because naming files would skip the config. In a project, run a bare `tsc` so the config applies. `--ignoreConfig` exists for a deliberate one-off compile with default options.
 - **Mixing source and output in one folder.** Without `rootDir`/`outDir`, the `.js` files land next to your `.ts` files and clutter the source tree. Keep `src` and `dist` apart.
 - **Importing your own files with a `.ts` extension under nodenext.** The compiler rejects it, because the import path names the emitted `.js`. Write `./greet.js` even though the source is `greet.ts`.
-- **Forgetting `\"type\": \"module\"` while using `import`/`export`.** With `module: nodenext`, the `package.json` type decides how Node loads the output. Mismatches produce confusing runtime errors that have nothing to do with your types.
+- **Forgetting `"type": "module"` while using `import`/`export`.** With `module: nodenext`, the `package.json` type decides how Node loads the output. Mismatches produce confusing runtime errors that have nothing to do with your types.
 ```
 
 ## Practice

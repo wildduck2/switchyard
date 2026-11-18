@@ -142,7 +142,7 @@ explain: "The phantom property's literal type is the discriminator. `\"UserId\"`
 
 ```mistakes
 - **Forgetting the brand is phantom.** You never assign `__brand` at runtime; no object literal sets it. It lives only in the type. Trying to read `value.__brand` at runtime gets `undefined`.
-- **Reusing the same brand literal for different types.** `string & { __brand: \"Id\" }` for both a user id and an order id makes them the same type again. Give each its own literal.
+- **Reusing the same brand literal for different types.** `string & { __brand: "Id" }` for both a user id and an order id makes them the same type again. Give each its own literal.
 - **Scattering `as` everywhere.** A bare `as UserId` at every call site is error-prone and defeats the point. One typo mis-brands a value. Centralize minting in a constructor (next lessons).
 - **Thinking the brand changes the runtime value.** It adds nothing and removes nothing. A branded string is a string; a branded number is a number. The brand is compile-time only.
 ```

@@ -165,10 +165,10 @@ explain: "A default export is imported without braces, under a name the importer
 ```
 
 ```mistakes
-- **Forgetting the `./` on a relative path.** `import { x } from \"math\"` looks for a *package* named `math` in `node_modules`, not the file beside you. A local file needs the leading `./` (or `../`).
-- **Putting a default export in braces.** `import { log } from \"./logger\"` asks for a *named* export called `log`; a default is imported with no braces. Mixing them up gives a \"no exported member\" error.
+- **Forgetting the `./` on a relative path.** `import { x } from "math"` looks for a *package* named `math` in `node_modules`, not the file beside you. A local file needs the leading `./` (or `../`).
+- **Putting a default export in braces.** `import { log } from "./logger"` asks for a *named* export called `log`; a default is imported with no braces. Mixing them up gives a "no exported member" error.
 - **Expecting an un-exported binding to be reachable.** A `const` with no `export` is private to its file. If an import cannot find it, check that the source actually exports it.
-- **Writing the `.ts` extension in a `tsc`-checked import.** With the plain setup in these lessons you import `\"./math\"`, not `\"./math.ts\"`. (Node's own runtime is stricter about extensions, a detail the module-resolution module returns to.)
+- **Writing the `.ts` extension in a `tsc`-checked import.** With the plain setup in these lessons you import `"./math"`, not `"./math.ts"`. (Node's own runtime is stricter about extensions, a detail the module-resolution module returns to.)
 ```
 
 ## Practice
