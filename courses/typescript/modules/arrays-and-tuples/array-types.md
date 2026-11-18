@@ -1,7 +1,7 @@
 ---
 id: array-types
 title: Array types
-summary: "An array is an ordered, growable list, and its type names the one type every element shares, written two ways (the shorthand `number[]` and the generic `Array<number>`), which mean exactly the same thing. This lesson builds and indexes an array, shows how the element type is enforced the moment you push the wrong thing, and what the compiler infers when the elements are mixed or the array starts empty."
+summary: "An array is an ordered list that can grow, and its type names the one type every element shares. You can write that type two ways, the shorthand `number[]` or the generic `Array<number>`, and both mean the same thing. This lesson builds and indexes an array, shows the element type enforced the moment you push the wrong thing, and shows what the compiler infers when the elements are mixed."
 minutes: 20
 objectives:
   - "Write an array type two ways: `T[]` and `Array<T>`"
@@ -20,11 +20,11 @@ resources:
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "The chapter that introduces array types alongside the primitives. The everyday reference for how `T[]` and `Array<T>` are written and read."
+    note: "The chapter that introduces array types alongside the primitives, and the everyday reference for how `T[]` and `Array<T>` are written."
   - title: "MDN: Indexed collections"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Indexed_collections
     kind: docs
-    note: "The runtime side (how arrays are created, indexed and grown in JavaScript), which is what the types in this lesson describe."
+    note: "How arrays are created, indexed and grown in JavaScript at runtime, which is what the types in this lesson describe."
 ---
 
 ## One element type, two ways to write it
@@ -55,11 +55,11 @@ $ node build.ts
 swan
 ```
 
-`nums[0]` is the first element, `1`; `nums.length` is the count, `3`; `names[1]` is the second string, `swan`. The shorthand `number[]` and the generic `Array<string>` sit side by side here on purpose: they are the same kind of type, written two ways. Most code uses the `[]` shorthand; the `Array<T>` form reads better when the element type is itself long or generic.
+`nums[0]` is the first element, `1`. `nums.length` is the count, `3`. `names[1]` is the second string, `swan`. The shorthand `number[]` and the generic `Array<string>` sit side by side here on purpose, because they are the same kind of type written two ways. Most code uses the `[]` shorthand. The `Array<T>` form reads better when the element type is itself long or generic.
 
 ## The element type is enforced
 
-The point of typing an array is that every element, and every value you add later, must fit the element type. Try to push a string into a `number[]` and the compiler stops you:
+Typing an array means that every element, and every value you add later, must fit the element type. Push a string into a `number[]` and the compiler stops you:
 
 ```console runnable
 $ cat > push.ts <<'EOF'
@@ -71,11 +71,11 @@ $ tsc --noEmit push.ts
 push.ts(2,11): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 ```
 
-`push` on a `number[]` takes a `number`, so `"4"` is a `TS2345` argument error. (Note that `const` does not freeze the array: you can still `push`, `pop` and reassign elements; `const` only stops `nums` from being pointed at a *different* array. Making the contents immutable is a `readonly` array, later in this module.)
+`push` on a `number[]` takes a `number`, so `"4"` is a `TS2345` argument error. A `const` does not freeze the array. You can still `push`, `pop` and reassign elements, because `const` only stops `nums` from pointing at a different array. To make the contents immutable, use a `readonly` array, which comes later in this module.
 
 ## What the compiler infers
 
-Leave the annotation off and the compiler reads the element type from the values. When they are all one type you get that type; when they are mixed, you get a **union**:
+Leave the annotation off and the compiler reads the element type from the values. When they are all one type, you get that type. When they are mixed, you get a *union*:
 
 ```console runnable
 $ cat > mixed.ts <<'EOF'
@@ -88,7 +88,7 @@ $ cat mixed.d.ts
 declare const mixed: (string | number)[];
 ```
 
-The compiler typed `mixed` as `(string | number)[]`: an array whose every element is a string or a number. That is usually a sign to reach for a more specific type: a mixed array is awkward to work with because every element could be either type. When you truly want a fixed sequence of *different* types by position, the tool is a tuple, the next lesson.
+The compiler typed `mixed` as `(string | number)[]`, an array whose every element is a string or a number. That is usually a sign you want a more specific type, because a mixed array is awkward to work with when every element could be either type. When you want a fixed sequence of different types by position, use a tuple, covered later in this module.
 
 ```quiz
 id: arr-two-forms
@@ -99,7 +99,7 @@ options:
   - "`string[]` and `[string]`"
   - "`Array(string)` and `string{}`"
   - "`strings` and `List<string>`"
-explain: "`string[]` and `Array<string>` are two spellings of the same array type. `[string]` is a one-element tuple, not an array; there is no `List` type or `string{}` form in TypeScript."
+explain: "`string[]` and `Array<string>` are two spellings of the same array type. `[string]` is a one-element tuple, not an array, and TypeScript has no `List` type or `string{}` form."
 ```
 
 ## An index gives the element type
@@ -121,25 +121,25 @@ declare const third: number;
 declare const off: number;
 ```
 
-Both `third` and `off` are typed `number`, but `nums[99]` is `undefined` at runtime. That gap (the type says `number`, the value is `undefined`) is a real source of bugs, and the compiler option `noUncheckedIndexedAccess` closes it by typing every index access as `number | undefined` instead. It is off by default; the tsconfig module later in the course turns it on and shows what changes.
+Both `third` and `off` are typed `number`, but `nums[99]` is `undefined` at runtime. That gap, where the type says `number` and the value is `undefined`, is a real source of bugs. The compiler option `noUncheckedIndexedAccess` closes it by typing every index access as `number | undefined` instead. It is off by default, even under `strict`, and [[tsconfig-in-depth]] turns it on and shows what changes.
 
 ```quiz
 id: arr-index-type
 question: "By default, what type does `nums[99]` have when `nums` is `number[]` and has three elements?"
 options:
-  - text: "`number`: TypeScript types an index access as the element type and trusts you to stay in range"
+  - text: "`number`, because an index access has the element type and the compiler trusts you to stay in range"
     correct: true
-  - "`undefined`, because there is no element at 99"
-  - "`number | undefined`"
-  - "It is a compile error to index out of range"
+  - "`undefined`, because there is no element at index 99"
+  - "`number | undefined`, because the index might be out of range"
+  - "A compile error, because the index is past the end"
 explain: "By default an index access is typed as the element type, `number`, even though the value is `undefined` at runtime. The `noUncheckedIndexedAccess` option changes this to `number | undefined`."
 ```
 
 ```mistakes
-- **Thinking `const` freezes an array's contents.** It only stops reassigning the variable. You can still `push` and overwrite elements. Use a `readonly` array to freeze the contents.
-- **Letting a mixed array infer a union.** `(string | number)[]` is painful to use. Model different-by-position data as a tuple, or pick one element type.
+- **Thinking `const` freezes an array's contents.** It only stops reassigning the variable. You can still `push` and overwrite elements. Use a `readonly` array when the contents must not change.
+- **Letting a mixed array infer a union.** `(string | number)[]` is awkward to use. Model data that differs by position as a tuple, or pick one element type.
 - **Trusting an index access that might be out of range.** `arr[i]` is typed as the element type but can be `undefined` at runtime. Turn on `noUncheckedIndexedAccess` to make the compiler force the check.
-- **Writing `Array` without its element type.** A bare `Array` is `any[]`. Always say what it holds: `Array<string>` or `string[]`.
+- **Writing `Array` without its element type.** A bare `Array` is an error, `TS2314`, because the generic type needs its type argument. Say what it holds: `Array<string>` or `string[]`.
 ```
 
 ## Practice
@@ -148,7 +148,7 @@ explain: "By default an index access is typed as the element type, `number`, eve
 id: arr-build-and-index
 title: Build and read an array
 goal: |
-  Work in `~/lab/arrays-and-tuples/types`. Write `cities.ts` with a `const cities` annotated as an array of strings (either form), holding `"oslo"`, `"lima"`, and `"cairo"`. Print, one per line and in order: the first city, the number of cities, and the last city (index `cities.length - 1`).
+  Work in `~/lab/arrays-and-tuples/types`. Write `cities.ts` with a `const cities` annotated as an array of strings (either form), holding `"oslo"`, `"lima"` and `"cairo"`. Print, one per line and in order: the first city, the number of cities and the last city, at index `cities.length - 1`.
 
   The output must be exactly:
 
@@ -161,10 +161,10 @@ setup: |
   mkdir -p /home/learner/lab/arrays-and-tuples/types
 hints:
   - 'Annotate with `string[]` or `Array<string>`.'
-  - '`cities.length` is the count; the last index is `cities.length - 1`.'
+  - '`cities.length` is the count, and the last index is `cities.length - 1`.'
   - 'Print the first, then the length, then the last.'
 checks:
-  - name: The first city, the count, and the last city print in order
+  - name: The first city, the count and the last city print in order
     run: cd /home/learner/lab/arrays-and-tuples/types && node cities.ts
     expect: |
       oslo

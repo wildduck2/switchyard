@@ -169,11 +169,11 @@ modules:
   - id: arrays-and-tuples
     part: "First steps"
     title: "Arrays and tuples"
-    outcome: "Type arrays and tuples, read and change them immutably, and pull values out with destructuring."
+    outcome: "Type arrays and tuples, transform them without mutating them, and pull values out with destructuring."
     lessons:
       - id: array-types
         title: "Array types"
-        objective: "Write an array type two ways (`T[]` and `Array<T>`) and build and index one."
+        objective: "Write an array type two ways, `T[]` and `Array<T>`, then build and index one."
       - id: array-methods
         title: "Array methods"
         objective: "Transform arrays with `map`, `filter`, `reduce` and `find`, and read the type each returns."
