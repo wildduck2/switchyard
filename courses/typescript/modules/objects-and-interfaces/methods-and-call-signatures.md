@@ -1,7 +1,7 @@
 ---
 id: methods-and-call-signatures
 title: Methods and call signatures
-summary: "A shape can hold behaviour, not just data. A method member types a function the object carries and can use `this` to reach its own data; a call signature makes the whole object itself callable, like a function; a construct signature makes it callable with `new`. This lesson writes all three, and points to where functions as types and classes pick each up in depth."
+summary: "A shape can hold behaviour as well as data. A method member types a function the object carries, and the method can use `this` to reach the object's data. A call signature makes the object itself callable, like a function, and a construct signature makes it callable with `new`. This lesson writes all three and points to the modules that cover functions as types and classes in depth."
 minutes: 22
 objectives:
   - "Type a method member on an object type"
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Function Type Expressions"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#function-type-expressions
     kind: docs
-    note: "The plain `(x: number) => number` form for a function-valued member, and how it compares with the call-signature form used here. The functions-as-types module goes deep on both."
+    note: "The plain `(x: number) => number` form for a function-valued member, and how it compares with the call-signature form used here. [[functions-as-types]] covers both in depth."
   - title: "MDN: this"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this
     kind: reference
-    note: "What `this` refers to inside a method, and the runtime rules that decide it. A method's `this` is the object it was called on, worth a careful read, as `this` trips up newcomers."
+    note: "What `this` refers to inside a method, and the runtime rules that decide it. A method's `this` is the object it was called on, and the rules for `this` often catch newcomers out."
 ---
 
 ## Methods: behaviour a shape carries
 
-An object member can be a function. Written with the method shorthand (a name, a parameter list, and a return type), it types a function the object holds, and inside it `this` refers to the object itself:
+An object member can be a function. Written with the method shorthand, which is a name, a parameter list and a return type, it types a function the object holds, and inside it `this` refers to the object:
 
 ```console runnable
 $ mkdir -p ~/lab/objects-and-interfaces/methods
@@ -56,11 +56,11 @@ $ node method.ts
 8
 ```
 
-`inc(by: number): number` is the method signature: it says `Counter` has an `inc` that takes a `number` and returns a `number`. In the implementation, `inc(by)` needs no annotation on `by` because the type is already known from `Counter`. Inside, `this.value` reaches the object's own `value`, so `c.inc(3)` is `5 + 3`, which is `8`. A method is just a function-valued member; the shorthand is the readable way to type one.
+`inc(by: number): number` is the method signature. It says `Counter` has an `inc` that takes a `number` and returns a `number`. In the implementation, `inc(by)` needs no annotation on `by`, because the type already comes from `Counter`. Inside, `this.value` reaches the object's own `value`, so `c.inc(3)` is `5 + 3`, which is `8`. A method is a function-valued member, and the shorthand is the readable way to type one.
 
 ## Call signatures: a shape that is itself callable
 
-Sometimes the object *is* a function: you call it directly. A **call signature** describes that: a member with no name, just a parameter list and return type, inside the braces. Any value of the type can be invoked:
+Sometimes the object is itself a function that you call directly. A *call signature* describes that. It is a member with no name, only a parameter list and a return type, inside the braces. Any value of the type can be called:
 
 ```console runnable
 $ cat > callsig.ts <<'EOF'
@@ -75,11 +75,11 @@ $ node callsig.ts
 Hi, Ada!
 ```
 
-`(name: string): string` with no member name is the call signature: it says a `Greeter` is a thing you call with a `string` to get a `string` back. So `greet` is a function, and `greet("Ada")` runs it. Why not just write `(name: string) => string`? Because a call signature lives in an object type, you can give a callable *extra named members too*, a function that also has properties, like `greet.lang = "en"`. That is exactly how you type a function object, the pattern [[functions-as-types]] builds on.
+`(name: string): string` with no member name is the call signature. It says a `Greeter` is something you call with a `string` to get a `string` back, so `greet` is a function and `greet("Ada")` runs it. The shorter `(name: string) => string` describes the same call. The difference is that a call signature sits inside an object type, so the same type can also list named members. That describes a function that also carries properties, such as a `lang` property. That is how you type a function object, and [[functions-as-types]] builds on the pattern.
 
 ## Construct signatures: a shape you call with new
 
-A **construct signature** is a call signature with `new` in front. It describes something you invoke with `new` to get an object back, a class, or a factory that behaves like one:
+A *construct signature* is a call signature with `new` in front. It describes something you call with `new` to get an object back, such as a class or a constructor function:
 
 ```console runnable
 $ cat > ctor.ts <<'EOF'
@@ -104,25 +104,25 @@ $ node ctor.ts
 3 4
 ```
 
-`new (x: number, y: number): Point` says: call this with `new` and two numbers, get a `Point`. A class is a value whose type has a construct signature, so the class `P` is assignable to `PointCtor`, and `new Make(3, 4)` builds a `Point`. This is how you type "pass me a class to instantiate", a constructor as a parameter. Classes get a module of their own ([[classes]]); here the point is that a construct signature is how a *shape* describes a newable thing.
+`new (x: number, y: number): Point` means: call this with `new` and two numbers, and get a `Point` back. A class is a value whose type has a construct signature, so the class `P` is assignable to `PointCtor`, and `new Make(3, 4)` builds a `Point`. This is how you type a constructor passed as a parameter, as in "pass me a class to instantiate". [[classes]] covers classes in full. Here the point is that a construct signature is how a shape describes something you can call with `new`.
 
 ```quiz
 id: mcs-call-vs-construct
 question: "What does the `new` in `{ new (x: number): Point }` add compared with `{ (x: number): Point }`?"
 options:
-  - text: "It describes a value you call with `new` to construct an object, rather than a plain callable"
+  - text: "It describes a value you call with `new` to build an object, so it types a class instead of a plain function"
     correct: true
-  - "It makes the signature run faster"
-  - "It marks the member as readonly"
-  - "Nothing: `new` is ignored in a type"
-explain: "A call signature `(x) => T` describes something you just call. Adding `new` makes it a construct signature: something you call with `new`, which is how you type a class or a constructor you receive as an argument."
+  - "It makes the signature run faster, because the compiler can skip a check"
+  - "It marks the member as readonly, so it cannot be reassigned"
+  - "Nothing, because `new` is ignored in a type"
+explain: "A call signature such as `(x: number): Point` describes something you call directly. Adding `new` makes it a construct signature, something you call with `new`, which is how you type a class or a constructor you receive as an argument."
 ```
 
 ```mistakes
-- **Annotating a method's parameters twice.** In the implementation, `inc(by)` already knows `by` is a `number` from the interface. Re-annotating is noise, and a mismatched annotation is an error.
-- **Confusing a method with a call signature.** `inc(by: number): number` is a *named member* that is a function. `(name: string): string` with no name makes the *whole object* callable. Different things.
-- **Reaching for a construct signature when a call signature is meant.** Only use `new (...)` for something invoked with `new`. A plain factory function that returns an object uses a call signature, not a construct signature.
-- **Expecting `this` to always be the object.** Inside a method `this` is the object it was *called on*; detached or re-bound, `this` can be something else. The this-parameter lessons in the functions modules cover the sharp edges.
+- **Annotating a method's parameters twice.** In the implementation, `inc(by)` already knows `by` is a `number` from the interface. Repeating the annotation adds noise, and a mismatched one is an error.
+- **Confusing a method with a call signature.** `inc(by: number): number` is a named member that holds a function. `(name: string): string` with no name makes the whole object callable.
+- **Using a construct signature for a factory.** Use `new (...)` only for something called with `new`. A plain factory function that returns an object needs a call signature.
+- **Expecting `this` to always be the object.** Inside a method, `this` is the object the method was called on. Detached or re-bound, `this` can be something else. [[functions]] showed how a `this` parameter catches that, and [[this-prototypes-and-mixins]] covers how `this` is bound.
 ```
 
 ## Practice
@@ -131,7 +131,7 @@ explain: "A call signature `(x) => T` describes something you just call. Adding 
 id: mcs-callable
 title: Type a callable formatter
 goal: |
-  Work in `~/lab/objects-and-interfaces/methods`. Write `fmt.ts` with an interface `Formatter` that is a call signature taking a `string` label and a `number`, returning a `string`. Implement it so `money("total", 42)` returns `"total: $42"`, and print that:
+  Work in `~/lab/objects-and-interfaces/methods`. Write `fmt.ts` with an interface `Formatter` holding a call signature that takes a `string` label and a `number` and returns a `string`. Implement it so `money("total", 42)` returns `"total: $42"`, and print that:
 
   ```
   total: $42

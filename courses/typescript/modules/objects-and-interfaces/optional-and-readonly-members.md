@@ -1,7 +1,7 @@
 ---
 id: optional-and-readonly-members
 title: Optional and readonly members
-summary: "Two modifiers refine a member. A `?` makes it optional, which changes its type to include `undefined` and forces you to handle the absent case before using it. A `readonly` makes it immutable after construction, so the compiler rejects any later assignment. This lesson shows what each modifier forbids, and the key detail that both are compile-time only: `readonly` is erased and does not freeze the object at runtime."
+summary: "Two modifiers refine a member. A `?` makes it optional, which adds `undefined` to its type and makes you handle the absent case before using it. A `readonly` stops it being reassigned once the object exists, and the compiler rejects any later write. This lesson shows what each modifier forbids, and that both are compile-time only, so `readonly` is erased and does not freeze the object at runtime."
 minutes: 20
 objectives:
   - "Mark a member optional with `?` and read its `T | undefined` type"
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Property Modifiers"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html#property-modifiers
     kind: docs
-    note: "The chapter section that groups `?`, `readonly` and index signatures, the three modifiers that refine a member. The reference for this lesson and the next."
+    note: "The handbook section that covers `?`, `readonly` and index signatures together. It is the reference for this lesson and the next."
   - title: "MDN: const"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/const
     kind: reference
-    note: "Worth contrasting with `readonly`: `const` stops a variable being rebound at runtime; `readonly` stops a member being reassigned at compile time. Different mechanisms, often confused."
+    note: "Compare it with `readonly`. A `const` stops a variable being rebound, and the runtime enforces it. A `readonly` stops a member being reassigned, and only the compiler enforces it. The two are often confused."
 ---
 
 ## Optional members with ?
 
-A `?` after a member name makes it optional: the value may leave it out. But optionality is not free: the member's type gains `| undefined`, because when it is absent, reading it gives `undefined`:
+A `?` after a member name makes it optional, so a value may leave it out. The member's type also gains `| undefined`, because reading an absent member gives `undefined`:
 
 ```console runnable
 $ mkdir -p ~/lab/objects-and-interfaces/modifiers
@@ -48,7 +48,7 @@ $ node opt.ts
 undefined
 ```
 
-The value `{ host: "localhost" }` is a valid `Config` even with no `port`, because `port?` is optional. Reading `c.port` when it was never set gives `undefined`, which is exactly what the type now says it could be. Emit the declaration and the `?` is right there in the type:
+The value `{ host: "localhost" }` is a valid `Config` even with no `port`, because `port?` is optional. Reading `c.port` when it was never set gives `undefined`, which is what the type says it can be. Emit the declaration and the `?` shows in the type:
 
 ```console runnable
 $ cat > optemit.ts <<'EOF'
@@ -66,7 +66,7 @@ interface Config {
 
 ## The compiler makes you handle the absence
 
-Because an optional member might be `undefined`, the compiler stops you using it as if it were definitely there. Treat `port` as a plain `number` and strict checking objects:
+Because an optional member might be `undefined`, the compiler stops you using it as if it were always there. Treat `port` as a plain `number` under `--strict` and the compiler objects:
 
 ```console runnable
 $ cat > optuse.ts <<'EOF'
@@ -80,17 +80,17 @@ $ tsc --noEmit --strict optuse.ts
 optuse.ts(3,10): error TS18048: 'c.port' is possibly 'undefined'.
 ```
 
-`TS18048` is the compiler protecting you: `c.port + 1` would be `undefined + 1`, which is `NaN` at runtime. To fix it you handle the absent case first (a default with `??`, a check with `if`, or optional chaining), the narrowing covered in [[narrowing]]. An optional member is a small, honest contract: "this might not be here, so deal with that."
+`TS18048` stops a real bug. When `port` is absent, `c.port + 1` is `undefined + 1`, which is `NaN` at runtime. To fix it, handle the absent case first, with a default from `??`, an `if` check or optional chaining. `??` and `?.` come from [[variables-and-operators]], and [[narrowing]] covers the `if` check. An optional member tells every reader that the value might not be there.
 
 ```quiz
 id: orm-optional-type
 question: "You mark a member `port?: number`. What is the type of `c.port` when you read it?"
 options:
-  - text: "`number | undefined`: optional adds `undefined` to the type"
+  - text: "`number | undefined`, because an absent member reads as `undefined`"
     correct: true
-  - "`number`"
-  - "`undefined`"
-  - "`any`"
+  - "`number`, because the `?` only lets a value leave the member out"
+  - "`undefined`, because the compiler assumes an optional member was never set"
+  - "`any`, because the compiler cannot tell whether the member is there"
 explain: "An optional member may be absent, and reading an absent member gives `undefined`, so its type is `number | undefined`. The compiler then makes you handle the `undefined` case before using it as a `number` (TS18048)."
 ```
 
@@ -109,7 +109,7 @@ $ tsc --noEmit ro.ts
 ro.ts(3,3): error TS2540: Cannot assign to 'id' because it is a read-only property.
 ```
 
-`TS2540` catches the reassignment. The initial `{ id: 1 }` is fine (that is construction, not reassignment), but `b.id = 2` is forbidden. Other, non-`readonly` members stay mutable; `readonly` is per member:
+`TS2540` catches the reassignment. The initial `{ id: 1 }` is fine, because it creates the object, but `b.id = 2` is rejected. `readonly` applies to one member at a time, so the other members stay writable:
 
 ```console runnable
 $ cat > roctor.ts <<'EOF'
@@ -123,15 +123,29 @@ $ node roctor.ts
 1 b
 ```
 
-`label` is not `readonly`, so `b.label = "b"` is allowed; `id` stays `1`. Reach for `readonly` on anything that should be fixed once set (an id, a key, a configuration value) to let the compiler catch an accidental write.
+`label` is not `readonly`, so `b.label = "b"` is allowed, and `id` stays `1`. Mark anything that should stay fixed once set as `readonly`, such as an id, a key or a configuration value, and the compiler catches an accidental write.
 
-One caution: `readonly` is a *compile-time* rule, erased from the output. It does not call `Object.freeze`, so nothing stops JavaScript from mutating the object at runtime: `node roctor.ts` happily changed `label`. `readonly` protects you while you write the code; it is not a runtime lock.
+`readonly` is a compile-time rule, and it is erased from the output. It does not call `Object.freeze`, so nothing stops the program from changing the member at runtime. The compiler rejected `b.id = 2` in `ro.ts`, but `node` strips types without checking them, so the same write runs:
+
+```console runnable
+$ cat > rorun.ts <<'EOF'
+interface Box { readonly id: number }
+const b: Box = { id: 1 }
+b.id = 2
+console.log(b.id)
+EOF
+
+$ node rorun.ts
+2
+```
+
+`id` changed to `2` with no complaint. `readonly` protects you while you write the code, but it is not a runtime lock.
 
 ```mistakes
-- **Thinking an optional member is just `number`.** It is `number | undefined`. The compiler makes you handle the `undefined` (TS18048) before using it as a number: default it, check it, or chain it.
-- **Expecting `readonly` to freeze the object.** It is compile-time only and erased. For a real runtime lock, use `Object.freeze`. `readonly` just stops *your code* from reassigning.
-- **Confusing `readonly` with `const`.** `const` stops rebinding a variable; `readonly` stops reassigning a member. `const b` still lets you write `b.label = "b"` unless `label` is `readonly`.
-- **Marking everything optional to avoid errors.** Each `?` pushes an `undefined` onto every reader. Make a member optional only when it genuinely may be absent.
+- **Thinking an optional member is a plain `number`.** It is `number | undefined`. The compiler makes you handle the `undefined` (TS18048) before using it as a number, by defaulting it, checking it or chaining it.
+- **Expecting `readonly` to freeze the object.** It is compile-time only and erased. For a runtime lock, use `Object.freeze`. `readonly` only makes the compiler reject a reassignment in your code.
+- **Confusing `readonly` with `const`.** `const` stops a variable being rebound, and `readonly` stops a member being reassigned. A `const b` still accepts `b.label = "b"` unless `label` is `readonly`.
+- **Marking everything optional to avoid errors.** Each `?` adds `undefined` to the type every reader sees. Make a member optional only when it can be absent.
 ```
 
 ## Practice
@@ -140,7 +154,7 @@ One caution: `readonly` is a *compile-time* rule, erased from the output. It doe
 id: orm-optional-default
 title: Default an optional member
 goal: |
-  Work in `~/lab/objects-and-interfaces/modifiers`. Write `port.ts` with `interface Config { host: string; port?: number }` and a function `portOf(c: Config): number` that returns `c.port` when present and `8080` when absent: use `??`. Call it with `{ host: "a" }` then `{ host: "b", port: 3000 }` and print both:
+  Work in `~/lab/objects-and-interfaces/modifiers`. Write `port.ts` with `interface Config { host: string; port?: number }` and a function `portOf(c: Config): number` that returns `c.port` when present and `8080` when absent, using `??`. Call it with `{ host: "a" }` then `{ host: "b", port: 3000 }` and print both:
 
   ```
   8080

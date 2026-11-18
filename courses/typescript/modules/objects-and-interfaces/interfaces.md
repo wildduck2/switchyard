@@ -1,14 +1,14 @@
 ---
 id: interfaces
 title: Interfaces
-summary: "An `interface` gives an object shape a name, so you write the shape once and refer to it everywhere instead of repeating the braces. This lesson declares an interface, uses it as a type, extends one interface from another to build a larger shape from a smaller one, and implements an interface on a class to make the compiler check that the class has everything the interface promises."
+summary: "An `interface` gives an object shape a name, so you write the shape once and refer to it everywhere instead of repeating the braces. This lesson declares an interface and uses it as a type. It extends one interface from another to build a larger shape from a smaller one, and implements an interface on a class so the compiler checks that the class has everything the interface promises."
 minutes: 20
 objectives:
   - "Declare an `interface` and use it as a type"
   - "Build a larger shape by extending one interface from another"
   - "Make a class satisfy an interface with `implements`"
   - "Explain that an interface is erased and adds no runtime code"
-  - "Know that an interface names a shape you can reuse"
+  - "Read the TS2420 error when a class is missing a member"
 sources:
   - title: "TypeScript Handbook: Interfaces"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#interfaces
@@ -24,7 +24,7 @@ resources:
   - title: "TypeScript Handbook: aliases versus interfaces"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#differences-between-type-aliases-and-interfaces
     kind: reference
-    note: "The short official comparison of `interface` and `type`. A preview of the module that treats the choice in full; for now, interfaces for object shapes."
+    note: "The short official comparison of `interface` and `type`, and a preview of [[type-aliases-vs-interfaces]], which treats the choice in full."
 ---
 
 ## Naming a shape
@@ -46,7 +46,7 @@ $ node iface.ts
 1 2
 ```
 
-`interface Point { ... }` declares a type named `Point`. From then on `Point` means that shape, and `const p: Point` is shorter and clearer than spelling the braces out. Like every type, the interface is erased when the code is compiled. `node` runs the file with the interface gone, which is why it executes at all. An interface adds *no runtime code*; it exists only to describe.
+`interface Point { ... }` declares a type named `Point`. From then on `Point` means that shape, and `const p: Point` is shorter and clearer than spelling the braces out. Like every type, the interface is erased when the code is compiled. `node` strips it before running the file, which is why the file runs at all. An interface adds no runtime code. It only describes a shape.
 
 ## Extending an interface
 
@@ -64,17 +64,17 @@ $ node extend.ts
 1 2 3
 ```
 
-`Point3D extends Point` means a `Point3D` has `x`, `y` *and* `z`. You did not re-list `x` and `y`: they came from `Point`. An interface can extend several at once (`extends A, B`), gathering every member. Extending keeps related shapes in sync: fix `Point` and every interface built on it follows.
+`Point3D extends Point` means a `Point3D` has `x`, `y` and `z`. You did not re-list `x` and `y`, because they came from `Point`. An interface can extend several at once, as in `extends A, B`, and gathers every member. Extending keeps related shapes in sync: change `Point` and every interface built on it follows.
 
 ```quiz
 id: if-extends
 question: "`interface Point3D extends Point { z: number }`, what members does a `Point3D` have?"
 options:
-  - text: "`x`, `y` and `z`: the members from `Point` plus `z`"
+  - text: "`x`, `y` and `z`, because the members of `Point` come along with `z`"
     correct: true
-  - "Only `z`"
-  - "Only `x` and `y`"
-  - "None until you list them again"
+  - "Only `z`, because the base members stay on `Point`"
+  - "Only `x` and `y`, because the base interface's members take priority"
+  - "None until you list them again, because extending only links the two names"
 explain: "`extends` inherits every member of the base interface, so `Point3D` has `x` and `y` from `Point` and adds `z`. You never repeat the inherited members."
 ```
 
@@ -95,13 +95,26 @@ $ node impl.ts
 Ada
 ```
 
-`class User implements Named` tells the compiler to verify `User` has a `string` member `name`. It does, so this compiles; drop the `name` field and you would get an error pointing at the class. Note that `implements` is purely a *check*: it adds nothing to the class and, like the interface, is erased at runtime, which is why `node` runs the class with no trace of `Named`. The class module goes deeper into `implements`; see [[classes]].
+`class User implements Named` tells the compiler to verify that `User` has a `string` member `name`. It does, so this compiles. Remove the field and the compiler points at the class:
+
+```console runnable
+$ cat > broken.ts <<'EOF'
+interface Named { name: string }
+class User implements Named {}
+EOF
+
+$ tsc --noEmit broken.ts
+broken.ts(2,7): error TS2420: Class 'User' incorrectly implements interface 'Named'.
+  Property 'name' is missing in type 'User' but required in type 'Named'.
+```
+
+`TS2420` names the class, the interface and the missing member. `implements` is only a check. It adds nothing to the class and, like the interface, is erased at runtime, which is why `node` ran `impl.ts` with no trace of `Named`. [[classes]] goes deeper into `implements`.
 
 ```mistakes
-- **Expecting an interface at runtime.** An interface is erased. You cannot `console.log` it, check `instanceof` against it, or read it with reflection. It exists only for the compiler.
-- **Re-listing inherited members.** With `extends`, the base members come for free. Repeating them is noise and risks them drifting apart.
-- **Thinking `implements` changes the class.** It only *checks* the class against the interface. It copies no members in and emits no code; you still write every member yourself.
-- **Reaching for a type alias for an object shape out of habit.** Both work, but interfaces are the idiomatic choice for object shapes and public API. The next modules explain exactly why.
+- **Expecting an interface at runtime.** An interface is erased. You cannot `console.log` it, check `instanceof` against it or read it with reflection. It exists only for the compiler.
+- **Re-listing inherited members.** With `extends`, the base members are already included. Repeating them adds noise, and the copies can drift apart.
+- **Thinking `implements` changes the class.** It only checks the class against the interface. It copies no members in and emits no code, so you still write every member yourself.
+- **Using a type alias for an object shape out of habit.** Both work. The handbook suggests an interface until you need something only a type alias can do, and [[type-aliases-vs-interfaces]] compares the two.
 ```
 
 ## Practice

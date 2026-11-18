@@ -196,16 +196,16 @@ modules:
     lessons:
       - id: object-types
         title: "Object types"
-        objective: "Annotate an object literal's shape inline, and read excess-property checks on literals."
+        objective: "Annotate an object's shape inline, and read the errors for a missing or an extra property."
       - id: interfaces
         title: "Interfaces"
-        objective: "Declare an `interface`, implement it, and extend one from another."
+        objective: "Declare an `interface`, extend one from another and implement one on a class."
       - id: optional-and-readonly-members
         title: "Optional and readonly members"
-        objective: "Mark members optional with `?` and immutable with `readonly`, and see what each forbids."
+        objective: "Mark members optional with `?` and read-only with `readonly`, and see what each forbids."
       - id: index-signatures
         title: "Index signatures"
-        objective: "Describe an object with arbitrary string or number keys with an index signature."
+        objective: "Type an object with arbitrary string or number keys using an index signature."
       - id: nested-and-recursive-shapes
         title: "Nested and recursive shapes"
         objective: "Compose object types from other object types, and describe a recursive shape like a tree."
