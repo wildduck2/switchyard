@@ -796,7 +796,7 @@ modules:
   - id: this-prototypes-and-mixins
     part: "The runtime under the types"
     title: "this, prototypes and mixins"
-    outcome: "Master `this`, the prototype chain, and building types by mixing."
+    outcome: "Master `this`, the prototype chain and building classes from mixins."
     lessons:
       - id: how-this-is-bound
         title: "How this is bound"
@@ -809,13 +809,13 @@ modules:
         objective: "Follow property lookup up the prototype chain."
       - id: classes-over-prototypes
         title: "Classes over prototypes"
-        objective: "Map class syntax onto its prototype reality."
+        objective: "Map class syntax onto the prototypes it creates at runtime."
       - id: mixins
         title: "Mixins"
-        objective: "Compose behaviour into a class with a mixin pattern, and type it."
+        objective: "Add behavior to a class with a typed mixin."
       - id: polymorphic-this
         title: "Polymorphic this"
-        objective: "Return `this` from a method for fluent, subclass-aware chaining."
+        objective: "Return `this` from a method so that fluent chains keep the subclass type."
   - id: iterators-and-generators
     part: "The runtime under the types"
     title: "Iterators and generators"
