@@ -334,7 +334,7 @@ modules:
   - id: type-aliases-vs-interfaces
     part: "Shaping types"
     title: "Type aliases and interfaces"
-    outcome: "Name a type, and choose an interface or an alias knowing exactly how they differ."
+    outcome: "Name a type, and choose between an interface and an alias by how they differ."
     lessons:
       - id: type-aliases
         title: "Type aliases"
@@ -347,13 +347,13 @@ modules:
         objective: "See two interfaces of the same name merge, and why aliases do not."
       - id: extends-vs-intersection
         title: "extends versus intersection"
-        objective: "Extend an interface versus intersecting aliases, and compare the errors."
+        objective: "Combine shapes with `extends` and with an intersection, and compare their errors."
       - id: when-to-use-which
         title: "When to use which"
         objective: "Apply the rule of thumb: interfaces for object shapes and public API, aliases for the rest."
       - id: recursive-and-generic-aliases
         title: "Recursive and generic aliases"
-        objective: "Write a recursive alias and a generic one, and name the limits."
+        objective: "Write a recursive alias and a generic one, and learn the limit on recursion."
   - id: functions-as-types
     part: "Shaping types"
     title: "Functions as types"
