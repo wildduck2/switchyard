@@ -1,7 +1,7 @@
 ---
 id: overloads
 title: Overloads
-summary: "Some functions genuinely take different shapes of input and, crucially, return a different type for each: `reverse` on a string gives a string, on an array gives an array. A single signature with a union return type loses that link. **Overloads** restore it: you write several signatures the caller sees, each pairing one input shape with its matching return, followed by one implementation signature only the body sees. This lesson writes an overloaded function, reads the type each call gets, meets the `TS2769` error when no overload matches, and learns why the implementation signature stays hidden."
+summary: "Some functions take different shapes of input and return a different type for each. `reverse` on a string gives a string, and on an array it gives an array. A single signature with a union return type loses that link. Overloads restore it. You write several signatures that the caller sees, each pairing one input shape with its return type, followed by one implementation signature that only the body sees. This lesson writes an overloaded function, reads the type each call gets, meets the `TS2769` error when no overload matches, and shows why the implementation signature stays hidden and what the compiler does not check about it."
 minutes: 25
 objectives:
   - "Write several overload signatures above one implementation signature"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Writing Good Overloads"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#writing-good-overloads
     kind: docs
-    note: "The official guidance on when overloads earn their keep and when a single union or generic signature is clearer. Read it before adding a third overload."
+    note: "The handbook's guidance on when overloads are worth it and when a single union or generic signature is clearer. Read it before adding a third overload."
   - title: "MDN: String.prototype.length"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/length
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## Several signatures, one body
 
-A normal function has one signature. But some functions accept more than one shape of argument, and the *return* type depends on which shape came in. You can describe that by writing **overload signatures** (one per accepted shape) stacked directly above the real function, whose own signature is the **implementation signature**:
+A normal function has one signature. Some functions accept more than one shape of argument, and the return type depends on which shape came in. You can describe that by writing *overload signatures*, one per accepted shape, stacked directly above the real function, whose own signature is the *implementation signature*:
 
 ```console runnable
 $ mkdir -p ~/lab/functions-as-types/overloads
@@ -51,11 +51,11 @@ $ node len.ts
 3
 ```
 
-The first two lines are overload signatures: they have no body, just a shape. They are what a caller sees: "`len` takes a string and returns a number" or "`len` takes an array and returns a number." The third line, *with* the body, is the implementation signature. Its parameter type `string | unknown[]` has to be broad enough to accept every overload, and its body handles them all: here both a string and an array have `.length`, so one line covers both. At the call site, `len("duck")` matches the first overload and `len([1, 2, 3])` the second; each returns `4` and `3`.
+The first two lines are overload signatures. They have no body, only a shape, and they are what a caller sees, "`len` takes a string and returns a number" or "`len` takes an array and returns a number". The third line, the one with the body, is the implementation signature. Its parameter type `string | unknown[]` has to be broad enough to accept every overload, and its body handles them all. Here a string and an array both have `.length`, so one line covers both. At the call site, `len("duck")` matches the first overload and returns `4`, and `len([1, 2, 3])` matches the second and returns `3`.
 
 ## The return type can differ per overload
 
-The `len` example returns `number` either way, so overloads buy little there. They earn their keep when each input shape maps to a *different* return type, the thing a single signature cannot express. Consider a `reverse` that returns a string for a string and an array for an array:
+The `len` example returns `number` either way, so overloads add little there. They are worth it when each input shape maps to a different return type, which a single signature cannot express. Consider a `reverse` that returns a string for a string and an array for an array:
 
 ```console runnable
 $ cat > reverse.ts <<'EOF'
@@ -81,18 +81,18 @@ declare const s: string;
 declare const a: number[];
 ```
 
-Read the declaration file: only the two overload signatures survive. The implementation signature is gone. And look at the inferred results: `s` is `string`, `a` is `number[]`. The compiler matched each call to its overload and handed back that overload's exact return type. A single signature `(x: string | number[]) => string | number[]` could not do this: it would type *both* `s` and `a` as `string | number[]`, forcing a needless narrowing on every result. Overloads keep the input shape and the output shape tied together.
+Read the declaration file. Only the two overload signatures survive, and the implementation signature is gone. The inferred results are `s` as `string` and `a` as `number[]`. The compiler matched each call to its overload and returned that overload's return type. A single signature `(x: string | number[]) => string | number[]` could not do this. It would type both `s` and `a` as `string | number[]`, and every caller would have to narrow the result. Overloads keep the input shape and the output shape tied together.
 
 ```quiz
 id: ov-return-link
 question: "Why use overloads for `reverse` instead of one signature `(x: string | T[]) => string | T[]`?"
 options:
-  - text: "Overloads tie each input shape to its own return type, so a string argument is typed `string` and an array argument `T[]`; the union signature would type every result as the whole union"
+  - text: "Because overloads tie each input shape to its own return type, so a string argument gives `string` and an array gives `T[]`, while the union signature types every result as the whole union"
     correct: true
-  - "Overloads run faster at runtime"
-  - "A union return type is a syntax error"
-  - "Overloads are required whenever a function has more than one parameter"
-explain: "The value of overloads is the per-call link between argument type and return type. A single union signature loses it, returning the union for every call and forcing the caller to narrow. Overloads are a compile-time device: they emit no extra runtime code."
+  - "Because overloads run faster at runtime"
+  - "Because a union return type is a syntax error"
+  - "Because a function with more than one parameter needs overloads"
+explain: "The value of overloads is the per-call link between argument type and return type. A single union signature loses it, returning the union for every call and forcing the caller to narrow. Overloads are a compile-time device and emit no extra runtime code."
 ```
 
 ## When no overload matches
@@ -106,26 +106,49 @@ function len(x: unknown[]): number
 function len(x: string | unknown[]): number {
   return x.length
 }
-console.log(len(42))
+const input: string | number[] = Math.random() > 0.5 ? "duck" : [1, 2, 3]
+console.log(len(input))
 EOF
 
 $ tsc --noEmit badcall.ts
-badcall.ts(6,17): error TS2769: No overload matches this call.
+badcall.ts(7,17): error TS2769: No overload matches this call.
   The last overload gave the following error.
-    Argument of type 'number' is not assignable to parameter of type 'unknown[]'.
+    Argument of type 'string | number[]' is not assignable to parameter of type 'unknown[]'.
+      Type 'string' is not assignable to type 'unknown[]'.
 ```
 
-`len(42)` is rejected: `42` is neither a `string` nor an `unknown[]`, so no overload matches. `TS2769` is the "no overload matches this call" error, and it reports why each candidate failed, ending with the last one tried. This is the key rule to internalize: **the implementation signature is not callable from outside.** Even though its parameter is `string | unknown[]`, callers can only use the overloads above it, and `number` is in neither.
+`input` is `string | number[]`, which the implementation's `string | unknown[]` would accept. Each overload takes only one of the two shapes, though, and the union fits neither on its own, so the call is rejected. `TS2769` is the "no overload matches this call" error. Here it shows the error from the last overload it tried, because a `string` is not an `unknown[]`. This is the key rule. The implementation signature cannot be called from outside, and callers can use only the overloads above it. To accept the union, add a third overload, `function len(x: string | unknown[]): number`, above the implementation.
 
 ## The implementation signature is private
 
-Because the implementation signature is invisible, it is your responsibility to keep the overloads honest. The compiler checks that the body is assignable to the implementation signature, but it does **not** cross-check that each overload is truly covered by the body, so an overload can promise a return the body never actually produces, and no error appears until runtime. Keep the implementation signature's parameters a true superset of the overloads, and make sure the body returns the right type for each case. Write the overloads from most specific to least, so the compiler tries the tightest match first.
+The compiler checks two things. Each overload must be compatible with the implementation signature, or you get `TS2394`, and the body must match the implementation signature. It does not check that the body returns the right type for each overload, so an overload can promise a return type the body never produces:
+
+```console runnable
+$ cat > lie.ts <<'EOF'
+function size(x: string): string
+function size(x: number): number
+function size(x: string | number): string | number {
+  return typeof x === "string" ? x.length : x
+}
+const r = size("abc")
+console.log(r.toUpperCase())
+EOF
+
+$ tsc --noEmit lie.ts
+
+$ node lie.ts
+```
+```text
+TypeError: r.toUpperCase is not a function
+```
+
+The first overload promises a `string` for a string, but the body returns `x.length`, a number. `tsc` accepts it, because the body only has to match the implementation's `string | number`. `r` is typed `string`, so `r.toUpperCase()` passes the check and fails at runtime. Keep the implementation signature's parameters a superset of the overloads, and check that the body returns the right type on each path. Write the overloads from most specific to least specific, because the compiler picks the first one that matches.
 
 ```mistakes
-- **Trying to call the implementation signature.** Its broad parameter type is for the body only. `len(42)` is a TS2769 error even though `string | unknown[]`-the-implementation would take it conceptually: callers see only the overloads.
-- **Putting the implementation signature's shape among the overloads.** The line with the body is not an overload. If you want callers to accept a union, add an explicit overload for it; the implementation signature alone does not expose one.
-- **Writing overloads whose bodies disagree with them.** The compiler does not verify each overload against the body. An overload claiming `=> string` whose body returns a number for that case compiles and crashes later. Check each path yourself.
-- **Overloading when a union or generic is clearer.** If every overload returns the same type, a single union parameter does the job. If the return simply mirrors a generic input, use a generic. Reach for overloads only when input and output shapes vary together.
+- **Trying to call the implementation signature.** Its broad parameter type is for the body only. `len(input)` with a `string | number[]` is a `TS2769` error even though the implementation's `string | unknown[]` would take it, because callers see only the overloads.
+- **Expecting the implementation signature to count as an overload.** The line with the body is not an overload. If you want callers to pass a union, add an explicit overload for it, because the implementation signature alone does not expose one.
+- **Writing overloads that the body does not honour.** The compiler does not check the body against each overload. An overload that promises a `string` while the body returns a number for that case compiles and fails later, as `lie.ts` showed. Check each path yourself.
+- **Overloading when a union or generic is clearer.** If every overload returns the same type, a single union parameter does the job. If the return type follows a generic input, use a generic. Use overloads only when the input and output shapes vary together.
 ```
 
 ## Practice
@@ -134,7 +157,7 @@ Because the implementation signature is invisible, it is your responsibility to 
 id: ov-double
 title: Overload a function on string and number
 goal: |
-  Work in `~/lab/functions-as-types/overloads`. Write `twice.ts` with a function `twice` that has two overload signatures (one taking a `string` and returning a `string`, one taking a `number` and returning a `number`) above an implementation signature. For a string it returns the string repeated twice (`"ab"` → `"abab"`); for a number it returns the number doubled.
+  Work in `~/lab/functions-as-types/overloads`. Write `twice.ts` with a function `twice` that has two overload signatures above an implementation signature, one taking a `string` and returning a `string` and one taking a `number` and returning a `number`. For a string it returns the string written twice, so `"ab"` gives `"abab"`, and for a number it returns the number doubled.
 
   Call it with `"ab"` and with `21`, and print each result:
 
@@ -147,7 +170,7 @@ setup: |
 hints:
   - 'Two overload signatures with no body: `function twice(x: string): string` and `function twice(x: number): number`.'
   - 'The implementation signature takes `string | number` and branches on `typeof x`.'
-  - 'For the string case return `x + x`; for the number case return `x * 2`.'
+  - 'For the string case return `x + x`, and for the number case return `x * 2`.'
 checks:
   - name: Each overload returns its own type at runtime
     run: cd /home/learner/lab/functions-as-types/overloads && node twice.ts
@@ -176,15 +199,15 @@ solution: |
 id: ov-no-match
 title: Watch a call match no overload
 goal: |
-  Still in `~/lab/functions-as-types/overloads`, write `nomatch.ts` with a function `label` overloaded on `string` (returns `string`) and `number` (returns `string`), one implementation signature, and then a call `label(true)` passing a boolean. Confirm the compiler rejects it.
+  Still in `~/lab/functions-as-types/overloads`, write `nomatch.ts` with a function `label` overloaded on `string` and on `number`, both returning a `string`, one implementation signature and then a call `label(true)` that passes a boolean. Confirm the compiler rejects it.
 
-  Run `tsc --noEmit nomatch.ts` and confirm the error is `TS2769`: no overload accepts a boolean.
+  Run `tsc --noEmit nomatch.ts` and confirm the error is `TS2769`, because no overload accepts a boolean.
 setup: |
   mkdir -p /home/learner/lab/functions-as-types/overloads
 hints:
   - 'Two overloads: `function label(x: string): string` and `function label(x: number): string`.'
   - 'The implementation can be `function label(x: string | number): string { return String(x) }`.'
-  - 'The failing call is `label(true)`; the error code is TS2769.'
+  - 'The failing call is `label(true)`, and the error code is `TS2769`.'
 checks:
   - name: The boolean call matches no overload
     run: cd /home/learner/lab/functions-as-types/overloads && tsc --noEmit nomatch.ts 2>&1 | grep -q 'TS2769' && echo caught

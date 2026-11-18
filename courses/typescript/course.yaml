@@ -357,7 +357,7 @@ modules:
   - id: functions-as-types
     part: "Shaping types"
     title: "Functions as types"
-    outcome: "Type every shape a function can take (overloads, `this`, construct signatures and generic calls)."
+    outcome: "Type every shape a function can take, including overloads, `this`, construct signatures and generic calls."
     lessons:
       - id: call-signatures
         title: "Call signatures"
