@@ -1,14 +1,14 @@
 ---
 id: union-helpers
 title: "Union helpers"
-summary: "Three utilities work on unions rather than object shapes. `Exclude<T, U>` removes from the union `T` every member assignable to `U`; `Extract<T, U>` keeps only those members; and `NonNullable<T>` is the special case that removes `null` and `undefined`. Each is a distributive conditional type under the hood, so it filters the union member by member. This lesson narrows a union of string literals and a discriminated union with `Exclude` and `Extract`, strips the nullish types with `NonNullable`, and reads each resulting union back from a deliberate error."
+summary: "Three utilities work on unions instead of object types. `Exclude<T, U>` removes from the union `T` every member that is assignable to `U`, and `Extract<T, U>` keeps only those members. Both are distributive conditional types, so they filter the union member by member. `NonNullable<T>` removes `null` and `undefined`, and the standard library defines it as the intersection `T & {}`. This lesson narrows a union of string literals and a discriminated union with `Exclude` and `Extract`, removes `null` and `undefined` with `NonNullable` and reads each resulting union from a deliberate error."
 minutes: 24
 objectives:
   - "Remove union members with `Exclude<T, U>`"
   - "Keep only matching union members with `Extract<T, U>`"
   - "Strip `null` and `undefined` with `NonNullable<T>`"
   - "Read a resulting union from a deliberate assignment error"
-  - "Recognise these as distributive conditional types"
+  - "Recognize `Exclude` and `Extract` as distributive conditional types, and `NonNullable` as an intersection with `{}`"
 sources:
   - title: "TypeScript Handbook: Utility Types"
     url: https://www.typescriptlang.org/docs/handbook/utility-types.html
@@ -18,20 +18,20 @@ resources:
   - title: "TypeScript source: lib.es5.d.ts"
     url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
     kind: reference
-    note: "`Exclude<T, U> = T extends U ? never : T` and `Extract<T, U> = T extends U ? T : never`. Seeing the two definitions makes clear they are opposites and why both distribute over a union."
+    note: "The standard library file that defines the three helpers. `Exclude<T, U>` is `T extends U ? never : T`, `Extract<T, U>` is `T extends U ? T : never` and `NonNullable<T>` is `T & {}`."
   - title: "TypeScript Handbook: Conditional Types"
     url: https://www.typescriptlang.org/docs/handbook/2/conditional-types.html
     kind: docs
-    note: "The mechanism behind all three helpers. [[conditional-types]] covers distribution in full; here you use the three ready-made ones."
+    note: "The handbook chapter on conditional types and how they distribute over a union, the mechanism behind `Exclude` and `Extract`."
 ---
 
 ## Filtering a union
 
-The last few utilities reshaped object types. These three reshape *unions*. `Exclude<T, U>` drops every member of the union `T` that is assignable to `U`, and `Extract<T, U>` keeps exactly those members. They are opposites. `NonNullable<T>` is the common special case: `Exclude<T, null | undefined>` by another name.
+The utilities so far changed object types. These three change unions. `Exclude<T, U>` drops every member of the union `T` that is assignable to `U`, and `Extract<T, U>` keeps only those members, so the two are opposites. `NonNullable<T>` removes `null` and `undefined` from a union.
 
-Each is a one-line distributive conditional, which just means it is applied to each union member separately and the results are joined back up. You met that machinery in [[conditional-types]]; here you reach for the finished helpers.
+`Exclude` and `Extract` are one-line distributive conditional types, so each one checks every union member separately and joins the results back into a union. [[conditional-types]] covers that mechanism. `NonNullable` is built differently, as the section on it shows.
 
-Start with `Exclude`. Narrow a union of literals by removing two of them, then read the result off an error:
+Start with `Exclude`. Narrow a union of literals by removing two of them, and then read the result from an error:
 
 ```console runnable
 $ mkdir -p ~/lab/utility-types
@@ -48,9 +48,9 @@ $ tsc --noEmit exclude.ts
 exclude.ts(3,7): error TS2322: Type '"blue"' is not assignable to type '"red"'.
 ```
 
-`Exclude<Color, "blue" | "green">` removed both `"blue"` and `"green"`, leaving just `"red"`. The error proves it: assigning `"blue"` fails because the only allowed value is now `"red"`. Reading the resulting type from a deliberate wrong assignment is the standard trick for a type the compiler would otherwise keep folded up behind its alias.
+`Exclude<Color, "blue" | "green">` removed both `"blue"` and `"green"` and left only `"red"`. The error shows it: assigning `"blue"` fails, because the only allowed value is now `"red"`. A deliberate wrong assignment is the usual way to read a type that you cannot see in the source.
 
-That narrowed union is useful as a parameter type, a function that accepts every level except `"debug"`:
+A narrowed union is useful as a parameter type. This function accepts every level except `"debug"`:
 
 ```console runnable
 $ cat > level.ts <<'EOF'
@@ -67,23 +67,23 @@ $ node level.ts
 [error] disk full
 ```
 
-`report` accepts `"info"`, `"warn"` or `"error"` but not `"debug"`. Passing `"debug"` would be a compile error, caught before the code runs. One utility turned the full `Level` union into exactly the subset this function allows.
+`report` accepts `"info"`, `"warn"` or `"error"`, and the two calls print their messages with the level in brackets. A call such as `report("debug", "verbose")` fails before the code runs, with `TS2345: Argument of type '"debug"' is not assignable to parameter of type '"error" | "info" | "warn"'`. The compiler prints the remaining levels in sorted order, not in the order of `Level`. One utility turned the full `Level` union into the subset that this function allows.
 
 ```quiz
 id: ut-exclude-result
 question: "What is `Exclude<\"a\" | \"b\" | \"c\", \"a\">`?"
 options:
-  - text: "`\"b\" | \"c\"`: the members not assignable to `\"a\"`"
+  - text: "`\"b\" | \"c\"`, the members that are not assignable to `\"a\"`"
     correct: true
-  - "`\"a\"`"
-  - "`\"a\" | \"b\" | \"c\"`"
-  - "`never`"
-explain: "`Exclude<T, U>` drops every member of `T` assignable to `U`. Removing `\"a\"` from the union leaves `\"b\" | \"c\"`."
+  - "`\"a\"`, the member that matches `\"a\"`"
+  - "`\"a\" | \"b\" | \"c\"`, because the union as a whole is not assignable to `\"a\"`"
+  - "`never`, because every member is compared with `\"a\"` and removed"
+explain: "`Exclude<T, U>` drops every member of `T` that is assignable to `U`. Removing `\"a\"` from the union leaves `\"b\" | \"c\"`."
 ```
 
 ## Extract keeps the matching members
 
-`Extract<T, U>` is the mirror: it keeps the members of `T` that *are* assignable to `U`. It shines on a discriminated union, where you want the subset of variants that share a tag. Pull the pointer events out of an action union:
+`Extract<T, U>` does the opposite and keeps the members of `T` that are assignable to `U`. It is most useful on a discriminated union, when you want only the variants with certain tags. Pull the pointer events out of an action union:
 
 ```console runnable
 $ cat > extract.ts <<'EOF'
@@ -99,11 +99,11 @@ $ tsc --noEmit extract.ts
 extract.ts(6,22): error TS2322: Type '"key"' is not assignable to type '"click" | "scroll"'.
 ```
 
-`Extract<Action, { kind: "click" } | { kind: "scroll" }>` kept the `click` and `scroll` variants and dropped `key`. The error confirms it: a `key` action is rejected because `Pointer` is now only the two pointer variants. `Extract` is how you carve a related group out of a big discriminated union without rewriting the variants by hand.
+`Extract<Action, { kind: "click" } | { kind: "scroll" }>` kept the `click` and `scroll` variants and dropped `key`. The error confirms it. The position `(6,22)` points at the `kind` property, and the message says that `"key"` is not one of the remaining tags, `"click" | "scroll"`. With `Extract`, you can take a group of variants out of a large discriminated union without writing them again by hand.
 
 ## NonNullable strips null and undefined
 
-`NonNullable<T>` removes `null` and `undefined` from a union, the exact thing you want after a check has ruled them out, or when adapting a loosely typed value:
+`NonNullable<T>` removes `null` and `undefined` from a union, which is what you want after a check has ruled them out, or when you adapt a loosely typed value:
 
 ```console runnable
 $ cat > nonnull.ts <<'EOF'
@@ -116,25 +116,25 @@ $ tsc --noEmit nonnull.ts
 nonnull.ts(3,7): error TS2322: Type 'null' is not assignable to type 'string'.
 ```
 
-`NonNullable<Maybe>` reduced `string | null | undefined` down to `string`, so assigning `null` is `TS2322`. It is `Exclude<T, null | undefined>` with a friendlier name, and it is the type you reach for when a value was nullable but, right here, no longer is.
+`NonNullable<Maybe>` reduced `string | null | undefined` to `string`, so assigning `null` fails with `TS2322`. Since TypeScript 4.8, the standard library defines `NonNullable<T>` as `T & {}`, not as a conditional type. The type `{}` accepts every value except `null` and `undefined`, so intersecting a union with `{}` removes those two members and keeps the rest. For a union such as `Maybe`, the result is the same as `Exclude<Maybe, null | undefined>`. Use `NonNullable` when a value could be `null` or `undefined` before, but no longer can at this point in the code.
 
 ```quiz
 id: ut-nonnullable
 question: "What is `NonNullable<number | null | undefined>`?"
 options:
-  - text: "`number`: both `null` and `undefined` are removed"
+  - text: "`number`, because both `null` and `undefined` are removed"
     correct: true
-  - "`number | null`"
-  - "`number | undefined`"
-  - "`never`"
-explain: "`NonNullable<T>` strips both `null` and `undefined` from the union, leaving the other members (here, just `number`)."
+  - "`number | null`, because only `undefined` is removed"
+  - "`number | undefined`, because only `null` is removed"
+  - "`never`, because every member is removed"
+explain: "`NonNullable<T>` removes both `null` and `undefined` from the union and keeps the other members, which here is only `number`."
 ```
 
 ```mistakes
-- **Swapping `Exclude` and `Extract`.** `Exclude<T, U>` removes the matching members; `Extract<T, U>` keeps them. The names read backwards from how they feel: `Extract` is the one that *selects*.
-- **Expecting these to filter an object's keys.** `Exclude` and `Extract` operate on a union of types, not on the keys of one object. To drop a key from an object type, that is `Omit`; to drop a key from a `keyof T` union, `Exclude` is right.
-- **Thinking `NonNullable` runs at runtime.** Like every utility type, it is erased. It changes the compile-time type; it does not insert a null check. You still need a runtime `?? default` or a guard to handle an actually-null value.
-- **Reusing a global name like `Event` for a union.** A `type Event = ...` collides with the DOM's built-in `Event` and errors with `TS2300`. Name your unions something the standard library has not already taken.
+- **Swapping `Exclude` and `Extract`.** `Exclude<T, U>` removes the members that match `U`, and `Extract<T, U>` keeps only those members.
+- **Expecting these to filter an object's keys.** `Exclude` and `Extract` work on a union of types, not on the keys of an object. To drop a key from an object type, use `Omit`. To drop a key from a `keyof T` union, use `Exclude`.
+- **Thinking that `NonNullable` does something at runtime.** Like every utility type, it is erased. It changes the compile-time type and does not insert a null check. You still need a runtime `??` fallback or a guard to handle a value that is `null` at runtime.
+- **Reusing a global name such as `Event` for a union.** In a file without imports or exports, `type Event = ...` collides with the DOM's built-in `Event` and fails with `TS2300: Duplicate identifier 'Event'`. Give your unions names that the standard library has not already taken.
 ```
 
 ## Practice
@@ -143,9 +143,9 @@ explain: "`NonNullable<T>` strips both `null` and `undefined` from the union, le
 id: ut-exclude-key
 title: Allow every key except one
 goal: |
-  Work in `~/lab/utility-types`. Write `guard.ts` with a `type Field = "id" | "name" | "secret"`, a type `Editable = Exclude<Field, "secret">`, and a function `edit(field: Editable): string` that returns `"editing " + field`. Call it with `"name"` and print the result.
+  Work in `~/lab/utility-types`. Write `guard.ts` with a type `Field = "id" | "name" | "secret"`, a type `Editable = Exclude<Field, "secret">` and a function `edit(field: Editable): string` that returns `"editing " + field`. Call it with `"name"` and print the result.
 
-  Passing `"secret"` must be a type error (do not do it). The file must type-check cleanly under strict, and running it must print exactly:
+  A call with `"secret"` would be a type error, so leave it out. The file must type-check under `strict`, and the output must be exactly:
 
   ```
   editing name
@@ -184,9 +184,9 @@ solution: |
 id: ut-nonnullable-default
 title: Strip null with NonNullable
 goal: |
-  Still in `~/lab/utility-types`, write `orelse.ts` with a function `orElse(value: string | null | undefined): NonNullable<string | null | undefined>` that returns `value ?? "none"`. Call it twice (once with `null` and once with `"ada"`) and print each result on its own line.
+  Still in `~/lab/utility-types`, write `orelse.ts` with a function `orElse(value: string | null | undefined): NonNullable<string | null | undefined>` that returns `value ?? "none"`. Call it once with `null` and once with `"ada"`, and print each result on its own line.
 
-  The return type must be `NonNullable<...>` (which resolves to `string`). It must type-check cleanly under strict, and running it must print exactly:
+  The return type `NonNullable<string | null | undefined>` resolves to `string`. The file must type-check under `strict`, and the output must be exactly:
 
   ```
   none
@@ -197,7 +197,7 @@ setup: |
 hints:
   - 'The return type `NonNullable<string | null | undefined>` is `string`.'
   - 'Supply the fallback at runtime with `value ?? "none"`.'
-  - 'Print `orElse(null)` then `orElse("ada")`.'
+  - 'Print `orElse(null)` and then `orElse("ada")`.'
 checks:
   - name: The file type-checks cleanly under strict
     run: cd /home/learner/lab/utility-types && tsc --noEmit --strict orelse.ts && echo clean

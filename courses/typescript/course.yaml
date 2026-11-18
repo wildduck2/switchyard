@@ -634,11 +634,11 @@ modules:
   - id: utility-types
     part: "The type system in depth"
     title: "Utility types"
-    outcome: "Use the built-in utility types fluently, and build the ones you need yourself."
+    outcome: "Use the built-in utility types, and write the ones that the standard library lacks."
     lessons:
       - id: partial-required-readonly
         title: "Partial, Required and Readonly"
-        objective: "Loosen, tighten and freeze a type with `Partial`, `Required` and `Readonly`."
+        objective: "Make every property optional, required or read-only with `Partial`, `Required` and `Readonly`."
       - id: pick-omit-and-record
         title: "Pick, Omit and Record"
         objective: "Select, drop and build object types with `Pick`, `Omit` and `Record`."
@@ -647,13 +647,13 @@ modules:
         objective: "Filter unions with `Exclude`, `Extract` and `NonNullable`."
       - id: function-helpers
         title: "Function helpers"
-        objective: "Read a function's shape with `Parameters`, `ReturnType`, `ConstructorParameters` and `InstanceType`."
+        objective: "Read the parameter, return and instance types of a function or a class with `Parameters`, `ReturnType`, `ConstructorParameters` and `InstanceType`."
       - id: awaited-and-promises
         title: "Awaited and promises"
         objective: "Unwrap a promise's type with `Awaited`."
       - id: writing-your-own-utilities
         title: "Writing your own utilities"
-        objective: "Compose mapped and conditional types into your own reusable utilities."
+        objective: "Combine mapped and conditional types into utilities of your own."
   - id: assignability-and-variance
     part: "The type system in depth"
     title: "Assignability and variance"
